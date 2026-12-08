@@ -1,0 +1,15 @@
+name: Windows environment check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  environment:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm Windows environment
+        shell: pwsh
+        run: |
+          Write-Output "Runner OS: $env:RUNNER_OS"
+          if ($env:RUNNER_OS -ne 'Windows') { throw 'Expected Windows runner' }
+          Write-Output 'Windows environment check passed.'
