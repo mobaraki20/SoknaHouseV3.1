@@ -185,7 +185,8 @@ class ReleaseAudit(unittest.TestCase):
             "pre_update_backup_policy": {"required": True, "system_recovery_snapshot_required": True,
                                           "on_failure": "reject_pre_mutation"},
             "artifacts": {"local-web": {"path": "artifacts/local/web.zip",
-                                        "sha256": a.sha(inner), "size_bytes": len(inner)}}}
+                                        "sha256": a.sha(inner), "size_bytes": len(inner),
+                                        "component": "local-web", "kind": "web-tree-zip-v1"}}}
         if edit:
             edit(m)
         blob = zip_bytes({"release-set.json": j(m), "artifacts/local/web.zip": inner})
@@ -287,6 +288,21 @@ class ReleaseAudit(unittest.TestCase):
              "origin": "delta", "source_archive_sha256": "c" * 64}
         ]}))
         self.assertIn("VERIFIED_HISTORICAL_BASELINE_NOT_SUPPORTED", a.audit(p, baseline_catalog=cat)["errors"])
+
+    def test_local_artifact_requires_component_and_kind(self):
+        for field in ("component", "kind"):
+            for bad in (None, "", "incorrect"):
+                with self.subTest(field=field, bad=bad):
+                    def edit(m):
+                        artifact = m["artifacts"]["local-web"]
+                        if bad is None:
+                            artifact.pop(field)
+                        else:
+                            artifact[field] = bad
+                    r = a.audit(self.local(edit=edit))
+                    self.assertIn("LOCAL_ARTIFACT_COMPONENT_OR_KIND_INVALID", r["errors"])
+                    self.assertEqual(r["static"], "FAIL")
+                    self.assertFalse(r["release_authorized"])
 
     def test_local_wrong_managed_inventory(self):
         def break_inventory(files):

@@ -255,7 +255,7 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
     need(m['dependency_graph']==[] and m['mutation_policy']=={'guest':'queue','local':'drain_then_block','staff_public':'queue'},'LOCAL_MUTATION_POLICY')
     m.update(release_set_id=proof['target']['release_id'],sequence=sequence,created_at=created,expires_at=expires,
          for_install=False,production_pass=False,status='QA_ONLY_NOT_INSTALL',signature=None,
-         targets={'local':proof['target']},supported_baselines=bases,artifacts={'local-web':dict(path='artifacts/local/web.zip',sha256=H(web),size_bytes=len(web))},
+         targets={'local':proof['target']},supported_baselines=bases,artifacts={'local-web':dict(path='artifacts/local/web.zip',sha256=H(web),size_bytes=len(web),component='local-web',kind='web-tree-zip-v1')},
          database={'local':dict(forward_boundary_phase='db_forward_boundary',rollback_after_boundary='forbidden',migration_dag=sorted(added)),
                    'public':dict(forward_boundary_phase='db_forward_boundary',rollback_after_boundary='forbidden',migration_dag=[])},
          qualification={k:False for k in ('business_backup_consistency_real_mariadb','canary','real_mariadb','real_windows','recovery_console_web_down','real_public_host','clean_machine_remote_restore','remote_vault_real_host')},
