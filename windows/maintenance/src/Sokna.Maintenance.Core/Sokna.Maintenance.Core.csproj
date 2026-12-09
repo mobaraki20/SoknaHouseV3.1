@@ -5,10 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>SoknaMaintenanceCore</AssemblyName>
-    <Version>0.3.29</Version>
-    <AssemblyVersion>0.3.29.0</AssemblyVersion>
-    <FileVersion>0.3.29.0</FileVersion>
-    <InformationalVersion>0.3.29</InformationalVersion>
+    <Version>0.3.30</Version>
+    <AssemblyVersion>0.3.30.0</AssemblyVersion>
+    <FileVersion>0.3.30.0</FileVersion>
+    <InformationalVersion>0.3.30</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="ProductionLocalSlotMigration.cs" />

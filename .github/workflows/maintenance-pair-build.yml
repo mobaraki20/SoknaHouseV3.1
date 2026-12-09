@@ -1,0 +1,60 @@
+name: Maintenance pair build and LAN regression
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/maintenance-pair-build.yml'
+      - 'windows/maintenance/src/Sokna.Maintenance.Core/**'
+      - 'windows/maintenance/src/Sokna.Maintenance.Supervisor/**'
+      - 'windows/maintenance/src/Sokna.Maintenance.UpdateEngine/**'
+      - 'release-ops/tests/test_local_health_discovery.py'
+permissions:
+  contents: read
+jobs:
+  maintenance-pair:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Local health discovery regression
+        run: python release-ops/tests/test_local_health_discovery.py
+      - name: Compile independent Maintenance pair and record binary identities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'maintenance-pair-build'
+          if (Test-Path $root) { throw 'Refusing to overwrite build output' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $files = @()
+          foreach ($component in @('Supervisor','UpdateEngine')) {
+            $project = "windows/maintenance/src/Sokna.Maintenance.$component/Sokna.Maintenance.$component.csproj"
+            $output = Join-Path $env:RUNNER_TEMP "maintenance-publish-$component"
+            dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $output
+            if ($LASTEXITCODE -ne 0) { throw "Publish failed for $component" }
+            $name = "SoknaMaintenance$component.exe"
+            $binary = Join-Path $output $name
+            if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Missing $name" }
+            $ver = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary)
+            if ($ver.FileVersion -ne '0.3.30.0' -or $ver.ProductVersion -ne '0.3.30') { throw "Wrong version for $name" }
+            Copy-Item -LiteralPath $binary -Destination $root
+            $files += [ordered]@{file=$name;version=$ver.ProductVersion;bytes=(Get-Item -LiteralPath $binary).Length;sha256=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()}
+          }
+          $receipt = [ordered]@{status='BUILD_QA_ONLY';source_git_sha=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;version='0.3.30';scope='maintenance_pair_only';lan_source_regression='PASS';recovery_console_action='KEEP_UNCHANGED';installer_acceptance='NOT_RUN';service_upgrade_acceptance='NOT_RUN';production_approved=$false;files=$files}
+          $receipt | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'BUILD-QA.json') -Encoding utf8
+          Get-Content (Join-Path $root 'BUILD-QA.json')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-PAIR-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/maintenance-pair-build/*
+          if-no-files-found: error
+          retention-days: 30
