@@ -14,6 +14,7 @@ import json
 import pathlib
 import re
 import sys
+import zipfile
 
 from audit import short_version_code
 from db_gate import analyze as audit_db
@@ -134,11 +135,23 @@ def inspect_active(
     return report
 
 
+def plan_existing_local(before: pathlib.Path, after: pathlib.Path) -> dict:
+    """Optional planning view for existing packages; no source or install admission."""
+    from release_scope import read_package, compare
+    old, origin = read_package(before)
+    new, target = read_package(after)
+    report = compare(old, new)
+    report.update(before=origin, after=target, package_constructed=False,
+                  production_authorized=False, source_to_candidate='NOT_EVALUATED',
+                  destination_readiness='NOT_EVALUATED')
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", required=True, type=pathlib.Path)
-    parser.add_argument("--component", required=True, choices=sorted(KINDS))
-    parser.add_argument("--kind", required=True, choices=sorted(set.union(*map(set,KINDS.values()))))
+    parser.add_argument("--source", type=pathlib.Path)
+    parser.add_argument("--component", choices=sorted(KINDS))
+    parser.add_argument("--kind", choices=sorted(set.union(*map(set,KINDS.values()))))
     parser.add_argument("--checkpoint", default="")
     parser.add_argument("--target-version", default="")
     parser.add_argument("--active", type=pathlib.Path,
@@ -148,7 +161,27 @@ def main() -> int:
     parser.add_argument("--version-registry", type=pathlib.Path,
                         default=pathlib.Path(__file__).with_name("version-registry.json"))
     parser.add_argument("--report", type=pathlib.Path)
+    parser.add_argument("--compare-existing-local", nargs=2, type=pathlib.Path,
+                        metavar=("BEFORE", "AFTER"),
+                        help="Read-only change-impact planning; never builds or approves a package.")
     args = parser.parse_args()
+    if args.compare_existing_local:
+        if args.source is not None or args.component is not None or args.kind is not None or args.checkpoint or args.target_version:
+            parser.error("comparison is a separate advisory mode, not source intake")
+        try:
+            result = plan_existing_local(*args.compare_existing_local)
+            rendered = json.dumps(result,ensure_ascii=False,indent=2,sort_keys=True)
+            if args.report:
+                args.report.parent.mkdir(parents=True,exist_ok=True)
+                with args.report.open("x",encoding="utf-8") as file:
+                    file.write(rendered+"\n")
+            print(rendered)
+            return 0
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,zipfile.BadZipFile) as exc:
+            print("LOCAL_CHANGE_PLANNING_FAILED: "+str(exc),file=sys.stderr)
+            return 2
+    if args.source is None or args.component is None or args.kind is None:
+        parser.error("--source, --component and --kind are required for source intake")
     result = inspect_active(args.source,args.component,args.kind,args.active,
                             args.source_register,args.version_registry,
                             args.target_version,args.checkpoint)
