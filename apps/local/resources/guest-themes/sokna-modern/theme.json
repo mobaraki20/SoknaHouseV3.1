@@ -1,0 +1,63 @@
+{
+  "format": "sokna-guest-theme-v2",
+  "engine_contract": "sokna-guest-theme-engine-v2",
+  "contract_revision": 1,
+  "theme_key": "sokna-modern",
+  "name": "سکنا | امروزی",
+  "version": "2.0.0",
+  "description": "چیدمان کاربردی با زمینه کرمی، دسته‌های سریع و داک شناور؛ انتخاب این قالب اختیاری است.",
+  "layout": "cards",
+  "media_aspect": "4:3",
+  "composition": [
+    "campaigns",
+    "featured",
+    "catalog",
+    "more"
+  ],
+  "variants": {
+    "header": "compact",
+    "category_nav": "pills",
+    "catalog": "cards",
+    "item_media": "leading",
+    "featured": "rail",
+    "campaigns": "cards",
+    "surfaces": "outlined",
+    "density": "comfortable",
+    "detail": "sheet",
+    "action_dock": "floating",
+    "content_width": "standard",
+    "typography": "standard",
+    "motion": "subtle"
+  },
+  "tokens": {
+    "canvas": "#F4F0E8",
+    "surface": "#FFFEFB",
+    "surface_soft": "#EDE7DE",
+    "text": "#242824",
+    "muted": "#5B625D",
+    "border": "#D8D3CB",
+    "primary": "#116A71",
+    "primary_contrast": "#FFFFFF",
+    "accent": "#876957",
+    "accent_contrast": "#FFFFFF",
+    "focus": "#116A71",
+    "ready_bg": "#E7F0EA",
+    "ready_text": "#24533C",
+    "degraded_bg": "#FFF0D7",
+    "degraded_text": "#68440F",
+    "danger": "#A33C35",
+    "danger_contrast": "#FFFFFF",
+    "radius_md": "14px",
+    "radius_lg": "22px"
+  },
+  "editable_tokens": [
+    "canvas",
+    "surface",
+    "surface_soft",
+    "primary",
+    "accent",
+    "focus",
+    "radius_md",
+    "radius_lg"
+  ]
+}

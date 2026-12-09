@@ -1,0 +1,401 @@
+{
+  "format": "sokna-cafe-photo-bundle-v1",
+  "images": [
+    {
+      "byte_size": 79190,
+      "file": "01.webp",
+      "height_px": 1600,
+      "sha256": "925962ed90178a6f9f5fab9a8c44f684369305f934ce94a392db4bc15b146c7d",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 108560,
+      "file": "02.webp",
+      "height_px": 1600,
+      "sha256": "a4bf9215738aa075fac7718cea489a59c3233653a13b72d721f7a25ef2edd1a7",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 121678,
+      "file": "03.webp",
+      "height_px": 1600,
+      "sha256": "e98b38f9c06b033eb863f43fd127dd00e3abef7da2f706f791b6204453c1d1ac",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 79296,
+      "file": "04.webp",
+      "height_px": 1600,
+      "sha256": "4de5e96165e61515125cb5219fe63ec69cb69e2bdca2955d3e155db642be5c90",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 94142,
+      "file": "05.webp",
+      "height_px": 1600,
+      "sha256": "02cae777919cf7e4dde48c24abae0e6fa599dac57e1080b27d748b59164f684b",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 170404,
+      "file": "06.webp",
+      "height_px": 1600,
+      "sha256": "b1362acbc45a323b030ad1d8f80ecc6839802ffc9fdebda1e8ad85974c3339b8",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 85500,
+      "file": "07.webp",
+      "height_px": 1600,
+      "sha256": "18131d6b5c3b53501332a0c52611bb3faf7ffb2f2b68499330980adcd43241dd",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 106662,
+      "file": "08.webp",
+      "height_px": 1600,
+      "sha256": "4b9e6e5ffa903f83b2e5b826b5491fc24fd718cbd523ad1df6feb43e96a8ce10",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 74458,
+      "file": "09.webp",
+      "height_px": 1600,
+      "sha256": "92319431d38690c921978333ca065edd9a65e7e161591233beef7d5c73f40d73",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 96584,
+      "file": "10.webp",
+      "height_px": 1600,
+      "sha256": "1d076d80025f80a3360608b9d59f7a8030cc007656b61e6a39fb3edff18732bb",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 81166,
+      "file": "11.webp",
+      "height_px": 1600,
+      "sha256": "4dbf70f1c56fd96d6a06171443c0c10d8ce5d8e7557d350ebd7dfa1c6a30c0de",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 101774,
+      "file": "12.webp",
+      "height_px": 1600,
+      "sha256": "89cba9c6535aaa32f11ba4518f60427ec577eb0dd731306cb338c90d7435deea",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 70628,
+      "file": "13.webp",
+      "height_px": 1600,
+      "sha256": "84390d5eee55d52c4742cb60553f28777205053dc9c8eb8b640302d71e424e94",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 51064,
+      "file": "14.webp",
+      "height_px": 1600,
+      "sha256": "d5f5707ca4fd7ebef9bf3120f83d1d658c6028daa8c30b3dbe4d754279263bea",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 136010,
+      "file": "15.webp",
+      "height_px": 1600,
+      "sha256": "28863c62db271ed1b1a2b95b874aeb2e325bee992c23e660156be4e19432fea3",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 91056,
+      "file": "16.webp",
+      "height_px": 1600,
+      "sha256": "6bab55d20c09e7a613a853d660336051562bce4d87eeacdd7a57aa34919de9ea",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 235834,
+      "file": "17.webp",
+      "height_px": 1600,
+      "sha256": "89dcc4506c9e57877054d8b516810f9240107ff6b4a01fa89d2ebbed9c0a00a8",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 145694,
+      "file": "18.webp",
+      "height_px": 1600,
+      "sha256": "e87cb4614d26aa0619415987319670f5daf97e8876c27b3bd88be076cffa8654",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 93462,
+      "file": "19.webp",
+      "height_px": 1600,
+      "sha256": "961c20eec8d6d1d5aa1c2aef583d2a4a2dc662245ff37d7bbbc2d5430f19cb24",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 114472,
+      "file": "20.webp",
+      "height_px": 1600,
+      "sha256": "9162c6eff2ab860e184d63dff3145f6acff6eba7e96f42e1a91c41b758b02a07",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 83872,
+      "file": "21.webp",
+      "height_px": 1600,
+      "sha256": "f36c0731a7d9d95e3f85e1b26dc4678bb8d738c5586e12fddf987c8bc04651d6",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 61174,
+      "file": "22.webp",
+      "height_px": 1600,
+      "sha256": "a10c295ce0352b7c81128bf95ab1673774fdd16c5ffbed790d12551c30fe839f",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 233530,
+      "file": "23.webp",
+      "height_px": 1600,
+      "sha256": "66b394d750b15d65079bee18b435d5afbb98ec96e7dce091e186b96df182b01b",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 129054,
+      "file": "24.webp",
+      "height_px": 1600,
+      "sha256": "d4ea424a06aed3f22c823dc405d33629a2a307abc46b06f3f26171a30bf56509",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 109148,
+      "file": "25.webp",
+      "height_px": 1600,
+      "sha256": "96b113132eb678d639b7a158e783318e6b40760229527749a7f1bab9c2244fe2",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 68116,
+      "file": "26.webp",
+      "height_px": 1600,
+      "sha256": "769a6ebae2a37e6cd8289062377d4b3b2d9c7f4032a10b6a46ed251ce8e7f988",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 166470,
+      "file": "27.webp",
+      "height_px": 1600,
+      "sha256": "5a8d7ea021f6a54f5ffeee34c9bdaca84549e8d5606d25177b8651270a3d3694",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 117158,
+      "file": "28.webp",
+      "height_px": 1600,
+      "sha256": "19d40286f5a177f674d5c7bf9519a91af06938e049ec810fa46f2429a12a1a43",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 119452,
+      "file": "29.webp",
+      "height_px": 1600,
+      "sha256": "10a3450ad18864989fb4566f193dd64b7196f53b34bcf339b4e5eb3e5506be51",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 117552,
+      "file": "30.webp",
+      "height_px": 1600,
+      "sha256": "8864ea88a3eafb2767db9651d51b9992b3c5a66cd9ca4e651bd58990e64c981c",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 85930,
+      "file": "31.webp",
+      "height_px": 1600,
+      "sha256": "5e37ca47ab4e4dd9672c172dacfa63734da5f832ea72217d779b3a85929a67d8",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 138088,
+      "file": "32.webp",
+      "height_px": 1600,
+      "sha256": "08758b4e079bdf1d8cfbf1c31e8b281236ab87452d2d1d399c54480c966b1999",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 73610,
+      "file": "33.webp",
+      "height_px": 1600,
+      "sha256": "f13b696507245b125cf833228a766580e4604c3debf230989d2b850145ab42df",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 78808,
+      "file": "34.webp",
+      "height_px": 1600,
+      "sha256": "ceaf4e341f5b32f9baee2bdb454d53818f5376d3d5003feca64a6a42cd369935",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 80218,
+      "file": "35.webp",
+      "height_px": 1600,
+      "sha256": "c2cc1bdeed9936ab12c967876fc29041b2135b00499f2bb0a358897534799784",
+      "width_px": 1600
+    },
+    {
+      "byte_size": 188842,
+      "file": "36.webp",
+      "height_px": 1600,
+      "sha256": "a0de10a47450ff7469a43e16acb57a21125ee06192f12cfcf69132bac3212567",
+      "width_px": 1600
+    }
+  ],
+  "matches": [
+    {
+      "expected_name": "اسموتی انبه",
+      "file": "01.webp",
+      "item_code": "1110",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "قارچ سوخاری",
+      "file": "06.webp",
+      "item_code": "1309",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "آیس آمریکانو",
+      "file": "07.webp",
+      "item_code": "1001",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "آیس لته",
+      "file": "09.webp",
+      "item_code": "1004",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "لیموناد",
+      "file": "10.webp",
+      "item_code": "1006",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "اسنک مرغ",
+      "file": "18.webp",
+      "item_code": "1310",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "پاستا چیکن آلفردو",
+      "file": "20.webp",
+      "item_code": "1305",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "موهیتو",
+      "file": "21.webp",
+      "item_code": "1005",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "آیس دالگونا",
+      "file": "22.webp",
+      "item_code": "1019",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "سالاد سزار",
+      "file": "23.webp",
+      "item_code": "1312",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "بلو موهیتو",
+      "file": "25.webp",
+      "item_code": "1016",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "آب هندوانه",
+      "file": "28.webp",
+      "item_code": "1011",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "شیک توت فرنگی",
+      "file": "31.webp",
+      "item_code": "1112",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "چاپاتای مرغ",
+      "file": "32.webp",
+      "item_code": "1318",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "آیس کارامل ماکیاتو",
+      "file": "33.webp",
+      "item_code": "1002",
+      "visual_confidence": "strong"
+    },
+    {
+      "expected_name": "سیب زمینی ساده",
+      "file": "36.webp",
+      "item_code": "1301",
+      "visual_confidence": "strong"
+    }
+  ],
+  "normalization": "1600x1600 WebP lossless shape, neutral near-white backgrounds; original archived unchanged",
+  "origin": "Menu Items 15 Aban.zip",
+  "photos_supplied": 36,
+  "suggested_review": [
+    {
+      "confidence": "probable",
+      "expected_name": "رد موهیتو",
+      "item_code": "1018",
+      "source_index": 8
+    },
+    {
+      "confidence": "probable",
+      "expected_name": "چای ساده - تک‌نفره",
+      "item_code": "801",
+      "source_index": 16
+    },
+    {
+      "confidence": "probable",
+      "expected_name": "شیک لوتوس",
+      "item_code": "1104",
+      "source_index": 26
+    }
+  ],
+  "unassigned_indices": [
+    2,
+    3,
+    4,
+    5,
+    8,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    19,
+    24,
+    26,
+    27,
+    29,
+    30,
+    34,
+    35
+  ],
+  "version": "15aban-r137"
+}

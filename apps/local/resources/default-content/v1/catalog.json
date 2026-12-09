@@ -1,0 +1,3818 @@
+{
+  "menus": [
+    {
+      "menu_key": "main",
+      "name": "کافه",
+      "status": "active",
+      "sort_order": 10,
+      "schedule_days": null,
+      "daily_start": null,
+      "daily_end": null
+    },
+    {
+      "menu_key": "breakfast",
+      "name": "صبحانه",
+      "status": "inactive",
+      "sort_order": 20,
+      "schedule_days": null,
+      "daily_start": null,
+      "daily_end": null
+    },
+    {
+      "menu_key": "lunch",
+      "name": "ناهار",
+      "status": "inactive",
+      "sort_order": 30,
+      "schedule_days": null,
+      "daily_start": null,
+      "daily_end": null
+    }
+  ],
+  "categories": [
+    {
+      "category_key": "coffee",
+      "name": "قهوه",
+      "audience": "guest_staff",
+      "sort_order": 10,
+      "icon_key": "bean",
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "food-snacks",
+      "name": "غذا و میان‌وعده",
+      "audience": "guest_staff",
+      "sort_order": 20,
+      "icon_key": "sharing",
+      "image_path": "assets/menu/default/caesar-salad.webp",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "cold-drinks",
+      "name": "نوشیدنی‌های سرد",
+      "audience": "guest_staff",
+      "sort_order": 30,
+      "icon_key": "cold-drink",
+      "image_path": "assets/menu/default/blue-mojito.webp",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "tea-herbal",
+      "name": "چای و دمنوش",
+      "audience": "guest_staff",
+      "sort_order": 40,
+      "icon_key": "tea",
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "shakes-smoothies",
+      "name": "شیک و اسموتی",
+      "audience": "guest_staff",
+      "sort_order": 50,
+      "icon_key": "shake",
+      "image_path": "assets/menu/default/vanilla-shake.webp",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "traditional-syrups",
+      "name": "شربت‌ها",
+      "audience": "guest_staff",
+      "sort_order": 60,
+      "icon_key": "sharbat",
+      "image_path": "assets/menu/default/summer-sharbat.webp",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "cakes-desserts",
+      "name": "کیک و دسر",
+      "audience": "guest_staff",
+      "sort_order": 70,
+      "icon_key": "cake",
+      "image_path": "assets/menu/default/chocolate-brownie.webp",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "packaged-drinks",
+      "name": "نوشیدنی‌های آماده",
+      "audience": "guest_staff",
+      "sort_order": 80,
+      "icon_key": "water",
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "internal-services",
+      "name": "سرویس‌ها",
+      "audience": "staff_only",
+      "sort_order": 900,
+      "icon_key": "service",
+      "image_path": null,
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 0,
+      "staff_visible": 1,
+      "active": 1
+    },
+    {
+      "category_key": "herbal-tea",
+      "name": "دمنوش ها",
+      "audience": "guest_staff",
+      "sort_order": 110,
+      "icon_key": "herbal",
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0,
+      "active": 0
+    },
+    {
+      "category_key": "smoothies",
+      "name": "اسموتی",
+      "audience": "guest_staff",
+      "sort_order": 120,
+      "icon_key": "smoothie",
+      "image_path": "assets/menu/default/mango-smoothie.webp",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0,
+      "active": 0
+    },
+    {
+      "category_key": "finger-food",
+      "name": "فینگرفود",
+      "audience": "guest_staff",
+      "sort_order": 130,
+      "icon_key": "sharing",
+      "image_path": "assets/menu/default/caesar-salad.webp",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0,
+      "active": 0
+    },
+    {
+      "category_key": "foods",
+      "name": "خوراک",
+      "audience": "guest_staff",
+      "sort_order": 140,
+      "icon_key": "food",
+      "image_path": "assets/menu/default/yogurt-soup.webp",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0,
+      "active": 0
+    },
+    {
+      "category_key": "main-dishes",
+      "name": "غذای اصلی",
+      "audience": "guest_staff",
+      "sort_order": 150,
+      "icon_key": "iranian-food",
+      "image_path": null,
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0,
+      "active": 0
+    },
+    {
+      "category_key": "pickles-sides",
+      "name": "ترشیجات",
+      "audience": "guest_staff",
+      "sort_order": 160,
+      "icon_key": "sauce",
+      "image_path": null,
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0,
+      "active": 0
+    }
+  ],
+  "items": [
+    {
+      "item_code": "901",
+      "category": "بار گرم",
+      "name": "اسپرسو تک",
+      "description": "اسپرسو بر پایه روبوستا ۶۰/۴۰.",
+      "price": 120000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "902",
+      "category": "بار گرم",
+      "name": "اسپرسو دبل",
+      "description": "اسپرسو بر پایه روبوستا ۶۰/۴۰.",
+      "price": 180000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "903",
+      "category": "بار گرم",
+      "name": "آمریکانو تک",
+      "description": "اسپرسو بر پایه روبوستا ۶۰/۴۰.",
+      "price": 180000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "904",
+      "category": "بار گرم",
+      "name": "آمریکانو دبل",
+      "description": "اسپرسو بر پایه روبوستا ۶۰/۴۰.",
+      "price": 195000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "801",
+      "category": "چای ها",
+      "name": "چای ساده - تک‌نفره",
+      "description": "قوری تک‌نفره.",
+      "price": 140000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "802",
+      "category": "چای ها",
+      "name": "چای ساده - دو نفره",
+      "description": "قوری دو نفره.",
+      "price": 240000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "803",
+      "category": "چای ها",
+      "name": "چای مراکش - تک‌نفره",
+      "description": "قوری تک‌نفره.",
+      "price": 190000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "804",
+      "category": "چای ها",
+      "name": "چای مراکش - دو نفره",
+      "description": "قوری دو نفره.",
+      "price": 325000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "805",
+      "category": "چای ها",
+      "name": "چای هل و دارچین - تک‌نفره",
+      "description": "قوری تک‌نفره.",
+      "price": 155000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "806",
+      "category": "چای ها",
+      "name": "چای هل و دارچین - دو نفره",
+      "description": "قوری دو نفره.",
+      "price": 265000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "807",
+      "category": "چای ها",
+      "name": "چای زعفران - تک‌نفره",
+      "description": "قوری تک‌نفره.",
+      "price": 170000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "808",
+      "category": "چای ها",
+      "name": "چای زعفران - دو نفره",
+      "description": "قوری دو نفره.",
+      "price": 290000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "701",
+      "category": "دمنوش ها",
+      "name": "دمنوش فرش قرمز - تک‌نفره",
+      "description": "چای قرمز، گل محمدی، بهارنارنج و دارچین.",
+      "price": 190000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "703",
+      "category": "دمنوش ها",
+      "name": "دمنوش آرام دل - تک‌نفره",
+      "description": "گل گاوزبان، بهارنارنج، سنبل‌الطیب و گلاب.",
+      "price": 190000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "705",
+      "category": "دمنوش ها",
+      "name": "دمنوش آویشن - تک‌نفره",
+      "description": "آویشن و عسل.",
+      "price": 180000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "707",
+      "category": "دمنوش ها",
+      "name": "دمنوش گل نوش - تک‌نفره",
+      "description": "به، سیب و دارچین.",
+      "price": 180000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "708",
+      "category": "دمنوش ها",
+      "name": "دمنوش گل نوش - دو نفره",
+      "description": "به، سیب و دارچین.",
+      "price": 305000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "709",
+      "category": "دمنوش ها",
+      "name": "دمنوش طلا - تک‌نفره",
+      "description": "به، سیب و زعفران.",
+      "price": 195000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "710",
+      "category": "دمنوش ها",
+      "name": "دمنوش طلا - دو نفره",
+      "description": "به، سیب و زعفران.",
+      "price": 330000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "711",
+      "category": "دمنوش ها",
+      "name": "دمنوش آویشن - دو نفره",
+      "description": "آویشن و عسل.",
+      "price": 305000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "712",
+      "category": "دمنوش ها",
+      "name": "دمنوش آرام دل - دو نفره",
+      "description": "گل گاوزبان، بهارنارنج، سنبل‌الطیب و گلاب.",
+      "price": 325000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "713",
+      "category": "دمنوش ها",
+      "name": "دمنوش فرش قرمز - دو نفره",
+      "description": "چای قرمز، گل محمدی، بهارنارنج و دارچین.",
+      "price": 325000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 100,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "601",
+      "category": "شربت ها",
+      "name": "ترنج",
+      "description": "بهارنارنج و تخم شربتی.",
+      "price": 190000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "602",
+      "category": "شربت ها",
+      "name": "زمرد",
+      "description": "نعنا، خاکشیر و بهارنارنج.",
+      "price": 190000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "603",
+      "category": "شربت ها",
+      "name": "شاه نوش",
+      "description": "زعفران، گلاب و خاکشیر.",
+      "price": 220000,
+      "image_path": "assets/menu/default/redjack.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "604",
+      "category": "شربت ها",
+      "name": "کرشمه",
+      "description": "کاسنی، شاطره و تخم شربتی.",
+      "price": 205000,
+      "image_path": "assets/menu/default/green-mojito.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "605",
+      "category": "شربت ها",
+      "name": "شهناز",
+      "description": "بیدمشک، نسترن و خاکشیر.",
+      "price": 190000,
+      "image_path": "assets/menu/default/summer-sharbat.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "606",
+      "category": "شربت ها",
+      "name": "دل نواز",
+      "description": "به‌لیمو و تخم شربتی.",
+      "price": 220000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "607",
+      "category": "شربت ها",
+      "name": "اردیبهشت",
+      "description": "گل محمدی و تخم شربتی.",
+      "price": 220000,
+      "image_path": "assets/menu/default/summer-sharbat.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "608",
+      "category": "شربت ها",
+      "name": "خیار سکنجبین",
+      "description": "شربت خیار و سکنجبین.",
+      "price": 220000,
+      "image_path": "assets/menu/default/green-mojito.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "traditional-syrups",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "905",
+      "category": "بار سرد",
+      "name": "آفوگاتو",
+      "description": "اسپرسو و بستنی وانیلی.",
+      "price": 265000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1001",
+      "category": "بار سرد",
+      "name": "آیس آمریکانو",
+      "description": "اسپرسو بر پایه روبوستا ۶۰ در ۴۰.",
+      "price": 180000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1002",
+      "category": "بار سرد",
+      "name": "آیس کارامل ماکیاتو",
+      "description": "اسپرسو بر پایه روبوستا ۶۰ در ۴۰.",
+      "price": 220000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1003",
+      "category": "بار سرد",
+      "name": "آیس موکا",
+      "description": "موکای سرد شکلاتی.",
+      "price": 220000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1004",
+      "category": "بار سرد",
+      "name": "آیس لته",
+      "description": "قهوه سرد با شیر.",
+      "price": 195000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1005",
+      "category": "بار سرد",
+      "name": "موهیتو",
+      "description": "موهیتوی خنک با نعنا و لیمو.",
+      "price": 265000,
+      "image_path": "assets/menu/default/green-mojito.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1006",
+      "category": "بار سرد",
+      "name": "لیموناد",
+      "description": "لیموناد خنک.",
+      "price": 240000,
+      "image_path": "assets/menu/default/lemon-soda.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1007",
+      "category": "بار سرد",
+      "name": "فیمتو",
+      "description": "نوشیدنی خنک فیمتو.",
+      "price": 245000,
+      "image_path": "assets/menu/default/vimto.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1008",
+      "category": "بار سرد",
+      "name": "فیمتو اسپرایت",
+      "description": "فیمتو و اسپریت.",
+      "price": 295000,
+      "image_path": "assets/menu/default/redjack.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1009",
+      "category": "بار سرد",
+      "name": "شیر موز",
+      "description": "شیر و موز.",
+      "price": 235000,
+      "image_path": "assets/menu/default/milkshake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 100,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1010",
+      "category": "بار سرد",
+      "name": "شیر موز بستنی",
+      "description": "شیر موز با بستنی.",
+      "price": 270000,
+      "image_path": "assets/menu/default/milkshake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 110,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1011",
+      "category": "بار سرد",
+      "name": "آب هندوانه",
+      "description": "آب هندوانه تازه.",
+      "price": 215000,
+      "image_path": "assets/menu/default/red-drink.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 120,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1012",
+      "category": "بار سرد",
+      "name": "آب طالبی",
+      "description": "آب طالبی تازه.",
+      "price": 220000,
+      "image_path": "assets/menu/default/mango-drink.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 130,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1013",
+      "category": "بار سرد",
+      "name": "پیناکولادا",
+      "description": "کمپوت آناناس، آب آناناس، شیر و نارگیل.",
+      "price": 295000,
+      "image_path": "assets/menu/default/mango-smoothie.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 140,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1014",
+      "category": "بار سرد",
+      "name": "بلو جک",
+      "description": "نوشیدنی خنک و میوه‌ای.",
+      "price": 255000,
+      "image_path": "assets/menu/default/blue-mojito.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 150,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1015",
+      "category": "بار سرد",
+      "name": "رد جک",
+      "description": "نوشیدنی خنک و میوه‌ای.",
+      "price": 260000,
+      "image_path": "assets/menu/default/redjack.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 160,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1016",
+      "category": "بار سرد",
+      "name": "بلو موهیتو",
+      "description": "موهیتوی آبی خنک.",
+      "price": 275000,
+      "image_path": "assets/menu/default/blue-mojito.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 170,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1017",
+      "category": "بار سرد",
+      "name": "سیروپ",
+      "description": "",
+      "price": 30000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 180,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "internal-services",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 0,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1110",
+      "category": "اسموتی",
+      "name": "اسموتی انبه",
+      "description": "انبه طبیعی و آب انبه.",
+      "price": 495000,
+      "image_path": "assets/menu/default/mango-smoothie.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1111",
+      "category": "اسموتی",
+      "name": "اسموتی منگو بری",
+      "description": "انبه، توت‌فرنگی و آب انبه.",
+      "price": 520000,
+      "image_path": "assets/menu/default/mango-smoothie.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 20,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1101",
+      "category": "شیک ها",
+      "name": "شیک ارده",
+      "description": "شیک ارده.",
+      "price": 355000,
+      "image_path": "assets/menu/default/tahini-shake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1102",
+      "category": "شیک ها",
+      "name": "شیک ارده اسپرسو",
+      "description": "ارده و اسپرسو.",
+      "price": 395000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1103",
+      "category": "شیک ها",
+      "name": "شیک شکلات",
+      "description": "شیک شکلات.",
+      "price": 260000,
+      "image_path": "assets/menu/default/lotus-shake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1104",
+      "category": "شیک ها",
+      "name": "شیک لوتوس",
+      "description": "شیک لوتوس.",
+      "price": 335000,
+      "image_path": "assets/menu/default/lotus-shake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 40,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1105",
+      "category": "شیک ها",
+      "name": "شیک اسپرسو",
+      "description": "شیک اسپرسو.",
+      "price": 310000,
+      "image_path": "assets/menu/default/espresso-tahini-shake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1106",
+      "category": "شیک ها",
+      "name": "شیک فیمتو",
+      "description": "شیک فیمتو.",
+      "price": 345000,
+      "image_path": "assets/menu/default/red-drink.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1107",
+      "category": "شیک ها",
+      "name": "شیک پینات",
+      "description": "کره بادام‌زمینی، بادام‌زمینی و پنیر خامه‌ای.",
+      "price": 345000,
+      "image_path": "assets/menu/default/milkshake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1108",
+      "category": "شیک ها",
+      "name": "شیک نسکافه",
+      "description": "شیک نسکافه.",
+      "price": 315000,
+      "image_path": "assets/menu/default/milkshake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1109",
+      "category": "شیک ها",
+      "name": "شیک انبه",
+      "description": "انبه طبیعی و بستنی وانیلی.",
+      "price": 475000,
+      "image_path": "assets/menu/default/mango-drink.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1112",
+      "category": "شیک ها",
+      "name": "شیک توت فرنگی",
+      "description": "توت‌فرنگی، بستنی وانیلی و سیروپ توت‌فرنگی.",
+      "price": 355000,
+      "image_path": "assets/menu/default/strawberry-shake.webp",
+      "preparation_station": "cold_bar",
+      "sort_order": 100,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "201",
+      "category": "نوشیدنی",
+      "name": "نوشابه پپسی قوطی",
+      "description": "",
+      "price": 155000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "202",
+      "category": "نوشیدنی",
+      "name": "نوشابه دیو قوطی",
+      "description": "",
+      "price": 155000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "203",
+      "category": "نوشیدنی",
+      "name": "نوشابه شانی قوطی",
+      "description": "",
+      "price": 155000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "204",
+      "category": "نوشیدنی",
+      "name": "لیموناد - شیشه",
+      "description": "",
+      "price": 55000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "205",
+      "category": "نوشیدنی",
+      "name": "آب معدنی کوچک",
+      "description": "",
+      "price": 40000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "206",
+      "category": "نوشیدنی",
+      "name": "دوغ آپادا",
+      "description": "",
+      "price": 100000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "207",
+      "category": "نوشیدنی",
+      "name": "آب گاز دار لیمویی",
+      "description": "",
+      "price": 95000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "208",
+      "category": "نوشیدنی",
+      "name": "نوشابه کوکا قوطی",
+      "description": "",
+      "price": 105000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "209",
+      "category": "نوشیدنی",
+      "name": "نوشابه پپسی 300 سی سی",
+      "description": "",
+      "price": 55000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "210",
+      "category": "نوشیدنی",
+      "name": "نوشابه سون آپ 300 سی سی",
+      "description": "",
+      "price": 55000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 100,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "211",
+      "category": "نوشیدنی",
+      "name": "نوشابه میراندا قوطی",
+      "description": "",
+      "price": 155000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 110,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "212",
+      "category": "نوشیدنی",
+      "name": "نوشابه کوکا زیرو قوطی",
+      "description": "",
+      "price": 105000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 120,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "213",
+      "category": "نوشیدنی",
+      "name": "نوشابه میراندا 300 سی سی",
+      "description": "",
+      "price": 55000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 130,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "214",
+      "category": "نوشیدنی",
+      "name": "نوشابه سون آپ قوطی",
+      "description": "",
+      "price": 155000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 140,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "packaged-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1201",
+      "category": "کیک و دسر",
+      "name": "کیک بسبوسه",
+      "description": "کیک بسبوسه خانگی.",
+      "price": 110000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1202",
+      "category": "کیک و دسر",
+      "name": "کیک زعفرونی",
+      "description": "",
+      "price": 130000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1203",
+      "category": "کیک و دسر",
+      "name": "کیک شکلاتی",
+      "description": "کیک شکلاتی خانگی.",
+      "price": 130000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1204",
+      "category": "کیک و دسر",
+      "name": "کیک هویج گردویی",
+      "description": "",
+      "price": 130000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1205",
+      "category": "کیک و دسر",
+      "name": "کوکی کاکائویی",
+      "description": "",
+      "price": 100000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1206",
+      "category": "کیک و دسر",
+      "name": "کوکی ساده",
+      "description": "",
+      "price": 90000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1207",
+      "category": "کیک و دسر",
+      "name": "توپک شعریه",
+      "description": "",
+      "price": 100000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1209",
+      "category": "کیک و دسر",
+      "name": "دونات",
+      "description": "",
+      "price": 180000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1210",
+      "category": "کیک و دسر",
+      "name": "کیک شعریه",
+      "description": "کیک شعریه خانگی.",
+      "price": 120000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1211",
+      "category": "کیک و دسر",
+      "name": "چیز کیک ماتیلدا",
+      "description": "با خامه صبحانه و شکلات ساربون.",
+      "price": 325000,
+      "image_path": "assets/menu/default/chocolate-brownie.webp",
+      "preparation_station": "other",
+      "sort_order": 100,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1212",
+      "category": "کیک و دسر",
+      "name": "دسر برونی",
+      "description": "خانگی.",
+      "price": 240000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 110,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1213",
+      "category": "کیک و دسر",
+      "name": "آمریکن کوکی",
+      "description": "کوکی خانگی با تکه‌های شکلات.",
+      "price": 95000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 120,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1214",
+      "category": "کیک و دسر",
+      "name": "چیز کیک گلکسی",
+      "description": "خانگی.",
+      "price": 285000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 130,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1215",
+      "category": "کیک و دسر",
+      "name": "دسر لیزی کت",
+      "description": "ترکیب کیک شکلاتی تلخ، سیروپ قهوه، کرم پنیری مخصوص و گاناش شکلات.",
+      "price": 280000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 140,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1216",
+      "category": "کیک و دسر",
+      "name": "کیک شکلاتی مخملی",
+      "description": "",
+      "price": 285000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 150,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1218",
+      "category": "کیک و دسر",
+      "name": "تیرامیسو",
+      "description": "",
+      "price": 280000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 160,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1220",
+      "category": "کیک و دسر",
+      "name": "چیزکیک سن سباستین",
+      "description": "",
+      "price": 325000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 170,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cakes-desserts",
+      "menus": [
+        "main",
+        "breakfast"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "114",
+      "category": "فینگرفود",
+      "name": "بشقاب سوسیس بندری",
+      "description": "",
+      "price": 390000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "118",
+      "category": "فینگرفود",
+      "name": "زینگر",
+      "description": "۲۰۰ گرم مرغ، پودر سوخاری، نان برگر، گوجه، کاهو پیچ، خیارشور و سس اختصاصی زینگر.",
+      "price": 630000,
+      "image_path": "assets/menu/default/burger.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 20,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1301",
+      "category": "فینگرفود",
+      "name": "سیب زمینی ساده",
+      "description": "۲۵۰ گرم سیب‌زمینی، ادویه اختصاصی و سس کچاپ.",
+      "price": 295000,
+      "image_path": "assets/menu/default/chicken-club-toast.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1302",
+      "category": "فینگرفود",
+      "name": "سیب زمینی با پنیر چدار",
+      "description": "سیب زمینی با پنیر چدار.",
+      "price": 420000,
+      "image_path": "assets/menu/default/chicken-club-toast.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1303",
+      "category": "فینگرفود",
+      "name": "سیب زمینی با پنیر پارماسان",
+      "description": "",
+      "price": 280000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1304",
+      "category": "فینگرفود",
+      "name": "سیب زمینی با پنیر پستو",
+      "description": "",
+      "price": 280000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1305",
+      "category": "فینگرفود",
+      "name": "پاستا چیکن آلفردو",
+      "description": "۵۰ گرم مرغ، ۵۰ گرم قارچ، ۱۰۰ گرم خامه، ۱۰۰ میلی‌لیتر شیر، ۱۰۰ گرم پنه، پنیر پارمسان، گوجه گیلاسی، جعفری خشک و زیتون سیاه.",
+      "price": 595000,
+      "image_path": "assets/menu/default/chicken-alfredo.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 70,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1306",
+      "category": "فینگرفود",
+      "name": "پاستا میگو آلفردو",
+      "description": "",
+      "price": 690000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1307",
+      "category": "فینگرفود",
+      "name": "ساندویچ گریل مرغ و قارچ",
+      "description": "",
+      "price": 390000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1308",
+      "category": "فینگرفود",
+      "name": "ساندویچ گریل گوشت و قارچ",
+      "description": "",
+      "price": 440000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 100,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1309",
+      "category": "فینگرفود",
+      "name": "قارچ سوخاری",
+      "description": "۸ عدد قارچ (در مجموع حدود ۱۲۰ تا ۱۵۰ گرم)، تخم‌مرغ، آرد طعم‌دار و پودر سوخاری.",
+      "price": 345000,
+      "image_path": "assets/menu/default/fried-mushroom.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 110,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1310",
+      "category": "فینگرفود",
+      "name": "اسنک مرغ",
+      "description": "۹۰ گرم مواد اسنک، نان تست، پنیر پیتزا، پنیر ویلی و سس کچاپ.",
+      "price": 345000,
+      "image_path": "assets/menu/default/chicken-club-toast.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 120,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1311",
+      "category": "فینگرفود",
+      "name": "اسپاگتی",
+      "description": "",
+      "price": 360000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 130,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1312",
+      "category": "فینگرفود",
+      "name": "سالاد سزار",
+      "description": "نان تست، ۱۲۰ گرم مرغ، ۱۲۰ گرم کاهو پیچ، گوجه گیلاسی، زیتون سیاه، بیبی‌کورن، پنیر پارمسان و سس سالاد.",
+      "price": 620000,
+      "image_path": "assets/menu/default/caesar-salad.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 140,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1313",
+      "category": "فینگرفود",
+      "name": "سیب زمینی با سس قارچ",
+      "description": "۲۵۰ گرم سیب‌زمینی، ۵۰ گرم قارچ، ۱۰۰ گرم خامه، ۵۰ میلی‌لیتر شیر، ¼ عصاره مرغ و ادویه اختصاصی.",
+      "price": 495000,
+      "image_path": "assets/menu/default/chicken-club-toast.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 150,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1314",
+      "category": "فینگرفود",
+      "name": "برگر گوشت",
+      "description": "برگر گوشت (۱۰۰ تا ۱۲۵ گرم)، گوجه، خیارشور، کاهو پیچ، نان برگر و سس اختصاصی برگر.",
+      "price": 755000,
+      "image_path": "assets/menu/default/burger.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 160,
+      "featured": 1,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1315",
+      "category": "فینگرفود",
+      "name": "برگر مرغ",
+      "description": "برگر مرغ (۱۰۰ تا ۱۲۰ گرم)، گوجه، خیارشور، کاهو پیچ، نان برگر و سس اختصاصی برگر.",
+      "price": 595000,
+      "image_path": "assets/menu/default/burger.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 170,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1316",
+      "category": "فینگرفود",
+      "name": "آب دوغ خیار",
+      "description": "آب‌دوغ‌خیار فقط سه‌شنبه‌شب‌ها سرو می‌شود :)",
+      "price": 630000,
+      "image_path": "assets/menu/default/yogurt-soup.webp",
+      "preparation_station": "kitchen",
+      "sort_order": 180,
+      "featured": 1,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1317",
+      "category": "فینگرفود",
+      "name": "سالاد حمص",
+      "description": "۱۳۰ گرم حمص، ۱۰۰ گرم مرغ، ۱۵۰ گرم کاهو پیچ، نان پیتا، گوجه گیلاسی، خیار سبز و زیتون سیاه و سبز.",
+      "price": 570000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 190,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "109",
+      "category": "خوراک",
+      "name": "خوراک میگو سوخاری",
+      "description": "",
+      "price": 730000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "110",
+      "category": "خوراک",
+      "name": "خوراک ماهی سرخ شده",
+      "description": "",
+      "price": 730000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "111",
+      "category": "خوراک",
+      "name": "خوراک مرغ سرخ شده",
+      "description": "",
+      "price": 400000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "113",
+      "category": "خوراک",
+      "name": "خوراک جگر بره",
+      "description": "",
+      "price": 460000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "115",
+      "category": "خوراک",
+      "name": "فلافل",
+      "description": "",
+      "price": 165000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "116",
+      "category": "خوراک",
+      "name": "خوراک میگو دوپیازه",
+      "description": "",
+      "price": 760000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "117",
+      "category": "خوراک",
+      "name": "قیمه گوشت",
+      "description": "",
+      "price": 530000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "foods",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "101",
+      "category": "غذای اصلی",
+      "name": "مجبوس مرغ",
+      "description": "",
+      "price": 490000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "102",
+      "category": "غذای اصلی",
+      "name": "مجبوس گوشت بره",
+      "description": "",
+      "price": 820000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "103",
+      "category": "غذای اصلی",
+      "name": "چلو میگو دوپیازه",
+      "description": "",
+      "price": 880000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "104",
+      "category": "غذای اصلی",
+      "name": "چلو ماهی سرخ شده",
+      "description": "",
+      "price": 850000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 40,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "105",
+      "category": "غذای اصلی",
+      "name": "چلو میگو سوخاری",
+      "description": "",
+      "price": 850000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 50,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "106",
+      "category": "غذای اصلی",
+      "name": "میکس ماهی میگو",
+      "description": "",
+      "price": 900000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 60,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "107",
+      "category": "غذای اصلی",
+      "name": "چلو ساده",
+      "description": "",
+      "price": 120000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 70,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "108",
+      "category": "غذای اصلی",
+      "name": "چلو ساده مجبوسی",
+      "description": "",
+      "price": 150000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 80,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "112",
+      "category": "غذای اصلی",
+      "name": "غوزی",
+      "description": "",
+      "price": 850000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 90,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "main-dishes",
+      "menus": [
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "301",
+      "category": "ترشیجات",
+      "name": "ترشی مخلوط",
+      "description": "",
+      "price": 60000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "pickles-sides",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "302",
+      "category": "ترشیجات",
+      "name": "ترشی انبه",
+      "description": "",
+      "price": 90000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 0,
+      "available": 0,
+      "staff_only": 0,
+      "category_key": "pickles-sides",
+      "menus": [
+        "main",
+        "lunch"
+      ],
+      "lifecycle_status": "retired",
+      "guest_visible": 0,
+      "staff_visible": 0
+    },
+    {
+      "item_code": "1208",
+      "category": "سرویس‌ها",
+      "name": "سرویس کیک",
+      "description": "",
+      "price": 25000,
+      "image_path": null,
+      "preparation_station": "none",
+      "sort_order": 10,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 1,
+      "category_key": "internal-services",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 0,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1217",
+      "category": "سرویس‌ها",
+      "name": "سرویس بیرون‌بر",
+      "description": "",
+      "price": 15000,
+      "image_path": null,
+      "preparation_station": "none",
+      "sort_order": 20,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 1,
+      "category_key": "internal-services",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 0,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1219",
+      "category": "سرویس‌ها",
+      "name": "سس سزار",
+      "description": "",
+      "price": 40000,
+      "image_path": null,
+      "preparation_station": "none",
+      "sort_order": 30,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 1,
+      "category_key": "internal-services",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 0,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1019",
+      "category": "بار سرد",
+      "name": "آیس دالگونا",
+      "description": "",
+      "price": 220000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 190,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "coffee",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1318",
+      "category": "فینگرفود",
+      "name": "چاپاتای مرغ",
+      "description": "",
+      "price": 390000,
+      "image_path": null,
+      "preparation_station": "kitchen",
+      "sort_order": 200,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "food-snacks",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1113",
+      "category": "شیک ها",
+      "name": "شیک پروتئینی",
+      "description": "موز، کنجد، کره بادام‌زمینی، گردو، جو دوسر، پودر دارچین و عسل.",
+      "price": 395000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 110,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "shakes-smoothies",
+      "menus": [
+        "main"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "1018",
+      "category": "بار سرد",
+      "name": "رد موهیتو",
+      "description": "",
+      "price": 275000,
+      "image_path": null,
+      "preparation_station": "cold_bar",
+      "sort_order": 200,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "cold-drinks",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-b724399f870d48634919",
+      "category": "چای ها",
+      "name": "چای ساده - بزرگ",
+      "description": "قوری بزرگ.",
+      "price": 320000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 21,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-f175529f9377c369796f",
+      "category": "چای ها",
+      "name": "چای مراکش - بزرگ",
+      "description": "قوری بزرگ.",
+      "price": 435000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 41,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-4bea3602d814e040394b",
+      "category": "چای ها",
+      "name": "چای هل و دارچین - بزرگ",
+      "description": "قوری بزرگ.",
+      "price": 355000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 61,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-c09968a088cc7c85f35c",
+      "category": "چای ها",
+      "name": "چای زعفران - بزرگ",
+      "description": "قوری بزرگ.",
+      "price": 390000,
+      "image_path": "assets/menu/default/tea-pot.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 81,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-a49ad2e7ad488144cc37",
+      "category": "دمنوش ها",
+      "name": "دمنوش فرش قرمز - بزرگ",
+      "description": "چای قرمز، گل محمدی، بهارنارنج و دارچین.",
+      "price": 435000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 101,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-0057052b652ae5fe9d62",
+      "category": "دمنوش ها",
+      "name": "دمنوش آرام دل - بزرگ",
+      "description": "گل گاوزبان، بهارنارنج، سنبل‌الطیب و گلاب.",
+      "price": 435000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 91,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-3abe1f688ec6e9ea96b4",
+      "category": "دمنوش ها",
+      "name": "دمنوش آویشن - بزرگ",
+      "description": "آویشن و عسل.",
+      "price": 415000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 81,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-5dc06120c9e6d741e617",
+      "category": "دمنوش ها",
+      "name": "دمنوش گل نوش - بزرگ",
+      "description": "به، سیب و دارچین.",
+      "price": 415000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 51,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    },
+    {
+      "item_code": "szlarge-6f471f8f80e872d1788a",
+      "category": "دمنوش ها",
+      "name": "دمنوش طلا - بزرگ",
+      "description": "به، سیب و زعفران.",
+      "price": 450000,
+      "image_path": "assets/menu/default/herbal-tea.webp",
+      "preparation_station": "hot_bar",
+      "sort_order": 71,
+      "featured": 0,
+      "active": 1,
+      "available": 1,
+      "staff_only": 0,
+      "category_key": "tea-herbal",
+      "menus": [
+        "main",
+        "breakfast",
+        "lunch"
+      ],
+      "lifecycle_status": "active",
+      "guest_visible": 1,
+      "staff_visible": 1
+    }
+  ],
+  "retired_item_codes": [
+    "1316",
+    "1214",
+    "1213",
+    "1202",
+    "1308",
+    "1304",
+    "1201",
+    "1207",
+    "602",
+    "1013",
+    "1218",
+    "104",
+    "1311",
+    "1216",
+    "103",
+    "108",
+    "1303",
+    "1206",
+    "1204",
+    "109",
+    "1105",
+    "117",
+    "1209",
+    "202",
+    "106",
+    "213",
+    "301",
+    "102",
+    "1205",
+    "1015",
+    "107",
+    "114",
+    "1014",
+    "110",
+    "116",
+    "101",
+    "1215",
+    "112",
+    "1302",
+    "302",
+    "1210",
+    "115",
+    "1307",
+    "1306",
+    "111",
+    "204",
+    "1203",
+    "113",
+    "1212",
+    "105"
+  ],
+  "retired_category_keys": [
+    "herbal-tea",
+    "smoothies",
+    "finger-food",
+    "foods",
+    "main-dishes",
+    "pickles-sides"
+  ],
+  "variant_families": [
+    {
+      "family_key": "h297-01",
+      "name": "اسپرسو",
+      "category_key": "coffee",
+      "sort_order": 10,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "901",
+          "label": "تک",
+          "sort_order": 10
+        },
+        {
+          "item_code": "902",
+          "label": "دبل",
+          "sort_order": 20
+        }
+      ],
+      "description": "اسپرسو بر پایه روبوستا ۶۰ در ۴۰."
+    },
+    {
+      "family_key": "h297-02",
+      "name": "آمریکانو",
+      "category_key": "coffee",
+      "sort_order": 20,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "903",
+          "label": "تک",
+          "sort_order": 10
+        },
+        {
+          "item_code": "904",
+          "label": "دبل",
+          "sort_order": 20
+        }
+      ],
+      "description": "اسپرسو بر پایه روبوستا ۶۰ در ۴۰."
+    },
+    {
+      "family_key": "h297-03",
+      "name": "چای ساده",
+      "category_key": "tea-herbal",
+      "sort_order": 30,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "801",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "802",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-b724399f870d48634919",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ]
+    },
+    {
+      "family_key": "h297-04",
+      "name": "چای مراکش",
+      "category_key": "tea-herbal",
+      "sort_order": 40,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "803",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "804",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-f175529f9377c369796f",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ]
+    },
+    {
+      "family_key": "h297-05",
+      "name": "چای هل و دارچین",
+      "category_key": "tea-herbal",
+      "sort_order": 50,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "805",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "806",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-4bea3602d814e040394b",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ]
+    },
+    {
+      "family_key": "h297-06",
+      "name": "چای زعفران",
+      "category_key": "tea-herbal",
+      "sort_order": 60,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "807",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "808",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-c09968a088cc7c85f35c",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ]
+    },
+    {
+      "family_key": "h297-07",
+      "name": "دمنوش فرش قرمز",
+      "category_key": "tea-herbal",
+      "sort_order": 70,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "701",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "713",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-a49ad2e7ad488144cc37",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ],
+      "description": "چای قرمز، گل محمدی، بهارنارنج و دارچین."
+    },
+    {
+      "family_key": "h297-08",
+      "name": "دمنوش آرام دل",
+      "category_key": "tea-herbal",
+      "sort_order": 80,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "703",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "712",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-0057052b652ae5fe9d62",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ],
+      "description": "گل‌گاوزبان، بهارنارنج، سنبل‌الطیب و گلاب."
+    },
+    {
+      "family_key": "h297-09",
+      "name": "دمنوش آویشن",
+      "category_key": "tea-herbal",
+      "sort_order": 90,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "705",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "711",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-3abe1f688ec6e9ea96b4",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ],
+      "description": "آویشن و عسل."
+    },
+    {
+      "family_key": "h297-10",
+      "name": "دمنوش گل نوش",
+      "category_key": "tea-herbal",
+      "sort_order": 100,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "707",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "708",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-5dc06120c9e6d741e617",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ],
+      "description": "به، سیب و دارچین."
+    },
+    {
+      "family_key": "h297-11",
+      "name": "دمنوش طلا",
+      "category_key": "tea-herbal",
+      "sort_order": 110,
+      "featured": 0,
+      "members": [
+        {
+          "item_code": "709",
+          "label": "تک‌نفره",
+          "sort_order": 10
+        },
+        {
+          "item_code": "710",
+          "label": "دو نفره",
+          "sort_order": 20
+        },
+        {
+          "item_code": "szlarge-6f471f8f80e872d1788a",
+          "label": "بزرگ",
+          "sort_order": 30
+        }
+      ],
+      "description": "به، سیب و زعفران."
+    }
+  ],
+  "suggestions": [],
+  "bundles": [],
+  "product_model_revision": "r121-3-size-tea-herbal",
+  "business_reconciliation": {
+    "checkpoint": "H319_MENU_BUSINESS_RECONCILIATION_20261014",
+    "base": "H313_ARCH13_SIGNED_HTTP_PROFILE_20261014",
+    "description_source_sha256": "50bda802641c61ef591b0272259edbd9051689097e1a7ea4df7cc5b1694debd7",
+    "price_source_sha256": "cb15ceb59b35a45f883b26406aae41f27c1e3654b09b1c10ce1f45412bb0fcd4",
+    "protein_shake_1113": "active_new",
+    "tea_herbal_labels": "single_person_double_person",
+    "large_pot_members": "deferred_tbd",
+    "baklava_and_bundles": "deferred_pending_master_codes"
+  }
+}
