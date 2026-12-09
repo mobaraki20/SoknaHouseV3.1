@@ -283,6 +283,16 @@
               "generated": {
                 "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
               }
+            },
+            "public-update": {
+              "package_sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+              "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "251f4a9af8bead8bf0eee4159cbed885eadecc9940458b528344569eba4545fe",
+                "resources/release-identity-v1.json": "dce20c4fa52abdacd81fdaa694149e9a60354df44722e701e3c65f1ac89d9d29"
+              },
+              "generated": {}
             }
           }
         }

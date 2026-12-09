@@ -152,6 +152,15 @@
       "sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
       "status": "QA_STATIC_PASS_NOT_INSTALLABLE",
       "evidence": "Destination GitHub Actions run 48280437838 artifact 16272120588; exact QA only"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35jz",
+      "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+      "sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+      "status": "QA_WORKSPACE_SOURCE_GATE_PASS_NOT_INSTALLABLE",
+      "evidence": "Workspace existing factory from exact public subtree bd8fb171622d321e9bdba2ffc8245b1937c9bc15; source gate and QA sequence receipt; native and central admission NOT_RUN"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
