@@ -1,0 +1,13 @@
+{
+  "format": "sokna-maintenance-v4-web-p1",
+  "schema_version": 1,
+  "status": "engineering-source-foundation",
+  "scope": "public-maintenance-kernel-read-only",
+  "contract": "sokna-public-maintenance-kernel-v1",
+  "protocol_major": 1,
+  "mutation_surface": false,
+  "vault_mutation_surface": false,
+  "independent_from_business_bootstrap": true,
+  "stable_paths": ["maintenance.php", "src/Maintenance/"],
+  "next": "authenticated vault upload/inventory/recovery-read contract"
+}

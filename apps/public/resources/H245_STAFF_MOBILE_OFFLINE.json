@@ -1,0 +1,13 @@
+{
+  "checkpoint": "H245",
+  "scope": "public-staff-mobile-offline",
+  "desktop_baseline_locked": true,
+  "changes": [
+    "public_mobile_shell_compaction",
+    "offline_fail_closed_visual_and_dom_gating",
+    "human_connectivity_copy",
+    "cached_dashboard_staleness",
+    "qa_probe_filter",
+    "shared_mobile_order_workspace"
+  ]
+}

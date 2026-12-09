@@ -1,0 +1,8 @@
+{
+  "format": "sokna-h342-r5b-cafe-maintenance-deferred-v1",
+  "date": "2026-10-15",
+  "installed_public_baseline": "3.0.0-g3.6-workspace.35ch-mobile-pwa-capacity-uat-pair",
+  "decision": "Public Maintenance V4 stable-owner files are not introduced by this routine café stabilization update.",
+  "reason": "Public Maintenance V4 is separately owned and stable-protected. The installed 35ch routine updater predates that stable prefix; changing tree-exclusion semantics while adding those stable files in one routine activation would break cross-process target identity at commit.",
+  "scope": "H335-H342 communication/stabilization plus R5B diagnostics only; Public Maintenance V4 remains deferred to its own qualified lifecycle/bootstrap path."
+}

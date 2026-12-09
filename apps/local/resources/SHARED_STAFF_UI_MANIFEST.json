@@ -1,0 +1,321 @@
+{
+  "artifact_sha256": "99b3cd29d850455023ef4e04c283237acdebddc9b4b9ad4f73b22e1619d78cab",
+  "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
+  "authority": "local-build-time",
+  "classification_note": "Field UX cumulative 2026-12-03: 25 shared paths byte-identical; 12 explicitly preserved host exceptions. This ledger proves byte identity, not visual or behavioral acceptance.",
+  "contract": "shared-staff-ui-v2",
+  "files": [
+    {
+      "local_path": "src/UI/SCDS.php",
+      "public_path": "src/UI/SCDS.php",
+      "sha256": "b2da8011a6b4eeb6cbe5de38ad373071608a39450f8970c938e485bb2b5a07f2",
+      "size": 1944,
+      "transform": "byte"
+    },
+    {
+      "local_path": "assets/scds/tokens.css",
+      "public_path": "assets/scds/tokens.css",
+      "sha256": "9c1877e59c695eb8614a25701f8e340bc937d955ea0d59dc00866382495d66e7",
+      "size": 8933,
+      "transform": "byte"
+    },
+    {
+      "local_path": "assets/scds/components.css",
+      "public_path": "assets/scds/components.css",
+      "sha256": "81cdf95f07a67c609dc9187635bfed187cb21f5da0932d13a338a2ff530bbda8",
+      "size": 106067,
+      "transform": "byte"
+    },
+    {
+      "local_path": "assets/scds/scds.js",
+      "public_path": "assets/scds/scds.js",
+      "sha256": "d9ebb763f363411a778b0d2f797185ee54d9c8e9ba7339337b6fbec742303de0",
+      "size": 1959,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/product-boot.js",
+      "public_path": "assets/product-boot.js",
+      "sha256": "0ede90a9ee906ec6afaf7aa6e638eaafa6df86e9a489935222c5bb21cc4217f5",
+      "size": 1004,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/product-shell.js",
+      "public_path": "assets/product-shell.js",
+      "sha256": "cf6189aff499a6a34bbff2eed6399e1e17b55b550bee88367e56206ca53321b1",
+      "size": 20420,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/product-theme.js",
+      "public_path": "assets/product-theme.js",
+      "sha256": "54787ec4915e03c2f9542a99a57346e795bb212d4f91f9f694c09972373312e5",
+      "size": 5048,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/user-ui-preferences.js",
+      "public_path": "assets/user-ui-preferences.js",
+      "sha256": "b716cca3e67363cf1b826532ef992af16cec03d2a0bb28b05b8c9b3ceec4da6f",
+      "size": 4632,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/locale.js",
+      "public_path": "assets/locale.js",
+      "sha256": "4f46c575439f81122e483c15a2bb0dbeee6978d78d0a1e97a92b64f8e2a8254f",
+      "size": 12808,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/login.js",
+      "public_path": "assets/login.js",
+      "sha256": "cc48ef901f6b334d1c127c0d881e8c697b57ca3b70e0f5b51a1bb85b9b974bb9",
+      "size": 7939,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/settlement-tender.js",
+      "public_path": "assets/settlement-tender.js",
+      "sha256": "06b5adabadd826fe781c51a3e777ad67cae04cdf4acb033105405ddf9e57ae6c",
+      "size": 2897,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/ui-dialogs.js",
+      "public_path": "assets/ui-dialogs.js",
+      "sha256": "bc552f21ca185c1b8b5874734a4ce508fb51480b1e4f63aebf00f2a8dff81956",
+      "size": 22998,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/product-interactions.js",
+      "public_path": "assets/product-interactions.js",
+      "sha256": "79adbaa4cbbe2c0aeca69c88b9949bf64853fcfe55ad3fe3eec262f02c64910c",
+      "size": 15869,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/jalali-fields.js",
+      "public_path": "assets/jalali-fields.js",
+      "sha256": "32359d7a38cd5341195b44f08e1e2d3f0e01668adcf2b36764bf88a982aa4936",
+      "size": 24722,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/global-search.js",
+      "public_path": "assets/global-search.js",
+      "sha256": "d2e39359a5df41b1db0fa73b12d1f0aa91abc174082bdbc6f4a949f771d4637b",
+      "size": 6553,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/order-line-ui.js",
+      "public_path": "assets/order-line-ui.js",
+      "sha256": "9ddfb424295f31bea1328754ea5dfe33bc1fa484397ca9be6eb7aacf8189d2b7",
+      "size": 2883,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/ui-sprite.svg",
+      "public_path": "assets/ui-sprite.svg",
+      "sha256": "a57bde44d062c3a0d1ae70bef3b1fba1d49a81ac8b1cdca3fed2bd3ca27375dc",
+      "size": 31435,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/staff-app/sellable-picker.js",
+      "public_path": "assets/staff-app/sellable-picker.js",
+      "sha256": "18986d85aefb1f70ea725879daeaa580c2091be93176e945dc10ba0214d671f1",
+      "size": 10799,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/staff-app/data-panels.js",
+      "public_path": "assets/staff-app/data-panels.js",
+      "sha256": "043bff4c0aa734c12718abd691b7d903d351ecdbdd91890e6f314cee42064c22",
+      "size": 20531,
+      "transform": "byte"
+    },
+    {
+      "local_path": "public/assets/notifications-workspace.js",
+      "public_path": "assets/notifications-workspace.js",
+      "sha256": "3cbaccf5c6142fe483bd84e5c96a193a49f4023198f6907356d818bb28e79bed",
+      "size": 3725,
+      "transform": "byte"
+    },
+    {
+      "local_path": "resources/shared-staff-ui/hall-workspace.php",
+      "public_path": "resources/shared-staff-ui/hall-workspace.php",
+      "sha256": "c56253c4d841b5a93f837c187ac2a09a802cf2bba67f32153519fe87ae1c5626",
+      "size": 22358,
+      "transform": "byte"
+    },
+    {
+      "local_path": "resources/shared-staff-ui/subscribers-workspace.php",
+      "public_path": "resources/shared-staff-ui/subscribers-workspace.php",
+      "sha256": "f935d4870a510726c740c39fc872aaf6077bb1b10ec23029ea33eb6943643a0f",
+      "size": 6483,
+      "transform": "byte"
+    },
+    {
+      "local_path": "resources/shared-staff-ui/reports-workspace.php",
+      "public_path": "resources/shared-staff-ui/reports-workspace.php",
+      "sha256": "9a0bd097f36c55e6fa2fa663e23e1af834990cc4941fdcb66b4d8e4362bd3a52",
+      "size": 32031,
+      "transform": "byte"
+    },
+    {
+      "local_path": "resources/shared-staff-ui/notifications-workspace.php",
+      "public_path": "resources/shared-staff-ui/notifications-workspace.php",
+      "sha256": "839a369946145fea117d1edd44da4e7aca7b7d451af506ed42734d1549827207",
+      "size": 2012,
+      "transform": "byte"
+    },
+    {
+      "local_path": "resources/shared-staff-ui/preparation-workspace.php",
+      "public_path": "resources/shared-staff-ui/preparation-workspace.php",
+      "sha256": "18ed55849411cc2a12ce81ffd3a6747ba9d9b2d5001211cba71e6b4bc39890f2",
+      "size": 1758,
+      "transform": "byte"
+    }
+  ],
+  "host_exceptions": [
+    {
+      "local_path": "src/UI/ProductShell.php",
+      "local_sha256": "f0be43b781340577b8e76fcea321edf33e17b6f075fca3c45cd0a73855eb7930",
+      "local_size_bytes": 29050,
+      "owner": "host-specific-shell-adapter",
+      "public_path": "src/UI/ProductShell.php",
+      "public_sha256": "802ade02ea14bbf3f3cf1bc5d0b8886ed47360d2428949167299fb678b55ed67",
+      "public_size_bytes": 28619,
+      "reason": "H321+: Local injects user:<id> projection owner; Public loads public-device.js and consumes projected identity. Current account UI preferences also use host-specific persistence endpoints/CSRF while retaining the same visual/SCDS contract."
+    },
+    {
+      "local_path": "public/assets/staff-app/runtime.js",
+      "local_sha256": "4c7c806150eeb434724a3f3e5271452b5ed98bd4afd044dce7f0b2cc8ec31fe0",
+      "local_size_bytes": 3066,
+      "owner": "public-action-readiness-runtime",
+      "public_path": "assets/staff-app/runtime.js",
+      "public_sha256": "b40530540f1dbbbca407500eb2901a957e30796681ea6c0edbf173ecd0247375",
+      "public_size_bytes": 3089,
+      "reason": "Public owns command/readiness messaging and transport recovery semantics."
+    },
+    {
+      "local_path": "public/assets/staff-app/order-draft-workspace.js",
+      "local_sha256": "b798bacda59161062fd8312cf435ac6c40c4b3b6403cfce742e78ee580bfd98d",
+      "local_size_bytes": 52339,
+      "owner": "public-action-readiness-order-draft",
+      "public_path": "assets/staff-app/order-draft-workspace.js",
+      "public_sha256": "b209a97113a3701630aa233502a0ffe77afe698c6854fc59f0f17df1490348af",
+      "public_size_bytes": 62439,
+      "reason": "Public rechecks command readiness and fail-closed mutation eligibility at interaction/commit boundaries."
+    },
+    {
+      "local_path": "public/assets/staff-app/preparation-workspace.js",
+      "local_sha256": "2d65d115aafe5c7ea0141f6686a2a26f5f19199c1b1afc6cfa338cbbfeb625cf",
+      "local_size_bytes": 22280,
+      "owner": "public-action-readiness-preparation",
+      "public_path": "assets/staff-app/preparation-workspace.js",
+      "public_sha256": "3c7c494eb061797e859ec9ec2e9a1fd8bd68351a749c63da73201bd5709100d1",
+      "public_size_bytes": 22424,
+      "reason": "Public preparation actions follow command readiness independently from projected read freshness."
+    },
+    {
+      "local_path": "public/assets/staff-app/hall-workspace.js",
+      "local_sha256": "a78a3c5c073335157ea1dd9856e5c8fb928aa2e00af0af65b3d7b267631cb472",
+      "local_size_bytes": 168343,
+      "owner": "public-action-readiness-hall",
+      "public_path": "assets/staff-app/hall-workspace.js",
+      "public_sha256": "eec47dc3e8dd85a80b1c49fc228d1a41473ddecbae2219ceedcfa56872095287",
+      "public_size_bytes": 152275,
+      "reason": "Public Hall integrates transport recovery and execution-time mutation readiness without changing Local authority."
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "public/assets/hall-settlement-v32.js",
+      "local_sha256": "2f8dae54b412404fe3b3d51b3d751b219a3c356cd2c46a2b3518f14cdd9a34eb",
+      "local_size_bytes": 67657,
+      "owner": "settlement-host-execution",
+      "public_path": "assets/hall-settlement-v32.js",
+      "public_sha256": "ece4cbbff7ddd43aefead1782fee843874cc583d521796bca0cdf63773af6c4a",
+      "public_size_bytes": 55985,
+      "reason": "Account-correction picker shared visually; Public retains pendingRequestId, terminal relay and retry handling.",
+      "reviewed_at": "2026-10-25"
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "public/assets/operations-workspace.js",
+      "local_sha256": "7e6c3d4965cf88445eac341d25253a1b76f8beb3521157c206bfb92835143b2a",
+      "local_size_bytes": 153439,
+      "owner": "operations-host-workflow",
+      "public_path": "assets/operations-workspace.js",
+      "public_sha256": "6864772c8a2e81622c14a1eb4808c39751e8983d075bc6334b5c53b36360a78f",
+      "public_size_bytes": 128493,
+      "reason": "Local has full task pages, validation/dirty-guard and corrective inventory workflow; Public is read-limited and transport/permission-bound.",
+      "reviewed_at": "2026-10-26"
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "public/assets/subscribers-workspace.js",
+      "local_sha256": "b7ea6ddea8d0a920a5ba5667a40ddcaef54b00f16a607b2ff083ef8816f8f759",
+      "local_size_bytes": 37378,
+      "owner": "subscribers-host-capabilities",
+      "public_path": "assets/subscribers-workspace.js",
+      "public_sha256": "733a9a933307289b9a20f083826620b843a4ff2ddaed5d9dd46e57e1036a74b5",
+      "public_size_bytes": 21108,
+      "reason": "Local has client ledger pagination/payment and write forms; Public has projected account read and feature gating.",
+      "reviewed_at": "2026-10-24"
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "resources/shared-staff-ui/operations-workspace.php",
+      "local_sha256": "79a27a5a51a363b503ae5dfcc9cf0ccac77c198f0b29e0a4f0b0a0847dc7eeac",
+      "local_size_bytes": 67790,
+      "owner": "operations-host-markup",
+      "public_path": "resources/shared-staff-ui/operations-workspace.php",
+      "public_sha256": "a1ef18ebae70a6da26a680523109d9579f82a42b0f78e50296edb18ec4ae2179",
+      "public_size_bytes": 61540,
+      "reason": "Local renders task-page flow and dirty guards; Public renders read-limited legacy dialogs; migration requires operation adapter work.",
+      "reviewed_at": "2026-10-24"
+    },
+    {
+      "local_path": "resources/shared-staff-ui/dashboard-workspace.php",
+      "local_sha256": "005662f893535e77b2b3cdc7c6b045c9d1f8e33214c3b11767a69091c651171d",
+      "local_size_bytes": 10104,
+      "owner": "public-finance-conflict-guard",
+      "public_path": "resources/shared-staff-ui/dashboard-workspace.php",
+      "public_sha256": "28c85139f0cc2a7e973f0bbc63cd2dd2a57647699ee0c17da70a9098472c572c",
+      "public_size_bytes": 10434,
+      "reason": "Public guards stale/conflicting finance projections; Local shows authoritative report. Keep host-specific dashboard templates; desktop Local must not change."
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "public/assets/product-ui.css",
+      "local_sha256": "c73c8b2549b60bf5239276896aaf98c302785ea78abf29d57f23df8dd84ff74f",
+      "local_size_bytes": 757311,
+      "owner": "host-specific-style-scope",
+      "public_path": "assets/product-ui.css",
+      "public_sha256": "4979a97ea33b3c14c5fdf4a0c380b45c4c0246b946847b3532ace4ce7558d3cc",
+      "public_size_bytes": 703685,
+      "reason": "Field UX R2 recorded CSS as a host-specific exception: Local-only screens and host-specific report capabilities are retained; do not overwrite either file.",
+      "reviewed_at": "2026-12-03"
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "public/assets/reports-workspace.js",
+      "local_sha256": "ee3d78668897e289fd1826e464c9675ce61c030150693f139aa49c895923eafa",
+      "local_size_bytes": 138684,
+      "owner": "report-host-capability-adapter",
+      "public_path": "assets/reports-workspace.js",
+      "public_sha256": "bca3087fa3892b66f8399092c6a75a2b91ea37800437e7b7c892ea8536e126b9",
+      "public_size_bytes": 114678,
+      "reason": "Field UX R2 recorded reports JS as a host-specific exception: Local authoritative document detail and Public projected-data/permission adapter remain distinct.",
+      "reviewed_at": "2026-12-03"
+    }
+  ],
+  "local_version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+  "runtime_dependency_on_local_assets": false,
+  "schema": 2
+}

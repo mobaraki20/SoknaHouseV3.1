@@ -1,0 +1,1 @@
+{"checkpoint":"H335_COMMUNICATION_A16_A13_20261014","finding":"A13","status":"ENGINEERING_SOURCE_QUALIFIED_REAL_JITTER_UAT_PENDING","heartbeat_interval_seconds":15,"missed_heartbeats_before_stale":3,"command_liveness_seconds":45,"projection_fresh_seconds":90,"compatibility":"legacy local_fresh/availability_fresh response keys retained"}

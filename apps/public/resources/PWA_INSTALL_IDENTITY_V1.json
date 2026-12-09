@@ -1,0 +1,32 @@
+{
+  "format": "sokna-pwa-install-identity-v1",
+  "schema_version": 1,
+  "date": "2026-10-16",
+  "status": "binding-source-contract",
+  "install_authority": "public",
+  "manifest": {
+    "app_id_source": "install.lock:pwa_app_id",
+    "app_id_url_independent": true,
+    "id_path_root_relative": true,
+    "start_url_config_driven": true,
+    "scope_config_driven": true,
+    "theme_color": "#0f6b66",
+    "maskable_icons": true,
+    "shortcuts": ["operator", "preparation", "notifications"],
+    "screenshots_metadata": "pending_real_authenticated_browser_capture"
+  },
+  "install_ux": {
+    "owner": "assets/staff-app/public-device.js",
+    "legacy_remote_staff_owner": false,
+    "android": "beforeinstallprompt",
+    "ios": "browser_share_add_to_home_screen_guide",
+    "standalone_hides_install_cta": true,
+    "suggestion_cooldown_days": 14,
+    "notification_permission_separate": true
+  },
+  "origin_boundary": {
+    "same_origin_base_path_preserves_logical_app_id": true,
+    "cross_origin_requires_new_browser_origin_state": true,
+    "cross_origin_auto_storage_migration": false
+  }
+}

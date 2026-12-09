@@ -1,0 +1,57 @@
+{
+  "checkpoint": "MAINTENANCE_V4_WEB_P4_20261015",
+  "component": "public-edge",
+  "parent_version": "3.0.0-g3.6-workspace.35cx-vault-recovery-access",
+  "target_version": "3.0.0-g3.6-workspace.35cy-remote-vault-governance",
+  "status": "engineering-source-qualified-pending-real-public-host-windows-integration-and-production-sizing",
+  "public_maintenance_protocol": {
+    "major": 1,
+    "minor": 3
+  },
+  "capabilities": {
+    "vault_upload": true,
+    "vault_recovery_download": true,
+    "vault_verified_inventory": true,
+    "vault_retention_admin": true,
+    "vault_server_owned_retention": true,
+    "vault_quota_policy": true,
+    "vault_arbitrary_delete": false,
+    "decrypt_on_public": false
+  },
+  "quota": {
+    "policy_scope": "per-installation",
+    "policy_must_be_explicit": true,
+    "reservation_includes_inflight_declared_artifact_size": true,
+    "replacement_requires_headroom_until_new_backup_is_remote_verified": true,
+    "filesystem_free_space_is_an_additional_source-side_guard_not_a_host-account-quota-claim": true,
+    "blocked_state": "REMOTE_QUOTA_BLOCKED"
+  },
+  "retention": {
+    "classes": ["recent", "daily", "weekly", "monthly"],
+    "defaults_frozen": false,
+    "server_timestamp_authority": "receipt.verified_at UTC",
+    "always_keep_latest_verified": true,
+    "active_recovery_download_is_protected": true,
+    "automatic_apply_boundary": "after new artifact is REMOTE_VERIFIED",
+    "manual_apply_is_idempotent_by_retention_request_id": true,
+    "expired_backup_ids_are_tombstoned_and_cannot_be_reused": true,
+    "direct_arbitrary_delete_endpoint": false
+  },
+  "security": {
+    "retention_admin_scope_isolated": true,
+    "retention_admin_max_ttl_seconds": 3600,
+    "upload_credential_cannot_authenticate_retention_admin": true,
+    "retention_admin_credential_cannot_upload_or_recovery_read": true,
+    "credential_secret_at_rest": "sha256-only",
+    "privileged_routes_require_https_except-engineering-localhost": true
+  },
+  "explicit_non_scope": [
+    "production retention count defaults before real backup sizing/RPO measurement",
+    "real LiteSpeed/cPanel account quota enforcement",
+    "real outside-webroot storage capacity evidence",
+    "real WAN interruption and host disk-full behavior",
+    "Windows Backup Engine consumer acceptance",
+    "clean-machine restore execution",
+    "Public Maintenance Kernel independent self-update/A-B lifecycle"
+  ]
+}

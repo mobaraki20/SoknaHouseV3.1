@@ -1,0 +1,16 @@
+{
+  "checkpoint": "H336_COMMUNICATION_A09_20261014",
+  "scope": ["A09"],
+  "status": "source_mitigation_and_observability_complete_real_capacity_uat_pending",
+  "watch_policy": {
+    "max_wait_ms": 9000,
+    "poll_delay_ms": [250, 750, 1500],
+    "unchanged_reconnect_jitter_ms": [450, 1100],
+    "changed_reconnect_delay_ms": 0,
+    "hidden_page": "abort_or_stop"
+  },
+  "response_observability": ["poll_count", "elapsed_ms", "requested_wait_ms", "retry_after_ms", "reason"],
+  "synthetic_9s_snapshot_poll_model": 11,
+  "previous_h322_model": 16,
+  "real_capacity_acceptance": "pending 10/50/100 browser host load with enqueue/ACK SLO evidence"
+}

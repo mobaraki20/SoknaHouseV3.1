@@ -1,0 +1,35 @@
+{
+  "contract": "sokna-public-stable-authority-witness-v1",
+  "status": "SOURCE_ONLY_OWNER_INTEGRATION_NOT_QUALIFIED",
+  "default_enabled": false,
+  "release_attestation_requires_live_stable_commit_recheck": true,
+  "source_module": "src/Maintenance/PublicStableAuthoritySource.php",
+  "stable_commit_format": "sokna-public-installed-release-commit-v1",
+  "stable_floor_format": "sokna-public-installed-release-floor-v1",
+  "snapshot_format": "sokna-public-stable-authority-snapshot-v1",
+  "external_owner_boundary": "owner journal, monotonic floor and HMAC keys kept outside replaceable component, never in Public ZIP",
+  "runtime_config_addition": {
+    "maintenance": {
+      "release_attestation": {
+        "enabled": false,
+        "stable_authority": {
+          "owner_integration_qualified": false,
+          "commit_hmac_key_file": "",
+          "floor_hmac_key_file": ""
+        }
+      }
+    }
+  },
+  "not_proven": [
+    "Durable lifecycle commit writer and Routine/Emergency mutual lock integration",
+    "Provisioned HMAC commit and independent anti-rollback floor key lifecycle",
+    "MariaDB real environment with write races and transaction isolation",
+    "Bounded stale snapshot after a crash and permission hardening on hosted filesystems",
+    "Recovery key and monotonic trust-anchor survival across clean host restore",
+    "Real Public 35ef PHP endpoint to Windows .NET verifier paired HTTP test",
+    "Signed package to source graph and production restore UAT"
+  ],
+  "activation_allowed": false,
+  "panel_update_ready": false,
+  "for_install": false
+}

@@ -1,0 +1,21 @@
+{
+  "format": "sokna-public-shared-owner-protocol-v1",
+  "phase": "engineering-only",
+  "installable": false,
+  "default_enabled": false,
+  "requires_external_executable_owner": true,
+  "requires_independent_genesis_and_offhost_monotonic_anchor": true,
+  "required_adoption": ["routine", "emergency", "emergency_reconciliation", "recovery"],
+  "transaction_phases": ["prepared", "switching", "pending_external_verification", "committing", "recovery_required"],
+  "snapshot_publishable_phases": ["committed"],
+  "rules": {
+    "owner_stable_storage_outside_docroot": true,
+    "exclusive_mutation_lock_all_owners": true,
+    "hmac_wal": true,
+    "unproven_genesis_rejected": true,
+    "no_implicit_crash_repair": true,
+    "no_business_db_mutation": true,
+    "no_auto_key_generation": true,
+    "no_prod_deploy_without_real_db_ci": true
+  }
+}

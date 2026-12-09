@@ -1,0 +1,17 @@
+{
+  "finding": "H342-F10",
+  "status": "source_closed_r4_real_mobile_uat_pending",
+  "scope": "Staff Wi-Fi to mobile-data transport handover; no Local mutation",
+  "contract": {
+    "ready_lan_read": "healthy Public must not wait old ready-LAN timeout after network handover",
+    "ready_lan_mutation": "mutation route is revalidated with read-only Public/LAN race before any business POST",
+    "request_identity": "selected route is persisted beside the existing durable request_id so reload/result recovery does not re-wait the wrong transport",
+    "wifi_priority": "healthy LAN may win within a short ready preference window",
+    "fail_closed": "stale Public plus dead LAN emits no business mutation"
+  },
+  "budgets_ms": {
+    "ready_read_lan_preference": 140,
+    "ready_mutation_lan_preference": 100
+  },
+  "evidence": "H342_R4_MOBILE_HANDOVER_VM 6/6 PASS; Guest R3 regression 15/15 PASS"
+}

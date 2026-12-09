@@ -1,0 +1,18 @@
+{
+  "format": "sokna-h342-r2-staff-lan-race-v1",
+  "date": "2026-10-15",
+  "version": "3.0.0-g3.6-workspace.35da-h342-staff-lan-race-r2",
+  "parent_version": "3.0.0-g3.6-workspace.35cz-h342-staff-latency-r1",
+  "scope": [
+    "H342-F04"
+  ],
+  "changes": {
+    "read_route": "when LAN is configured/unknown, Public read and LAN probe+read race; fast fresh Public returns immediately; slow Public yields to healthy LAN; stale Public allows <=900ms LAN completion grace",
+    "mutation_route": "only when Public state is stale and LAN is configured/unknown, await existing bounded LAN probe before local_unavailable; same durable request_id is allocated before route resolution"
+  },
+  "non_goals": [
+    "Guest business_terminal H342-F03",
+    "P2 findings",
+    "real network acceptance"
+  ]
+}

@@ -1,0 +1,108 @@
+<?php
+declare(strict_types=1);
+namespace Sokna\PublicEdge\Backup;
+use Closure;
+use PDO;
+use RuntimeException;
+use Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage;
+/** Activation/Commit owner holds the drain and lifecycle locks. */
+final class PublicUpdateDbBackupProvider
+{
+    public function __construct(
+        private readonly PublicDatabaseWriteGate $gate,
+        private readonly PublicMaintenanceStorage $storage,
+        private readonly Closure $connection,
+        private readonly Closure $profile,
+        private readonly Closure $key,
+        private readonly int $archiveLimit=536870912,
+    ) {
+        if ($archiveLimit<1024 || $archiveLimit>536870912)
+            throw new RuntimeException('db_update_backup_limit_invalid');
+    }
+    public function drain(string $transaction, callable $work): mixed
+    {
+        return $this->gate->withDrainedWriters($transaction,$work);
+    }
+    private static function transaction(array $context): string
+    {
+        $tx=$context['transaction_id']??null;
+        if(!is_string($tx)||!preg_match('/\A[0-9]{8}-[0-9]{6}-[a-f0-9]{10}\z/',$tx))
+            throw new RuntimeException('db_update_backup_identity_invalid');
+        return $tx;
+    }
+    public function prepare(array $context): void
+    {
+        $tx=self::transaction($context);
+        $profile=($this->profile)($context);
+        if(!is_array($profile)||!is_array($profile['tables']??null)||!is_array($profile['versions']??null)
+            ||$profile['tables']===[]||$profile['versions']===[])
+            throw new RuntimeException('db_update_backup_catalog_not_qualified');
+        $pdo=($this->connection)();
+        if(!$pdo instanceof PDO||$pdo->inTransaction())throw new RuntimeException('db_update_backup_connection_invalid');
+        $key=$this->loadKey();
+        try{
+            $archive=PublicDatabaseRecovery::create($pdo,$this->storage,$tx,$key,$profile['tables'],$profile['versions'],$this->archiveLimit);
+            $dir=$this->archiveDir();
+            self::syncDir($dir);
+            self::syncDir(dirname($dir));
+            $wire=ActivationBackupReceipt::seal($dir,$context,$archive,$key);
+            self::publish($dir,$tx.'.receipt',$wire);
+        }finally{
+            if(function_exists('sodium_memzero'))sodium_memzero($key);
+        }
+    }
+    public function verify(array $context): void
+    {
+        $tx=self::transaction($context);
+        $dir=$this->archiveDir();$path=$dir.'/'.$tx.'.receipt';
+        clearstatcache(true,$path);$disk=@lstat($path);
+        if(!$disk||($disk['mode']&0170000)!==0100000||($disk['mode']&0077)!==0||$disk['size']<1||$disk['size']>8192)
+            throw new RuntimeException('db_update_backup_receipt_missing');
+        $f=@fopen($path,'rb');if(!$f)throw new RuntimeException('db_update_backup_receipt_missing');
+        try{
+            $open=fstat($f);$wire=stream_get_contents($f,8193);
+            if(!$open||$open['dev']!==$disk['dev']||$open['ino']!==$disk['ino']||!is_string($wire)||strlen($wire)!==$disk['size'])
+                throw new RuntimeException('db_update_backup_receipt_changed');
+        }finally{fclose($f);}
+        $key=$this->loadKey();
+        try{ActivationBackupReceipt::verify($dir,$context,$wire,$key);}
+        finally{if(function_exists('sodium_memzero'))sodium_memzero($key);}
+    }
+    private function archiveDir(): string
+    {
+        $dir=$this->storage->ensureBase().'/public-db-recovery-v1';
+        clearstatcache(true,$dir);
+        if(is_link($dir)||realpath($dir)!==$dir||!is_dir($dir)||(fileperms($dir)&0077)!==0)
+            throw new RuntimeException('db_update_backup_storage_invalid');
+        return $dir;
+    }
+    private function loadKey(): string
+    {
+        $key=($this->key)();
+        if(!is_string($key)||strlen($key)!==32)
+            throw new RuntimeException('db_update_backup_key_unavailable');
+        return $key;
+    }
+    private static function syncDir(string $dir): void
+    {
+        $d=@fopen($dir,'rb');if(!$d)throw new RuntimeException('db_update_backup_directory_unavailable');
+        try{if(!@fsync($d))throw new RuntimeException('db_update_backup_directory_sync_failed');}
+        finally{fclose($d);}
+    }
+    private static function publish(string $dir,string $name,string $wire): void
+    {
+        $tmp=$dir.'/'.bin2hex(random_bytes(12)).'.receipt.part';
+        $path=$dir.'/'.$name;
+        $f=@fopen($tmp,'xb');if(!$f)throw new RuntimeException('db_update_backup_receipt_create_failed');
+        try{
+            if(!chmod($tmp,0600)||fwrite($f,$wire)!==strlen($wire)||!fflush($f)||!fsync($f))
+                throw new RuntimeException('db_update_backup_receipt_write_failed');
+            fclose($f);$f=null;
+            if(!@link($tmp,$path))throw new RuntimeException('db_update_backup_receipt_exists_or_unavailable');
+            self::syncDir($dir);
+        }finally{
+            if(is_resource($f))fclose($f);
+            @unlink($tmp);
+        }
+    }
+}

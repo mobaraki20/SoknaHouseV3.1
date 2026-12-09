@@ -1,0 +1,38 @@
+{
+  "format": "sokna-pwa-experience-ui-v1",
+  "status": "engineering-source-contract",
+  "owner": "public-device.js",
+  "patterns": {
+    "install_entry": "single_app_center_in_user_menu",
+    "install_promotion": "contextual_dashboard_only_delayed_30s_cooldown_14d",
+    "chromium_install": "native_beforeinstallprompt_only",
+    "ios_install": "share_add_to_home_screen_open_as_web_app_guidance",
+    "standalone": "installed_state_visible_install_action_disabled",
+    "push": "separate_explicit_user_action",
+    "ios_push": "home_screen_web_app_required",
+    "update": "waiting_worker_user_controlled_activation_no_surprise_reload",
+    "offline": "custom_branded_honest_fallback_plus_secure_bootstrap_state",
+    "origin_transition": "surfaced_inside_app_center",
+    "accessibility": "native_dialog_focus_restore_status_text_not_color_only_touch_targets",
+    "motion": "prefers_reduced_motion_respected"
+  },
+  "anti_regression": [
+    "no_duplicate_install_or_push_ui_owner",
+    "no_forced_install_modal_on_first_load",
+    "no_notification_permission_during_install",
+    "no_automatic_reload_when_new_service_worker_waits",
+    "no_ios_safari_only_wording",
+    "no_hidden_cross_origin_transition",
+    "no_browser_default_offline_error_as_primary_fallback"
+  ],
+  "real_uat_pending": [
+    "Android Chrome native install",
+    "Samsung Internet",
+    "iOS 26 Add to Home Screen",
+    "older supported iOS",
+    "service worker update while order open",
+    "offline fallback physical device",
+    "push permission states",
+    "standalone safe-area"
+  ]
+}

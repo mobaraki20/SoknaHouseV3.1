@@ -1,0 +1,27 @@
+{
+  "checkpoint": "MAINTENANCE_V4_WEB_P2_20261015",
+  "component": "public-edge",
+  "parent": "3.0.0-g3.6-workspace.35cv-maintenance-kernel-foundation",
+  "target": "3.0.0-g3.6-workspace.35cw-remote-backup-vault-foundation",
+  "contract": "sokna-remote-backup-vault-v1",
+  "protocol": {"maintenance_control_major": 1, "maintenance_control_minor": 1},
+  "capabilities": {
+    "vault_upload": true,
+    "resumable_offset_chunking": true,
+    "per_chunk_sha256": true,
+    "final_sha256_size_verification": true,
+    "verified_receipt": true,
+    "inventory_requires_recovery_read_scope": true,
+    "recovery_download": false,
+    "retention_delete": false
+  },
+  "credential_scopes": ["vault.upload", "vault.recovery_read", "vault.retention_admin"],
+  "security": {
+    "ciphertext_only": true,
+    "credential_file_outside_release_tree": true,
+    "upload_scope_has_delete": false,
+    "artifact_direct_web_url": false,
+    "storage_fails_closed_if_inside_webroot": true
+  },
+  "qualification_boundary": "source/harness only; no real LiteSpeed/cPanel storage, request-size, WAN, quota or Windows integration claim"
+}

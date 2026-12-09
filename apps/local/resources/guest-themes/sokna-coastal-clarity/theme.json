@@ -1,0 +1,63 @@
+{
+  "format": "sokna-guest-theme-v2",
+  "engine_contract": "sokna-guest-theme-engine-v2",
+  "contract_revision": 1,
+  "theme_key": "sokna-coastal-clarity",
+  "name": "سکنا | روشنی ساحل",
+  "version": "2.0.0",
+  "description": "فهرست خوانا با دسته‌بندی خطی، رنگ‌های ساحلی و داک متصل؛ انتخاب این قالب اختیاری است.",
+  "layout": "cards",
+  "media_aspect": "4:3",
+  "composition": [
+    "campaigns",
+    "featured",
+    "catalog",
+    "more"
+  ],
+  "variants": {
+    "header": "brand-forward",
+    "category_nav": "tabs",
+    "catalog": "list",
+    "item_media": "leading",
+    "featured": "grid",
+    "campaigns": "banner",
+    "surfaces": "soft",
+    "density": "airy",
+    "detail": "editorial",
+    "action_dock": "attached",
+    "content_width": "wide",
+    "typography": "large",
+    "motion": "none"
+  },
+  "tokens": {
+    "canvas": "#E9F2EF",
+    "surface": "#FFFCF6",
+    "surface_soft": "#E1EBE7",
+    "text": "#1D2927",
+    "muted": "#52645F",
+    "border": "#C9D9D1",
+    "primary": "#0E6265",
+    "primary_contrast": "#FFFFFF",
+    "accent": "#9B533E",
+    "accent_contrast": "#FFFFFF",
+    "focus": "#0E6265",
+    "ready_bg": "#E7F0EA",
+    "ready_text": "#24533C",
+    "degraded_bg": "#FFF0D7",
+    "degraded_text": "#68440F",
+    "danger": "#A33C35",
+    "danger_contrast": "#FFFFFF",
+    "radius_md": "12px",
+    "radius_lg": "20px"
+  },
+  "editable_tokens": [
+    "canvas",
+    "surface",
+    "surface_soft",
+    "primary",
+    "accent",
+    "focus",
+    "radius_md",
+    "radius_lg"
+  ]
+}

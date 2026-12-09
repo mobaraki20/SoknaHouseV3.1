@@ -1,0 +1,3 @@
+# Defense in depth only. Setup routing is owned by the component-root
+# front controller and does not depend on this file being evaluated.
+Options -Indexes

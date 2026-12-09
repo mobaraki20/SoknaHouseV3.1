@@ -1,0 +1,12 @@
+{
+  "checkpoint": "H246_SEMANTICS_UPDATE_UI_20261012",
+  "component": "public-edge",
+  "version": "3.0.0-g3.6-workspace.35bm-semantics-update-ui",
+  "changes": [
+    "table state dimensions",
+    "hall time warning separate",
+    "single update verify success surface",
+    "disclosure chevron geometry",
+    "hall refresh standard"
+  ]
+}
