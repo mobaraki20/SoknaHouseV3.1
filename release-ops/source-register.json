@@ -270,7 +270,21 @@
           "file_count": 266,
           "migration_count": 13,
           "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
-          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6",
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+              "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "f9dd89a0c9a39a9e6d1689f4996243256954f868c2725f076f555ab688bdd57d",
+                "resources/release-identity-v1.json": "2142711d66ced97278fc79512aa44d0c59b16227b753745ea7288b249c1e914a"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
+              }
+            }
+          }
         }
       }
     }

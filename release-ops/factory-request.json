@@ -1,7 +1,23 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "public-clean",
+  "route": "public-clean-native",
   "checkpoint": "SCM-MIG-R05-SOFTWARE-ONLY-20261209",
-  "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209"
+  "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+  "producer_run_id": 48280437838,
+  "artifact_id": 16272120588,
+  "artifact_name": "SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL",
+  "artifact_sha256": "937aee60d2cd22751c8ce23c27fa4b7632ad56a682c18c0b6a3db580ee773b14",
+  "file": "PUBLIC-35JY-CLEAN-QA-NOT-INSTALL.zip",
+  "sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+  "source_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+  "migrations": 13,
+  "managed_tree": "221b795a489f937306fb6d546a7c750f12b02880497ff4f1e50ee0be8566cf88",
+  "artifact_members": {
+    "candidate/PUBLIC-35JY-CLEAN-QA-NOT-INSTALL.zip": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+    "candidate/factory-build-receipt.json": "69276413c11fb8eff2a0a62fc5d91229afcd610f49da44c18f77d2ae3a190d3f",
+    "factory-result.json": "5a0f046252b2c3df3cf8120de39bee474242482eafea2cc3b9000637dd16a34d",
+    "module-coverage.json": "ed0e71eede571562dee13b068ee0da12ec1c831882a65cec8b62325d392fe546",
+    "builder.log": "792ecf49f8383a523f39fd3dfaa15322a04ade4ea4660eda55ca828de930d56b"
+  }
 }

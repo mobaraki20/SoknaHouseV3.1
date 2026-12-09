@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-05",
+  "updated_at": "2026-12-09",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -143,6 +143,15 @@
       "sha256": "246ee20bc2e6e9ef9263056b10c87a89be70a34005432736323e9a37d7588b59",
       "status": "EXACT_QA_WEB_CLEAN_INTEGRATED_WINDOWS_PASS_NOT_INSTALL",
       "evidence": "Run 47335001742 artifact 15841152269; exact Web ZIP in Library [private evidence reference retained by management]; source 13d089067eff12902f0c880f3af0a4fed29493cb97edb764597d3adc3394ce61; SHA is Web ZIP, not outer handoff"
+    },
+    {
+      "component": "public",
+      "kind": "public-clean",
+      "short_code": "35jy",
+      "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+      "sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+      "status": "QA_STATIC_PASS_NOT_INSTALLABLE",
+      "evidence": "Destination GitHub Actions run 48280437838 artifact 16272120588; exact QA only"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",

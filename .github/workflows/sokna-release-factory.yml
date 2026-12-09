@@ -8,10 +8,38 @@ on:
       - release-ops/factory-request.json
 permissions:
   contents: read
+  actions: read
 jobs:
+  select:
+    name: Select explicit non-operational factory request
+    if: github.ref == 'refs/heads/migration/scm-mig-20261209'
+    runs-on: ubuntu-latest
+    outputs:
+      route: ${{ steps.request.outputs.route }}
+      producer_run_id: ${{ steps.request.outputs.producer_run_id }}
+      artifact_name: ${{ steps.request.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: request
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
+          assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('route='+route+'\n')
+              if route=='public-clean-native':
+                  assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
+                  assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
+                  f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
+          PY
   public-clean:
     name: Independent Public Clean source build (QA only)
-    if: github.ref == 'refs/heads/migration/scm-mig-20261209'
+    needs: select
+    if: needs.select.outputs.route == 'public-clean'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,16 +57,26 @@ jobs:
               raise SystemExit("REQUEST_SCOPE_NOT_ALLOWED")
           subprocess.run([sys.executable,"release-ops/factory.py","--route","public-clean","--checkpoint",req["checkpoint"],"--version",req["version"],"--out","out/public-clean"],check=True)
           PY
+      - name: Register actual same-run candidate with existing flat factory contract
+        run: |
+          python - <<'PY'
+          import hashlib,json,pathlib,shutil
+          p=pathlib.Path('out/public-clean');c=p/'candidate';b=json.loads((c/'factory-build-receipt.json').read_bytes());r=json.loads((p/'factory-result.json').read_bytes())
+          H=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
+          assert r['status']=='PASS_STATIC_QA_NOT_INSTALL' and r['production_authorized'] is False and b['production_authorized'] is False and b['delivery_authorized'] is False
+          name=b['clean_file'];assert pathlib.Path(name).name==name and H(c/name)==b['clean_sha256']==r['candidate_sha256']
+          shutil.copyfile(p/'factory-result.json',c/'factory-result.json')
+          shutil.copyfile(p/'module-coverage.json',c/'module-coverage.json')
+          shutil.copyfile(p/'builder.log',c/'builder-output.txt')
+          support=[{'file':n,'sha256':H(c/n)} for n in ('factory-build-receipt.json','factory-result.json','module-coverage.json','builder-output.txt')]
+          spec=dict(schema='sokna-candidate-contract-v1',component='public',producer={'run_id':'same_run','artifact':'SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'},production_authorized=False,source_authority={'approved_checkpoint':b['checkpoint'],'source_sha256':b['source_sha256'],'source_approved_for_release':False},packages=[dict(component='public',kind='public-clean',file=name,version=b['target'],sha256=b['clean_sha256'])],supporting_files=support)
+          (c/'candidate-contract.json').write_text(json.dumps(spec,sort_keys=True,indent=2)+'\n')
+          PY
       - name: Preserve exact candidate and builder receipt (not installation)
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL
-          path: |
-            out/public-clean/candidate/
-            out/public-clean/factory-result.json
-            out/public-clean/module-coverage.json
-            out/public-clean/builder.log
+          path: out/public-clean/candidate/
           if-no-files-found: error
       - name: Preserve failure diagnostics
         if: failure()
@@ -50,9 +88,35 @@ jobs:
             out/public-clean/module-coverage.json
             out/public-clean/builder.log
           if-no-files-found: warn
+  candidate-admission:
+    name: Existing central gate for original same-run Public candidate
+    needs: [select, public-clean]
+    if: needs.select.outputs.route == 'public-clean' && needs.public-clean.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL
+          path: out/exact
+      - name: Existing formal exact-byte QA admission (never operator authorization)
+        run: |
+          python release-ops/candidate_admission.py --contract out/exact/candidate-contract.json --artifact-dir out/exact --producer-run-id "$GITHUB_RUN_ID" --artifact-name SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL --factory-run-id "$GITHUB_RUN_ID" --report out/admission.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-UNIFIED-FACTORY-CANDIDATE-DECISION-ONLY
+          path: out/admission.json
+          if-no-files-found: warn
   g7:
     name: Independent G7 with pinned Prerequisites input
-    if: github.ref == 'refs/heads/migration/scm-mig-20261209'
+    needs: select
+    if: needs.select.outputs.route == 'g7' || needs.select.outputs.route == 'public-clean'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,4 +133,82 @@ jobs:
         with:
           name: SOKNA-G7-MIGRATION-STATIC-RECEIPT
           path: out/g7/factory-result.json
+          if-no-files-found: warn
+  native-public-clean:
+    name: Exact Public Clean native empty-install and pairing QA
+    needs: select
+    if: needs.select.outputs.route == 'public-clean-native'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      db:
+        image: mariadb:11.4.12
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify original artifact metadata without rebuilding or republishing
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os,pathlib,re,urllib.request
+          q=json.loads(pathlib.Path('release-ops/factory-request.json').read_bytes())
+          assert q['route']=='public-clean-native' and q['production_authorized'] is False and re.fullmatch(r'[1-9][0-9]{0,18}',str(q['artifact_id']))
+          url='https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts/'+str(q['artifact_id'])
+          r=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['GH_READ_TOKEN'],'Accept':'application/vnd.github+json'})
+          with urllib.request.urlopen(r,timeout=30) as f:d=json.load(f)
+          assert d['id']==q['artifact_id'] and d['name']==q['artifact_name'] and d['expired'] is False and d['workflow_run']['id']==q['producer_run_id'] and d['digest']=='sha256:'+q['artifact_sha256']
+          print('PASS original same-repository artifact metadata identity')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.select.outputs.artifact_name }}
+          run-id: ${{ needs.select.outputs.producer_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/downloaded
+      - name: Verify exact original bytes and source-to-candidate through unchanged gate
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,pathlib,shutil,subprocess,sys
+          P=pathlib.Path;H=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          q=json.loads(P('release-ops/factory-request.json').read_bytes());r=P(os.environ['RUNNER_TEMP']);a=r/'downloaded'
+          paths={p.relative_to(a).as_posix() for p in a.rglob('*') if p.is_file()}
+          assert paths==set(q['artifact_members'])
+          for name,digest in q['artifact_members'].items():
+              p=a/name;assert p.is_file() and not p.is_symlink() and H(p)==digest
+          b=json.loads((a/'candidate/factory-build-receipt.json').read_bytes());f=json.loads((a/'factory-result.json').read_bytes())
+          assert b['status']=='REGISTERED_SOURCE_CLEAN_QA_ONLY' and b['production_authorized'] is False and b['delivery_authorized'] is False and b['checkpoint']==q['checkpoint'] and b['target']==q['version'] and b['source_sha256']==q['source_sha256'] and b['clean_sha256']==q['sha256'] and b['migrations']==q['migrations'] and b['tree']==q['managed_tree']
+          assert f['status']=='PASS_STATIC_QA_NOT_INSTALL' and f['candidate_sha256']==q['sha256'] and f['production_authorized'] is False
+          c=r/'exact-public';c.mkdir();name=q['file'];assert P(name).name==name;shutil.copyfile(a/'candidate'/name,c/name)
+          assert H(c/name)==q['sha256']
+          subprocess.run([sys.executable,'release-ops/export_source.py','--repo','.', '--component','public','--out',str(r/'source')],check=True)
+          active=json.loads(P('release-ops/active-source.json').read_bytes());assert active['active_checkpoint']==q['checkpoint']
+          src=r/'source'/active['components']['public']['file'];assert H(src)==q['source_sha256']
+          subprocess.run([sys.executable,'release-ops/source_gate.py','--source',str(src),'--checkpoint',q['checkpoint'],'--component','public','--candidate',str(c/name),'--route','public-root-clean','--require-output-ready','--report',str(r/'source-to-candidate.json')],check=True)
+          (r/'clean-input.json').write_text(json.dumps({'file':name,'sha256':q['sha256'],'version':q['version'],'migrations':q['migrations']}))
+          PY
+      - name: Install disposable native PHP 8.3 dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-zip php8.3-mbstring
+      - name: Run original native root install, pairing and lease test unchanged
+        run: python release-ops/tests/public_clean_native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PUBLIC-CLEAN-MIGRATION-NATIVE-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/source-to-candidate.json
+            ${{ runner.temp }}/clean-acceptance.json
           if-no-files-found: warn
