@@ -1,0 +1,161 @@
+{
+  "format": "sokna-release-version-ledger-v1",
+  "updated_at": "2026-12-05",
+  "historical_complete": false,
+  "scope": "publication-only; never infer installed version from this register",
+  "quarantined_short_versions": [
+    "35gg"
+  ],
+  "released": [],
+  "instructions": "Add only immutable, actually approved component/kind/short_code/version/sha256 records with source evidence. Do not seed from filenames, branches or a successful source-only CI. Historical backfill remains NOT_PROVEN.",
+  "observed": [
+    {
+      "component": "local",
+      "kind": "local-update",
+      "short_code": "231fa",
+      "version": "3.0.0-g6.2-workspace.231fa-r201-cash-refund-cancel-canary",
+      "sha256": "911ea673dc1863bee3ce372dbc692602aa3a32439d2fc9ccba69dc2a6c243897",
+      "status": "EXACT_GITHUB_ARCHIVE_STATIC_ONLY",
+      "evidence": "GitHub Actions run 43491934082"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35ht",
+      "version": "3.0.0-g3.6-workspace.35ht-r171-cumulative-staff-expenses-uat",
+      "sha256": "ea1d2f7d90242d5b45fe232da7ff5510f03ee55c835e2dabe5f61980430be157",
+      "status": "EXACT_GITHUB_ARCHIVE_STATIC_FAIL",
+      "evidence": "GitHub Actions run 43205002445"
+    },
+    {
+      "component": "local",
+      "kind": "local-legacy-update",
+      "short_code": "231fc",
+      "version": "3.0.0-g6.2-workspace.231fc-r233-qa",
+      "sha256": "45caa57d8751635fec2038ef8c40cdda0d4e4c494a2e8061948ffa4dbf1da31e",
+      "status": "REPORTED_QA_ONLY_NOT_INSTALLABLE",
+      "evidence": "Library R233-PRE-RELEASE-CHECKSUMS-AND-GATES.json"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35hz",
+      "version": "3.0.0-g3.6-workspace.35hz-r233-qa",
+      "sha256": "af84a51983f66adfb1440a9a6824f3c76ed1a305ddecbe611bd6e6bb493daf39",
+      "status": "REPORTED_QA_ONLY_NOT_INSTALLABLE",
+      "evidence": "Library R233-PRE-RELEASE-CHECKSUMS-AND-GATES.json"
+    },
+    {
+      "component": "public",
+      "kind": "public-clean",
+      "short_code": "35hz",
+      "version": "3.0.0-g3.6-workspace.35hz-r233-qa",
+      "sha256": "8942185c2aa788ecfd35fb6007de9fdcef94145e8d688b4d2a3f8415b6df8b8d",
+      "status": "REPORTED_QA_ONLY_NOT_INSTALLABLE",
+      "evidence": "Library R233-PRE-RELEASE-CHECKSUMS-AND-GATES.json"
+    },
+    {
+      "component": "local",
+      "kind": "local-update",
+      "short_code": "231fg",
+      "version": "3.0.0-g6.2-workspace.231fg-r262-public-move-qa",
+      "sha256": "3d12ea375a307e58c8e36b2036a4fea9dec9ef05330f4a046234102c32164b8c",
+      "status": "QA_NATIVE_WINDOWS_PASS_HOST_UNACCEPTED",
+      "evidence": "https://github.com/mobaraki20/SoknaCafeV3/actions/runs/43834210936"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35id",
+      "version": "3.0.0-g3.6-workspace.35id-r262-public-move",
+      "sha256": "5aef4cd781fbd450d3e454f324e294da6f4180bfe1e5eb1871cb4818dc20c93a",
+      "status": "QA_EXISTING_DB_UPGRADE_PASS_HOST_UNACCEPTED",
+      "evidence": "https://github.com/mobaraki20/SoknaCafeV3/actions/runs/43835146004"
+    },
+    {
+      "component": "public",
+      "kind": "public-clean",
+      "short_code": "35id",
+      "version": "3.0.0-g3.6-workspace.35id-r262-public-move",
+      "sha256": "37242dabf6893bfc4bf26e8233485802c197ea8b742ae264b8aed9e0971f0d21",
+      "status": "QA_R263_SELFCONTAINED_CLEAN_HOST_UNACCEPTED",
+      "evidence": "https://github.com/mobaraki20/SoknaCafeV3/actions/runs/43837950540"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35if",
+      "version": "3.0.0-g3.6-workspace.35if-r265-emergency-schema-bridge",
+      "sha256": "692aa40939d788aea56efa4e3b62c46a568da0ce5c508cc87844aa63366b8892",
+      "status": "EXTERNAL_R268_QA_ONLY_NOT_UNIFIED_FACTORY_HOST_UNACCEPTED",
+      "evidence": "https://github.com/mobaraki20/SoknaCafeV3/actions/runs/44025587468"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35ig",
+      "version": "3.0.0-g3.6-workspace.35ig-r266-public-move-schema-recovery",
+      "sha256": "b6d4d2236ab3da126a4070d75802a9cac6719c139a188808d1712b8c1827bd35",
+      "status": "EXTERNAL_R268_QA_ONLY_NOT_UNIFIED_FACTORY_HOST_UNACCEPTED",
+      "evidence": "https://github.com/mobaraki20/SoknaCafeV3/actions/runs/44025587468"
+    },
+    {
+      "component": "public",
+      "kind": "public-clean",
+      "short_code": "35jv",
+      "version": "3.0.0-g3.6-workspace.35jv-cumulative-qa-20261204",
+      "sha256": "8c924c9a05126068c695cfff9dd4ea33e999cefc998a8b263b204073f8a4b4d9",
+      "status": "EXACT_QA_NATIVE_PASS_NOT_INSTALL",
+      "evidence": "Factory 47235651965; native 47214938672; Library [private evidence reference retained by management]; source 61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35jv",
+      "version": "3.0.0-g3.6-workspace.35jv-cumulative-qa-20261204",
+      "sha256": "ec09f988aedf44de03b190d539e7d7322ffda7c7fbcd2c1da654f4442d5597ab",
+      "status": "EXACT_QA_FIXTURE_DUAL_ROUTE_PASS_NOT_INSTALL",
+      "evidence": "Factory 47235651965; exact fixture 47217619204; Library [private evidence reference retained by management]; source 61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d"
+    },
+    {
+      "component": "public",
+      "kind": "public-clean",
+      "short_code": "35jw",
+      "version": "3.0.0-g3.6-workspace.35jw-controlled-operator-20261205",
+      "sha256": "5ef2a8395aae5a1529008a1bfd8edb502dcc8e7b6138d794b140a83d75a5fc3b",
+      "status": "CONTROLLED_CANDIDATE_EXACT_FACTORY_AND_NATIVE_CLEAN_PASS_DELIVERY_BLOCKED",
+      "evidence": "Run 47444206301 artifact 15899067121; exact native receipt 15897544031; active source 61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "35jw",
+      "version": "3.0.0-g3.6-workspace.35jw-controlled-operator-20261205",
+      "sha256": "6680fd854b5e2686611d5f209b03b775fa4ca1d94238ab42d8fd686fff0683c9",
+      "status": "CONTROLLED_CANDIDATE_EXACT_FACTORY_AND_DUAL_FIXTURE_PASS_DELIVERY_BLOCKED",
+      "evidence": "Run 47444206301 artifact 15899067121; 47444519754 artifacts 15899033136,15897888981; exact 35jt fixture only; source 61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d"
+    },
+    {
+      "component": "local",
+      "kind": "local-clean",
+      "short_code": "231hg",
+      "version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+      "sha256": "246ee20bc2e6e9ef9263056b10c87a89be70a34005432736323e9a37d7588b59",
+      "status": "EXACT_QA_WEB_CLEAN_INTEGRATED_WINDOWS_PASS_NOT_INSTALL",
+      "evidence": "Run 47335001742 artifact 15841152269; exact Web ZIP in Library [private evidence reference retained by management]; source 13d089067eff12902f0c880f3af0a4fed29493cb97edb764597d3adc3394ce61; SHA is Web ZIP, not outer handoff"
+    }
+  ],
+  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
+  "rejected": [
+    {
+      "component": "public",
+      "kind": "public-clean",
+      "short_code": "35id",
+      "version": "3.0.0-g3.6-workspace.35id-r262-public-move",
+      "sha256": "156ddccf01e0755c2d94a6a88442523c02d1e6a63e815089be30a1e50f56616e",
+      "reason": "R262_244_FILE_INCOMPLETE_CLEAN_MISSING_FIVE_REQUIRED_BOOTSTRAP_DEPENDENCIES",
+      "corrected_by_sha256": "37242dabf6893bfc4bf26e8233485802c197ea8b742ae264b8aed9e0971f0d21",
+      "evidence": "https://github.com/mobaraki20/SoknaCafeV3/actions/runs/43837950540"
+    }
+  ]
+}

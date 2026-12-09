@@ -1,0 +1,241 @@
+{
+  "format": "sokna-release-source-register-v1",
+  "note": "Checkpoint pins only, not auto-latest. Confirm current WORKING pointer and owner approval for every later release. Raw source archives are not installable.",
+  "checkpoints": {
+    "R233-20261115": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "[historical R233 authority reference retained by management]",
+      "sources": {
+        "local": {
+          "file": "SOKNA-R233-LOCAL-FULL-CUMULATIVE-WORKING-SOURCE-NOT-INSTALLABLE.zip",
+          "library_path": "/Cafe/SOKNA-Workspace/WORKING/20261115-R233-RIAL-PUBLIC-ACCOUNT/SOKNA-R233-LOCAL-FULL-CUMULATIVE-WORKING-SOURCE-NOT-INSTALLABLE.zip",
+          "zip_sha256": "783bdde1ecd7bad4e8043d8591b52a2e628b99bc6cd32b2247c4786c5eba7a2d",
+          "source_tree_sha256": "f8d6bce01b2cee08b290a361c6759c24af6122ac99c39c1dc65e2bc0d5b60d0f",
+          "file_count": 593,
+          "original_version": "3.0.0-g6.2-workspace.231fb-r204-ux-zero-empty-canary",
+          "migration_count": 81
+        },
+        "public": {
+          "file": "SOKNA-R233-PUBLIC-FULL-CUMULATIVE-WORKING-SOURCE-NOT-INSTALLABLE.zip",
+          "library_path": "/Cafe/SOKNA-Workspace/WORKING/20261115-R233-RIAL-PUBLIC-ACCOUNT/SOKNA-R233-PUBLIC-FULL-CUMULATIVE-WORKING-SOURCE-NOT-INSTALLABLE.zip",
+          "zip_sha256": "8d89b156b3efcd380763d907796a9c6914f9ec2c27f40c1a61d04ffb6dc4ca7b",
+          "source_tree_sha256": "ecb2915c599ba57ed2695fb89b8907046294f797c303f3bb19d6b27b5c84f7d0",
+          "file_count": 233,
+          "original_version": "3.0.0-g3.6-workspace.35hy-r204-farsi-description-canary",
+          "migration_count": 8
+        }
+      }
+    },
+    "35jv-recovered-source-20261204": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Library [private evidence reference retained by management] — recovered immutable QA reference; NOT active, NOT approved for release",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "sources": {
+        "public": {
+          "file": "SOKNA-PUBLIC-35JV-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "library_path": "/SoknaCafeV3/SOKNA-PUBLIC-35JV-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "zip_sha256": "61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d",
+          "source_tree_sha256": "86ce657eb02a47814f305d899135352c86ecff837d9e325d66db753e89a43401",
+          "file_count": 267,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "migration_count": 13,
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "8c924c9a05126068c695cfff9dd4ea33e999cefc998a8b263b204073f8a4b4d9",
+              "version": "3.0.0-g3.6-workspace.35jv-cumulative-qa-20261204",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "c6d694ab3510ff7a843b64471ed08698cc793116db566543dbaab298a11028ef",
+                "resources/build-provenance.json": "59ee85c029f69009b74efa0650383e1fed84deeda85152df67461d25866d2de7",
+                "resources/release-identity-v1.json": "b165355fb3927aa70dfa87f8b963756b977f6f95cf56544dacdc62c2f3d27ab3"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "6cdae2445f1690fd7526baf9b2b933d55ee6387d696099f25ccdafd6d3f575a6"
+              }
+            },
+            "public-update": {
+              "package_sha256": "ec09f988aedf44de03b190d539e7d7322ffda7c7fbcd2c1da654f4442d5597ab",
+              "version": "3.0.0-g3.6-workspace.35jv-cumulative-qa-20261204",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "c6d694ab3510ff7a843b64471ed08698cc793116db566543dbaab298a11028ef",
+                "resources/build-provenance.json": "59ee85c029f69009b74efa0650383e1fed84deeda85152df67461d25866d2de7",
+                "resources/release-identity-v1.json": "b165355fb3927aa70dfa87f8b963756b977f6f95cf56544dacdc62c2f3d27ab3"
+              },
+              "generated": {}
+            }
+          }
+        }
+      }
+    },
+    "231hg-recovered-source-20261204": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Library [private evidence reference retained by management] — recovered immutable 627-file QA reference from factory source-pins SHA256 21d3648a3e4d350642426161e296db07b81f6ba748bbe98635bc5becc9231e9b; NOT active, NOT approved for release",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-231HG-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "library_path": "/SoknaCafeV3/SOKNA-LOCAL-231HG-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "zip_sha256": "13d089067eff12902f0c880f3af0a4fed29493cb97edb764597d3adc3394ce61",
+          "source_tree_sha256": "a06c01a942f66bc5b4b1a098e45ef20b56c37523102fffd7c1f016d3408d25f9",
+          "file_count": 627,
+          "original_version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+          "migration_count": 94,
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "a310b2f8dfec073ef82b80af8b0133d9d8e96aaf35ace2600fc1498fe7d89f22",
+              "web_sha256": "246ee20bc2e6e9ef9263056b10c87a89be70a34005432736323e9a37d7588b59",
+              "version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+              "source_pins_sha256": "21d3648a3e4d350642426161e296db07b81f6ba748bbe98635bc5becc9231e9b",
+              "generated": {
+                "resources/build-provenance.json": "05f3a840453c75e292257fc6f2a79ae396a9025a8ca5dbd9aacea15c02310e6c",
+                "resources/release-identity-v1.json": "7d2d5a0ade97907802e4550c29922509602b456b6808bae8a4d73bbf18ed6221"
+              }
+            }
+          }
+        }
+      }
+    },
+    "231hg-35jv-recovered-joint-qa-20261205": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner explicitly approved this exact joint source checkpoint for official read-only Source Intake only on 2026-12-05; no release or installation authorization. Cumulative Library [private evidence reference retained by management]; exact source replay run 47440773253 artifact 15898490323; durable Library copy [private evidence reference retained by management]. General source release approval remains false.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-231HG-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "library_path": "/SoknaCafeV3/SOKNA-LOCAL-231HG-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "zip_sha256": "13d089067eff12902f0c880f3af0a4fed29493cb97edb764597d3adc3394ce61",
+          "source_tree_sha256": "a06c01a942f66bc5b4b1a098e45ef20b56c37523102fffd7c1f016d3408d25f9",
+          "file_count": 627,
+          "original_version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+          "migration_count": 94,
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "a310b2f8dfec073ef82b80af8b0133d9d8e96aaf35ace2600fc1498fe7d89f22",
+              "web_sha256": "246ee20bc2e6e9ef9263056b10c87a89be70a34005432736323e9a37d7588b59",
+              "version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+              "source_pins_sha256": "21d3648a3e4d350642426161e296db07b81f6ba748bbe98635bc5becc9231e9b",
+              "generated": {
+                "resources/build-provenance.json": "05f3a840453c75e292257fc6f2a79ae396a9025a8ca5dbd9aacea15c02310e6c",
+                "resources/release-identity-v1.json": "7d2d5a0ade97907802e4550c29922509602b456b6808bae8a4d73bbf18ed6221"
+              }
+            }
+          }
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-35JV-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "library_path": "/SoknaCafeV3/SOKNA-PUBLIC-35JV-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "zip_sha256": "61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d",
+          "source_tree_sha256": "86ce657eb02a47814f305d899135352c86ecff837d9e325d66db753e89a43401",
+          "file_count": 267,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "migration_count": 13,
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "8c924c9a05126068c695cfff9dd4ea33e999cefc998a8b263b204073f8a4b4d9",
+              "version": "3.0.0-g3.6-workspace.35jv-cumulative-qa-20261204",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "c6d694ab3510ff7a843b64471ed08698cc793116db566543dbaab298a11028ef",
+                "resources/build-provenance.json": "59ee85c029f69009b74efa0650383e1fed84deeda85152df67461d25866d2de7",
+                "resources/release-identity-v1.json": "b165355fb3927aa70dfa87f8b963756b977f6f95cf56544dacdc62c2f3d27ab3"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "6cdae2445f1690fd7526baf9b2b933d55ee6387d696099f25ccdafd6d3f575a6"
+              }
+            },
+            "public-update": {
+              "package_sha256": "ec09f988aedf44de03b190d539e7d7322ffda7c7fbcd2c1da654f4442d5597ab",
+              "version": "3.0.0-g3.6-workspace.35jv-cumulative-qa-20261204",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "c6d694ab3510ff7a843b64471ed08698cc793116db566543dbaab298a11028ef",
+                "resources/build-provenance.json": "59ee85c029f69009b74efa0650383e1fed84deeda85152df67461d25866d2de7",
+                "resources/release-identity-v1.json": "b165355fb3927aa70dfa87f8b963756b977f6f95cf56544dacdc62c2f3d27ab3"
+              },
+              "generated": {}
+            }
+          }
+        }
+      }
+    },
+    "35jw-public-controlled-candidate-20261205": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Candidate-specific exact metadata projection of the SAME active Public source in 231hg-35jv-recovered-joint-qa-20261205. Not a new source authority or active checkpoint. Actual producer run 47444206301 artifact 15899067121; native Clean receipt 15897544031 and exact fixture dual-route run 47444519754. General source approval, delivery and production authorization remain false.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "sources": {
+        "public": {
+          "file": "SOKNA-PUBLIC-35JV-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "library_path": "/SoknaCafeV3/SOKNA-PUBLIC-35JV-RECOVERED-CUMULATIVE-SOURCE-NOT-INSTALL.zip",
+          "zip_sha256": "61aaf66b1cdcd28ef2d336c9f9a872fac93803d02e0fe5a9ed07b97c5bfced6d",
+          "source_tree_sha256": "86ce657eb02a47814f305d899135352c86ecff837d9e325d66db753e89a43401",
+          "file_count": 267,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "migration_count": 13,
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "5ef2a8395aae5a1529008a1bfd8edb502dcc8e7b6138d794b140a83d75a5fc3b",
+              "version": "3.0.0-g3.6-workspace.35jw-controlled-operator-20261205",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "c6d694ab3510ff7a843b64471ed08698cc793116db566543dbaab298a11028ef",
+                "resources/build-provenance.json": "03a22a2a8c2de07f759d0026288a07cb1d412115de49f55b17a8207f308a18cd",
+                "resources/release-identity-v1.json": "55c0fbc7284818a5c671d9c2af164a225c29d8f1f9dc7ae7c15c8ce72a53a59d"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "d3e73e39a2c8612b070d48bb8446ffe48f5213cffbf4f1c82ff6f89253660874"
+              }
+            },
+            "public-update": {
+              "package_sha256": "6680fd854b5e2686611d5f209b03b775fa4ca1d94238ab42d8fd686fff0683c9",
+              "version": "3.0.0-g3.6-workspace.35jw-controlled-operator-20261205",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "c6d694ab3510ff7a843b64471ed08698cc793116db566543dbaab298a11028ef",
+                "resources/build-provenance.json": "03a22a2a8c2de07f759d0026288a07cb1d412115de49f55b17a8207f308a18cd",
+                "resources/release-identity-v1.json": "55c0fbc7284818a5c671d9c2af164a225c29d8f1f9dc7ae7c15c8ce72a53a59d"
+              },
+              "generated": {}
+            }
+          }
+        }
+      }
+    },
+    "231hh-35jx-n06-correction-qa-20261207": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Exact owner-authorized bounded N06 source revision. 2026-12-07 owner approved the corrected Public source and exact 35jx candidate for continuation of the formal controlled Public Clean handoff under the accepted v97 Method A and v99 evidence. Scope does not extend to Local operator delivery, installed baseline qualification, production source approval, destination installation, public/stable release, or bypass of any admission control. Original source producer Run 47892289451 Artifact 16092707338; durable corrected joint source Library [private evidence reference retained by management], joint ZIP SHA256 d25ca15376062d7c9734e604c5c8a2011b4c4301eca4b5647eb0b83764fb0792. Source register only; active-source pointer not changed; existing update evidence remains separately pinned.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-N06-CORRECTED-CUMULATIVE-SOURCE-QA-ONLY.zip",
+          "zip_sha256": "c50d52cda6d0cf3ab5c988d776771a30f0d1f6a3d4c3357b542bee1ba6096084",
+          "source_tree_sha256": "c980fcc979478047725898fff2891605378785a165cc265fd647c4a9166ecc25",
+          "file_count": 627,
+          "original_version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+          "migration_count": 94
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-N06-CORRECTED-CUMULATIVE-SOURCE-QA-ONLY.zip",
+          "zip_sha256": "80016b553e7ca226d099d919e516669845d055f47195b0b7f1132ad54b3bdbfa",
+          "source_tree_sha256": "936e7d484bcc9f85f2f661314cc18dd448c06fac20c5060e82c5b21376850bcf",
+          "file_count": 267,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "migration_count": 13,
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+              "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "40ea7469282ab4a2ccaade79d120a6736b3798ca1217dd40ca4b42ec95c18d1f",
+                "resources/release-identity-v1.json": "9c17392c6c40295fbdd2118d0a72326cc86a570595e4deb4ad5ae026d7dc449b"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "14a5035cefc222c1f33e3508a9d4b15cceef62b06bb40e83f0b49456c44a4b89"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
