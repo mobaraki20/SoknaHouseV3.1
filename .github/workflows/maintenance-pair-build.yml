@@ -39,12 +39,13 @@ jobs:
           foreach ($component in @('Supervisor','UpdateEngine')) {
             $project = "windows/maintenance/src/Sokna.Maintenance.$component/Sokna.Maintenance.$component.csproj"
             $output = Join-Path $env:RUNNER_TEMP "maintenance-publish-$component"
-            dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $output
+            dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=None -p:DebugSymbols=false -o $output
             if ($LASTEXITCODE -ne 0) { throw "Publish failed for $component" }
             $name = "SoknaMaintenance$component.exe"
             $binary = Join-Path $output $name
             if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Missing $name" }
             $ver = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary)
+            Write-Host "Binary $name FileVersion=$($ver.FileVersion) ProductVersion=$($ver.ProductVersion)"
             if ($ver.FileVersion -ne '0.3.30.0' -or $ver.ProductVersion -ne '0.3.30') { throw "Wrong version for $name" }
             Copy-Item -LiteralPath $binary -Destination $root
             $files += [ordered]@{file=$name;version=$ver.ProductVersion;bytes=(Get-Item -LiteralPath $binary).Length;sha256=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()}
