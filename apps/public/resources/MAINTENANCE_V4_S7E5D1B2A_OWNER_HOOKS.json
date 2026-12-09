@@ -1,0 +1,17 @@
+{
+  "format": "sokna-public-shared-owner-hook-boundary-v1",
+  "checkpoint": "F1-S7E5D1B2A",
+  "status": "source-only-negative-gate-not-installable",
+  "adoption": {
+    "routine_runtime_wired": false,
+    "emergency_runtime_wired": false,
+    "stable_external_owner_provisioned": false,
+    "owner_commit_writer_qualified": false,
+    "owner_recovery_qualified": false,
+    "real_mariadb_tested": false,
+    "panel_update_ready": false,
+    "for_install": false
+  },
+  "intent": "Constructor-injected callable provides only begin/switching/pending test seams. When injected, routine commit and recovery plus emergency rollback/repair and reconciliation are denied, until an independently privileged installed-release commit owner and safe recovery are validated. No production bootstrap injection.",
+  "irreducible_risk": "Callback acknowledgment is NOT a durable signed release commit or mutually authenticated stable OS process. Routine/Emergency can still follow legacy paths when no hook is injected; not an operational integrated release."
+}

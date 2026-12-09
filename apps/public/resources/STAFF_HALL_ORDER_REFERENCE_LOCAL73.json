@@ -1,0 +1,51 @@
+{
+  "schema": "sokna-public-staff-reference-v1",
+  "date": "2026-10-04",
+  "public_version": "3.0.0-g3.6-workspace.29-remote-hall-order",
+  "local_reference": {
+    "version": "3.0.0-g6.2-workspace.73-shell-navigation",
+    "mode": "read_only_temporary",
+    "files": [
+      {
+        "path": "public/operator/index.php",
+        "sha256": "ff068e1c692db6e10061d27a87d7a980d3582883e3f1c6c9e91486acebc56873",
+        "bytes": 4584
+      },
+      {
+        "path": "public/assets/operator-workspace.js",
+        "sha256": "6f9e5642eb88d684ff03bfb6901d70661d25aef74ce870a35c89605df6401a9e",
+        "bytes": 26559
+      },
+      {
+        "path": "public/staff/index.php",
+        "sha256": "c49ec589cfc0a02d4465e63be0c8e27975723a40f59a8fb4b862ccc6784053e5",
+        "bytes": 846
+      },
+      {
+        "path": "public/assets/order-draft-workspace.js",
+        "sha256": "373dffb7e3312447bd41a5c21b9834ca57851c37bcc5c97871403b4aac6b1bc3",
+        "bytes": 20799
+      },
+      {
+        "path": "public/assets/ui-dialogs.js",
+        "sha256": "f56559d52736b52b736beda16e298ac25d451305c4e587fc19c808f6f2378f68",
+        "bytes": 8887
+      },
+      {
+        "path": "public/assets/product-ui.css",
+        "sha256": "613fb81e93264db6b7e6ecccac845e7cd14c26e770a3ecd48cfcd7e94d7bdb19",
+        "bytes": 247251
+      }
+    ]
+  },
+  "scope": [
+    "hall_tables",
+    "table_account_bounded",
+    "order_workspace"
+  ],
+  "known_local_dependencies": [
+    "HALL-01_itemized_table_account",
+    "HALL-02_readonly_hall_roster"
+  ],
+  "architecture": "Public consumes bounded projections and existing relay contracts; Local remains business authority."
+}

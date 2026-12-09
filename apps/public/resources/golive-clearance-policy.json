@@ -1,0 +1,30 @@
+{
+  "actions": {
+    "auth_login_throttle": "CLEAR",
+    "auth_projections": "PRESERVE",
+    "auth_security_audit": "PRESERVE",
+    "auth_snapshot_watermarks": "PRESERVE",
+    "deferred_work": "CLEAR",
+    "guest_active_revisions": "PRESERVE",
+    "guest_availability_state": "CLEAR",
+    "guest_publish_revisions": "PRESERVE",
+    "installation_authority_reenrollments": "PRESERVE",
+    "installation_heartbeats": "CLEAR",
+    "installation_pairing_secrets": "PRESERVE",
+    "installation_takeovers": "PRESERVE",
+    "installations": "PRESERVE",
+    "public_emergency_audit": "PRESERVE",
+    "public_sessions": "CLEAR",
+    "public_user_ui_preferences": "PRESERVE",
+    "realtime_requests": "CLEAR",
+    "remote_projection_cursors": "CLEAR",
+    "remote_projection_events": "CLEAR",
+    "remote_projection_model_cursors": "CLEAR",
+    "remote_read_models": "CLEAR",
+    "request_nonces": "CLEAR",
+    "schema_migrations": "PRESERVE"
+  },
+  "baseline": "R159/35hp",
+  "format": "sokna-golive-cleanup-v1",
+  "surface": "public"
+}

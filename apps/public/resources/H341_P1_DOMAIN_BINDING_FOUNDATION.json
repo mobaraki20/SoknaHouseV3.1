@@ -1,0 +1,19 @@
+{
+  "format": "sokna-h341-p1-domain-binding-foundation-v1",
+  "date": "2026-10-14",
+  "status": "engineering-source-candidate",
+  "decision": "domain identity is configuration, not source code",
+  "changes": [
+    "central DeploymentIdentity owner for configured base_url/base_path",
+    "health exposes deployment binding coherence without trusting Host headers",
+    "Guest/Staff/HttpKernel consume central configured base_path",
+    "removed hard-coded sokna.local browser fallback"
+  ],
+  "non_goals": [
+    "no live config mutation",
+    "no origin rebind workflow yet",
+    "no LAN topology rewrite yet",
+    "no real host installation"
+  ],
+  "version": "3.0.0-g3.6-workspace.35cq-domain-binding-foundation"
+}

@@ -1,0 +1,22 @@
+{
+  "component": "public-edge",
+  "date": "2026-10-15",
+  "format": "sokna-h342-r5-stabilization-v1",
+  "notes": [
+    "No DB migration",
+    "No Windows mutation",
+    "Business writes are not deliberately raced across LAN and Public",
+    "Guest JS is mirrored byte-identically with Local"
+  ],
+  "parent": "3.0.0-g3.6-workspace.35dc-h342-mobile-handover-r4",
+  "scope": [
+    "notification_deep_link_public_mapping",
+    "push_click_public_route_compatibility",
+    "health_signal_semantics",
+    "terminal_probe_preservation",
+    "unresolved_failure_semantics",
+    "staff_public_watch_backoff",
+    "guest_edit_cancel_durable_recovery",
+    "guest_waiter_tab_close_recovery"
+  ]
+}

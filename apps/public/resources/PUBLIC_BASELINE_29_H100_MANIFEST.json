@@ -1,0 +1,582 @@
+{
+  "format": "sokna-public-h100-baseline-v1",
+  "version": "3.0.0-g3.6-workspace.29-remote-hall-order",
+  "qualified_source_sha256": "60742889924f6091987ad54aab9d0e120633be75860af437cb3834699958c9e2",
+  "files": [
+    {
+      "path": ".htaccess",
+      "sha256": "b967012386301c964afbaf58ca1dd2b1d213d534d970ccb58164e1b90bae666f",
+      "size": 1278
+    },
+    {
+      "path": "Q3_P1_DEV26_EXPERIENCE_CONTRACT.json",
+      "sha256": "2997ea35a0b59ada495be83acd96e3c877f818068bc8b6906a285b58ef6bb9c9",
+      "size": 1567
+    },
+    {
+      "path": "Q3_P1_DEV26_VISUAL_CONTRACT.json",
+      "sha256": "2075fd9635255bafa134a67e7105375738f9c63da6bdc996252446380aea44e2",
+      "size": 945
+    },
+    {
+      "path": "README.md",
+      "sha256": "8072b88b3406616c0c7446929b10915d8e289e0abba3178824b832f07b8b76f4",
+      "size": 9945
+    },
+    {
+      "path": "VERSION.txt",
+      "sha256": "6551383c8cd436a0cd973a12786558d2a51e457c2e821e8df051010b6e796ac9",
+      "size": 42
+    },
+    {
+      "path": "assets/brand/Sokna-AppIcon-256.png",
+      "sha256": "5288e91005edc03b1fb73fdf57e8c5cf31740164ecf2da93a3780e93931a5138",
+      "size": 34641
+    },
+    {
+      "path": "assets/brand/Sokna-AppIcon-512.png",
+      "sha256": "66eb74fe02ae5dbbca4089349ed54a3826b68429b7f81de4aba7548153781f65",
+      "size": 149316
+    },
+    {
+      "path": "assets/category-icons.svg",
+      "sha256": "fc464e57c6e821bb54cc74bf70f34e96db5d20964735d5a2cbc60842b28cd51f",
+      "size": 18465
+    },
+    {
+      "path": "assets/control-center.css",
+      "sha256": "4e62ee2004320d9fdc194c567daca94a8ee09eb7ad0993b6bd0a81d2b2d8d6d3",
+      "size": 14377
+    },
+    {
+      "path": "assets/control-center.js",
+      "sha256": "11e62479a1ec1c13d3a5c7d70e8e212f958e7a62ea14ba9073a6ef72dd58dccf",
+      "size": 1249
+    },
+    {
+      "path": "assets/favicon-16.png",
+      "sha256": "c8c1b9df39c791b809b488e1192b7a65f8a6ac53d8d1e9aa26d957627f0b8457",
+      "size": 464
+    },
+    {
+      "path": "assets/favicon-180.png",
+      "sha256": "0a3da643f33a424b91b9c3b63bed2c28fac66543966c1e95af10f9b88ef33f16",
+      "size": 16383
+    },
+    {
+      "path": "assets/favicon-192.png",
+      "sha256": "8a81476e2897940e63ef51534c2062062e1def909d340c750e7a393a144e62eb",
+      "size": 20859
+    },
+    {
+      "path": "assets/favicon-32.png",
+      "sha256": "ae08c491a6ce9d376ca9291936716bf2507eeda456d119785936ef36461c3fc6",
+      "size": 1088
+    },
+    {
+      "path": "assets/favicon.ico",
+      "sha256": "f219d1639e3679c8520f45a15589730c1ac7b3f09cd76ddfe01c345a792e978d",
+      "size": 10611
+    },
+    {
+      "path": "assets/scds/guest.css",
+      "sha256": "576f0e0f56ad4f62bd5bc6c305d7656ec20256617f3262bdbbf34a5b390d0ca4",
+      "size": 31045
+    },
+    {
+      "path": "assets/scds/guest.js",
+      "sha256": "c670b36521c842194123c2c997f6b4cb1d54fbdc6b090f657ae29003d35534f4",
+      "size": 40557
+    },
+    {
+      "path": "assets/scds/remote-staff.css",
+      "sha256": "9e7f54c2fa9cc12040221862a73e0b85e7f6d4fbf6737da99731020afae7f347",
+      "size": 14080
+    },
+    {
+      "path": "assets/scds/remote-staff.js",
+      "sha256": "fae052312f9a7d7c11a1440d3cea989ee2f0cfbdb93df8b2d7fc9fe3e2079ef2",
+      "size": 70442
+    },
+    {
+      "path": "assets/scds/staff-components.css",
+      "sha256": "3bb19b0bd658bd63b02ee5670c0b0fe885df17c0d636cb8d86ee7a52b5fa808a",
+      "size": 42480
+    },
+    {
+      "path": "assets/scds/staff-product-shell.js",
+      "sha256": "d40470a4d3b4406a42f85614d3affa706e350259b1dd7b98bf69df82e5f869f9",
+      "size": 6794
+    },
+    {
+      "path": "assets/scds/staff-product-theme.js",
+      "sha256": "dd4b2af0b4fba6a3a14c5706dec2d59564bcdc0bf60edbc26ee8fa562973e9b0",
+      "size": 4293
+    },
+    {
+      "path": "assets/scds/staff-product-ui.css",
+      "sha256": "613fb81e93264db6b7e6ecccac845e7cd14c26e770a3ecd48cfcd7e94d7bdb19",
+      "size": 247251
+    },
+    {
+      "path": "assets/scds/staff-sw.js",
+      "sha256": "101f3253d770d343efa53104d60e42175a807157d8b72b67221ef1ff57eba712",
+      "size": 1458
+    },
+    {
+      "path": "assets/scds/staff-tokens.css",
+      "sha256": "2c7d99252c954fbcf1fbb9507420ffa73de12ffa68c15cd9821fb9b41683ca92",
+      "size": 7476
+    },
+    {
+      "path": "assets/scds/staff-ui-dialogs.js",
+      "sha256": "f56559d52736b52b736beda16e298ac25d451305c4e587fc19c808f6f2378f68",
+      "size": 8887
+    },
+    {
+      "path": "assets/ui-sprite.svg",
+      "sha256": "a57bde44d062c3a0d1ae70bef3b1fba1d49a81ac8b1cdca3fed2bd3ca27375dc",
+      "size": 31435
+    },
+    {
+      "path": "bootstrap.php",
+      "sha256": "9a93260f93998544ab5ce2361f1eae18087fbfce2feb2044be3facef6c290b11",
+      "size": 2916
+    },
+    {
+      "path": "config.example.php",
+      "sha256": "b6c2839156e8d58ea6f608bf0c5d29b57a3795f9c45677effd124995ded20288",
+      "size": 566
+    },
+    {
+      "path": "control.php",
+      "sha256": "3d1e7e0e14d6da3f42db5622a209cd235f470a57e94c4755b28d703f999e390e",
+      "size": 51788
+    },
+    {
+      "path": "database/migrations/0001_m3_public_edge_core.sql",
+      "sha256": "b4da2e8a0de5d9f6d64a2ae0727079fc5f9c1fcf57b05aeb9cbf512e121fe877",
+      "size": 6668
+    },
+    {
+      "path": "database/migrations/0002_m4_guest_public_projection.sql",
+      "sha256": "b47733907911306fa8b380778e575df29534ccbefa98f7728757cc3dc899b6f3",
+      "size": 2450
+    },
+    {
+      "path": "database/migrations/0003_g3_emergency_update_takeover.sql",
+      "sha256": "eb89c8dc847665f15bd135de0345c3105bba6bea570edf714b287faa72c3e16e",
+      "size": 1819
+    },
+    {
+      "path": "emergency.php",
+      "sha256": "f9d709f2312d47b2f114353778a50bab7f2bb4c69262f459067388c707c60324",
+      "size": 32949
+    },
+    {
+      "path": "font.php",
+      "sha256": "ade87c6f2a3723694426908b3b4ebba16bdf2176f17c2a91ac0744d76cf770d9",
+      "size": 1266
+    },
+    {
+      "path": "index.php",
+      "sha256": "e5174ce534bed3494ddb4fe6c55dc455fe74457f7a7f8470c5f8f162a031c261",
+      "size": 4573
+    },
+    {
+      "path": "resources/PUBLIC_BASELINE_28_UNIFIED_AUTH_MANIFEST.json",
+      "sha256": "ad17b130c07b61547dc33cd13f21fc264b8f3f0dc35b13b0ea7dec74a1149aa8",
+      "size": 17460
+    },
+    {
+      "path": "resources/STAFF_HALL_ORDER_REFERENCE_LOCAL73.json",
+      "sha256": "e0e162f30a8901e68ac09291d5144f89b9cd55f03ae4f4fa27ea66757e9ca38c",
+      "size": 1648
+    },
+    {
+      "path": "resources/STAFF_UI_REFERENCE_LOCAL73.json",
+      "sha256": "9716c8b3663b7729045b2b353b92aa229cc9993ef7421f280875050f1f1dacea",
+      "size": 1841
+    },
+    {
+      "path": "resources/build-provenance.json",
+      "sha256": "0192fa12da2ffdf2d97330b0b67b24b5fceeee0a682f1dc3cbbfdc8d66ad94d4",
+      "size": 274
+    },
+    {
+      "path": "resources/update-trust-v1.json",
+      "sha256": "258d0f049afda1a626701926ac1cf48675a8689a5e29cc4cc81b2a62c6871eb4",
+      "size": 154
+    },
+    {
+      "path": "setup/.htaccess",
+      "sha256": "06fe1d50aed49ea988ae9a60b26f09f4ce6cf57775c0be552887b080f8d15e64",
+      "size": 156
+    },
+    {
+      "path": "setup/api.php",
+      "sha256": "537f29fc443629a0667c7447d3bbca0c7a5f12c372250833b968d15ffabd4ece",
+      "size": 2592
+    },
+    {
+      "path": "setup/index.php",
+      "sha256": "863ed623103e381446a73376f365502ad2011f5ed7aaf8d51578fa3f383fa16a",
+      "size": 3922
+    },
+    {
+      "path": "setup/setup.css",
+      "sha256": "91a58c75d2ca5805796fc142c766ea8499f284bca0e07170530ea62f78dd3bf5",
+      "size": 2674
+    },
+    {
+      "path": "setup/setup.js",
+      "sha256": "f8d63486bdadf677f4ac5ceda4bcadaf972d20c46f812951f40fe004246b1add",
+      "size": 4134
+    },
+    {
+      "path": "src/Auth/AuthProjectionService.php",
+      "sha256": "a0cd5b809733b892c3009e95af9d4fe0d2c8dd12ba124899d9cff4d1e8f1bbb2",
+      "size": 4789
+    },
+    {
+      "path": "src/Auth/AuthSecurityAudit.php",
+      "sha256": "71e4e06ad72fc20d03691625f07b0ec698ebaf5d578c5862f8a8e84a7b7e450b",
+      "size": 1166
+    },
+    {
+      "path": "src/Auth/AuthThrottle.php",
+      "sha256": "5b067bc56aa75be679f2f55081fc1686f90fcff268d4ee6a1f10c18f5c80d1d7",
+      "size": 4012
+    },
+    {
+      "path": "src/Auth/PublicLoginService.php",
+      "sha256": "0977008b586ed585805460449602ff0e9bf45627cbaad173f426db8b26207a01",
+      "size": 3935
+    },
+    {
+      "path": "src/Auth/PublicSessionStore.php",
+      "sha256": "d847914ab2f55f886b7007413afe661db3c4b3c4ecb271886d06352c535eea65",
+      "size": 2321
+    },
+    {
+      "path": "src/Connectivity/ConnectivityService.php",
+      "sha256": "754125c98b1f81c734399632a1ff48736ffce9eb82d692ed2341aeb9e0039173",
+      "size": 2776
+    },
+    {
+      "path": "src/Control/PublicControlAccess.php",
+      "sha256": "364a7f839b40530af9ee63aba95b76d361609b598e7308eebe76c4099b702263",
+      "size": 1699
+    },
+    {
+      "path": "src/Control/PublicControlException.php",
+      "sha256": "fc9537a727cd548ee17a1811bd53fdd4ff52cb5ee13ddc93e1d8f6a0e6eea60e",
+      "size": 345
+    },
+    {
+      "path": "src/Control/PublicControlStatus.php",
+      "sha256": "33800348c45079e43373bbd41ba7dfe2ca01114f2140e70e487f8e02d3c057ed",
+      "size": 6832
+    },
+    {
+      "path": "src/Control/PublicEdgeSupportBundle.php",
+      "sha256": "bb5e2a70090baf0df1383dbace30bfa223dab240631dd172d11aab3e2f1a8e9e",
+      "size": 16772
+    },
+    {
+      "path": "src/Core/Bootstrap.php",
+      "sha256": "3195f0f6f12752d14ebc0c66531d0852cbe2c87fb2464596b28bc3916b1edb17",
+      "size": 9154
+    },
+    {
+      "path": "src/Core/CanonicalJson.php",
+      "sha256": "50b19783863d060d920ec1746b24dea39d0d0a98d1dbf06cc30e010e9a748555",
+      "size": 964
+    },
+    {
+      "path": "src/Core/Config.php",
+      "sha256": "56ff8d7e8697bb37c12c4b2fbb86266d65da5a8f77b3ce669ec47ec949ffcc7c",
+      "size": 1061
+    },
+    {
+      "path": "src/Core/Database.php",
+      "sha256": "f7ba062ccfea8cebc80ccf6d56e70afc069833305b1b2367a34f33674d684214",
+      "size": 805
+    },
+    {
+      "path": "src/Core/Migrations.php",
+      "sha256": "17e62bb0739a9d9d37c64cf4c56ea44ccdadc05203df92a5d287b714a418af0e",
+      "size": 5255
+    },
+    {
+      "path": "src/Core/PublicFontRuntime.php",
+      "sha256": "16c8d8e3d5137265d8283f6bfcb8d824a761ad59408927228eb58a695ef52322",
+      "size": 6762
+    },
+    {
+      "path": "src/Core/PublicSurfacePermissions.php",
+      "sha256": "10ef51b54597e53bf971d3f8b946f7d98844faaaf8d16a31b07560a257fb6386",
+      "size": 1457
+    },
+    {
+      "path": "src/Core/SafeErrors.php",
+      "sha256": "6b7d634b7f9f66763dde3b448758e75afd8f5ffd815d3644f711b8f913a1a8a5",
+      "size": 1241
+    },
+    {
+      "path": "src/Deferred/DeferredService.php",
+      "sha256": "2c769e9904deeaba0dade372182620d2e68f2466f3ff3d46818d3d4548ad674f",
+      "size": 17372
+    },
+    {
+      "path": "src/Emergency/EmergencyAccessService.php",
+      "sha256": "65f5c6fc92f17a5baba3965a69c7f8f2cdabfc5f0d2467240889cc48c8d5a9bb",
+      "size": 7483
+    },
+    {
+      "path": "src/Emergency/PairingSecretStore.php",
+      "sha256": "f80ae57516b365780d9830310b2921a690f7f243c97863372934272fad4f5482",
+      "size": 1668
+    },
+    {
+      "path": "src/Emergency/PublicTakeoverService.php",
+      "sha256": "100b9cd37384eea6828ed64ddfba9dac968e5912d6b62dafec2a66c55849e986",
+      "size": 4514
+    },
+    {
+      "path": "src/Emergency/PublicUpdateException.php",
+      "sha256": "220d3808bcd2685beb27a9d520671b97f959256dc1cbbb10616383086952c306",
+      "size": 339
+    },
+    {
+      "path": "src/Emergency/PublicUpdateService.php",
+      "sha256": "2722c10cc2367ba055dc9ecf3f1320e8bbbc7ae2381abe3c0a8ad2f48e570267",
+      "size": 18176
+    },
+    {
+      "path": "src/Guest/GuestAvailabilityService.php",
+      "sha256": "b96d226b7f866c8a18de3ebf876a9b373f91c57b9ce9b4c779ab3528a282b75d",
+      "size": 2022
+    },
+    {
+      "path": "src/Guest/GuestCompatibilityService.php",
+      "sha256": "bcb7f34fbb4fb3c76692d93bc0ef4d630a624bfdded4cc95a96008f8390a340e",
+      "size": 21028
+    },
+    {
+      "path": "src/Guest/GuestMediaStore.php",
+      "sha256": "fb2255b57d820961dd2fdc8a43e835f24acf839ab7bf7e8569f6a7962dbfc7fe",
+      "size": 6071
+    },
+    {
+      "path": "src/Guest/GuestPageRenderer.php",
+      "sha256": "f77f4f7d5bf7f3d33b5ce026da86116e63c67644d3f0997af040e0c57a37774b",
+      "size": 40112
+    },
+    {
+      "path": "src/Guest/GuestPublishService.php",
+      "sha256": "504052808f45aa577c3361612e079aeda95d1253dc34b0757d80c90e84e50a3c",
+      "size": 4541
+    },
+    {
+      "path": "src/Guest/GuestRuntimeService.php",
+      "sha256": "4bba330027f0984ac7dfba627669720aa2daa7c629f79040a5dce3a4b0381c1f",
+      "size": 2758
+    },
+    {
+      "path": "src/Guest/GuestThemeCssService.php",
+      "sha256": "2475b768ec168c830f24176208a24a0f74544dd494b2ebd27c7d3211d1fd26f5",
+      "size": 1694
+    },
+    {
+      "path": "src/Health/PublicHealthService.php",
+      "sha256": "c0355c2e686e604aa56074865fc3e0ce8d174957f17802604b36020e968f451a",
+      "size": 2071
+    },
+    {
+      "path": "src/Http/AuthHttpAdapter.php",
+      "sha256": "0aaccadbfae6b8516593383618064cf064bb1c357b8dc62c832741e747774724",
+      "size": 1983
+    },
+    {
+      "path": "src/Http/ConnectivityHttpAdapter.php",
+      "sha256": "63d064e9e78c86e280e9f08a0e16147812ed2a12b86fc9defdb0bc0b5dd53ebc",
+      "size": 1752
+    },
+    {
+      "path": "src/Http/DeferredHttpAdapter.php",
+      "sha256": "a5502a51c9c9c4381cf6d07559a980e6e509724860469d341bd96adeb160226f",
+      "size": 4750
+    },
+    {
+      "path": "src/Http/EmergencyLocalHttpAdapter.php",
+      "sha256": "144bc37c7ed480659a3a364023d2c8e427e86c29a6ab8486ea5c9a53b9050a49",
+      "size": 2958
+    },
+    {
+      "path": "src/Http/GuestCompatibilityHttpAdapter.php",
+      "sha256": "6178b7c1ae228f342bfed7673d5596c2e918be04e489aeb4f3e33fa27290a0bf",
+      "size": 2126
+    },
+    {
+      "path": "src/Http/GuestSyncHttpAdapter.php",
+      "sha256": "600bfc942b8fc597c28f0e0bbb517000537ae617b3280b1b9f86d7a3f3915632",
+      "size": 4046
+    },
+    {
+      "path": "src/Http/HealthHttpAdapter.php",
+      "sha256": "4d54a546907298c3a2b5e915e919e89af70e00030d1bc730a285affcf5641cb2",
+      "size": 356
+    },
+    {
+      "path": "src/Http/InstallationProjectionHttpAdapter.php",
+      "sha256": "3d41be08dc23613a5e56dbdf8ce7c5e52debe89fa890f4b53a2c1b51f2ed16c9",
+      "size": 872
+    },
+    {
+      "path": "src/Http/PublicHttpKernel.php",
+      "sha256": "15a09e464150a9797e4d4bb4d0eb413aacd1f00a30321f4d68264c5107a7571d",
+      "size": 20844
+    },
+    {
+      "path": "src/Http/PublicPath.php",
+      "sha256": "ee2de7fd8c1af3d7bd811b42463cd0730abe39a8e691a7c00cc9291b28f89bae",
+      "size": 2796
+    },
+    {
+      "path": "src/Http/RealtimeHttpAdapter.php",
+      "sha256": "6117bf2b867c548d0c5a6792bae7b22230c826d12a077185b6e4cf3e267bbae4",
+      "size": 2951
+    },
+    {
+      "path": "src/Http/RemoteReadModelHttpAdapter.php",
+      "sha256": "53d4c97f7f98a20441ba2705c945bb354e891eda5457a2ecf69500521d5e6841",
+      "size": 1635
+    },
+    {
+      "path": "src/Realtime/RealtimeService.php",
+      "sha256": "b8b59fee3867a0ac2db3f8f4e4223950d3d8e7d672e56a18893f8149352f1198",
+      "size": 19375
+    },
+    {
+      "path": "src/Remote/InstallationProjectionService.php",
+      "sha256": "455b90679a7b3dd29a6fe1a849bb8a3ef14a60b10f0d5632cb7c43ac9ef7bf7e",
+      "size": 1632
+    },
+    {
+      "path": "src/Remote/RemoteReadModelService.php",
+      "sha256": "79019718ff420786a950f9e81d6ea1667a53a1942ecb99f3fd1d5539d35aa357",
+      "size": 9407
+    },
+    {
+      "path": "src/Remote/RemoteStaffPageRenderer.php",
+      "sha256": "7214fbd024af62ad774bfecfe2b003a18571e78a8bf1a3b80a7303e553fea11e",
+      "size": 22697
+    },
+    {
+      "path": "src/Security/SignedLocalRequestVerifier.php",
+      "sha256": "d4aaf24801092ef825a345a0eaefded25e9e030e7e976087f55ab4b330608c0d",
+      "size": 5603
+    },
+    {
+      "path": "src/Setup/PublicSetupService.php",
+      "sha256": "33b30506d4fe14421437a2e1dc5cfd1c1f8b559cbab07e77d802afe51b08a913",
+      "size": 12546
+    },
+    {
+      "path": "src/Setup/SetupException.php",
+      "sha256": "abf2d69e2540d03f208fa4af55d2a5da12255a2a77b7e01c77b0771920ea9a47",
+      "size": 328
+    },
+    {
+      "path": "tools/build-deploy-package.py",
+      "sha256": "8eece831bd2b02bfbe4fb5bc7ac1518a7520f91563679e70b2b30695225896ef",
+      "size": 3343
+    },
+    {
+      "path": "tools/build-update-package.py",
+      "sha256": "349b713031080361f4a112c3d336bcd2ee0cf9f42a367ae8b43aa72f5d24ecb9",
+      "size": 4358
+    },
+    {
+      "path": "tools/q3-p1-guest-browser.py",
+      "sha256": "87214d3346edff71da73376748eba3adcaa89fb77dba6a35a4a9872e7a61b3e1",
+      "size": 6237
+    },
+    {
+      "path": "tools/q3-p1-guest-contract.py",
+      "sha256": "82248355368e23422675c6eaac55b977cd3e5a071be47ffd4043ffc03552265b",
+      "size": 3553
+    },
+    {
+      "path": "tools/q3-p1-guest-fixture.html",
+      "sha256": "71fc7b13f5201685b86c7928b82322d256ac667afabf70b271f137dd6970e056",
+      "size": 776
+    },
+    {
+      "path": "tools/q3-p1-guest-parity-browser.py",
+      "sha256": "8131e9ee51e73b5d1e20111f28463bb0709e668c0dbbf9424c3ddc7dcb471c0e",
+      "size": 13912
+    },
+    {
+      "path": "tools/q3-p1-guest-render-fixture.php",
+      "sha256": "65c65c531e267eb5bdd88de477befd82163a8305e228e76af8700dcadcbcd47f",
+      "size": 3673
+    },
+    {
+      "path": "tools/q3-p1-guest-visual-browser.py",
+      "sha256": "7fe26d09365bfffce9953609f59fd204d733bac64483424b6e1c108f07c9f29f",
+      "size": 6483
+    },
+    {
+      "path": "tools/q3-p1-renderer-selftest.php",
+      "sha256": "179134b5e1b7a30dfeb32688e95f81a4637b1877f6f10c84710ace26e4f5052b",
+      "size": 3585
+    },
+    {
+      "path": "tools/subfolder-selftest.php",
+      "sha256": "51cd849c629efbb7022607eb5a951a53e4d2fe961f4e5a4efacda8054f44ad44",
+      "size": 2674
+    },
+    {
+      "path": "tools/workspace25-dev26-guest-browser.py",
+      "sha256": "2ebf297c34f1c0bad5e83aad1a1416ef8edd0027c33700980720b2a9b0f5dd3a",
+      "size": 9796
+    },
+    {
+      "path": "tools/workspace26-asset-package-contract.py",
+      "sha256": "094bbb7a6f6951698955327c05fdef400f7db98a3be99d9d950129e9eb6b95a5",
+      "size": 971
+    },
+    {
+      "path": "tools/workspace27-sync-resilience-contract.py",
+      "sha256": "95a596e989dc0cde2a75cfd2d39a7e80a218d6c254c3657bf008968ae5ad8820",
+      "size": 898
+    },
+    {
+      "path": "tools/workspace27-sync-resilience-selftest.php",
+      "sha256": "66485608a3de06bc40588049c784b11ec963a5b12d30523820593dc21dfd698c",
+      "size": 1618
+    },
+    {
+      "path": "tools/workspace28-staff-shell-contract.py",
+      "sha256": "31b187b570a2d7911b1e87f63ef28117a4c7d7bf66182ff086cdd41e2e54d543",
+      "size": 3568
+    },
+    {
+      "path": "tools/workspace29-hall-order-contract.py",
+      "sha256": "4636cd4d6ac9df8b0b67efd757ecbac373d00b6c1bbdc3ecb9991c1147c94549",
+      "size": 3360
+    },
+    {
+      "path": "tools/workspace29-unified-auth-rebase-contract.py",
+      "sha256": "4119bbc3804d29168cb28a829824f4f83cb0f005feb29f45429eec52a716281e",
+      "size": 6258
+    },
+    {
+      "path": "tools/write-build-provenance.py",
+      "sha256": "c02f4a6ca9188fb858bb71a3eebab861aff7051f6ca341b756bcbf56dd130a7f",
+      "size": 1732
+    }
+  ]
+}

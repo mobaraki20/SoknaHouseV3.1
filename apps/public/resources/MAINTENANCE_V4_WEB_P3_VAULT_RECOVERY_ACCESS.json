@@ -1,0 +1,64 @@
+{
+  "capabilities": {
+    "decrypt_on_public": false,
+    "vault_credential_provision": true,
+    "vault_credential_revoke": true,
+    "vault_credential_rotation": true,
+    "vault_delete": false,
+    "vault_recovery_download": true,
+    "vault_retention_admin": false,
+    "vault_upload": true,
+    "vault_verified_inventory": true
+  },
+  "checkpoint": "MAINTENANCE_V4_WEB_P3_20261015",
+  "component": "public-edge",
+  "contracts": {
+    "maintenance_admin_session": "sokna-maintenance-admin-session-v1",
+    "public_maintenance_kernel": "sokna-public-maintenance-kernel-v1",
+    "remote_backup_vault": "sokna-remote-backup-vault-v1"
+  },
+  "explicit_non_scope": [
+    "backup retention/deletion policy mutation",
+    "Public-side decrypt key or decrypt operation",
+    "real LiteSpeed/cPanel acceptance",
+    "Windows Recovery Console consumer acceptance",
+    "clean-machine restore execution",
+    "A/B Public app activation"
+  ],
+  "parent_version": "3.0.0-g3.6-workspace.35cw-remote-backup-vault-foundation",
+  "public_maintenance_protocol": {
+    "major": 1,
+    "minor": 2
+  },
+  "recovery_download": {
+    "artifact_is_ciphertext": true,
+    "chunk_limit_owner": "credential policy max_chunk_bytes",
+    "flow": [
+      "inventory",
+      "download-begin-integrity-check",
+      "download-status",
+      "download-chunk-resume",
+      "client-final-sha256-verify"
+    ]
+  },
+  "security": {
+    "admin_auth_source": "existing Public EmergencyAccess password",
+    "admin_session_client_binding": true,
+    "admin_session_secret_at_rest": "sha256-only",
+    "admin_session_ttl_seconds": 600,
+    "authenticated_maintenance_requires_https_except_localhost": true,
+    "credential_rotation_grace_max_seconds": 3600,
+    "credential_secret_at_rest": "sha256-only",
+    "credential_secret_return": "once-at-provision-or-rotation",
+    "direct_public_artifact_url": false,
+    "provisioned_credential_scope_count": 1,
+    "recovery_download_begin_rehashes_full_artifact": true,
+    "recovery_download_requires_verified_receipt": true,
+    "recovery_download_session_ttl_seconds": 900,
+    "recovery_read_max_ttl_seconds": 3600,
+    "upload_credential_max_ttl_seconds": 15552000,
+    "x_forwarded_proto_not_trusted_for_privileged_transport": true
+  },
+  "status": "engineering-source-qualified-pending-real-public-host-and-windows-integration",
+  "target_version": "3.0.0-g3.6-workspace.35cx-vault-recovery-access"
+}

@@ -1,0 +1,47 @@
+{
+  "local_version": "3.0.0-g6.2-workspace.73-shell-navigation",
+  "temporary_reference": true,
+  "final_convergence_required": true,
+  "files": {
+    "assets/scds/tokens.css": {
+      "sha256": "9b6190ca00832bb506407e55c3b27196e671788ab65b9100862a02a1a6852e05",
+      "size": 7470
+    },
+    "assets/scds/components.css": {
+      "sha256": "3bb19b0bd658bd63b02ee5670c0b0fe885df17c0d636cb8d86ee7a52b5fa808a",
+      "size": 42480
+    },
+    "public/assets/product-ui.css": {
+      "sha256": "613fb81e93264db6b7e6ecccac845e7cd14c26e770a3ecd48cfcd7e94d7bdb19",
+      "size": 247251
+    },
+    "public/assets/product-shell.js": {
+      "sha256": "d40470a4d3b4406a42f85614d3affa706e350259b1dd7b98bf69df82e5f869f9",
+      "size": 6794
+    },
+    "public/assets/product-theme.js": {
+      "sha256": "dd4b2af0b4fba6a3a14c5706dec2d59564bcdc0bf60edbc26ee8fa562973e9b0",
+      "size": 4293
+    },
+    "public/assets/ui-sprite.svg": {
+      "sha256": "a57bde44d062c3a0d1ae70bef3b1fba1d49a81ac8b1cdca3fed2bd3ca27375dc",
+      "size": 31435
+    },
+    "src/UI/ProductShell.php": {
+      "sha256": "089293fca341ff98a98ebb73d0ef29487a4df529c59e73b7e296e09912a3266d",
+      "size": 19099
+    },
+    "public/login.php": {
+      "sha256": "c77e70e45c96e4a359958e6d3ed2c4e70a1de36df44dbcb8f5c8548a5e1905df",
+      "size": 8767
+    }
+  },
+  "vendored_public_assets": {
+    "assets/scds/staff-tokens.css": "derived from Local tokens.css; only font URL adjusted for Public path",
+    "assets/scds/staff-components.css": "byte copy of Local components.css",
+    "assets/scds/staff-product-ui.css": "byte copy of Local product-ui.css",
+    "assets/scds/staff-product-shell.js": "byte copy of Local product-shell.js",
+    "assets/scds/staff-product-theme.js": "byte copy of Local product-theme.js",
+    "assets/ui-sprite.svg": "byte copy of Local ui-sprite.svg"
+  }
+}

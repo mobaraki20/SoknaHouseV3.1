@@ -1,0 +1,21 @@
+{
+  "contract":"sokna-public-kernel-observation-v1",
+  "wire_endpoint":"maintenance.php?action=release-attest",
+  "method":"GET",
+  "protocol_major":1,
+  "protocol_minor":4,
+  "ecdsa_signature_encoding":"ASN.1 DER RFC3279 P-256 SHA256, Base64",
+  "signed_payload":"SOKNA-PUBLIC-KERNEL-READONLY-CHALLENGE-V1\n + ordered JSON with signature empty",
+  "challenge_headers":["X-Sokna-Nonce","X-Sokna-Request-Id"],
+  "nonce_format":"32 lowercase hexadecimal, independent",
+  "signature_key_custody":"absolute private path outside public docroot, pre-provisioned, mode 0600, no key auto-generation",
+  "installed_authority":"requires stable-owned fresh external authority snapshot, exact release manifest bytes and canonical tree; no default producer",
+  "authority_snapshot_format":"sokna-public-stable-authority-snapshot-v1",
+  "default_enabled":false,
+  "runtime_config_shape":{"maintenance":{"release_attestation":{"enabled":false,"key_id":"","private_key_file":"","authority_snapshot_file":""}}},
+  "activation_allowed":false,
+  "panel_update_ready":false,
+  "no_production_or_real_public_uat":true,
+  "conflict_reconciliation":"combined Public 35ed product source + unique WEB-P4 35cy Maintenance owners; shared product files remain 35ed",
+  "field_acceptance_blockers":["stable Public installed-authority snapshot producer", "pinned key rollout/rotation and host custody", "business DB schema fingerprint validation", "Windows/Public isolated cross-host tests", "real-host consent and UAT"]
+}

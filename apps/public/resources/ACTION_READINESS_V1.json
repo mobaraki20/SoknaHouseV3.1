@@ -1,0 +1,270 @@
+{
+  "contract": "sokna-action-readiness-v1",
+  "version": 1,
+  "scope": [
+    "public_guest",
+    "public_staff"
+  ],
+  "principles": {
+    "read_freshness_is_not_mutation_authority": true,
+    "new_order_intake_is_action_specific": true,
+    "local_draft_and_navigation_survive_transport_loss": true,
+    "commit_actions_fail_closed_without_command_path": true,
+    "permissions_and_business_rules_are_independent_gates": true,
+    "recovery_does_not_require_manual_page_reload": true,
+    "local_business_authority": "local_web",
+    "stale_projected_business_state_is_advisory_until_commit": true,
+    "transport_overlay_preserves_component_business_validation": true,
+    "workflow_dom_survives_projected_unavailability": true,
+    "existing_order_decrease_survives_current_increase_rejection": true,
+    "bundle_choice_readiness_is_action_specific": true
+  },
+  "guest": [
+    {
+      "id": "G-READ",
+      "action": "browse_search_detail",
+      "requires_command": false,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-COMPOSE-NEW",
+      "action": "compose_new_order_cart",
+      "requires_command": false,
+      "requires_order_intake": true,
+      "stale_allowed": true,
+      "fresh_projected_item_and_station_policy": "hard_gate",
+      "stale_projected_item_and_station_policy": "advisory"
+    },
+    {
+      "id": "G-COMPOSE-EDIT",
+      "action": "compose_existing_order_edit",
+      "requires_command": false,
+      "requires_order_intake": false,
+      "stale_allowed": true,
+      "decrease_remove_when_current_increase_disallowed": true,
+      "increase_uses_current_item_station_policy": true
+    },
+    {
+      "id": "G-QUOTE-CREATE",
+      "action": "quote_new_order",
+      "requires_command": true,
+      "requires_order_intake": true,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-QUOTE-UPDATE",
+      "action": "quote_existing_order_update",
+      "requires_command": true,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-CREATE",
+      "action": "submit_new_order",
+      "requires_command": true,
+      "requires_order_intake": true,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-UPDATE",
+      "action": "submit_existing_order_update",
+      "requires_command": true,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-CANCEL",
+      "action": "cancel_existing_order",
+      "requires_command": true,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-ORDER-READ",
+      "action": "order_list_status",
+      "requires_command": false,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-WAITER-PREP",
+      "action": "open_waiter_picker_or_confirm",
+      "requires_command": false,
+      "requires_order_intake": false,
+      "stale_allowed": true,
+      "transport_independent_open_surface": true
+    },
+    {
+      "id": "G-WAITER",
+      "action": "create_or_cancel_waiter_call",
+      "requires_command": true,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "G-RECOVERY",
+      "action": "recover_unknown_order_outcome",
+      "requires_command": true,
+      "requires_order_intake": false,
+      "stale_allowed": true
+    }
+  ],
+  "staff": [
+    {
+      "id": "S-READ",
+      "action": "dashboard_navigation_and_read",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-ORDER-OPEN",
+      "action": "open_order_workspace_and_compose",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-ORDER-SAVE",
+      "action": "save_shared_draft",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-ORDER-FINALIZE",
+      "action": "finalize_order",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-DRAFT-CLEAR",
+      "action": "clear_device_only_draft",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-DRAFT-CANCEL",
+      "action": "cancel_persisted_shared_draft",
+      "requires_command": true,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-PENDING",
+      "action": "accept_or_reject_guest_order",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-WAITER",
+      "action": "accept_or_complete_waiter_call",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-PREP-READ",
+      "action": "view_preparation_queue",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-PREP-MUTATE",
+      "action": "claim_or_ack_preparation",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-MOVE-OPEN",
+      "action": "open_and_inspect_table_move",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-MOVE-COMMIT",
+      "action": "confirm_table_move",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-ITEM-EDIT-OPEN",
+      "action": "open_committed_item_editor",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-ITEM-EDIT-COMMIT",
+      "action": "apply_committed_item_adjustment",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-DISCOUNT-OPEN",
+      "action": "open_discount_review",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-DISCOUNT-COMMIT",
+      "action": "apply_or_remove_discount",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-SETTLE-OPEN",
+      "action": "open_settlement_review",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-SETTLE-COMMIT",
+      "action": "submit_retry_or_detach_settlement",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-ACCEPTANCE-OPEN",
+      "action": "open_order_acceptance_settings",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-ACCEPTANCE-SAVE",
+      "action": "save_order_acceptance_settings",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-PRINT",
+      "action": "reprint_preparation_or_customer_receipt",
+      "requires_command": true,
+      "stale_allowed": true,
+      "transport_recovery_preserves_business_disabled_state": true
+    },
+    {
+      "id": "S-NOTIF-READ",
+      "action": "read_public_notification_inbox",
+      "requires_command": false,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-NOTIF-PREF",
+      "action": "save_notification_account_preferences",
+      "requires_command": true,
+      "stale_allowed": true
+    },
+    {
+      "id": "S-DEVICE-PUSH",
+      "action": "subscribe_or_unsubscribe_this_browser_device",
+      "requires_command": true,
+      "stale_allowed": true
+    }
+  ]
+}

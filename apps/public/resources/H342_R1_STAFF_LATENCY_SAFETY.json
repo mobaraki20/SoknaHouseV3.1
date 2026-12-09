@@ -1,0 +1,29 @@
+{
+  "format": "sokna-h342-r1-staff-latency-safety-v1",
+  "date": "2026-10-15",
+  "version": "3.0.0-g3.6-workspace.35cz-h342-staff-latency-r1",
+  "parent_version": "3.0.0-g3.6-workspace.35cy-remote-vault-governance",
+  "scope": [
+    "H342-F01",
+    "H342-F02"
+  ],
+  "changes": {
+    "staff_sw": {
+      "navigation_network_budget_ms": 1500,
+      "asset_network_budget_ms": 1000,
+      "rule": "bounded network-first; fallback only to previously warmed safe offline template/static allowlist; authenticated operational API remains uncached"
+    },
+    "public_page_host": {
+      "default_request_deadline_ms": 6500,
+      "connectivity_deadline_ms": 3500,
+      "connectivity_single_flight": true,
+      "abort_on_hidden_or_pagehide": true
+    }
+  },
+  "non_goals": [
+    "H342-F03 guest business-terminal",
+    "H342-F04 first-LAN race",
+    "Windows/Local mutation",
+    "production acceptance"
+  ]
+}

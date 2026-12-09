@@ -1,0 +1,21 @@
+{
+  "format": "sokna-h341-p2-safe-origin-rebind-v1",
+  "date": "2026-10-15",
+  "status": "engineering-source-candidate",
+  "version": "3.0.0-g3.6-workspace.35cr-safe-origin-rebind",
+  "invariants": [
+    "domain identity is configuration, not source code",
+    "signed probe of current and target",
+    "same public_instance_id required",
+    "verify target before local commit",
+    "public rollback copy integrity-fenced",
+    "blind rollback refused after config drift",
+    "remote target requires HTTPS",
+    "no redirect dependency"
+  ],
+  "non_goals": [
+    "no real host rebind executed",
+    "no LAN topology rewrite",
+    "PWA/push migration acceptance deferred to H341-P4/P5"
+  ]
+}

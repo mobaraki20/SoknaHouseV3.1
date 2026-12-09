@@ -1,0 +1,20 @@
+{
+  "format": "sokna-public-emergency-routine-reconcile-v1",
+  "purpose": "Reconcile Routine lifecycle state and pending migrations after a successful stable Emergency full-snapshot activation.",
+  "rules": {
+    "authority_missing_compat_paths": [
+      "/api/v1/local/update/status",
+      "/api/v1/local/update/v2/commit",
+      "/api/v1/local/update/v2/rollback"
+    ],
+    "clears_stale_routine_stage": true,
+    "migrate_before_state_advance": true,
+    "requires_emergency_active_version_equals_disk_version": true,
+    "requires_no_pending_routine_activation": true,
+    "serialized_with_os_file_lock": true,
+    "signature_and_nonce_required": true,
+    "trigger": "signed /api/v1/local/update/status"
+  },
+  "schema_version": 1,
+  "version": "3.0.0-g3.6-workspace.35dx-emergency-routine-reconcile-final"
+}
