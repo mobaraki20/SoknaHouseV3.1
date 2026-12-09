@@ -1,0 +1,43 @@
+/* Sokna Public Guest • protected UX contract • r99
+   This stylesheet is always appended AFTER any imported theme CSS.
+   Themes may change brand tokens, but cannot make search inoperable,
+   turn read-only variants into buttons or unfreeze the body behind a dialog. */
+.sg-app .sg-search-input-wrap > input[data-sg-search],
+.sg-app .sg-search-input-wrap > input[data-sg-search]:focus,
+.sg-app .sg-search-input-wrap > input[data-sg-search]:focus-visible{
+  appearance:none!important;-webkit-appearance:none!important;-moz-appearance:none!important;
+  outline:0!important;border:0!important;box-shadow:none!important;
+  border-radius:0!important;background:transparent!important;min-inline-size:0!important;
+}
+.sg-app .sg-search-results[hidden],
+.sg-app .sg-search-clear[hidden],
+.sg-app .sg-category[hidden],.sg-app .sg-item[hidden]{display:none!important}
+.sg-body.sg-layer-scroll-locked{
+  position:fixed!important;top:var(--sg-layer-scroll-y,0px)!important;
+  inset-inline:0!important;inline-size:100%!important;overflow:hidden!important;
+}
+html.sg-layer-open{overflow:hidden!important}
+.sg-mode-public .sg-detail-option-row--static > .sg-detail-option--static{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  inline-size:100%;border-radius:0!important;border:0!important;box-shadow:none!important;
+  background:transparent!important;cursor:default!important;outline:none!important;
+  text-align:start;min-block-size:0!important;padding:11px 2px;
+}
+.sg-mode-public .sg-detail-option-row--static > .sg-detail-option--static + .sg-detail-option--static{
+  border-block-start:1px solid var(--sg-line)!important;
+}
+.sg-app.sg-search-active .sg-main>.sg-menu-tail{display:none!important}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+
+
+/* R101: one compact native menu picker next to categories, not a second search-height rail. */
+.sg-category-rail .sg-menu-picker{position:relative;z-index:35;flex:0 0 auto;align-self:center;margin-inline-end:8px;min-inline-size:100px;max-inline-size:170px;color:var(--sg-text)}
+.sg-category-rail .sg-menu-picker>summary{display:flex;align-items:center;justify-content:space-between;gap:7px;min-block-size:42px;padding:6px 10px;cursor:pointer;list-style:none;border:1px solid var(--sg-line);border-radius:13px;background:var(--sg-surface);font-size:.73rem;font-weight:800;white-space:nowrap}
+.sg-category-rail .sg-menu-picker>summary::-webkit-details-marker{display:none}
+.sg-category-rail .sg-menu-picker>summary:focus-visible{outline:2px solid var(--sg-primary);outline-offset:2px}
+.sg-category-rail .sg-menu-picker[open]>summary{border-color:var(--sg-primary)}
+.sg-category-rail .sg-menu-picker__options{position:absolute;inset-block-start:calc(100% + 5px);inset-inline-start:0;z-index:60;display:grid;gap:2px;min-inline-size:max(100%,145px);max-inline-size:225px;max-block-size:260px;overflow:auto;padding:5px;border:1px solid var(--sg-line);border-radius:13px;background:var(--sg-surface);box-shadow:0 12px 32px rgba(23,39,30,.13)}
+.sg-category-rail .sg-menu-picker__option{display:block;padding:9px 10px;border-radius:9px;text-decoration:none;color:var(--sg-text);font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg-category-rail .sg-menu-picker__option:hover,.sg-category-rail .sg-menu-picker__option.is-active{background:color-mix(in srgb,var(--sg-primary) 10%,var(--sg-surface));color:var(--sg-primary)}
+.sg-category-rail .sg-category-nav{flex:1 1 auto;min-inline-size:0}
+@media(max-width:720px){.sg-category-rail .sg-menu-picker{min-inline-size:88px;max-inline-size:130px;margin-inline-end:6px}.sg-category-rail .sg-menu-picker>summary{min-block-size:40px;padding:5px 8px}}
