@@ -1,0 +1,21 @@
+[
+  {
+    "files": [
+      {
+        "path": "Maintenance/App/SoknaMaintenanceSupervisor.exe",
+        "bytes": 97107231,
+        "sha256": "d2529a7702bf465f581542a7e4cbcda5f8f3eeb7d8dc8187f9d8c217f42fc4b6"
+      },
+      {
+        "path": "Maintenance/App/SoknaMaintenanceUpdateEngine.exe",
+        "bytes": 69397496,
+        "sha256": "6c92c5f890add23bc385c27ada730316e59a80f5a2affa0a142475975f955899"
+      }
+    ],
+    "proof": "published_exact_0327_pair_with_committed_0326_0327_receipts",
+    "recovery_console_version": "preserved",
+    "engine_version": "0.3.27",
+    "version": "0.3.27",
+    "source_commit": "59eb342eb3980aa0f02412392dbb9304ae650b9b"
+  }
+]
