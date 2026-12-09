@@ -236,6 +236,43 @@
           }
         }
       }
+    },
+    "SCM-MIG-R05-SOFTWARE-ONLY-20261209": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "SCM-MIG management decision H297, R05 development-only software source checkpoint. Not N06 byte-exact; no release or install authority. Historical candidate pins and installed baselines unchanged.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "integration_commit": "49b4a00581bdeae8bf6c08df977a16f99e5b7975",
+        "parent_checkpoint": "231hh-35jx-n06-correction-qa-20261207",
+        "removed_private_resource": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "local_inventory_changes": [
+          "resources/H300_MANAGED_FILES.json",
+          "resources/local-managed-files-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644"
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "1e3beb1801da5580916d951c47e40fcc3bf7e455eb4063779420642209477581",
+          "source_tree_sha256": "3479d5dc6daa79fd93c7e38bee6443bd13a61aace95e703627af3fc0fb2e8628",
+          "file_count": 626,
+          "migration_count": 94,
+          "original_version": "3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204",
+          "git_tree_sha": "abc6d9ac5d182973302c91b034c945b6254cc88a"
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+          "source_tree_sha256": "69b2271612daf92beb726ce87ab5c06d15835e4d9ac17233f5135807a3c2a160",
+          "file_count": 266,
+          "migration_count": 13,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
+        }
+      }
     }
   }
 }

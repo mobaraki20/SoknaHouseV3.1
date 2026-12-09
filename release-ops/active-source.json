@@ -1,0 +1,25 @@
+{
+  "format": "sokna-release-active-source-v1",
+  "active_checkpoint": "SCM-MIG-R05-SOFTWARE-ONLY-20261209",
+  "source_only": true,
+  "production_installable": false,
+  "development_only": true,
+  "source_approved": false,
+  "owner_approval_for_release": false,
+  "components": {
+    "local": {
+      "file": "SOKNA-LOCAL-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+      "sha256": "1e3beb1801da5580916d951c47e40fcc3bf7e455eb4063779420642209477581",
+      "files": 626,
+      "migrations": 94,
+      "git_tree_sha": "abc6d9ac5d182973302c91b034c945b6254cc88a"
+    },
+    "public": {
+      "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+      "sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+      "files": 266,
+      "migrations": 13,
+      "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
+    }
+  }
+}
