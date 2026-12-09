@@ -1,0 +1,21 @@
+{
+  "Format": "sokna-frozen-migration-lineage-v1",
+  "SourceFingerprints": [
+    "migration-ledger-sha256-v1:d326a7a833e62b0854bc17daa94b8d93e8fa3d660de0ec0308415958dd7cde48",
+    "migration-ledger-sha256-v1:8e9a6b529c19fe238cec877c1214f3f1b23a2ddd37c5463a45eb9fe5385edf88"
+  ],
+  "AnchorCount": 94,
+  "AnchorFingerprint": "migration-ledger-sha256-v1:189ba1c5e62d07b4ed949f92b9e611bd17b505a664551afcad694928afb03a1b",
+  "Retired": [
+    {
+      "Id": "0079_cafe_staff_initial_accounts",
+      "OldSha256": "1d63ecf3940f7ed73f4b53a9f0ed56584454f1e30b3bcd70054f6fe3dc3b45e4",
+      "NewSha256": "1ca5e8ffdb745a25f4493e34353f99953205d03e1eb6646062b907ccb5cf33b0"
+    },
+    {
+      "Id": "0081_mohammad_buyer_inventory_expenses",
+      "OldSha256": "89ce06cc9d4d590e36ebd326c11ed13a44d7f06176d72fabddff85d4b0f87329",
+      "NewSha256": "1ca5e8ffdb745a25f4493e34353f99953205d03e1eb6646062b907ccb5cf33b0"
+    }
+  ]
+}
