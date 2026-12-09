@@ -1,0 +1,46 @@
+DirectoryIndex index.php
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Portable defense for sensitive dotfiles; do not rely on web-server global defaults.
+# Keep /.well-known available for certificate validation and supported links.
+RewriteRule ^(?:\.htaccess|\.htpasswd|\.user\.ini|\.env(?:\.[^/]*)?)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:\.git|\.svn)(?:/|$) - [F,L,NC]
+
+# QR backward compatibility: exact uppercase legacy path only, this domain only.
+# Keep before the general front controller AND before physical file/directory checks.
+# Apache's default query-string inheritance preserves original QR parameters.
+RewriteCond %{HTTP_HOST} ^(www\.)?soknaspace\.ir(:[0-9]+)?$ [NC]
+RewriteRule ^Menu/?$ https://www.soknaspace.ir/menu [R=301,L,NE]
+
+# The extraction root itself is the Public Edge web base.
+# A nested public/ path is invalid in the flat package and is blocked explicitly.
+RewriteRule ^public(?:/|$) - [F,L,NC]
+
+# Protect non-public component internals.
+RewriteRule ^(?:src|database|resources|tools|storage|var)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:config\.php|config\.example\.php|bootstrap\.php|manifest\.json|VERSION\.txt|README\.md|install\.lock)$ - [F,L,NC]
+
+# Setup is ALWAYS handled by the root front controller. This deliberately
+# bypasses DirectoryIndex and child-directory rewrite semantics, which vary on
+# LiteSpeed/cPanel shared hosting. REQUEST_URI is preserved and index.php
+# dispatches only the exact supported Setup surface.
+RewriteRule ^setup(?:/.*)?$ index.php [QSA,L]
+
+# Internal managed Emergency page must only be reached from the immutable emergency.php bootstrap.
+RewriteRule ^emergency-next\.php(?:/|$) - [F,L,NC]
+
+# Physical assets/emergency files are served directly; everything else
+# goes through the component-root front controller.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set X-Frame-Options "DENY"
+</IfModule>

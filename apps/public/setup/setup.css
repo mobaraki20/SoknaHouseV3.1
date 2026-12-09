@@ -1,0 +1,14 @@
+@font-face{font-family:"Vazirmatn";src:url("../font.php?family=vazirmatn&v=33.003") format("woff2");font-style:normal;font-weight:100 900;font-display:swap}:root{--sc-font:"Vazirmatn","Noto Sans Arabic",Tahoma,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-family:var(--sc-font);color-scheme:light;--bg:#f5f1ea;--card:#fffdf9;--ink:#1f2925;--muted:#68736d;--line:#ded7cd;--brand:#176f5b;--danger:#a8483e}*{box-sizing:border-box}html,body,button,input,select,textarea{font-family:var(--sc-font)}body{margin:0;background:var(--bg);color:var(--ink)}.wrap{width:min(760px,calc(100% - 28px));margin:40px auto 80px;display:grid;gap:16px}.hero,.card,.msg{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 28px #392f2212}.hero span{font-size:12px;color:var(--brand)}h1{margin:10px 0 8px;font-size:28px}h2{font-size:19px;margin:0 0 18px}.hero p,.hint{color:var(--muted);line-height:1.8}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.wide{grid-column:1/-1}label{display:grid;gap:7px;font-size:14px;margin:12px 0}input{min-height:46px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;font:inherit}.check{display:flex;align-items:center;gap:9px}.check input{min-height:auto}button{min-height:46px;border:0;border-radius:12px;padding:0 18px;background:var(--brand);color:white;font-weight:700;font:inherit;cursor:pointer}.secondary{background:#fff;color:var(--ink);border:1px solid var(--line)}.checks{display:grid;gap:8px}.checks div{display:flex;justify-content:space-between;gap:16px;padding:10px 12px;background:#f7f4ef;border-radius:10px}.ok{color:var(--brand)}.bad,.msg.error{color:var(--danger)}.msg{border-color:#dcb0aa}.code{font-size:22px;font-weight:800;letter-spacing:1px;padding:16px;text-align:center;background:#f0f5f2;border-radius:12px;direction:ltr}@media(max-width:620px){.wrap{margin-top:16px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}h1{font-size:23px}.card,.hero{padding:17px}}
+
+.detected{background:#f7f4ee;border:1px solid #e2dacd;border-radius:12px;padding:12px;margin:0 0 14px;line-height:1.9}.detected code{direction:ltr;unicode-bidi:plaintext;display:inline-block;margin-inline-start:6px}.check-info{display:flex;flex-direction:column;gap:2px}.check-info small{direction:ltr;unicode-bidi:plaintext;color:#6d675f;font-size:12px}
+
+.setup-brand-icon{width:70px;height:70px;border-radius:18px;display:block;margin:0 0 12px auto;box-shadow:0 6px 18px #0d6f6824}
+
+/* workspace.22 accessibility hardening */
+:where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid rgba(13,111,104,.35);outline-offset:2px}
+
+/* Clean-install mobile: keep Setup cards within the viewport with long URLs/labels. */
+.wrap > * { min-width: 0; }
+.detected, .detected code { overflow-wrap: anywhere; }
+.detected code { max-width: 100%; }
+.grid > label, label input { min-width: 0; }
