@@ -1,0 +1,100 @@
+name: Publish accepted independent Maintenance 0.3.30
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/publish-maintenance-0330.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish-exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require completed successful exact acceptance run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48423292982" > accepted-run.json
+          python - <<'PY'
+          import json
+          r=json.load(open('accepted-run.json'))
+          assert r['id']==48423292982 and r['status']=='completed' and r['conclusion']=='success'
+          assert r['head_sha']=='cdf909ae09bdbbe9aba1fc32c1f0e16f4c21cf40'
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-INDEPENDENT-INSTALLER-QA
+          run-id: 48423292982
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-REAL-SERVICE-RECEIPT-ONLY
+          run-id: 48423292982
+          github-token: ${{ github.token }}
+          path: release
+      - name: Verify the exact tested executable and unmodified evidence
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,hashlib,pathlib
+          p=pathlib.Path('release')
+          expected={
+            'SOKNA-Maintenance-Only-0330-Independent-R1.exe':'ac7ef0b9c40b2c9047e616bad9d0e62b78a94a7ef2b4f90501935086d4b0db2b',
+            'COMPONENT-MANIFEST.json':'88e818605179f768b2dacad383114c39e0ca8da131cd8f935fac55ba3bed9ffc',
+            'BUILD-QA.json':'e9ed87a3d1de743a2f4b8eff57d4e2986e501a9620ffff1fb50c29f6ce00551b',
+            'REAL-SERVICE-0330.json':'3ea962aa7bae55c2c1cb97d1601b1119a0304f69621628281ae5337f5598f78a'}
+          assert {f.name for f in p.iterdir()}==set(expected)
+          for n,h in expected.items(): assert hashlib.sha256((p/n).read_bytes()).hexdigest()==h,n
+          r=json.loads((p/'REAL-SERVICE-0330.json').read_text(encoding='utf-8-sig'))
+          m=json.loads((p/'COMPONENT-MANIFEST.json').read_text(encoding='utf-8-sig'))
+          b=json.loads((p/'BUILD-QA.json').read_text(encoding='utf-8-sig'))
+          assert r['format']=='sokna-0330-native-windows-service-qa-v1'
+          assert r['installer_sha256']==b['installer_sha256']==expected['SOKNA-Maintenance-Only-0330-Independent-R1.exe']
+          assert r['origin']=='0.3.29' and r['target']=='0.3.30'
+          assert r['source_git_sha']==m['source_commit']=='6c66603d5ceb18c2fa95f43f0093b525ea93775f'
+          assert r['wrapper_source_commit']==m['wrapper_source_commit']=='cdf909ae09bdbbe9aba1fc32c1f0e16f4c21cf40'
+          assert m['scope']=='maintenance_pair_only' and m['recovery_console_action']=='KEEP_UNCHANGED'
+          assert len(m['supported_baselines'])==1 and m['supported_baselines'][0]['version']=='0.3.29'
+          for k in ('real_service_activation','locked_binary_rollback','rerun_idempotent','unknown_host_rejection'): assert r[k]=='PASS',k
+          for k in ('recovery_sha_preserved','local_public_identity_preserved','historical_receipts_retained'): assert r[k] is True,k
+          assert r['physical_cafe_tested'] is False and r['business_database_tested'] is False
+          pins={'SoknaMaintenanceSupervisor.exe':'be966c65c11a4266dd2e5d86c1bc93e3a767dbf5d4d869b74e30517afe957801','SoknaMaintenanceUpdateEngine.exe':'12f4fda443a524e8531d96b8f9b37f1d5a27d5f1319374d918b24297fc82a42c'}
+          assert {x['file']:x['sha256'] for x in r['fixed_binary_hashes']}==pins
+          assert {pathlib.Path(x['path']).name:x['sha256'] for x in m['files']}==pins
+          release={'format':'sokna-maintenance-stable-release-acceptance-v1','version':'0.3.30','scope':'maintenance_pair_only','origin':'exact_0.3.29_with_committed_0327_0329_receipt_and_retained_ancestry','build_run_id':48421343511,'acceptance_run_id':48423292982,'acceptance_status':'WINDOWS_REAL_SERVICE_LAB_ACCEPTED','physical_cafe_tested':False,'business_database_tested':False,'local_update_qualified':False,'rebuild_performed':False,'accepted_assets_sha256':expected}
+          (p/'RELEASE-ACCEPTANCE.json').write_text(json.dumps(release,indent=2)+'\n',encoding='utf-8')
+          notes='''# SOKNA Maintenance 0.3.30 — انتشار پایدار مستقل
+          
+          این نسخه فقط Supervisor و Update Engine را از زوج دقیق 0.3.29 به 0.3.30 ارتقا می‌دهد. مبدأ باید دارای رسیدهای معتبر گذار 0.3.27 به 0.3.29 و زنجیره پیشین باشد. نسخه‌های دیگر و نصب تمیز در دامنه این نصاب نیستند.
+          
+          - رفع تشخیص آدرس سلامت Local هنگام Listen روی 0.0.0.0؛ درخواست سلامت همچنان loopback است.
+          - ۱۵/۱۵ آزمون دقیق C# و ساخت واقعی دو EXE نسخه 0.3.30 موفق.
+          - ارتقای واقعی سرویس Windows در محیط ایزوله، بازگشت دقیق هنگام قفل Engine، رد میزبان نامعتبر، اجرای مجدد بدون تغییر و حفظ هویت و Recovery موفق.
+          - Recovery، Runtime، Print Agent، Local، Public و داده‌های کسب‌وکار خارج از دامنه این ارتقا هستند. نصب میدانی کافه و آزمون داده واقعی انجام نشده است. این انتشار مجوز بسته HH یا تغییر گیت‌های Local نیست.
+          
+          فایل SOKNA-Maintenance-Only-0330-Independent-R1.exe همان بایت‌های آزموده‌شده است؛ فقط برای مبدأ پشتیبانی‌شده. فایل SHA256SUMS.txt برای کنترل سلامت دانلود و RECEIPT/manifest برای بررسی دامنه ارائه شده‌اند.
+          
+          [ساخت باینری](https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/48421343511) | [پذیرش نصاب](https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/48423292982)
+          '''
+          (p/'RELEASE-NOTES-FA.md').write_text(notes,encoding='utf-8')
+          (p/'SHA256SUMS.txt').write_text(''.join(f'{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in sorted(p.iterdir())),encoding='utf-8')
+          print('PASS exact installer, all evidence, origin, scope and release integrity')
+          PY
+      - name: Publish stable component release with exact tested assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=sokna-maintenance-v0.3.30
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing overwrite"
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target cdf909ae09bdbbe9aba1fc32c1f0e16f4c21cf40 --title "SOKNA Maintenance 0.3.30 — Independent stable release" --notes-file release/RELEASE-NOTES-FA.md --latest=false release/*
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets,targetCommitish
