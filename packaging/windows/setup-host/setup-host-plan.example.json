@@ -1,0 +1,9 @@
+{
+  "schema_version": 2,
+  "mode": "install",
+  "shell_root": "C:\\Program Files\\SOKNA Windows Services",
+  "install_root": "C:\\Program Files\\SOKNA Windows Services",
+  "data_root": "C:\\ProgramData\\SOKNA",
+  "pairing_file": "",
+  "start_when_paired": true
+}

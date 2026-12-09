@@ -1,0 +1,34 @@
+{
+  "format": "sokna-windows-prerequisites-v2",
+  "schema_version": 2,
+  "ownership": "external",
+  "installer_role": "detect-verified-acquire-manual-guidance",
+  "automatic_download_allowed": true,
+  "automatic_install_allowed": false,
+  "release_lock": {
+    "relative_path": "release-lock.json",
+    "format": "sokna-windows-prerequisite-lock-v1",
+    "required_for_download": true
+  },
+  "cache": {
+    "default_root": "%ProgramData%\\SOKNA\\PrerequisiteCache",
+    "partial_suffix": ".partial",
+    "resume_required": true
+  },
+  "items": [
+    {
+      "id": "vc_runtime",
+      "display_name": "Microsoft Visual C++ x64 Runtime",
+      "required_for": "windows-services",
+      "blocks_windows_services": true,
+      "detection": {
+        "type": "registry",
+        "registry_path": "SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64",
+        "value_name": "Version",
+        "minimum_version": "14.0.0"
+      },
+      "release_lock_dependency": "vc_runtime",
+      "manual_guidance_fa": "در صورت نبود Runtime، فایل hash/signature-verified را دریافت کنید و نصب را به‌صورت دستی انجام دهید."
+    }
+  ]
+}

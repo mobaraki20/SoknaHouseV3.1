@@ -1,0 +1,124 @@
+{
+  "format": "sokna-windows-component-manifest-v2",
+  "schema_version": 2,
+  "package_component": "windows-services-packaging",
+  "package_version": "1.1.28",
+  "planner_contract": "1.1",
+  "components": [
+    {
+      "component_id": "runtime",
+      "display_name_fa": "Runtime",
+      "kind": "service",
+      "primary": true,
+      "required": true,
+      "version": "1.0.7",
+      "service_name": "SoknaRuntime",
+      "payload_primary": "_payload/runtime/SoknaRuntimeService.exe",
+      "installed_primary": "Runtime/SoknaRuntimeService.exe",
+      "restart_scope": "service",
+      "transaction_group": "runtime",
+      "health_policy": "running_when_paired_or_manual_when_unpaired",
+      "dependencies": [],
+      "accepted_installed_sha256": [
+        "26deed62524278fa93a9a576d958f9177fe97c878b75829a8dc93a1440955afd",
+        "8e05a5deee806bc89cf8f1e8ec1b642d1acf6fae37da12ab0ecb78467132d1f3",
+        "7b071b71bcd38c2abcb26bceaf0a3593f2acb1dfbebf2599117aca6d9ce7e456"
+      ]
+    },
+    {
+      "component_id": "print-agent",
+      "display_name_fa": "Print Agent",
+      "kind": "service",
+      "primary": true,
+      "required": true,
+      "version": "6.2.11",
+      "service_name": "SoknaPrintWorker",
+      "payload_primary": "_payload/print-worker/Service/Sokna.PrintAgent.Service.exe",
+      "installed_primary": "PrintAgent/Service/Sokna.PrintAgent.Service.exe",
+      "restart_scope": "service",
+      "transaction_group": "print-agent",
+      "health_policy": "running",
+      "dependencies": [],
+      "accepted_installed_sha256": [
+        "99565602163463e9bce0ca6b33933411635db87a03acaf03340d2a56d9c85ff4"
+      ]
+    },
+    {
+      "component_id": "maintenance",
+      "display_name_fa": "Maintenance",
+      "kind": "service",
+      "primary": true,
+      "required": true,
+      "version": "0.3.19",
+      "service_name": "SoknaMaintenanceSupervisor",
+      "payload_primary": "_payload/maintenance/app/SoknaMaintenanceSupervisor.exe",
+      "installed_primary": "Maintenance/App/SoknaMaintenanceSupervisor.exe",
+      "restart_scope": "component_group",
+      "transaction_group": "maintenance",
+      "health_policy": "running",
+      "dependencies": [
+        {
+          "component_id": "maintenance-update-engine",
+          "version": "0.3.19"
+        },
+        {
+          "component_id": "maintenance-recovery-console",
+          "version": "0.1.3"
+        }
+      ],
+      "accepted_installed_sha256": [
+        "261f169eccb1208d3fbcb2e4e5302daa2dc516e75852cbedd2a706926abacf6a"
+      ]
+    },
+    {
+      "component_id": "maintenance-update-engine",
+      "display_name_fa": "Update Engine",
+      "kind": "engine",
+      "primary": false,
+      "required": true,
+      "parent_component": "maintenance",
+      "version": "0.3.19",
+      "payload_primary": "_payload/maintenance/app/SoknaMaintenanceUpdateEngine.exe",
+      "installed_primary": "Maintenance/App/SoknaMaintenanceUpdateEngine.exe",
+      "restart_scope": "process",
+      "transaction_group": "maintenance",
+      "health_policy": "on_demand",
+      "dependencies": [],
+      "accepted_installed_sha256": [
+        "809f1f7be3882999699cbfcb17329dba9d59b32bf4e4785a73a91731d8f107fd"
+      ]
+    },
+    {
+      "component_id": "maintenance-recovery-console",
+      "display_name_fa": "Recovery Console",
+      "kind": "console",
+      "primary": false,
+      "required": true,
+      "parent_component": "maintenance",
+      "version": "0.1.3",
+      "payload_primary": "_payload/maintenance/recovery/SoknaMaintenanceRecoveryConsole.exe",
+      "installed_primary": "Maintenance/Recovery/SoknaMaintenanceRecoveryConsole.exe",
+      "accepted_installed_sha256": [
+        "368ea590a52b895d409d0bbc23926eebd58f512ac73a75dffac8163e5dc682dd",
+        "85989bc8d1096575b0fcfc7d7d55aa999674c20ac8092fd3ea16d90e574c17e9"
+      ],
+      "restart_scope": "process",
+      "transaction_group": "maintenance",
+      "health_policy": "on_demand_independent_from_local_web",
+      "dependencies": []
+    }
+  ],
+  "rules": {
+    "version_only_is_sufficient": false,
+    "same_version_hash_drift": "KEEP_HEALTHY_OWNED_OR_EXPLICIT_REPAIR_ELSE_BLOCKED",
+    "service_registration_drift": "REPAIR",
+    "unsafe_service_image_outside_owned_root": "BLOCKED",
+    "unsupported_newer_component": "BLOCKED",
+    "required_missing_component": "INSTALL",
+    "keep_mutation_allowed": false,
+    "keep_restart_allowed": false,
+    "required_component_deselection_allowed": false,
+    "recovery_console_mutation_requires_dedicated_lifecycle": true,
+    "privileged_preflight_before_legacy_print_mutation": true
+  }
+}

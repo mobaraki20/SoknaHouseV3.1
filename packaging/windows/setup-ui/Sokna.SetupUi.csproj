@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWindowsForms>true</UseWindowsForms>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <AssemblyName>SoknaSetupUi</AssemblyName>
+    <RootNamespace>Sokna.SetupUi</RootNamespace>
+    <StartupObject>Sokna.SetupUi.DashboardEntryV4</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>$(MSBuildProjectDirectory)\..\Sokna.ico</ApplicationIcon>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AssemblyTitle>SOKNA Windows Services</AssemblyTitle>
+    <Product>SOKNA Windows Services</Product>
+    <Version>1.1.26</Version>
+    <FileVersion>1.1.26.0</FileVersion>
+    <AssemblyVersion>1.1.26.0</AssemblyVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Program.cs" />
+    <Compile Remove="ModernProgram.cs" />
+    <Compile Remove="PersianDashboard.cs" />
+    <Compile Remove="PersianDashboardV2.cs" />
+    <Compile Remove="DashboardEntry.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../../../windows/shared/IranPresentation.cs" Link="Shared/IranPresentation.cs" /></ItemGroup>
+</Project>
