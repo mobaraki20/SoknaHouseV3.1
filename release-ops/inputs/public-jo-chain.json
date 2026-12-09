@@ -60,6 +60,11 @@
     "external_verified_backup_before_legacy_upload": true,
     "guarded_backup_restore_required": true,
     "live_sender_acceptance": "NOT_RUN",
-    "field_authorized": false
+    "field_authorized": false,
+    "historical_jx_archive_required_for_new_build": false
+  },
+  "historical_terminal": {
+    "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+    "managed_tree_sha256": "020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652"
   }
 }

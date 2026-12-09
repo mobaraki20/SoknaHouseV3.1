@@ -5,6 +5,7 @@ No network, deployment, credential access, or rewriting original archives.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 
@@ -36,6 +37,17 @@ def managed(files):
             and not n.startswith(('storage/','tools/','Q3_P1_','src/Emergency/'))}
 
 
+def require_forward(target, historical_terminal):
+    def key(version):
+        match = re.search(r'(?:^|-)workspace\.([0-9]{1,8})([a-z]{1,5})(?:-|$)', version)
+        need(match is not None, 'PUBLIC_TARGET_ORDER_UNKNOWN')
+        suffix = 0
+        for ch in match.group(2):
+            suffix = suffix * 26 + ord(ch) - 96
+        return int(match.group(1)), suffix
+    need(key(target) > key(historical_terminal), 'PUBLIC_TARGET_NOT_FORWARD_OF_HISTORICAL_TERMINAL')
+
+
 def pinned_input(root, row):
     name = row['file']
     need(Path(name).name == name and name not in ('.','..'), 'PUBLIC_INPUT_FILENAME')
@@ -54,8 +66,8 @@ def stage(repo, inputs, out):
          and lock['policy']['field_authorized'] is False, 'PUBLIC_CONTINUITY_SCOPE')
     a = lock['archives']
     need(set(a) == {'jo','jt','jw','jx','receiver_receipt','guarded_catalog'}, 'PUBLIC_INPUT_SET')
-    raws = {k:pinned_input(inputs, row) for k,row in a.items()}
-    files = {k:checked_entries(raws[k], 'public-' + k) for k in ('jo','jt','jw','jx')}
+    raws = {k:pinned_input(inputs, row) for k,row in a.items() if k != 'jx'}
+    files = {k:checked_entries(raws[k], 'public-' + k) for k in ('jo','jt','jw')}
     jo = lock['initial_origin']
     need(files['jo']['VERSION.txt'].decode().strip() == jo['version'] and tree(managed(files['jo'])) == jo['managed_tree_sha256'], 'PUBLIC_JO_EXACT_IDENTITY')
     rfiles = checked_entries(raws['receiver_receipt'], 'receiver-receipt')
@@ -70,7 +82,7 @@ def stage(repo, inputs, out):
          and len(r['steps']) == 3, 'PUBLIC_RECEIVER_RECEIPT_SCOPE')
     prev = jo
     historical = []
-    for key, step in zip(('jt','jw','jx'), r['steps']):
+    for key, step in zip(('jt','jw'), r['steps'][:2]):
         m = json.loads(files[key]['manifest.json'])
         target = {'version':m['version'], 'managed_tree_sha256':m['target_managed_tree_sha256']}
         payload = {n[8:]:b for n,b in files[key].items() if n.startswith('payload/')}
@@ -85,7 +97,7 @@ def stage(repo, inputs, out):
              and step['target_tree_sha256'] == target['managed_tree_sha256'] and step['package_sha256'] == a[key]['sha256']
              and all(step[k] is True for k in ('independent_restore','same_installation','protected_files_unchanged','non_audit_tables_preserved','restart_before_commit','pending_cleared','committed'))
              and step['tables_restored'] == 28 and step['protocol'] == ('v2' if key == 'jt' else 'v3')
-             and step['automatic_guarded_owner_backup'] is (key == 'jx'), 'PUBLIC_HISTORICAL_RECEIVER_SCOPE:' + key)
+             and step['automatic_guarded_owner_backup'] is False, 'PUBLIC_HISTORICAL_RECEIVER_SCOPE:' + key)
         if key == 'jt':
             need(m['contracts']['legacy_bridge_v1'] is True, 'PUBLIC_FOUNDATION_REQUIRED')
         historical.append({'origin':prev,'target':target,'sha256':a[key]['sha256'],'file':a[key]['file'],
@@ -93,6 +105,19 @@ def stage(repo, inputs, out):
                            'guarded_backup_restore_required':key == 'jx'})
         prev = target
     need(historical[1]['target'] == lock['guarded_intermediate'], 'PUBLIC_GUARDED_INTERMEDIATE_IDENTITY')
+    # JX is historical evidence only. Reuse its accepted exact receipt and pin,
+    # never require its archive as an input to a different target build.
+    terminal = lock['historical_terminal']; step = r['steps'][2]
+    need(lock['policy']['historical_jx_archive_required_for_new_build'] is False
+         and step['origin'] == prev['version'] and step['target'] == terminal['version']
+         and step['target_tree_sha256'] == terminal['managed_tree_sha256']
+         and step['package_sha256'] == a['jx']['sha256'] and r['final_version'] == terminal['version']
+         and r['final_tree_sha256'] == terminal['managed_tree_sha256']
+         and step['protocol'] == 'v3' and step['tables_restored'] == 28 and step['automatic_guarded_owner_backup'] is True
+         and all(step[k] is True for k in ('independent_restore','same_installation','protected_files_unchanged','non_audit_tables_preserved','restart_before_commit','pending_cleared','committed')), 'PUBLIC_HISTORICAL_TERMINAL_RECEIPT')
+    historical.append({'origin':prev,'target':terminal,'sha256':a['jx']['sha256'],'file':a['jx']['file'],
+                       'prior_receiver_only':True,'pre_upload_independent_backup_restore_required':False,
+                       'guarded_backup_restore_required':True})
     catfiles = checked_entries(raws['guarded_catalog'], 'guarded-origin-catalog')
     rawcat = catfiles['origins.json']
     need(H(rawcat) == a['guarded_catalog']['catalog_sha256'], 'PUBLIC_ORIGIN_CATALOG_PIN')

@@ -156,12 +156,13 @@ def public_clean(repo, out, checkpoint, version):
 def public_update(repo, out, inputs, checkpoint, version):
     from export_source import export
     from module_coverage_gate import inspect
-    from public_inputs import stage
+    from public_inputs import stage, require_forward, LOCK as PUBLIC_LOCK
     ops = repo / 'release-ops'
     active = doc(ops / 'active-source.json')
     need(active['active_checkpoint'] == checkpoint and active['development_only'] is True
          and active['source_approved'] is False and active['owner_approval_for_release'] is False,
          'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
+    require_forward(version, doc(repo / PUBLIC_LOCK)['historical_terminal']['version'])
     staged = out / 'public-inputs'
     sequence = stage(repo, inputs, staged)
     src = export(repo, 'public', ops / 'active-source.json', ops / 'source-register.json', out / 'source')
