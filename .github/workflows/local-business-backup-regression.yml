@@ -7,6 +7,10 @@ on:
     paths:
       - '.github/workflows/local-business-backup-regression.yml'
       - 'release-ops/tests/local_business_backup_mariadb.php'
+      - 'release-ops/tests/local_business_backup_media_mariadb.php'
+      - 'apps/local/src/Core/Migrations.php'
+      - 'apps/local/database/migrations/0023_g4_guest_content_platform.sql'
+      - 'apps/local/database/migrations/0035_guest_media_focal_crop.sql'
       - 'apps/local/src/Domain/Recovery/**'
       - 'apps/local/src/Core/Observability.php'
       - 'apps/local/src/Domain/PublicEdge/PublicAuthorityStateService.php'
@@ -44,3 +48,7 @@ jobs:
         run: |
           php -l release-ops/tests/local_business_backup_mariadb.php
           php release-ops/tests/local_business_backup_mariadb.php
+      - name: Run independent media and database consistency regression
+        run: |
+          php -l release-ops/tests/local_business_backup_media_mariadb.php
+          php release-ops/tests/local_business_backup_media_mariadb.php
