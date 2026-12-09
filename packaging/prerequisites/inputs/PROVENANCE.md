@@ -1,0 +1,5 @@
+# Prerequisites 1.0.22 migration input boundary
+
+Final nine C# files are exact selected outputs of the accepted 122 overlay chain, base 82e8c3f6f88fdff7a8908d857cbc3f2bf256c0cc, overlay e408c9277e605099690ba5077b84ca3eba869b58. Metadata follows the previously accepted stable build recipe at 5f7ca4c0b3e4dc4bebd42e9266099363fb09c452. This is a source composition, not a rebuilt or newly qualified binary. The original source SHA remains provenance, not destination HEAD.
+
+The exact accepted vendor release-lock.json (SHA256 d911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b) is stored here separately; do not silently substitute the historical Windows Services platform lock. The existing builder expects platform/windows/release-lock.json. In an authorized isolated preparation workspace, verify the input digest and stage this exact lock at that path before invoking the existing builder; preserve the historical component lock in the repository. No installer build, download, host mutation or release is authorized by this file. Existing gates and vendor hash/signature checks remain mandatory. No WFP research or retired overlay is included.
