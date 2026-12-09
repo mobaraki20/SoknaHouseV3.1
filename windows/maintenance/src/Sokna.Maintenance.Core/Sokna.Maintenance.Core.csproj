@@ -5,10 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>SoknaMaintenanceCore</AssemblyName>
-    <Version>0.3.27</Version>
-    <AssemblyVersion>0.3.27.0</AssemblyVersion>
-    <FileVersion>0.3.27.0</FileVersion>
-    <InformationalVersion>0.3.27</InformationalVersion>
+    <Version>0.3.29</Version>
+    <AssemblyVersion>0.3.29.0</AssemblyVersion>
+    <FileVersion>0.3.29.0</FileVersion>
+    <InformationalVersion>0.3.29</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="ProductionLocalSlotMigration.cs" />
@@ -17,6 +17,7 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="FrozenMigrationLineage.json" LogicalName="Sokna.Maintenance.Core.FrozenMigrationLineage.json" />
     <EmbeddedResource Include="RoutineLocalDatabase.php" LogicalName="Sokna.Maintenance.Core.RoutineLocalDatabase.php" />
     <EmbeddedResource Include="StableLocalRecovery.php"
                       LogicalName="Sokna.Maintenance.Core.StableLocalRecoveryPhp" />

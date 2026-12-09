@@ -22,10 +22,42 @@ public static class RoutineLocalDatabase
     public static RoutineMigrationPlan Plan(string sourceRoot, string targetRoot)
     {
         var source = Catalog(sourceRoot); var target = Catalog(targetRoot);
-        if (source.Count == 0 || source.Any(p => !target.TryGetValue(p.Key, out var hash) || hash != p.Value) ||
+        var sourceFingerprint = Fingerprint(source); var targetFingerprint = Fingerprint(target);
+        // Ordinary product versions never modify a previously shipped SQL file.
+        // The only historical transition is frozen build-time lineage data,
+        // not an exception supplied by an update ZIP or installed application.
+        var changed = source.Where(p => !target.TryGetValue(p.Key, out var hash) || hash != p.Value).ToArray();
+        if (source.Count == 0 ||
+            (changed.Length != 0 && !FrozenRetirementMatches(sourceFingerprint, target, changed)) ||
             target.Keys.Except(source.Keys, StringComparer.Ordinal).Any(v => string.CompareOrdinal(v, source.Keys.Last()) <= 0))
             throw new InvalidDataException("LOCAL_MIGRATIONS_NOT_APPEND_ONLY");
-        return new(Fingerprint(source), Fingerprint(target), source.Keys.Last(), target.Keys.Last(), source.Count, target.Count);
+        return new(sourceFingerprint, targetFingerprint, source.Keys.Last(), target.Keys.Last(), source.Count, target.Count);
+    }
+
+    private sealed record RetiredFile(string Id, string OldSha256, string NewSha256);
+    private sealed record FrozenLineage(string Format, string[] SourceFingerprints,
+        int AnchorCount, string AnchorFingerprint, RetiredFile[] Retired);
+
+    private static bool FrozenRetirementMatches(string sourceFingerprint,
+        SortedDictionary<string,string> target, KeyValuePair<string,string>[] changed)
+    {
+        // Immutable compatibility data; never load policy from an update ZIP.
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(
+            "Sokna.Maintenance.Core.FrozenMigrationLineage.json");
+        if (stream is null || stream.Length is <= 0 or > 16384) return false;
+        var proof = JsonSerializer.Deserialize<FrozenLineage>(stream);
+        if (proof is null || proof.Format != "sokna-frozen-migration-lineage-v1" ||
+            proof.SourceFingerprints is null || proof.Retired is null ||
+            !proof.SourceFingerprints.Contains(sourceFingerprint, StringComparer.Ordinal) ||
+            proof.AnchorCount <= 0 || target.Count < proof.AnchorCount ||
+            changed.Length != proof.Retired.Length ||
+            proof.Retired.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() != changed.Length)
+            return false;
+        var prefix = new SortedDictionary<string,string>(StringComparer.Ordinal);
+        foreach (var row in target.Take(proof.AnchorCount)) prefix.Add(row.Key,row.Value);
+        if (Fingerprint(prefix) != proof.AnchorFingerprint) return false;
+        return changed.All(row => prefix.TryGetValue(row.Key,out var hash) &&
+            proof.Retired.Any(x => x.Id == row.Key && x.OldSha256 == row.Value && x.NewSha256 == hash));
     }
 
     private static SortedDictionary<string, string> Catalog(string root)
