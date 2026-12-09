@@ -1,0 +1,135 @@
+{
+  "format": "sokna-migration-component-inputs-v1",
+  "scope": "QA_ONLY_NOT_INSTALL",
+  "production_authorized": false,
+  "source_rebuild_qualified": false,
+  "origin_policy": {
+    "local": "HB",
+    "public": "JO",
+    "maintenance": "0.3.27 -> 0.3.29"
+  },
+  "archives": {
+    "windows_services_shell": {
+      "file": "SOKNA-WINDOWS-SERVICES-1129-INITIAL-HASH-COMPAT-QA-NOT-INSTALL.zip",
+      "sha256": "d887b06e6586747214fa093999fcd1078c97dc92499528f4da63b60b9b6ef606",
+      "bytes": 274418024,
+      "version": "1.1.29",
+      "members": {
+        "CLEAN-SHELL-BUILD-QA.json": [
+          "51e1a7007db04545019d7db14bff42d6c9be81dbaa32cf8b0437c3864adc2f43",
+          1403
+        ],
+        "payload-manifest.json": [
+          "08c1d8092bdb34aea7667abc88bc73352014ac6c438a71789b5d40d701e3fb7c",
+          7948
+        ],
+        "INSTALLER_BUILD.json": [
+          "b6953e028eb7010c009e10b3aeebd70aa066b1c70779074222d1af83a641002e",
+          842
+        ],
+        "SOKNA-Windows-Services-Setup-1.1.29.exe": [
+          "68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326",
+          280342156
+        ],
+        "windows-services-component-manifest-v2.json": [
+          "ae39e3a5343f9289c8b370b768fe112d7bb73c006e850f94983399616ae93f57",
+          4717
+        ]
+      },
+      "components": {
+        "runtime": [
+          "1.0.7",
+          "514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca"
+        ],
+        "print-agent": [
+          "6.2.11",
+          "48b9e78c1d4786843625d9cb1e80e2377b76d7a2c2ae92b3db48809d959bb08e"
+        ],
+        "maintenance": [
+          "0.3.29",
+          "5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad"
+        ],
+        "maintenance-update-engine": [
+          "0.3.29",
+          "2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660"
+        ],
+        "maintenance-recovery-console": [
+          "0.1.3",
+          "6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69"
+        ]
+      },
+      "payload_source_git_sha": "61e28b0232a64264553195c02cc3e2b10b0d11a1"
+    },
+    "maintenance_transition": {
+      "file": "SOKNA-MAINTENANCE-0329-INDEPENDENT-EXE-QA-NOT-PRODUCTION.zip",
+      "sha256": "51ee22eadaa4230f601d000cd2e464d42b9bd6be8a6a2bd5c9bddfcd3d7585c9",
+      "bytes": 52822193,
+      "members": {
+        "BUILD-QA.json": [
+          "aff2d8a35e3bce4c7552b4dd512d813dc8932f791b8d29270f5ded05df1d7dbd",
+          636
+        ],
+        "SOKNA-Maintenance-Only-0329-Independent-R1-QA-NOT-PRODUCTION.exe": [
+          "ff5829ff5246bb5aea1ddd9b4f97fb0a7d897563568e3d1a672f85c1e1ece184",
+          53357777
+        ],
+        "COMPONENT-MANIFEST.json": [
+          "9f09a6d0b696c15c3c3362c020121429d327993905dd2cbd6caba21fe10fa80f",
+          1471
+        ]
+      },
+      "source_commit": "896c322666c1313b9bc0a2f1a4745166c16aacfc",
+      "wrapper_source_commit": "ffcfa28c95c7ef6081d3a5ebe9a73d6c195faef0",
+      "baseline_pair": {
+        "supervisor": [
+          "d2529a7702bf465f581542a7e4cbcda5f8f3eeb7d8dc8187f9d8c217f42fc4b6",
+          97107231
+        ],
+        "engine": [
+          "6c92c5f890add23bc385c27ada730316e59a80f5a2affa0a142475975f955899",
+          69397496
+        ]
+      },
+      "recovery_action": "KEEP_UNCHANGED"
+    },
+    "prerequisites_qa1": {
+      "file": "SOKNA-PREREQUISITES-122-SERVICE-LIFECYCLE-QA1-CANDIDATE.zip",
+      "sha256": "8f3b9719a3980cf819b3fdec97c9bd768a1be7bebd77b8e44f9f7f18fe47837d",
+      "bytes": 35049992,
+      "version": "1.0.22-qa.1",
+      "members": {
+        "artifact-index.json": [
+          "cf53dd0240fd2a76b6349e01f78693971fcd6adacd9200a1b8b0f76802d57625",
+          243
+        ],
+        "apache-scm-native-receipt.json": [
+          "e5ec8943f20d24b68b3a0e6811dd582b712653f8f56d08b31ec68686bcce4470",
+          4653
+        ],
+        "QA-release-lock.json": [
+          "d911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b",
+          3760
+        ],
+        "SOKNA-Prerequisites-Setup-1.0.22-qa.1.exe": [
+          "2e24523ebcf589a8f62c40b90a1f53165e8678f8f0cd00f009cbdefadc3e9cda",
+          35542513
+        ],
+        "visual-receipt.json": [
+          "6df1f2e24ce47db6e3230e24b7727af4b356122935adad0eab5df9771aa54155",
+          2990
+        ]
+      },
+      "vendor_lock_repo_path": "packaging/prerequisites/inputs/release-lock.json"
+    }
+  },
+  "constraints": {
+    "runtime": "REUSE_EXACT_BYTES",
+    "print_agent": "REUSE_EXACT_BYTES",
+    "recovery": "KEEP_UNCHANGED",
+    "stable_prerequisites_1_0_22_not_equivalent_to_qa1": true,
+    "source_recovery_console_version": "0.1.7",
+    "shell_recovery_console_version": "0.1.3",
+    "block_full_shell_rebuild_until_contract_resolved": true,
+    "source_only_pin_not_release_authority": true
+  }
+}
