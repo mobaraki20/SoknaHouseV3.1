@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -230,3 +230,16 @@ jobs:
             ${{ runner.temp }}/public-factory-commit.txt
             ${{ runner.temp }}/public-factory-tree.txt
           if-no-files-found: error
+
+  local-health-source-selfcheck:
+    name: Exact C# health-discovery source regression (synthetic only)
+    needs: select
+    if: needs.select.outputs.route == 'local-health-source-selfcheck'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run isolated BCL-only discovery method tests
+        run: python3 release-ops/tests/test_local_health_discovery.py

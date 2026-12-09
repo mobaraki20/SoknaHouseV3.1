@@ -704,7 +704,7 @@ public sealed class LocalSlotManager
         }
         if (ports.Count == 0)
         {
-            foreach (Match match in Regex.Matches(selectedText, @"(?im)^\s*Listen\s+(?:(?:127\.0\.0\.1|localhost):)?(?<port>\d{2,5})\s*$", RegexOptions.CultureInvariant))
+            foreach (Match match in Regex.Matches(selectedText, @"(?im)^\s*Listen\s+(?:(?:127\.0\.0\.1|localhost|0\.0\.0\.0):)?(?<port>\d{2,5})\s*$", RegexOptions.CultureInvariant))
             {
                 if (int.TryParse(match.Groups["port"].Value, out var port) && port is > 0 and <= 65535) ports.Add(port);
             }

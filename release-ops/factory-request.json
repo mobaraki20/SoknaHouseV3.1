@@ -1,5 +1,5 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "public-factory-selfcheck"
+  "route": "local-health-source-selfcheck"
 }
