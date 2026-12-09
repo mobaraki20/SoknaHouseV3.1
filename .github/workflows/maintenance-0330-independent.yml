@@ -1,0 +1,178 @@
+name: Maintenance 0.3.30 independent installer acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/maintenance-0330-independent.yml'
+      - 'release-ops/tests/test-real-service-0330.ps1'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-PAIR-BUILD-QA-NOT-INSTALL
+          run-id: 48421343511
+          github-token: ${{ github.token }}
+          path: fixed-0330
+      - name: Build installer from the exact accepted build pair
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $receipt=Get-Content fixed-0330/BUILD-QA.json -Raw|ConvertFrom-Json
+          if($receipt.version-ne'0.3.30' -or $receipt.source_git_sha-ne'6c66603d5ceb18c2fa95f43f0093b525ea93775f' -or $receipt.status-ne'BUILD_QA_ONLY' -or $receipt.lan_source_regression-ne'PASS' -or @($receipt.files).Count-ne2){throw 'PAIR_BUILD_RECEIPT_INVALID'}
+          foreach($script in @('prepare-maintenance-independent-0330.ps1','invoke-maintenance-independent-0330.ps1','invoke-maintenance-independent-logged-0330.ps1')){
+            $tokens=$null;$errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "packaging/windows/scripts/$script").Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|ForEach-Object{Write-Host $_.Message};throw 'INSTALLER_SCRIPT_PARSE_FAILED'}
+          }
+          & packaging/windows/scripts/prepare-maintenance-independent-0330.ps1 -RepoRoot $PWD.Path -Supervisor (Resolve-Path fixed-0330/SoknaMaintenanceSupervisor.exe).Path -Engine (Resolve-Path fixed-0330/SoknaMaintenanceUpdateEngine.exe).Path -OutputRoot (Join-Path $PWD.Path 'payload-0330')
+          $iscc=@((Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6/ISCC.exe'),(Join-Path $env:ProgramFiles 'Inno Setup 6/ISCC.exe'))|Where-Object{Test-Path $_}|Select-Object -First 1
+          if(-not$iscc){throw 'STANDARD_INNO_COMPILER_UNAVAILABLE'}
+          New-Item -ItemType Directory -Force dist-0330|Out-Null
+          & $iscc "/DPayloadRoot=$PWD/payload-0330" "/DOutputDir=$PWD/dist-0330" "packaging/windows/installer/SOKNA-Maintenance-0330-Independent.iss"
+          if($LASTEXITCODE-ne0){throw 'INNO_BUILD_FAILED'}
+          $exe='dist-0330/SOKNA-Maintenance-Only-0330-Independent-R1.exe'
+          if(!(Test-Path $exe)){throw 'EXE_MISSING'}
+          $v=[Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $exe).Path)
+          $physical="$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
+          if($physical-ne'0.3.30.1'){throw ('EXE_IDENTITY_WRONG_'+$physical)}
+          Copy-Item payload-0330/maintenance-independent-manifest-v1.json dist-0330/COMPONENT-MANIFEST.json
+          @{status='BUILT_PENDING_NATIVE_ACCEPTANCE';installer_sha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();fixed_pair=$receipt.files;source_git_sha=$receipt.source_git_sha;wrapper_source_commit=$env:GITHUB_SHA;production_approved=$false}|ConvertTo-Json -Depth 10|Set-Content dist-0330/BUILD-QA.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-INDEPENDENT-INSTALLER-QA
+          path: dist-0330/*
+          if-no-files-found: error
+          retention-days: 30
+  real-service:
+    needs: build-installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: aba774d67e9d3890aa0f69d00f214ae82b395927
+          path: old-0326
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-INDEPENDENT-INSTALLER-QA
+          path: dist-0330
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-PAIR-BUILD-QA-NOT-INSTALL
+          run-id: 48421343511
+          github-token: ${{ github.token }}
+          path: fixed-0330
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-MAINTENANCE-0329-INDEPENDENT-EXE-QA-NOT-PRODUCTION
+          run-id: 47300962280
+          github-token: ${{ github.token }}
+          path: dist-0329
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-MAINTENANCE-0329-FIXED-PAIR-PLAN-QA-NOT-INSTALL
+          run-id: 47295047184
+          github-token: ${{ github.token }}
+          path: fixed-0329
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: exact-recovery-011-643841631
+          run-id: 42688606509
+          github-token: ${{ github.token }}
+          path: exact-011
+      - name: Acquire exact archived 0326 and 0327 inputs for the disposable predecessor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $names=@('Sokna.Maintenance.Supervisor','Sokna.Maintenance.UpdateEngine')
+          $exes=@('SoknaMaintenanceSupervisor.exe','SoknaMaintenanceUpdateEngine.exe')
+          $hashes=@('88ba73a97e273a4f818f0200bcc32f7b8cc9df4522b554cca6b88e32e0832aae','d9f8295976a1a549191797303f6a6046877a96d3f1e23fe022bf3ebcfce61199')
+          # Restore original published 0326 payload instead of recompiling it.
+          if($env:GITHUB_ACTIONS-ne'true' -or $env:RUNNER_OS-ne'Windows' -or @(Get-Service 'Sokna*' -ErrorAction SilentlyContinue).Count -or (Test-Path "$env:ProgramData/SOKNA")){throw 'DISPOSABLE_ONLY'}
+          $archive='prior-0326.exe'
+          Invoke-WebRequest 'https://github.com/mobaraki20/SoknaCafeV3/releases/download/sokna-maintenance-only-0326-independent-r1-qa-20261110/SOKNA-Maintenance-Only-0326-Independent-R1-QA-NOT-PRODUCTION.exe' -OutFile $archive -TimeoutSec 300
+          if((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()-cne'93981643923860e9d78bb7280be7d6d9f8e960bdbba4ffb9dea166bd59197874'){throw 'ARCHIVE_SHA_WRONG'}
+          # Inno stages these two files to its own temp directory before the
+          # existing script rejects the absent SCM service. Only copy verified bytes.
+          $temp=[IO.Path]::GetTempPath()
+          $existing=@(Get-ChildItem $temp -Directory -Filter 'is-*.tmp' -ErrorAction SilentlyContinue|ForEach-Object FullName)
+          $proc=Start-Process (Resolve-Path $archive).Path -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-') -PassThru
+          try{
+            for($attempt=0;$attempt-lt1800;$attempt++){
+              for($i=0;$i-lt2;$i++){
+                $dest="baseline/old-$i/$($exes[$i])"
+                if(Test-Path $dest){continue}
+                foreach($d in @(Get-ChildItem $temp -Directory -Filter 'is-*.tmp' -ErrorAction SilentlyContinue|Where-Object{$_.FullName-notin$existing})){
+                  $f=Join-Path $d.FullName ('SOKNA-M-PAIR/Maintenance/App/'+$exes[$i])
+                  if(Test-Path -LiteralPath $f -PathType Leaf){
+                    try{
+                      $src=[IO.File]::Open($f,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                      try{
+                        New-Item -ItemType Directory -Force "baseline/old-$i"|Out-Null
+                        $copy=[IO.File]::Create((Join-Path $PWD.Path "$dest.tmp"))
+                        try{$src.CopyTo($copy)}finally{$copy.Dispose()}
+                      }finally{$src.Dispose()}
+                      if((Get-FileHash "$dest.tmp" -Algorithm SHA256).Hash.ToLowerInvariant()-ceq$hashes[$i]){Move-Item "$dest.tmp" $dest -Force}else{Remove-Item "$dest.tmp" -Force}
+                    }catch{}
+                  }
+                }
+              }
+              if((Test-Path "baseline/old-0/$($exes[0])") -and (Test-Path "baseline/old-1/$($exes[1])")){break}
+              if($proc.HasExited){break}
+              Start-Sleep -Milliseconds 100
+            }
+            if(!$proc.WaitForExit(60000)){throw 'ARCHIVE_UNKNOWN_HOST_TIMEOUT'}
+            if($proc.ExitCode-eq0){throw 'UNKNOWN_HOST_UNEXPECTED_SUCCESS'}
+          }finally{if(!$proc.HasExited){$proc.Kill()}}
+          if(@(Get-Service 'Sokna*' -ErrorAction SilentlyContinue).Count -or (Test-Path "$env:ProgramData/SOKNA/Maintenance/installed-release-identity.json")){throw 'ARCHIVE_ACQUISITION_MUTATED_HOST'}
+          for($i=0;$i-lt2;$i++){
+            $dest="baseline/old-$i/$($exes[$i])"
+            if(!(Test-Path $dest) -or (Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant()-cne$hashes[$i]){throw 'EXACT_ARCHIVED_0326_PAIR_UNAVAILABLE'}
+            # Historical preimage is a synthetic QA fixture only, not a released component.
+            $n=$names[$i]
+            dotnet publish "old-0326/windows/maintenance/src/$n/$n.csproj" -c Release -r win-x64 --self-contained false -p:FileVersion=0.3.25.0 -p:AssemblyVersion=0.3.25.0 -o "baseline/v25-$i"
+            if($LASTEXITCODE-ne0){throw 'PREIMAGE_FIXTURE_UNAVAILABLE'}
+          }
+          # Use the preserved original Recovery 0.1.1 from the existing archive.
+          New-Item -ItemType Directory -Force baseline/recovery|Out-Null
+          Copy-Item exact-011/SoknaMaintenanceRecoveryConsole.exe baseline/recovery/
+          if((Get-FileHash baseline/recovery/SoknaMaintenanceRecoveryConsole.exe -Algorithm SHA256).Hash.ToLowerInvariant()-cne'368ea590a52b895d409d0bbc23926eebd58f512ac73a75dffac8163e5dc682dd'){throw 'RECOVERY_ORIGINAL_SHA_WRONG'}
+          $url='https://github.com/mobaraki20/SoknaCafeV3/releases/download/sokna-maintenance-0327-r125-compat-qa-20261110/SOKNA-Maintenance-Only-0327-Independent-R1-QA-NOT-PRODUCTION.exe'
+          Invoke-WebRequest $url -OutFile prior-0327.exe -TimeoutSec 300
+          if((Get-FileHash prior-0327.exe -Algorithm SHA256).Hash.ToLowerInvariant()-cne'cd55273e84cba349cc59fc260a7457f720f3b2752876277ad4f404868e598dd5'){throw 'PRIOR_INSTALLER_DRIFT'}
+      - name: Real independent 0.3.29 to 0.3.30 service upgrade and rollback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=(Resolve-Path dist-0330/SOKNA-Maintenance-Only-0330-Independent-R1.exe).Path
+          $proof=Get-Content dist-0330/BUILD-QA.json -Raw|ConvertFrom-Json
+          if((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()-cne$proof.installer_sha256){throw 'INSTALLER_SHA_DRIFT'}
+          & release-ops/tests/test-real-service-0330.ps1 -Installer $exe -BuildRoot (Resolve-Path baseline).Path -Output (Join-Path $PWD.Path 'REAL-SERVICE-0330.json') -PriorInstaller (Resolve-Path prior-0327.exe).Path -FixedPairDir (Resolve-Path fixed-0329).Path -Prior0329Installer (Resolve-Path dist-0329/SOKNA-Maintenance-Only-0329-Independent-R1-QA-NOT-PRODUCTION.exe).Path -NewPairDir (Resolve-Path fixed-0330).Path
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-REAL-SERVICE-RECEIPT-ONLY
+          path: REAL-SERVICE-0330.json
+          if-no-files-found: error
+          retention-days: 30
