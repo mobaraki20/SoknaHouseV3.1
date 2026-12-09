@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>SoknaMaintenanceCore</AssemblyName>
+    <Version>0.3.29</Version>
+    <AssemblyVersion>0.3.29.0</AssemblyVersion>
+    <FileVersion>0.3.29.0</FileVersion>
+    <InformationalVersion>0.3.29</InformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ProductionLocalSlotMigration.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="FrozenMigrationLineage.json" LogicalName="Sokna.Maintenance.Core.FrozenMigrationLineage.json" />
+    <EmbeddedResource Include="RoutineLocalDatabase.php" LogicalName="Sokna.Maintenance.Core.RoutineLocalDatabase.php" />
+    <EmbeddedResource Include="StableLocalRecovery.php"
+                      LogicalName="Sokna.Maintenance.Core.StableLocalRecoveryPhp" />
+  </ItemGroup>
+</Project>
+
+

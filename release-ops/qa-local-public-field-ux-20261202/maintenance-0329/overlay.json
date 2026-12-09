@@ -1,0 +1,26 @@
+{
+  "base_commit": "d4bf92845de03dbf781510deb34d313fe7b09724",
+  "files": [
+    {
+      "path": "windows/maintenance/src/Sokna.Maintenance.Core/RoutineLocalDatabase.cs",
+      "base_blob": "8afb2427b4e08c915080fc06b42add56841e7765"
+    },
+    {
+      "path": "windows/maintenance/src/Sokna.Maintenance.Core/Sokna.Maintenance.Core.csproj",
+      "base_blob": "82a4f40f6595f3b9713bd1a5d8a0a9b5ac07fc7a"
+    },
+    {
+      "path": "windows/maintenance/src/Sokna.Maintenance.Supervisor/Sokna.Maintenance.Supervisor.csproj",
+      "base_blob": "b296f1140e0a48e4920ed2cda3570088627c5e5e"
+    },
+    {
+      "path": "windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj",
+      "base_blob": "7da896e0bbf4c5db6fa14ab835c622235bc553d4"
+    }
+  ],
+  "scope": "0.3.29 QA: generic append-only planner with frozen one-time historical lineage resource; existing four source files changed; one non-code resource from release-ops; no package-defined exception",
+  "resource": {
+    "source": "frozen-historical-lineage.json",
+    "path": "windows/maintenance/src/Sokna.Maintenance.Core/FrozenMigrationLineage.json"
+  }
+}
