@@ -1,0 +1,72 @@
+name: SOKNA release factory (migration QA only)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - release-ops/factory-request.json
+permissions:
+  contents: read
+jobs:
+  public-clean:
+    name: Independent Public Clean source build (QA only)
+    if: github.ref == 'refs/heads/migration/scm-mig-20261209'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run existing builder through fixed factory entrypoint
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess, sys
+          req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
+          if req.get("scope") != "QA_ONLY_NOT_INSTALL" or req.get("production_authorized") is not False or req.get("route") != "public-clean":
+              raise SystemExit("REQUEST_SCOPE_NOT_ALLOWED")
+          subprocess.run([sys.executable,"release-ops/factory.py","--route","public-clean","--checkpoint",req["checkpoint"],"--version",req["version"],"--out","out/public-clean"],check=True)
+          PY
+      - name: Preserve exact candidate and builder receipt (not installation)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL
+          path: |
+            out/public-clean/candidate/
+            out/public-clean/factory-result.json
+            out/public-clean/module-coverage.json
+            out/public-clean/builder.log
+          if-no-files-found: error
+      - name: Preserve failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-CLEAN-MIGRATION-FAILURE-DIAGNOSTICS
+          path: |
+            out/public-clean/factory-result.json
+            out/public-clean/module-coverage.json
+            out/public-clean/builder.log
+          if-no-files-found: warn
+  g7:
+    name: Independent G7 with pinned Prerequisites input
+    if: github.ref == 'refs/heads/migration/scm-mig-20261209'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run original G7 in isolated source staging
+        run: python release-ops/factory.py --route g7 --out out/g7
+      - name: Preserve static gate result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-G7-MIGRATION-STATIC-RECEIPT
+          path: out/g7/factory-result.json
+          if-no-files-found: warn
