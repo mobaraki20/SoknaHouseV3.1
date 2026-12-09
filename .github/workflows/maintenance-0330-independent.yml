@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/workflows/maintenance-0330-independent.yml'
       - 'release-ops/tests/test-real-service-0330.ps1'
+      - 'packaging/windows/scripts/*0330.ps1'
+      - 'packaging/windows/maintenance-supported-baselines-0330.json'
+      - 'packaging/windows/installer/SOKNA-Maintenance-0330-Independent.iss'
 permissions:
   contents: read
   actions: read
@@ -33,7 +36,7 @@ jobs:
           foreach($script in @('prepare-maintenance-independent-0330.ps1','invoke-maintenance-independent-0330.ps1','invoke-maintenance-independent-logged-0330.ps1')){
             $tokens=$null;$errors=$null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "packaging/windows/scripts/$script").Path,[ref]$tokens,[ref]$errors)
-            if($errors.Count){$errors|ForEach-Object{Write-Host $_.Message};throw 'INSTALLER_SCRIPT_PARSE_FAILED'}
+            if($errors.Count){$errors|ForEach-Object{Write-Host ($script+':'+$_.Extent.StartLineNumber+': '+$_.Message)};throw 'INSTALLER_SCRIPT_PARSE_FAILED'}
           }
           & packaging/windows/scripts/prepare-maintenance-independent-0330.ps1 -RepoRoot $PWD.Path -Supervisor (Resolve-Path fixed-0330/SoknaMaintenanceSupervisor.exe).Path -Engine (Resolve-Path fixed-0330/SoknaMaintenanceUpdateEngine.exe).Path -OutputRoot (Join-Path $PWD.Path 'payload-0330')
           $iscc=@((Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6/ISCC.exe'),(Join-Path $env:ProgramFiles 'Inno Setup 6/ISCC.exe'))|Where-Object{Test-Path $_}|Select-Object -First 1
