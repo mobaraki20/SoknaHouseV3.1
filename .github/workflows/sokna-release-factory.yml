@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -58,20 +58,7 @@ jobs:
           subprocess.run([sys.executable,"release-ops/factory.py","--route","public-clean","--checkpoint",req["checkpoint"],"--version",req["version"],"--out","out/public-clean"],check=True)
           PY
       - name: Register actual same-run candidate with existing flat factory contract
-        run: |
-          python - <<'PY'
-          import hashlib,json,pathlib,shutil
-          p=pathlib.Path('out/public-clean');c=p/'candidate';b=json.loads((c/'factory-build-receipt.json').read_bytes());r=json.loads((p/'factory-result.json').read_bytes())
-          H=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
-          assert r['status']=='PASS_STATIC_QA_NOT_INSTALL' and r['production_authorized'] is False and b['production_authorized'] is False and b['delivery_authorized'] is False
-          name=b['clean_file'];assert pathlib.Path(name).name==name and H(c/name)==b['clean_sha256']==r['candidate_sha256']
-          shutil.copyfile(p/'factory-result.json',c/'factory-result.json')
-          shutil.copyfile(p/'module-coverage.json',c/'module-coverage.json')
-          shutil.copyfile(p/'builder.log',c/'builder-output.txt')
-          support=[{'file':n,'sha256':H(c/n)} for n in ('factory-build-receipt.json','factory-result.json','module-coverage.json','builder-output.txt')]
-          spec=dict(schema='sokna-candidate-contract-v1',component='public',producer={'run_id':'same_run','artifact':'SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'},production_authorized=False,source_authority={'approved_checkpoint':b['checkpoint'],'source_sha256':b['source_sha256'],'source_approved_for_release':False},packages=[dict(component='public',kind='public-clean',file=name,version=b['target'],sha256=b['clean_sha256'])],supporting_files=support)
-          (c/'candidate-contract.json').write_text(json.dumps(spec,sort_keys=True,indent=2)+'\n')
-          PY
+        run: python release-ops/candidate_output.py out/public-clean
       - name: Preserve exact candidate and builder receipt (not installation)
         uses: actions/upload-artifact@v4
         with:
@@ -212,3 +199,34 @@ jobs:
             ${{ runner.temp }}/source-to-candidate.json
             ${{ runner.temp }}/clean-acceptance.json
           if-no-files-found: warn
+
+  public-factory-selfcheck:
+    name: Targeted future producer contract and public tooling snapshot
+    needs: select
+    if: needs.select.outputs.route == 'public-factory-selfcheck'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test flat producer with synthetic fixture and unchanged central gate
+        run: python release-ops/tests/test_candidate_output.py -v
+      - name: Export only committed Public software and release tooling for Workspace
+        if: always()
+        run: |
+          git archive --format=zip -o "$RUNNER_TEMP/public-factory-source.zip" HEAD apps/public release-ops
+          git rev-parse HEAD > "$RUNNER_TEMP/public-factory-commit.txt"
+          git rev-parse HEAD:apps/public > "$RUNNER_TEMP/public-factory-tree.txt"
+          sha256sum "$RUNNER_TEMP/public-factory-source.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PUBLIC-FACTORY-SOFTWARE-ONLY
+          path: |
+            ${{ runner.temp }}/public-factory-source.zip
+            ${{ runner.temp }}/public-factory-commit.txt
+            ${{ runner.temp }}/public-factory-tree.txt
+          if-no-files-found: error

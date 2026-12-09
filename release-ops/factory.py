@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One migration entrypoint: use existing builders/gates, never install or publish.
-Local routes and direct JO update remain blocked at the producer boundary.
+Local producers remain blocked. Public Update requires the exact JO continuity prefix and guarded JW intermediate.
 """
 import argparse
 import hashlib
@@ -153,6 +153,50 @@ def public_clean(repo, out, checkpoint, version):
     return dict(status='PASS_STATIC_QA_NOT_INSTALL', candidate_sha256=r['clean_sha256'], candidate_file=name, source_sha256=r['source_sha256'], native_acceptance='NOT_RUN', formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
 
 
+def public_update(repo, out, inputs, checkpoint, version):
+    from export_source import export
+    from module_coverage_gate import inspect
+    from public_inputs import stage
+    ops = repo / 'release-ops'
+    active = doc(ops / 'active-source.json')
+    need(active['active_checkpoint'] == checkpoint and active['development_only'] is True
+         and active['source_approved'] is False and active['owner_approval_for_release'] is False,
+         'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
+    staged = out / 'public-inputs'
+    sequence = stage(repo, inputs, staged)
+    src = export(repo, 'public', ops / 'active-source.json', ops / 'source-register.json', out / 'source')
+    coverage = inspect(src, 'public', ops / 'module-coverage-map.json', ops / 'INDEPENDENT_COVERAGE_REGISTER_20261116.json')
+    put(out / 'module-coverage.json', coverage)
+    need(coverage['status'] == 'PASS_INVENTORY_ONLY', 'MODULE_COVERAGE_NOT_PASS')
+    cat = staged / 'origins.json'
+    p = subprocess.run([sys.executable, str(repo / PUBLIC_BUILDER), '--update-from-source',
+        '--source', str(src), '--checkpoint', checkpoint, '--version', version, '--out', str(out / 'candidate'),
+        '--active', str(ops / 'active-source.json'), '--register', str(ops / 'source-register.json'),
+        '--version-registry', str(ops / 'version-registry.json'),
+        '--origin-catalog', str(cat), '--origin-catalog-sha256', sequence['derived_catalog_sha256']],
+        capture_output=True, text=True)
+    (out / 'builder.log').write_text(p.stdout + p.stderr, encoding='utf-8')
+    need(p.returncode == 0, 'EXISTING_PUBLIC_UPDATE_BUILDER_FAILED')
+    r = doc(out / 'candidate/factory-build-receipt.json'); name = r['update_file']
+    need(Path(name).name == name and r['checkpoint'] == checkpoint and r['target'] == version
+         and r['source_sha256'] == file_sha(src) and r['functional_source_drift'] == 0
+         and r['production_authorized'] is False and r['delivery_authorized'] is False and r['native_acceptance'] == 'NOT_RUN'
+         and r['status'] == 'REGISTERED_SOURCE_UPDATE_QA_ONLY' and file_sha(out / 'candidate' / name) == r['update_sha256']
+         and r['origin_catalog_sha256'] == sequence['derived_catalog_sha256']
+         and [x['identity'] for x in r['origins']] == [sequence['guarded_intermediate']]
+         and r['target_transition_qualification'] == 'NOT_RUN', 'PUBLIC_UPDATE_BUILDER_RECEIPT_IDENTITY')
+    new = dict(origin=sequence['guarded_intermediate'], target={'version':version,'managed_tree_sha256':r['tree']},
+               file=name, sha256=r['update_sha256'], guarded_backup_restore_required=True,
+               target_transition_qualification='NOT_RUN', same_package_for_routes=['routine','emergency'])
+    put(out / 'sequence.json', dict(scope='JO_CONTINUITY_PREFIX_AND_NEW_TARGET_QA_ONLY', initial_origin=sequence['initial_origin'],
+                                   steps=sequence['active_prefix'] + [new], historical_jx_not_replaced=sequence['historical_terminal_step'],
+                                   sender_network_acceptance='NOT_RUN', production_authorized=False, installation_authorized=False))
+    return dict(status='PASS_STATIC_QA_NOT_INSTALL', candidate_file=name, candidate_sha256=r['update_sha256'],
+                source_sha256=r['source_sha256'], origin=sequence['guarded_intermediate'], initial_origin=sequence['initial_origin'],
+                target_transition_qualification='NOT_RUN', sender_network_acceptance='NOT_RUN',
+                native_acceptance='NOT_RUN', formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', type=Path, default=ROOT)
@@ -170,7 +214,9 @@ def main():
         elif a.route == 'local-update':
             result['reason'] = 'HB_EXACT_ORIGIN_AND_MAINTENANCE_0329_REQUIRED; PRIOR_TOOL_DECISION_UNRESOLVED'
         elif a.route == 'public-update':
-            result['reason'] = 'JO_LEGACY_OWNER_REQUIRES_QUALIFIED_CONTINUITY; DIRECT_GUARDED_ORIGIN_NOT_PROVEN'
+            need(bool(a.inputs and a.checkpoint and a.version), 'EXPLICIT_PINNED_INPUTS_CHECKPOINT_AND_QA_VERSION_REQUIRED')
+            need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
+            result.update(public_update(repo, out, a.inputs.resolve(), a.checkpoint, a.version))
         elif a.route == 'g7':
             result.update(run_g7(repo))
         else:

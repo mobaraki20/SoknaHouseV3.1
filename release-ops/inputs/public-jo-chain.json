@@ -1,0 +1,65 @@
+{
+  "format": "sokna-public-continuity-inputs-v1",
+  "scope": "QA_ONLY_NOT_INSTALL",
+  "production_authorized": false,
+  "initial_origin": {
+    "version": "3.0.0-g3.6-workspace.35jo-disaster-recovery-qa-20261202",
+    "managed_tree_sha256": "3accb530e773450296e4c8bfbb668774bb9fe0974919015ef894cb54f054c253"
+  },
+  "archives": {
+    "jo": {
+      "file": "PUBLIC-35JO-CLEAN-FRESH-HOST(1).zip",
+      "sha256": "a0b0ae16c4a79b71d5e05b3f597e4415ea15843276a7fce7e987d38679dad513",
+      "bytes": 1446994
+    },
+    "jt": {
+      "file": "PUBLIC-35JT-FOUNDATION-EXACT-HISTORICAL-QA-NOT-INSTALL.zip",
+      "sha256": "686a12b5ca97f0d6e6aa8de6973e3f541695b0b237efbed0216e6e8cbb4e1c5b",
+      "bytes": 1457168
+    },
+    "jw": {
+      "file": "PUBLIC-35JW-CONTROLLED-CANDIDATE-UPDATE-NOT-INSTALL.zip",
+      "sha256": "6680fd854b5e2686611d5f209b03b775fa4ca1d94238ab42d8fd686fff0683c9",
+      "bytes": 1473156
+    },
+    "jx": {
+      "file": "PUBLIC-35JX-UPDATE-QA-NOT-INSTALL.zip",
+      "sha256": "d21089f987792cad499ece798a6df2f42cdaa43a6345676343d98895c1c7d3b6",
+      "bytes": 1473352
+    },
+    "receiver_receipt": {
+      "file": "SOKNA-PUBLIC-JO-JT-JW-JX-RECEIVER-CONTINUITY-QA-RECEIPT-ONLY.zip",
+      "sha256": "85e974fc5c59cac9b9fd636f9009ce5565e09747f88706e6a2401618e70d44d5",
+      "bytes": 1877
+    },
+    "guarded_catalog": {
+      "file": "SCM-MIG-R07-PUBLIC-ORIGIN-CATALOG-ORIGINAL.zip",
+      "sha256": "3ec0a39634de460473c22a3bf9653be75fda878dad8c32e8003175a447ca1afb",
+      "catalog_sha256": "7d49dede39b2908f7d8ab1f52957d309d67b305ab554df4f5a4ab4734d73ec50",
+      "producer_run_id": "47813060870",
+      "artifact_id": "16056058036"
+    }
+  },
+  "guarded_intermediate": {
+    "version": "3.0.0-g3.6-workspace.35jw-controlled-operator-20261205",
+    "managed_tree_sha256": "f751412868236e0ac34af8585811cfb12034c383646f2aeaacb21654492f5426"
+  },
+  "receiver_producer": {
+    "run_id": "47942518692",
+    "artifact_id": "16115387493"
+  },
+  "policy": {
+    "direct_jo_target_allowed": false,
+    "initial_origin_only": "JO",
+    "prefix": [
+      "JO",
+      "JT",
+      "JW"
+    ],
+    "historical_receiver_terminal": "JX",
+    "external_verified_backup_before_legacy_upload": true,
+    "guarded_backup_restore_required": true,
+    "live_sender_acceptance": "NOT_RUN",
+    "field_authorized": false
+  }
+}
