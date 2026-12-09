@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""One migration entrypoint: use existing builders/gates, never install or publish.
+Local routes and direct JO update remain blocked at the producer boundary.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCK = 'packaging/windows/inputs/component-inputs-qa.json'
+IDENTITY = 'release-ops/inputs/local-identity-contract.json'
+IDENTITY_SHA = '7d2d5a0ade97907802e4550c29922509602b456b6808bae8a4d73bbf18ed6221'
+PUBLIC_BUILDER = 'release-ops/qa-local-public-field-ux-20261202/public-35jv-private-pair/build_public_qa_pair.py'
+G7 = 'tests/g7-infrastructure-prerequisites-gate.py'
+
+
+def need(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_sha(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def doc(path):
+    return json.loads(path.read_bytes().decode('utf-8-sig'))
+
+
+def put(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+
+
+def component_lock(repo):
+    d = doc(repo / LOCK)
+    need(d['format'] == 'sokna-migration-component-inputs-v1' and d['scope'] == 'QA_ONLY_NOT_INSTALL'
+         and d['production_authorized'] is False and d['source_rebuild_qualified'] is False
+         and d['origin_policy'] == {'local': 'HB', 'public': 'JO', 'maintenance': '0.3.27 -> 0.3.29'}, 'COMPONENT_LOCK_SCOPE')
+    return d
+
+
+def stage_clean_components(repo, inputs, out):
+    """Produce only the existing compose_clean input inventory, never run it."""
+    d = component_lock(repo)
+    a = d['archives']['stable_clean_composition']; old = d['archives']['windows_services_shell']; qa = d['archives']['prerequisites_qa1']
+    p = inputs / a['file']
+    need(p.is_file() and not p.is_symlink() and p.stat().st_size == a['bytes'] and file_sha(p) == a['sha256'], 'STABLE_COMPOSITION_ARCHIVE_PIN')
+    need(file_sha(repo / IDENTITY) == IDENTITY_SHA, 'LOCAL_IDENTITY_CONTRACT_PIN')
+    need(a['prerequisites_version'] == '1.0.22' and a['windows_services_version'] == old['version'] == '1.1.29', 'STABLE_COMPONENT_VERSIONS')
+    for rel, pin in a['members'].items():
+        name = Path(rel).name
+        if name in old['members']:
+            need(pin == old['members'][name], 'SHELL_COMPONENT_LOCK_MISMATCH')
+    need(a['members']['01-Prerequisites/QA-release-lock.json'] == qa['members']['QA-release-lock.json'], 'PREREQUISITE_LOCK_MISMATCH')
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        stage = Path(tmp) / 'components'; stage.mkdir()
+        rows = []
+        with zipfile.ZipFile(p) as z:
+            names = z.namelist()
+            need(len(names) == len(set(names)) and set(names) == set(a['members']) | {'DELIVERY-MANIFEST.json', a['ignored_historical_web']}, 'COMPOSITION_ARCHIVE_LAYOUT')
+            raw = z.read('DELIVERY-MANIFEST.json')
+            need(sha(raw) == a['manifest_sha256'], 'COMPOSITION_MANIFEST_PIN')
+            m = json.loads(raw)
+            need(m['format'] == 'sokna-clean-delivery-inventory-v1' and m['production_approved'] is False and m['operator_authorized'] is False and m['component_rebuild'] is False, 'COMPOSITION_SCOPE')
+            declared = {x['path']: [x['sha256'], x['size']] for x in m['components'] if x['path'] != a['ignored_historical_web']}
+            need(declared == a['members'], 'COMPOSITION_MEMBER_MANIFEST')
+            for rel, (digest, size) in sorted(a['members'].items()):
+                parts = rel.split('/')
+                need(parts[0] in ('01-Prerequisites', '03-Windows-Services', 'Evidence') and all(x not in ('', '.', '..') for x in parts) and '\\' not in rel, 'COMPONENT_PATH')
+                info = z.getinfo(rel)
+                need(info.file_size == size and not stat.S_ISLNK(info.external_attr >> 16), 'COMPONENT_MEMBER_SIZE_OR_TYPE')
+                target = stage / rel; target.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, target.open('xb') as dst:
+                    shutil.copyfileobj(src, dst, 1024 * 1024)
+                need(file_sha(target) == digest and target.stat().st_size == size, 'COMPONENT_MEMBER_PIN')
+                rows.append(dict(path=rel, sha256=digest, size=size))
+        pre = doc(stage / 'Evidence/prerequisites-artifact-index.json')
+        identity = doc(stage / 'Evidence/prerequisites-stable-identity-receipt.json')
+        shell = doc(stage / 'Evidence/payload-manifest.json')
+        service = doc(stage / 'Evidence/windows-services-component-manifest-v2.json')
+        build = doc(stage / 'Evidence/INSTALLER_BUILD.json')
+        vendor = doc(stage / '01-Prerequisites/QA-release-lock.json')
+        need(pre['version'] == identity['version'] == a['prerequisites_version'] and identity['status'] == 'PASS_IDENTITY_ONLY'
+             and identity['stable_exe_sha256'] == pre['sha256'] == a['members']['01-Prerequisites/' + pre['file']][0]
+             and identity['accepted_qa_exe_sha256'] == qa['members']['SOKNA-Prerequisites-Setup-1.0.22-qa.1.exe'][0]
+             and identity['dependency_lock_sha256'] == a['members']['01-Prerequisites/QA-release-lock.json'][0], 'STABLE_VS_QA1_IDENTITY')
+        need(build['package_version'] == shell['package_version'] == service['package_version'] == old['version']
+             and build['distributable_sha256'] == a['members']['03-Windows-Services/' + build['distributable']][0]
+             and build['shell_manifest_sha256'] == a['members']['Evidence/payload-manifest.json'][0], 'SHELL_BUILD_IDENTITY')
+        need(all(shell[x] is False for x in ('activation', 'database_mutation', 'business_data_mutated')), 'SHELL_MUTATION_SCOPE')
+        sm = {x['component_id']: x for x in shell['components']}; cm = {x['component_id']: x for x in service['components']}
+        payload = {x['path']: x for x in shell['files']}
+        need(len(sm) == len(shell['components']) == len(cm) == len(service['components']) and set(sm) == set(cm) == set(old['components']), 'SHELL_COMPONENT_SET')
+        for k, x in cm.items():
+            y = sm[k]; primary = x['payload_primary']
+            need(x['required'] is True and x['version'] == y['version'] and primary == y['primary_path'] and payload[primary]['sha256'] == y['primary_sha256'] and [y['version'], y['primary_sha256']] == old['components'][k], 'SHELL_COMPONENT_IDENTITY')
+            need(all(cm[dep['component_id']]['version'] == dep['version'] for dep in x['dependencies']), 'SHELL_COMPONENT_DEPENDENCY')
+        need(vendor['format'] == 'sokna-windows-prerequisite-lock-v1' and vendor['release_frozen'] is True and next(x['version'] for x in vendor['artifacts'] if x['dependency'] == 'php') == a['vendor_php_version'], 'VENDOR_LOCK_IDENTITY')
+        for rel in ('01-Prerequisites/' + pre['file'], '03-Windows-Services/' + build['distributable']):
+            with (stage / rel).open('rb') as f:
+                need(f.read(2) == b'MZ', 'EXECUTABLE_FORMAT')
+        inventory = dict(format='sokna-clean-delivery-inventory-v1', component_rebuild=False, operator_authorized=False, production_approved=False, synthetic_only=False, components=rows)
+        put(stage / 'component-inventory.json', inventory)
+        need(not out.exists(), 'REFUSE_OVERWRITE')
+        stage.rename(out)
+    return dict(inventory_sha256=file_sha(out / 'component-inventory.json'), archive_sha256=a['sha256'], members=len(rows), prerequisites_version=pre['version'], windows_services_version=old['version'], php_version=a['vendor_php_version'], source_rebuild='NOT_RUN', production_authorized=False, old_web_copied=False)
+
+
+def git_bytes(repo, path):
+    return subprocess.check_output(['git', '-C', str(repo), 'show', 'HEAD:' + path])
+
+
+def run_g7(repo):
+    d = component_lock(repo); qa = d['archives']['prerequisites_qa1']
+    lock_path = qa['vendor_lock_repo_path']; raw = git_bytes(repo, lock_path)
+    need([sha(raw), len(raw)] == qa['members']['QA-release-lock.json'], 'G7_VENDOR_LOCK_PIN')
+    paths = (G7, 'platform/windows/prerequisites.json', 'platform/windows/infrastructure-prerequisites.json', 'packaging/prerequisites/setup-ui/Program.cs', 'packaging/prerequisites/installer/SOKNA-Prerequisites.iss', 'packaging/prerequisites/VERSION.txt', 'packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj', 'packaging/windows/setup-ui/Program.cs', 'packaging/offline/README_FA.md', 'packaging/offline/verify-offline-kit.ps1')
+    with tempfile.TemporaryDirectory() as td:
+        stage = Path(td)
+        for rel in paths:
+            target = stage / rel; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(git_bytes(repo, rel))
+        (stage / 'platform/windows/release-lock.json').write_bytes(raw)
+        p = subprocess.run([sys.executable, str(stage / G7)], capture_output=True, text=True)
+        return dict(status='PASS' if p.returncode == 0 else 'FAIL', exit_code=p.returncode, log=p.stdout + p.stderr, vendor_lock_sha256=sha(raw), scope='STATIC_G7_ONLY_NOT_NATIVE')
+
+
+def public_clean(repo, out, checkpoint, version):
+    from export_source import export
+    from module_coverage_gate import inspect
+    ops = repo / 'release-ops'; active = doc(ops / 'active-source.json')
+    need(active['active_checkpoint'] == checkpoint and active['development_only'] is True and active['source_approved'] is False and active['owner_approval_for_release'] is False, 'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
+    src = export(repo, 'public', ops / 'active-source.json', ops / 'source-register.json', out / 'source')
+    coverage = inspect(src, 'public', ops / 'module-coverage-map.json', ops / 'INDEPENDENT_COVERAGE_REGISTER_20261116.json')
+    put(out / 'module-coverage.json', coverage)
+    need(coverage['status'] == 'PASS_INVENTORY_ONLY', 'MODULE_COVERAGE_NOT_PASS')
+    p = subprocess.run([sys.executable, str(repo / PUBLIC_BUILDER), '--clean-from-source', '--source', str(src), '--checkpoint', checkpoint, '--version', version, '--out', str(out / 'candidate'), '--active', str(ops / 'active-source.json'), '--register', str(ops / 'source-register.json'), '--version-registry', str(ops / 'version-registry.json')], capture_output=True, text=True)
+    (out / 'builder.log').write_text(p.stdout + p.stderr, encoding='utf-8')
+    need(p.returncode == 0, 'EXISTING_PUBLIC_BUILDER_FAILED')
+    r = doc(out / 'candidate/factory-build-receipt.json'); name = r['clean_file']
+    need(Path(name).name == name and r['checkpoint'] == checkpoint and r['target'] == version and r['source_sha256'] == file_sha(src) and r['functional_source_drift'] == 0 and r['production_authorized'] is False and r['delivery_authorized'] is False and r['native_acceptance'] == 'NOT_RUN' and r['status'] == 'REGISTERED_SOURCE_CLEAN_QA_ONLY' and file_sha(out / 'candidate' / name) == r['clean_sha256'], 'BUILDER_RECEIPT_IDENTITY')
+    return dict(status='PASS_STATIC_QA_NOT_INSTALL', candidate_sha256=r['clean_sha256'], candidate_file=name, source_sha256=r['source_sha256'], native_acceptance='NOT_RUN', formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--repo', type=Path, default=ROOT)
+    p.add_argument('--route', required=True, choices=('local-clean', 'local-update', 'public-clean', 'public-update', 'g7'))
+    p.add_argument('--out', required=True, type=Path)
+    p.add_argument('--inputs', type=Path)
+    p.add_argument('--checkpoint'); p.add_argument('--version')
+    a = p.parse_args(); repo = a.repo.resolve(); out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
+    result = dict(route=a.route, production_authorized=False, installation_authorized=False, REG003='NOT_RUN', native_acceptance='NOT_RUN', status='BLOCKED')
+    try:
+        if a.route == 'local-clean':
+            if a.inputs is not None:
+                result['component_inputs'] = stage_clean_components(repo, a.inputs.resolve(), out / 'components')
+            result['reason'] = 'LOCAL_PRODUCER_AND_NATIVE_PRIOR_TOOL_DECISION_UNRESOLVED; PHP_8_3_VENDOR_TARGET_NOT_QUALIFIED'
+        elif a.route == 'local-update':
+            result['reason'] = 'HB_EXACT_ORIGIN_AND_MAINTENANCE_0329_REQUIRED; PRIOR_TOOL_DECISION_UNRESOLVED'
+        elif a.route == 'public-update':
+            result['reason'] = 'JO_LEGACY_OWNER_REQUIRES_QUALIFIED_CONTINUITY; DIRECT_GUARDED_ORIGIN_NOT_PROVEN'
+        elif a.route == 'g7':
+            result.update(run_g7(repo))
+        else:
+            need(bool(a.checkpoint and a.version), 'EXPLICIT_CHECKPOINT_AND_QA_VERSION_REQUIRED')
+            need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
+            result.update(public_clean(repo, out, a.checkpoint, a.version))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+        result.update(status='FAIL', reason=str(exc))
+    put(out / 'factory-result.json', result)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0 if result['status'] in ('PASS', 'PASS_STATIC_QA_NOT_INSTALL') else 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

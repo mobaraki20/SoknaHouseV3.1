@@ -120,6 +120,52 @@
         ]
       },
       "vendor_lock_repo_path": "packaging/prerequisites/inputs/release-lock.json"
+    },
+    "stable_clean_composition": {
+      "file": "LOCAL-231HG-122-1129-COMPOSITION-QA-NOT-OPERATIONAL.zip",
+      "sha256": "b095b51e8b4bb224f01557d0489eef83024714585def8626d6ab83886f1f7772",
+      "bytes": 325434873,
+      "manifest_sha256": "92480b8144fa35388c8c0a83d014ea8308021aa2e921cc4268756565b2f86af7",
+      "members": {
+        "01-Prerequisites/QA-release-lock.json": [
+          "d911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b",
+          3760
+        ],
+        "01-Prerequisites/SOKNA-Prerequisites-Setup-1.0.22.exe": [
+          "8e150115f64d2921bf9093747d2d1551063fca1f59f83d09930091874876aecd",
+          35532550
+        ],
+        "03-Windows-Services/SOKNA-Windows-Services-Setup-1.1.29.exe": [
+          "68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326",
+          280342156
+        ],
+        "Evidence/INSTALLER_BUILD.json": [
+          "b6953e028eb7010c009e10b3aeebd70aa066b1c70779074222d1af83a641002e",
+          842
+        ],
+        "Evidence/payload-manifest.json": [
+          "08c1d8092bdb34aea7667abc88bc73352014ac6c438a71789b5d40d701e3fb7c",
+          7948
+        ],
+        "Evidence/prerequisites-artifact-index.json": [
+          "eb6f2773bab9494be7b75c8da075fd49ff92a6a9ab5505e9b0198150a383cacb",
+          233
+        ],
+        "Evidence/prerequisites-stable-identity-receipt.json": [
+          "be1697466977558b12fca379c5bf81fe2940fd01270dc03b41c9a1f8d216cd0d",
+          951
+        ],
+        "Evidence/windows-services-component-manifest-v2.json": [
+          "ae39e3a5343f9289c8b370b768fe112d7bb73c006e850f94983399616ae93f57",
+          4717
+        ]
+      },
+      "ignored_historical_web": "02-Web/LOCAL-231HG-CLEAN-WEB-QA-NOT-INSTALL.zip",
+      "prerequisites_version": "1.0.22",
+      "windows_services_version": "1.1.29",
+      "vendor_php_version": "8.2.34",
+      "reuse_scope": "EXACT_PREVIOUS_QA_COMPONENT_BYTES_ONLY",
+      "stable_native_retest": "NOT_RUN"
     }
   },
   "constraints": {
@@ -130,6 +176,8 @@
     "source_recovery_console_version": "0.1.7",
     "shell_recovery_console_version": "0.1.3",
     "block_full_shell_rebuild_until_contract_resolved": true,
-    "source_only_pin_not_release_authority": true
+    "source_only_pin_not_release_authority": true,
+    "future_php_minimum": "8.3",
+    "stable_clean_reuse_is_not_full_source_rebuild": true
   }
 }
