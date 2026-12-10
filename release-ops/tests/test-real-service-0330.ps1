@@ -114,7 +114,36 @@ try {
  try{Need ((Install)-ne0) '0330_LOCKED_ENGINE_REFUSAL'}finally{$held.Dispose()}
  Assert-MaintenanceSignedHealth -ExpectedVersion '0.3.29' -Attempts 40
  Need ((Hash $identity)-eq$beforeId -and (Hash (Join-Path $install $names[0]))-eq$beforePair[0] -and (Hash $engineFile)-eq$beforePair[1]) '0330_ROLLBACK_EXACT'
- Need ((Install)-eq0) 'REAL_EXE_0330_INSTALL'
+ # A permanently locked Supervisor must fail before changing either executable.
+ $supervisorFile=Join-Path $install $names[0]
+ $held=[IO.File]::Open($supervisorFile,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ try{Need ((Install)-ne0) '0330_R2_LOCKED_SUPERVISOR_REFUSAL'}finally{$held.Dispose()}
+ Assert-MaintenanceSignedHealth -ExpectedVersion '0.3.29' -Attempts 40
+ Need ((Hash $identity)-eq$beforeId -and (Hash $supervisorFile)-eq$beforePair[0] -and (Hash $engineFile)-eq$beforePair[1]) '0330_R2_SUPERVISOR_ROLLBACK_EXACT'
+ $marker30=Join-Path $data 'setup/maintenance-independent-pair-030-v1/active.json'
+ $priorFailure=Get-Content $marker30 -Raw|ConvertFrom-Json
+ Need ($priorFailure.phase-eq'ROLLED_BACK') '0330_R2_TERMINAL_FAILURE'
+ # Emulate a lingering external handle after SCM stops. Release only after
+ # the installer durably enters the new quiescence stage, not on a blind timer.
+ $held=[IO.File]::Open($supervisorFile,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ $process=$null
+ try{
+  $process=Start-Process -FilePath $Installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-') -PassThru
+  $seen=$false
+  for($i=0;$i-lt600;$i++){
+   if($process.HasExited){break}
+   try{
+    $current=Get-Content $marker30 -Raw|ConvertFrom-Json
+    if($current.id-ne$priorFailure.id -and $current.phase-eq'WAITING_FOR_COMPONENTS' -and (Get-Service SoknaMaintenanceSupervisor).Status-eq'Stopped'){$seen=$true;break}
+   }catch{}
+   Start-Sleep -Milliseconds 100
+  }
+  Need $seen '0330_R2_TEMPORARY_SUPERVISOR_LOCK_OBSERVED_AFTER_STOP'
+  Start-Sleep -Seconds 2
+ }finally{$held.Dispose()}
+ if(!$process.WaitForExit(180000)){throw '0330_R2_INSTALL_TIMEOUT'}
+ Need ($process.ExitCode-eq0) 'REAL_EXE_0330_INSTALL'
+ Need $true '0330_R2_TRANSIENT_SUPERVISOR_LOCK_RECOVERED'
  Assert-MaintenanceSignedHealth -ExpectedVersion '0.3.30' -Attempts 40
  $new=Get-Content $identity -Raw|ConvertFrom-Json
  Need ($new.maintenance_supervisor_version-eq'0.3.30' -and $new.update_engine_version-eq'0.3.30' -and $new.local.version-eq'synthetic-R112' -and $new.public.version-eq'synthetic-R149') '0330_IDENTITY_SCOPE'
@@ -131,7 +160,7 @@ try {
  Need ((Install)-eq0) '0330_REPLAY'
  Assert-MaintenanceSignedHealth -ExpectedVersion '0.3.30' -Attempts 40
  Need ((Hash $committedPath)-eq$committedSha -and (Hash $identity)-eq$newId) '0330_REPLAY_UNCHANGED'
- Json $Output @{format='sokna-0330-native-windows-service-qa-v1';installer_sha256=(Hash $Installer);origin='0.3.29';target='0.3.30';source_git_sha=$pair.source_git_sha;wrapper_source_commit=$env:GITHUB_SHA;real_service_activation='PASS';locked_binary_rollback='PASS';rerun_idempotent='PASS';unknown_host_rejection='PASS';fixed_binary_hashes=$pair.files;recovery_sha_preserved=$true;local_public_identity_preserved=$true;historical_receipts_retained=$true;physical_cafe_tested=$false;business_database_tested=$false}
+ Json $Output @{format='sokna-0330-native-windows-service-qa-v1';installer_sha256=(Hash $Installer);origin='0.3.29';target='0.3.30';source_git_sha=$pair.source_git_sha;wrapper_source_commit=$env:GITHUB_SHA;real_service_activation='PASS';locked_binary_rollback='PASS';locked_supervisor_rollback='PASS';temporary_supervisor_lock_recovered='PASS';installer_revision='R2';rerun_idempotent='PASS';unknown_host_rejection='PASS';fixed_binary_hashes=$pair.files;recovery_sha_preserved=$true;local_public_identity_preserved=$true;historical_receipts_retained=$true;physical_cafe_tested=$false;business_database_tested=$false}
 }finally{
  try{Stop-Service SoknaMaintenanceSupervisor -ErrorAction SilentlyContinue}catch{}
  & sc.exe delete SoknaMaintenanceSupervisor|Out-Null

@@ -47,6 +47,51 @@ function StopMaintenanceService(){
  $svc=Get-Service -Name SoknaMaintenanceSupervisor -ErrorAction Stop
  try{if($svc.Status-ne'Stopped'){Stop-Service -Name SoknaMaintenanceSupervisor -ErrorAction Stop;$svc.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(40))}}finally{$svc.Dispose()}
 }
+# Windows sharing/lock errors alone are retryable. Never retry permissions,
+# storage errors or integrity failures as though they were temporary locks.
+function IsSharingViolation([Exception]$errorObject){
+ for($e=$errorObject;$null-ne$e;$e=$e.InnerException){
+  if($e-is[IO.IOException] -and (($e.HResult-band 65535)-in@(32,33))){return $true}
+ }
+ return $false
+}
+function WriteComponentLockDiagnostic([string]$path){
+ try{
+  $leaf=[IO.Path]::GetFileName($path)
+  $matchesAtPath=@(Get-CimInstance Win32_Process -Filter ("Name='"+$leaf+"'") -ErrorAction Stop|Where-Object{$_.ExecutablePath -and [string]::Equals([IO.Path]::GetFullPath($_.ExecutablePath),$path,[StringComparison]::OrdinalIgnoreCase)})
+  foreach($p in $matchesAtPath){Write-Host ('SOKNA_INSTALLER_SAME_IMAGE_PID='+$p.ProcessId+';image='+$leaf)}
+ }catch{Write-Host 'SOKNA_INSTALLER_SAME_IMAGE_QUERY_UNAVAILABLE'}
+ # Same-image PIDs are candidates only; a foreign process may hold the handle.
+}
+function WaitComponentFiles([string[]]$paths){
+ $clock=[Diagnostics.Stopwatch]::StartNew()
+ do{
+  $handles=@()
+  $busy=$null
+  try{
+   foreach($path in $paths){
+    FileSafe $path
+    try{$handles+=,[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)}
+    catch{if(!(IsSharingViolation $_.Exception)){throw};$busy=$path;break}
+   }
+   if($null-eq$busy){return}
+  }finally{foreach($handle in $handles){$handle.Dispose()}}
+  if($clock.Elapsed.TotalSeconds-ge30){WriteComponentLockDiagnostic $busy;Fail 'MAINTENANCE_COMPONENT_LOCK_TIMEOUT'}
+  Start-Sleep -Milliseconds 250
+ }while($true)
+}
+function CopyComponentWithRetry([string]$source,[string]$destination){
+ $clock=[Diagnostics.Stopwatch]::StartNew()
+ do{
+  FileSafe $source;FileSafe $destination
+  try{[IO.File]::Copy($source,$destination,$true);return}
+  catch{
+   if(!(IsSharingViolation $_.Exception)){throw}
+   if($clock.Elapsed.TotalSeconds-ge30){WriteComponentLockDiagnostic $destination;Fail 'MAINTENANCE_COMPONENT_COPY_LOCK_TIMEOUT'}
+   Start-Sleep -Milliseconds 250
+  }
+ }while($true)
+}
 function StartMaintenanceService(){
  if($lab){Set-Content -LiteralPath (Join-Path $LabRoot 'service-running.marker') -Value 'TEST' -Encoding Ascii;return}
  Start-Service -Name SoknaMaintenanceSupervisor -ErrorAction Stop
@@ -227,7 +272,7 @@ if(Test-Path -LiteralPath $crashMarker -PathType Leaf){
     foreach($name in $names){
      $to=Join-Path $installRoot ($name.Replace('/','\'))
      $from=Join-Path $backup ([IO.Path]::GetFileName($name))
-     if((Hash $to)-cne$oldHashes[$name]){Copy-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop}
+     if((Hash $to)-cne$oldHashes[$name]){CopyComponentWithRetry $from $to}
      Same $to $oldHashes[$name]
     }
     Same (Join-Path $installRoot 'Maintenance\Recovery\SoknaMaintenanceRecoveryConsole.exe') ([string]$snapshot.recovery_sha256)
@@ -496,11 +541,16 @@ Stage 'BASELINE_SIGNED_HEALTH'
 Stage 'STOP_SERVICE'
   $state.phase='STOPPING';Save $marker $state
   StopMaintenanceService
+Stage 'WAIT_COMPONENT_FILES'
+  $state.phase='WAITING_FOR_COMPONENTS';Save $marker $state
+  WaitComponentFiles @($names|ForEach-Object{$installed[$_]})
+  # Confirm SCM remains stopped; a restarted service is not safe to overwrite.
+  if((Get-Service -Name SoknaMaintenanceSupervisor -ErrorAction Stop).Status-ne'Stopped'){Fail 'MAINTENANCE_SERVICE_RESTARTED_DURING_UPDATE'}
 Stage 'REPLACE_COMPONENTS'
   $state.phase='REPLACING';Save $marker $state
   for($i=0;$i-lt2;$i++){
    $rel=$names[$i]
-   Copy-Item -LiteralPath (Join-Path $PayloadRoot ($rel.Replace('/','\'))) -Destination $installed[$rel] -Force
+   CopyComponentWithRetry (Join-Path $PayloadRoot ($rel.Replace('/','\'))) $installed[$rel]
    Same $installed[$rel] ([string](@($files|Where-Object{$_.path-eq$rel})[0].sha256))
    if($lab -and $i-eq0 -and $FailAt-eq'crash-after-copy-1'){
     [Diagnostics.Process]::GetCurrentProcess().Kill()
@@ -549,7 +599,7 @@ Stage 'ROLLBACK'
    foreach($rel in $names){
     $src=Join-Path $backup ([IO.Path]::GetFileName($rel))
     Same $src $original[$rel]
-    if((Hash $installed[$rel])-cne$original[$rel]){Copy-Item -LiteralPath $src -Destination $installed[$rel] -Force}
+    if((Hash $installed[$rel])-cne$original[$rel]){CopyComponentWithRetry $src $installed[$rel]}
     Same $installed[$rel] $original[$rel]
    }
    Same $idBackup $identityHash
@@ -559,12 +609,12 @@ Stage 'ROLLBACK'
    Live $baselineVersion
    AssertOtherComponents
    Same $recoveryPath $recoveryBeforeSha
-   $state.phase='ROLLED_BACK';Save $marker $state
    Save $result ([ordered]@{format='sokna-maintenance-independent-result-v1';status='ROLLED_BACK';original_files_restored=$true;identity_restored=$true;database_mutated=$false;local_mutated=$false;public_mutated=$false;print_mutated=$false})
+   $state.phase='ROLLED_BACK';Save $marker $state
    Write-Host 'MAINTENANCE_0330_INSTALL_ROLLED_BACK'
    exit 65
   }catch{
-   if($lab){Write-Host ('R125_CI_ROLLBACK_FAILURE='+$_.Exception.GetType().Name+':'+$_.Exception.Message)}
+   [Console]::Error.WriteLine(('ROLLBACK_EXCEPTION: '+$_.Exception.ToString()))
    $state.phase='RECOVERY_REQUIRED';Save $marker $state
    Save $result ([ordered]@{format='sokna-maintenance-independent-result-v1';status='RECOVERY_REQUIRED';backup_retained=$true;auto_retry_forbidden=$true;database_mutated=$false;local_mutated=$false;public_mutated=$false})
    Write-Host 'MAINTENANCE_0330_RECOVERY_REQUIRED'

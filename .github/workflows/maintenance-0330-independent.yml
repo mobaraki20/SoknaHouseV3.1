@@ -44,16 +44,16 @@ jobs:
           New-Item -ItemType Directory -Force dist-0330|Out-Null
           & $iscc "/DPayloadRoot=$PWD/payload-0330" "/DOutputDir=$PWD/dist-0330" "packaging/windows/installer/SOKNA-Maintenance-0330-Independent.iss"
           if($LASTEXITCODE-ne0){throw 'INNO_BUILD_FAILED'}
-          $exe='dist-0330/SOKNA-Maintenance-Only-0330-Independent-R1.exe'
+          $exe='dist-0330/SOKNA-Maintenance-Only-0330-Independent-R2.exe'
           if(!(Test-Path $exe)){throw 'EXE_MISSING'}
           $v=[Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $exe).Path)
           $physical="$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
-          if($physical-ne'0.3.30.1'){throw ('EXE_IDENTITY_WRONG_'+$physical)}
+          if($physical-ne'0.3.30.2'){throw ('EXE_IDENTITY_WRONG_'+$physical)}
           Copy-Item payload-0330/maintenance-independent-manifest-v1.json dist-0330/COMPONENT-MANIFEST.json
           @{status='BUILT_PENDING_NATIVE_ACCEPTANCE';installer_sha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();fixed_pair=$receipt.files;source_git_sha=$receipt.source_git_sha;wrapper_source_commit=$env:GITHUB_SHA;production_approved=$false}|ConvertTo-Json -Depth 10|Set-Content dist-0330/BUILD-QA.json
       - uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-MAINTENANCE-0330-INDEPENDENT-INSTALLER-QA
+          name: SOKNA-MAINTENANCE-0330-R2-INDEPENDENT-INSTALLER-QA
           path: dist-0330/*
           if-no-files-found: error
           retention-days: 30
@@ -76,7 +76,7 @@ jobs:
           dotnet-version: '8.0.x'
       - uses: actions/download-artifact@v4
         with:
-          name: SOKNA-MAINTENANCE-0330-INDEPENDENT-INSTALLER-QA
+          name: SOKNA-MAINTENANCE-0330-R2-INDEPENDENT-INSTALLER-QA
           path: dist-0330
       - uses: actions/download-artifact@v4
         with:
@@ -169,13 +169,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $exe=(Resolve-Path dist-0330/SOKNA-Maintenance-Only-0330-Independent-R1.exe).Path
+          $exe=(Resolve-Path dist-0330/SOKNA-Maintenance-Only-0330-Independent-R2.exe).Path
           $proof=Get-Content dist-0330/BUILD-QA.json -Raw|ConvertFrom-Json
           if((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()-cne$proof.installer_sha256){throw 'INSTALLER_SHA_DRIFT'}
           & release-ops/tests/test-real-service-0330.ps1 -Installer $exe -BuildRoot (Resolve-Path baseline).Path -Output (Join-Path $PWD.Path 'REAL-SERVICE-0330.json') -PriorInstaller (Resolve-Path prior-0327.exe).Path -FixedPairDir (Resolve-Path fixed-0329).Path -Prior0329Installer (Resolve-Path dist-0329/SOKNA-Maintenance-Only-0329-Independent-R1-QA-NOT-PRODUCTION.exe).Path -NewPairDir (Resolve-Path fixed-0330).Path
       - uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-MAINTENANCE-0330-REAL-SERVICE-RECEIPT-ONLY
+          name: SOKNA-MAINTENANCE-0330-R2-REAL-SERVICE-RECEIPT-ONLY
           path: REAL-SERVICE-0330.json
           if-no-files-found: error
           retention-days: 30
