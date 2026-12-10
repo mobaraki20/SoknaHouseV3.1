@@ -1,0 +1,43 @@
+name: Local migrated finance recovery regression
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/local-finance-recovery-regression.yml'
+      - 'release-ops/tests/local_finance_recovery_mariadb.php'
+permissions:
+  contents: read
+jobs:
+  finance-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      mariadb:
+        image: mariadb:11.4.12
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=18
+    env:
+      SOKNA_FINANCE_FIXTURE: 'YES'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, sodium, zlib
+          coverage: none
+      - name: Run product financial recovery using migrated disposable databases
+        run: |
+          php -l release-ops/tests/local_finance_recovery_mariadb.php
+          php release-ops/tests/local_finance_recovery_mariadb.php
