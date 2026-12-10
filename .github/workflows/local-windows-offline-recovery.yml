@@ -1,0 +1,29 @@
+name: Local Windows offline business recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [migration/scm-mig-20261209]
+    paths:
+      - '.github/workflows/local-windows-offline-recovery.yml'
+      - 'release-ops/tests/local_offline_fixture.php'
+      - 'release-ops/tests/local_windows_offline_recovery.py'
+permissions:
+  contents: read
+jobs:
+  offline-recovery:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, sodium, zlib, zip
+          coverage: none
+      - name: Run product backup and offline restore on two disposable installations
+        run: python release-ops/tests/local_windows_offline_recovery.py
