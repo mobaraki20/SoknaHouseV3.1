@@ -11,7 +11,8 @@ function Install(){ $p=Start-Process -FilePath $Installer -ArgumentList @('/VERY
 Need ((Install)-ne0) 'UNKNOWN_HOST_REJECTED'
 Need (-not(Get-Service -Name 'SoknaMaintenanceSupervisor' -ErrorAction SilentlyContinue) -and -not(Test-Path (Join-Path $data 'Maintenance/installed-release-identity.json'))) 'UNKNOWN_HOST_NO_SERVICE_OR_IDENTITY_MUTATION'
 $dir=Join-Path $env:RUNNER_TEMP 'sokna-0330-native-service'
-$install=Join-Path $dir 'SOKNA Windows Services'
+$layout=if($env:SOKNA_QA_LAYOUT-eq'extended'){'SOKNA '+[char]0x0633+[char]0x06A9+[char]0x0646+[char]0x0627+' Windows Services'}else{'SOKNA Windows Services'}
+$install=Join-Path $dir $layout
 $names=@('Maintenance/App/SoknaMaintenanceSupervisor.exe','Maintenance/App/SoknaMaintenanceUpdateEngine.exe','Maintenance/Recovery/SoknaMaintenanceRecoveryConsole.exe')
 $old=@('old-0/SoknaMaintenanceSupervisor.exe','old-1/SoknaMaintenanceUpdateEngine.exe','recovery/SoknaMaintenanceRecoveryConsole.exe')
 $before=@('v25-0/SoknaMaintenanceSupervisor.exe','v25-1/SoknaMaintenanceUpdateEngine.exe')
@@ -109,6 +110,30 @@ try {
  $previous29ResultSha=Hash $previous29Result
  $beforeId=Hash $identity
  $beforePair=@((Hash (Join-Path $install $names[0])),(Hash (Join-Path $install $names[1])))
+ # Exercise actual production error-classification functions, without running
+ # installer top-level code or injecting fake production failures.
+ $tokens=$null;$errors=$null
+ $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path './packaging/windows/scripts/invoke-maintenance-independent-0330.ps1').Path,[ref]$tokens,[ref]$errors)
+ Need ($errors.Count-eq0) 'R2_PRODUCTION_SCRIPT_PARSE'
+ foreach($name in @('IsSharingViolation','GetTransactionFailureCode')){
+  $fn=$ast.Find({param($node) $node-is[System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name-eq$name},$false)
+  Need ($null-ne$fn) ('R2_PRODUCTION_FUNCTION_'+$name)
+  . ([scriptblock]::Create($fn.Extent.Text))
+ }
+ $cases=@(
+  @{code=32;expected='MAINTENANCE_COMPONENT_SHARING_VIOLATION';retry=$true},
+  @{code=33;expected='MAINTENANCE_COMPONENT_SHARING_VIOLATION';retry=$true},
+  @{code=5;expected='MAINTENANCE_COMPONENT_ACCESS_DENIED';retry=$false},
+  @{code=19;expected='MAINTENANCE_COMPONENT_WRITE_PROTECTED';retry=$false},
+  @{code=112;expected='MAINTENANCE_COMPONENT_DISK_FULL';retry=$false},
+  @{code=3;expected='MAINTENANCE_COMPONENT_PATH_UNAVAILABLE';retry=$false},
+  @{code=206;expected='MAINTENANCE_COMPONENT_PATH_TOO_LONG';retry=$false}
+ )
+ foreach($case in $cases){
+  $ex=[IO.IOException]::new('Synthetic Win32 HRESULT for classifier test',([int](-2147024896+$case.code)))
+  Need ((GetTransactionFailureCode $ex)-eq$case.expected -and (IsSharingViolation $ex)-eq$case.retry) ('R2_ERROR_CLASSIFICATION_'+$case.code)
+ }
+ Need ((GetTransactionFailureCode ([UnauthorizedAccessException]::new()))-eq'MAINTENANCE_COMPONENT_ACCESS_DENIED') 'R2_ACCESS_DENIED_EXCEPTION'
  $engineFile=Join-Path $install $names[1]
  $held=[IO.File]::Open($engineFile,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
  try{Need ((Install)-ne0) '0330_LOCKED_ENGINE_REFUSAL'}finally{$held.Dispose()}
@@ -160,7 +185,7 @@ try {
  Need ((Install)-eq0) '0330_REPLAY'
  Assert-MaintenanceSignedHealth -ExpectedVersion '0.3.30' -Attempts 40
  Need ((Hash $committedPath)-eq$committedSha -and (Hash $identity)-eq$newId) '0330_REPLAY_UNCHANGED'
- Json $Output @{format='sokna-0330-native-windows-service-qa-v1';installer_sha256=(Hash $Installer);origin='0.3.29';target='0.3.30';source_git_sha=$pair.source_git_sha;wrapper_source_commit=$env:GITHUB_SHA;real_service_activation='PASS';locked_binary_rollback='PASS';locked_supervisor_rollback='PASS';temporary_supervisor_lock_recovered='PASS';installer_revision='R2';rerun_idempotent='PASS';unknown_host_rejection='PASS';fixed_binary_hashes=$pair.files;recovery_sha_preserved=$true;local_public_identity_preserved=$true;historical_receipts_retained=$true;physical_cafe_tested=$false;business_database_tested=$false}
+ Json $Output @{format='sokna-0330-native-windows-service-qa-v1';installer_sha256=(Hash $Installer);origin='0.3.29';target='0.3.30';source_git_sha=$pair.source_git_sha;wrapper_source_commit=$env:GITHUB_SHA;real_service_activation='PASS';locked_binary_rollback='PASS';locked_supervisor_rollback='PASS';temporary_supervisor_lock_recovered='PASS';installer_revision='R2';error_classifier='PASS';qa_layout=$layout;qa_runner_os=$env:RUNNER_OS;rerun_idempotent='PASS';unknown_host_rejection='PASS';fixed_binary_hashes=$pair.files;recovery_sha_preserved=$true;local_public_identity_preserved=$true;historical_receipts_retained=$true;physical_cafe_tested=$false;business_database_tested=$false}
 }finally{
  try{Stop-Service SoknaMaintenanceSupervisor -ErrorAction SilentlyContinue}catch{}
  & sc.exe delete SoknaMaintenanceSupervisor|Out-Null

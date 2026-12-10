@@ -59,7 +59,17 @@ jobs:
           retention-days: 30
   real-service:
     needs: build-installer
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            layout: standard
+          - runner: windows-2025
+            layout: extended
+    runs-on: ${{ matrix.runner }}
+    env:
+      SOKNA_QA_LAYOUT: ${{ matrix.layout }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -175,7 +185,7 @@ jobs:
           & release-ops/tests/test-real-service-0330.ps1 -Installer $exe -BuildRoot (Resolve-Path baseline).Path -Output (Join-Path $PWD.Path 'REAL-SERVICE-0330.json') -PriorInstaller (Resolve-Path prior-0327.exe).Path -FixedPairDir (Resolve-Path fixed-0329).Path -Prior0329Installer (Resolve-Path dist-0329/SOKNA-Maintenance-Only-0329-Independent-R1-QA-NOT-PRODUCTION.exe).Path -NewPairDir (Resolve-Path fixed-0330).Path
       - uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-MAINTENANCE-0330-R2-REAL-SERVICE-RECEIPT-ONLY
+          name: SOKNA-MAINTENANCE-0330-R2-REAL-SERVICE-${{ matrix.layout }}
           path: REAL-SERVICE-0330.json
           if-no-files-found: error
           retention-days: 30

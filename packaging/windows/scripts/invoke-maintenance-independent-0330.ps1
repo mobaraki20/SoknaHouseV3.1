@@ -55,6 +55,26 @@ function IsSharingViolation([Exception]$errorObject){
  }
  return $false
 }
+function GetTransactionFailureCode([Exception]$errorObject){
+ for($e=$errorObject;$null-ne$e;$e=$e.InnerException){
+  if($e-is[UnauthorizedAccessException] -or $e-is[Security.SecurityException]){return 'MAINTENANCE_COMPONENT_ACCESS_DENIED'}
+  if($e-is[IO.IOException]){
+   switch($e.HResult-band 65535){
+    5 {return 'MAINTENANCE_COMPONENT_ACCESS_DENIED'}
+    19 {return 'MAINTENANCE_COMPONENT_WRITE_PROTECTED'}
+    32 {return 'MAINTENANCE_COMPONENT_SHARING_VIOLATION'}
+    33 {return 'MAINTENANCE_COMPONENT_SHARING_VIOLATION'}
+    39 {return 'MAINTENANCE_COMPONENT_DISK_FULL'}
+    112 {return 'MAINTENANCE_COMPONENT_DISK_FULL'}
+    2 {return 'MAINTENANCE_COMPONENT_PATH_UNAVAILABLE'}
+    3 {return 'MAINTENANCE_COMPONENT_PATH_UNAVAILABLE'}
+    15 {return 'MAINTENANCE_COMPONENT_PATH_UNAVAILABLE'}
+    206 {return 'MAINTENANCE_COMPONENT_PATH_TOO_LONG'}
+   }
+  }
+ }
+ return 'R125_COMPONENT_TRANSACTION_FAILED'
+}
 function WriteComponentLockDiagnostic([string]$path){
  try{
   $leaf=[IO.Path]::GetFileName($path)
@@ -589,7 +609,7 @@ Stage 'COMMIT_IDENTITY'
   Write-Host 'MAINTENANCE_PAIR_0330_INSTALL_COMMITTED'
   exit 0
  }catch{
-  if($_.Exception-isnot[IO.InvalidDataException]){Write-Host ('SOKNA_INSTALLER_FAILURE_STAGE='+$script:InstallerStage);Write-Host 'SOKNA_INSTALLER_FAILURE=R125_COMPONENT_TRANSACTION_FAILED'}
+  if($_.Exception-isnot[IO.InvalidDataException]){Write-Host ('SOKNA_INSTALLER_FAILURE_STAGE='+$script:InstallerStage);Write-Host ('SOKNA_INSTALLER_FAILURE='+(GetTransactionFailureCode $_.Exception))}
   [Console]::Error.WriteLine($_.Exception.ToString())
   if($lab){Write-Host ('R125_CI_ORIGINAL_FAILURE='+$_.Exception.GetType().Name+':'+$_.Exception.Message)}
 Stage 'ROLLBACK'
