@@ -55,7 +55,19 @@ try{
     foreach(['source'=>$source,'target'=>$target] as $side=>$pdo){
         check((int)scalar($pdo,"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")===0,$side.' new empty database');
         $m=new Migrations($pdo,$root.'/database/migrations');
-        try{$applied=$m->migrate();}catch(MigrationExecutionException $e){throw new RuntimeException('migration '.$e->migrationVersion.' statement '.$e->statementOrdinal.' errno '.$e->mysqlErrno);}
+        // Real photo-bundle preflight requires a private data directory outside
+        // the web tree. Use an exclusively created disposable fixture config.
+        $configPath=dirname($root).'/config.php';
+        if(file_exists($configPath)||is_link($configPath))throw new RuntimeException('Existing configuration refused');
+        if(!mkdir($tmp.'/'.$side.'/guest-media',0700))throw new RuntimeException('Fixture media root');
+        $fh=fopen($configPath,'xb');
+        if($fh===false)throw new RuntimeException('Fixture config could not be created');
+        try{
+            $configCode='<?php return '.var_export(['app'=>['data_dir'=>$tmp.'/'.$side]],true).';';
+            if(fwrite($fh,$configCode)!==strlen($configCode))throw new RuntimeException('Fixture config write');
+            fclose($fh);$fh=null;
+            try{$applied=$m->migrate();}catch(MigrationExecutionException $e){throw new RuntimeException('migration '.$e->migrationVersion.' statement '.$e->statementOrdinal.' errno '.$e->mysqlErrno);}
+        }finally{if(is_resource($fh))fclose($fh);unlink($configPath);}
         check(count($applied)===94&&count($m->appliedVersions())===94,$side.' all 94 migrations applied');
         check((int)scalar($pdo,"SELECT COUNT(*) FROM schema_migration_statements WHERE state<>'applied'")===0,$side.' migration journal complete');
         echo $side.' tables '.scalar($pdo,"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").PHP_EOL;
