@@ -68,7 +68,7 @@ def portable_db(work):
 
 def exercise(work, port, password):
     archive = work/'software.zip'
-    subprocess.run(['git','-C',str(ROOT),'archive','--format=zip',f'--output={archive}','HEAD:apps/local'],check=True)
+    subprocess.run(['git','-C',str(ROOT),'-c','core.autocrlf=false','archive','--format=zip',f'--output={archive}','HEAD:apps/local'],check=True)
     identities = []
     for side in ('source','target'):
         web = work/side/'web'
