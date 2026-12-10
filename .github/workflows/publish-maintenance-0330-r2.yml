@@ -1,0 +1,138 @@
+name: Publish Maintenance 0.3.30 R2 after exact multi-host acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/publish-maintenance-0330-r2.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-maintenance-0330-r2
+  cancel-in-progress: false
+jobs:
+  publish-exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      ACCEPTANCE_RUN: '48525457118'
+      ACCEPTANCE_HEAD: '07a382233c314138d1256a2e9ede63d917fb6dc3'
+      RELEASE_TAG: sokna-maintenance-v0.3.30-r2
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require completed successful exact acceptance run
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 110); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACCEPTANCE_RUN" > accepted-run.json
+            python - <<'PY'
+          import json,os
+          r=json.load(open('accepted-run.json'))
+          assert r['id']==int(os.environ['ACCEPTANCE_RUN'])
+          assert r['head_sha']==os.environ['ACCEPTANCE_HEAD']
+          assert r['path']=='.github/workflows/maintenance-0330-independent.yml'
+          PY
+            status=$(jq -r .status accepted-run.json)
+            if [ "$status" = completed ]; then
+              test "$(jq -r .conclusion accepted-run.json)" = success
+              break
+            fi
+            sleep 30
+          done
+          test "$(jq -r .status accepted-run.json)" = completed
+          test "$(jq -r .conclusion accepted-run.json)" = success
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACCEPTANCE_RUN/jobs?per_page=100" > jobs.json
+          python - <<'PY'
+          import json
+          j=json.load(open('jobs.json'))['jobs']
+          assert len(j)==3 and all(x['conclusion']=='success' for x in j),j
+          assert sum('real-service' in x['name'] for x in j)==2
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-R2-INDEPENDENT-INSTALLER-QA
+          run-id: 48525457118
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-R2-REAL-SERVICE-standard
+          run-id: 48525457118
+          github-token: ${{ github.token }}
+          path: standard
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-R2-REAL-SERVICE-extended
+          run-id: 48525457118
+          github-token: ${{ github.token }}
+          path: extended
+      - name: Verify identical accepted executable, pins, scope and both receipts
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,hashlib,pathlib,os,shutil
+          p=pathlib.Path('release')
+          exe='SOKNA-Maintenance-Only-0330-Independent-R2.exe'
+          assert {f.name for f in p.iterdir()}=={exe,'COMPONENT-MANIFEST.json','BUILD-QA.json'}
+          def sha(f): return hashlib.sha256(f.read_bytes()).hexdigest()
+          def read(f): return json.loads(f.read_text(encoding='utf-8-sig'))
+          digest=sha(p/exe)
+          m=read(p/'COMPONENT-MANIFEST.json')
+          b=read(p/'BUILD-QA.json')
+          head=os.environ['ACCEPTANCE_HEAD']
+          assert b['status']=='BUILT_PENDING_NATIVE_ACCEPTANCE'
+          assert b['installer_sha256']==digest
+          assert b['wrapper_source_commit']==m['wrapper_source_commit']==head
+          assert b['source_git_sha']==m['source_commit']=='6c66603d5ceb18c2fa95f43f0093b525ea93775f'
+          assert m['target_version']=='0.3.30' and m['scope']=='maintenance_pair_only' and m['recovery_console_action']=='KEEP_UNCHANGED'
+          assert len(m['supported_baselines'])==1 and m['supported_baselines'][0]['version']=='0.3.29'
+          pins={'SoknaMaintenanceSupervisor.exe':'be966c65c11a4266dd2e5d86c1bc93e3a767dbf5d4d869b74e30517afe957801','SoknaMaintenanceUpdateEngine.exe':'12f4fda443a524e8531d96b8f9b37f1d5a27d5f1319374d918b24297fc82a42c'}
+          assert {pathlib.Path(x['path']).name:x['sha256'] for x in m['files']}==pins
+          assert {x['file']:x['sha256'] for x in b['fixed_pair']}==pins
+          for variant,layout in [('standard','SOKNA Windows Services'),('extended','SOKNA سکنا Windows Services')]:
+              f=pathlib.Path(variant)/'REAL-SERVICE-0330.json'
+              r=read(f)
+              assert r['format']=='sokna-0330-native-windows-service-qa-v1'
+              assert r['installer_revision']=='R2' and r['installer_sha256']==digest
+              assert r['wrapper_source_commit']==head and r['source_git_sha']==m['source_commit']
+              assert r['origin']=='0.3.29' and r['target']=='0.3.30'
+              assert r['qa_layout']==layout and r['qa_runner_os']=='Windows'
+              for k in ('real_service_activation','locked_binary_rollback','locked_supervisor_rollback','temporary_supervisor_lock_recovered','error_classifier','rerun_idempotent','unknown_host_rejection'): assert r[k]=='PASS',k
+              for k in ('recovery_sha_preserved','local_public_identity_preserved','historical_receipts_retained'): assert r[k] is True,k
+              assert r['physical_cafe_tested'] is False and r['business_database_tested'] is False
+              assert {x['file']:x['sha256'] for x in r['fixed_binary_hashes']}==pins
+              shutil.copyfile(f,p/f'REAL-SERVICE-0330-{variant}.json')
+          evidence={f.name:sha(f) for f in p.iterdir()}
+          receipt={'format':'sokna-maintenance-r2-release-acceptance-v1','version':'0.3.30','installer_revision':'R2','scope':'maintenance_pair_only','origin':'exact_0.3.29_with_committed_0327_0329_receipt_and_retained_ancestry','acceptance_run_id':int(os.environ['ACCEPTANCE_RUN']),'wrapper_commit':head,'acceptance_status':'WINDOWS_MULTI_HOST_LAB_ACCEPTED','physical_cafe_tested':False,'business_database_tested':False,'local_update_qualified':False,'accepted_assets_sha256':evidence}
+          (p/'RELEASE-ACCEPTANCE.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
+          (p/'RELEASE-NOTES-FA.md').write_text('''# SOKNA Maintenance 0.3.30 R2
+          
+          بسته مستقل اصلاح‌شده نصاب؛ همان دو باینری 0.3.30 و بدون تغییر Recovery، Local، Public، Runtime، Print یا داده کسب‌وکار.
+          
+          دو محیط آزمایشگاهی Windows Server 2022 و 2025، مسیر عادی و فارسی، قفل موقت Supervisor، قفل پایدار هر دو مؤلفه، بازگردانی و اجرای مجدد بررسی شده‌اند. آزمون طبقه‌بندی خطاهای دسترسی و دیسک مصنوعی است؛ نصب روی رایانه واقعی مالک و Windows 10/11 هنوز تأیید نشده است.
+          
+          مبدأ این بسته فقط زوج دقیق 0.3.29 همراه رسیدهای معتبر و زنجیره پیشین است؛ نصب تمیز و نسخه‌های دیگر در دامنه پذیرش نیستند. نسخه قبلی بازنویسی نشده است.
+          ''',encoding='utf-8')
+          (p/'SHA256SUMS.txt').write_text(''.join(f'{sha(f)}  {f.name}\n' for f in sorted(p.iterdir())),encoding='utf-8')
+          PY
+      - name: Publish new release only after verification of draft assets
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release exists; refusing overwrite'
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$ACCEPTANCE_HEAD" --title "SOKNA Maintenance 0.3.30 R2 — independent installer" --notes-file release/RELEASE-NOTES-FA.md --draft --latest=false release/*
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > draft.json
+          python - <<'PY'
+          import hashlib,json,pathlib
+          r=json.load(open('draft.json'))
+          assert r['draft'] is True
+          expected={f.name:(f.stat().st_size,'sha256:'+hashlib.sha256(f.read_bytes()).hexdigest()) for f in pathlib.Path('release').iterdir()}
+          actual={x['name']:(x['size'],x['digest']) for x in r['assets'] if x['state']=='uploaded'}
+          assert actual==expected,(actual,expected)
+          PY
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets,targetCommitish
