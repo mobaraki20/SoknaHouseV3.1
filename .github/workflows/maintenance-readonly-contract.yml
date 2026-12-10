@@ -1,0 +1,37 @@
+name: Maintenance read-only release contract regression
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/maintenance-readonly-contract.yml'
+      - 'release-ops/tests/maintenance-readonly-contract/**'
+      - 'windows/maintenance/src/Sokna.Maintenance.Core/ReleaseSet*.cs'
+      - 'windows/maintenance/src/Sokna.Maintenance.Core/ReleaseInstallQualificationGate.cs'
+permissions:
+  contents: read
+jobs:
+  readonly-fixtures:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      SOKNA_READONLY_FIXTURE: 'YES'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile real Maintenance Core and test read-only synthetic contracts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $files=@('ReleaseSetVerifierStager.cs','ReleaseSetModels.cs','ReleaseSetCanonicalizer.cs','ReleaseInstallQualificationGate.cs','OperatorUploadedLocalPackage.cs')
+          foreach($name in $files){
+            $path="windows/maintenance/src/Sokna.Maintenance.Core/$name"
+            Write-Host "source $name $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())"
+          }
+          dotnet run --project release-ops/tests/maintenance-readonly-contract/ReadOnlyContract.csproj -c Release
+          if($LASTEXITCODE-ne0){throw 'READONLY_CONTRACT_FAILED'}
