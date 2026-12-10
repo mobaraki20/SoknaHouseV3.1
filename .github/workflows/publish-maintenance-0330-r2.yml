@@ -11,7 +11,7 @@ permissions:
   actions: read
 concurrency:
   group: publish-maintenance-0330-r2
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   publish-exact:
     runs-on: ubuntu-latest
@@ -125,13 +125,25 @@ jobs:
             exit 1
           fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$ACCEPTANCE_HEAD" --title "SOKNA Maintenance 0.3.30 R2 — independent installer" --notes-file release/RELEASE-NOTES-FA.md --draft --latest=false release/*
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > draft.json
+          # Draft tags need not exist yet. Locate the authenticated draft by
+          # tag name through the release collection, then use its numeric ID.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          draft_id=$(jq -er --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name==$tag and .draft==true)] | if length==1 then .[0].id else error("Expected one draft") end' releases.json)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$draft_id" > draft.json
           python - <<'PY'
-          import hashlib,json,pathlib
+          import hashlib,json,pathlib,os,subprocess
           r=json.load(open('draft.json'))
-          assert r['draft'] is True
+          assert r['draft'] is True and r['target_commitish']==os.environ['ACCEPTANCE_HEAD']
           expected={f.name:(f.stat().st_size,'sha256:'+hashlib.sha256(f.read_bytes()).hexdigest()) for f in pathlib.Path('release').iterdir()}
-          actual={x['name']:(x['size'],x['digest']) for x in r['assets'] if x['state']=='uploaded'}
+          actual={}
+          for x in r['assets']:
+              assert x['state']=='uploaded'
+              digest=x.get('digest')
+              if not digest:
+                  raw=subprocess.check_output(['gh','api','-H','Accept: application/octet-stream',f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/assets/{x['id']}"])
+                  assert len(raw)==x['size']
+                  digest='sha256:'+hashlib.sha256(raw).hexdigest()
+              actual[x['name']]=(x['size'],digest)
           assert actual==expected,(actual,expected)
           PY
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
