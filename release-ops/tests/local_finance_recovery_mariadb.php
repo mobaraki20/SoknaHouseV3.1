@@ -4,7 +4,7 @@ declare(strict_types=1);
 // release qualification, operational database, or private input is used here.
 if(getenv('GITHUB_ACTIONS')!=='true'||getenv('RUNNER_OS')!=='Linux'||getenv('SOKNA_FINANCE_FIXTURE')!=='YES')throw new RuntimeException('Disposable CI only');
 $root=dirname(__DIR__,2).'/apps/local';
-foreach(['src/Core/MigrationExecutionException.php','src/Core/Migrations.php','src/Core/Observability.php','src/Domain/Recovery/RecoveryException.php','src/Domain/PublicEdge/PublicAuthorityStateService.php','src/Domain/Recovery/BusinessBackupService.php'] as $p){
+foreach(['src/Domain/Sellables/CategoryIconLibrary.php','src/Domain/Sellables/DefaultContentSeeder.php','src/Core/MigrationExecutionException.php','src/Core/Migrations.php','src/Core/Observability.php','src/Domain/Recovery/RecoveryException.php','src/Domain/PublicEdge/PublicAuthorityStateService.php','src/Domain/Recovery/BusinessBackupService.php'] as $p){
     require_once $root.'/'.$p;
     echo 'source '.$p.' '.hash_file('sha256',$root.'/'.$p).PHP_EOL;
 }
@@ -66,7 +66,16 @@ try{
             $configCode='<?php return '.var_export(['app'=>['data_dir'=>$tmp.'/'.$side]],true).';';
             if(fwrite($fh,$configCode)!==strlen($configCode))throw new RuntimeException('Fixture config write');
             fclose($fh);$fh=null;
-            try{$applied=$m->migrate();}catch(MigrationExecutionException $e){throw new RuntimeException('migration '.$e->migrationVersion.' statement '.$e->statementOrdinal.' errno '.$e->mysqlErrno);}
+            try{
+                // Same schema/seed/data-migration ordering as BrowserSetupService.
+                $applied=$m->migrate('0059_menu_business_reconciliation_v4');
+                $seedAdmin=add($pdo,'users',['username'=>'fixture-admin-'.$side,'password_hash'=>password_hash(bin2hex(random_bytes(24)),PASSWORD_DEFAULT),'display_name'=>'Synthetic setup administrator','role'=>'admin']);
+                $resourceRoot=$root.'/resources/default-content/v1';
+                $seeder=new \Sokna\Local\Domain\Sellables\DefaultContentSeeder($pdo,new \Sokna\Local\Domain\Sellables\CategoryIconLibrary($resourceRoot.'/category-icons.json'),$resourceRoot,$tmp.'/'.$side.'/guest-media');
+                $seed=$seeder->seed($seedAdmin);
+                check($seed['seeded']===true&&$seed['status']==='complete',$side.' actual default catalog seeded');
+                $applied=array_merge($applied,$m->migrate());
+            }catch(MigrationExecutionException $e){throw new RuntimeException('migration '.$e->migrationVersion.' statement '.$e->statementOrdinal.' errno '.$e->mysqlErrno);}
         }finally{if(is_resource($fh))fclose($fh);unlink($configPath);}
         check(count($applied)===94&&count($m->appliedVersions())===94,$side.' all 94 migrations applied');
         check((int)scalar($pdo,"SELECT COUNT(*) FROM schema_migration_statements WHERE state<>'applied'")===0,$side.' migration journal complete');
