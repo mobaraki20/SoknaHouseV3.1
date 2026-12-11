@@ -44,7 +44,13 @@ function ProtectedAcl([string]$p){
   Need ($owner-in$trusted) 'RECOVERY_OWNERSHIP_UNQUALIFIED'
   $write=[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
   foreach($r in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
-    if($r.AccessControlType-eq'Allow' -and ($r.FileSystemRights-band$write) -ne0 -and $r.IdentityReference.Value-notin$trusted){throw 'RECOVERY_UNTRUSTED_WRITE_ACL'}
+    if($r.AccessControlType-eq'Allow' -and ($r.FileSystemRights-band$write) -ne0 -and $r.IdentityReference.Value-notin$trusted){
+      # Keep the existing admission; identify the precise cause of refusal
+      # without printing user-specific SID or identity names.
+      $kind=if($r.IdentityReference.Value-eq'S-1-5-32-545'){'BUILTIN_USERS'}elseif($r.IdentityReference.Value-eq'S-1-5-11'){'AUTHENTICATED_USERS'}elseif($r.IdentityReference.Value-eq'S-1-3-0'){'CREATOR_OWNER'}elseif($r.IdentityReference.Value-eq'S-1-1-0'){'EVERYONE'}else{'OTHER_UNQUALIFIED_PRINCIPAL'}
+      $category=if($p-eq$root){'INSTALL_ROOT'}elseif($p-eq$maintenance){'MAINTENANCE_ROOT'}elseif($p-eq$app){'APP'}elseif($p-eq$recovery){'RECOVERY'}elseif($p-eq$store){'STATE_ROOT'}elseif($p-eq$update){'UPDATE'}elseif($p-eq$ops){'OPERATIONS'}else{'FILE'}
+      throw ('RECOVERY_UNTRUSTED_WRITE_ACL: category='+$category+' principal='+$kind+' rights='+$r.FileSystemRights+' inherited='+$r.IsInherited+' inheritance='+$r.InheritanceFlags+' propagation='+$r.PropagationFlags)
+    }
   }
 }
 function Version([string]$p){[Diagnostics.FileVersionInfo]::GetVersionInfo($p).FileVersion}

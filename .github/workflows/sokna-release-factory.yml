@@ -906,6 +906,43 @@ jobs:
           $at=$s.IndexOf($boundary)
           if($at-lt0){throw 'FRESH_HARNESS_ANCHOR_DRIFT'}
           $s=$s.Substring(0,$at+$boundary.Length)
+          # 1.0.24 requires explicit plan confirmation. Exercise cancel/retry
+          # in the actual disposable fixture, without bypassing the dialog.
+          $start='  dlg.child_window(title=''شروع'').wrapper_object().post_message(0x00F5)'
+          $confirm=@'
+            from pywinauto import Desktop
+            def confirm_plan():
+             plan=Desktop(backend='win32').window(title='برنامه عملیات زیرساخت',process=app.process)
+             plan.wait('exists ready',timeout=40)
+             return plan
+            dlg.child_window(title='شروع').wrapper_object().post_message(0x00F5)
+            plan=confirm_plan()
+            assert not state.exists(),'STATE_CREATED_BEFORE_CONSENT'
+            plan.child_window(title='انصراف').wrapper_object().click()
+            plan.wait_not('exists',timeout=30)
+            deadline=time.monotonic()+120
+            while not dlg.child_window(title='شروع').is_enabled() and time.monotonic()<deadline:time.sleep(0.5)
+            assert dlg.child_window(title='شروع').is_enabled() and not state.exists(),'CANCEL_RETRY_NOT_SAFE'
+            for field in [w for w in dlg.descendants() if is_edit(w) and w.style()&0x20]:
+             EditWrapper(field.handle).set_edit_text(password)
+            dlg.child_window(title=title).wrapper_object().post_message(0x00F5)
+            dlg.child_window(title='شروع').wrapper_object().post_message(0x00F5)
+            plan=confirm_plan()
+            plan.child_window(title='اجرای عملیات').wrapper_object().click()
+            plan.wait_not('exists',timeout=30)
+            print('INFRA_PLAN_CANCEL_AND_RETRY_CONFIRMED',flush=True)
+          '@
+          if(([regex]::Matches($s,[regex]::Escape($start))).Count-ne1){throw 'PLAN_HARNESS_ANCHOR_DRIFT'}
+          $s=$s.Replace($start,$confirm.Replace("`r`n","`n"))
+          $fail='   if not app.is_process_running():raise RuntimeError(''helper exited before successful state'')'
+          $observe=@'
+             if Desktop(backend='win32').window(title='خطای آماده‌سازی زیرساخت',process=app.process).exists(timeout=0.1):
+              raise RuntimeError('INFRASTRUCTURE_ERROR_DIALOG_OBSERVED')
+             if not app.is_process_running():raise RuntimeError('helper exited before successful state')
+          '@
+          if(([regex]::Matches($s,[regex]::Escape($fail))).Count-ne1){throw 'FAILURE_HARNESS_ANCHOR_DRIFT'}
+          $s=$s.Replace($fail,$observe.Replace("`r`n","`n"))
+
           $extra=@'
           import hashlib,zipfile,urllib.request,urllib.error,http.cookiejar
           from pywinauto import Desktop
