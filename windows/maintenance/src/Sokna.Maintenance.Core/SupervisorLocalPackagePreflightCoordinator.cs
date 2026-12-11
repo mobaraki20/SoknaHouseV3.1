@@ -224,8 +224,17 @@ public sealed class SupervisorLocalPackagePreflightCoordinator
             {
                 // Even an error from an old verified result revokes the previous
                 // acceptance: never return a stale green preflight after drift.
+                var failure = ex.Message;
+                if (failure is "STABLE_RECOVERY_EXISTING_OVERLAY_NOT_QUALIFIED" or
+                    "STABLE_RECOVERY_OVERLAY_PREFLIGHT_MISSING")
+                {
+                    // Read-only snapshot AFTER the existing refusal. Do not
+                    // retry, clear, or silently accept this operation.
+                    failure += " | " + StableLocalRecoveryReadOnlyDiagnostics.Summarize(_paths);
+                }
                 operation = _operations.Update(operation, "rejected_pre_mutation",
-                    "PACKAGE_PREFLIGHT_REJECTED", ex.Message.Length > 500 ? ex.Message[..500] : ex.Message);
+                    "PACKAGE_PREFLIGHT_REJECTED",
+                    failure.Length > 500 ? failure[..500] : failure);
                 Journal("update.local_preflight.rejected", operation);
                 return new(operation, created, !created, null);
             }
