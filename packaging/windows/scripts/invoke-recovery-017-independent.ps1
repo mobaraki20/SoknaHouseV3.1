@@ -117,6 +117,7 @@ try{
     Need ($hasBackup -and (Version $dest)-ceq'0.1.7.0') 'RECOVERY_TARGET_WITHOUT_TRANSITION_PREIMAGE'
     # File.Replace has already committed; after a crash only reconcile exact
     # old/new bytes and the unchanged baseline. No historical receipt is edited.
+    Need ((Get-Acl -LiteralPath $backup).Sddl-ceq(Get-Acl -LiteralPath $dest).Sddl) 'RECOVERY_RESUME_ACL_UNPROVEN'
     AssertUnchanged
   }else{
     Need (!$hasBackup -and $before-ceq$oldHash -and (Version $dest)-ceq'0.1.3.0') 'RECOVERY_SOURCE_OR_BACKUP_UNQUALIFIED'
@@ -133,6 +134,7 @@ try{
       [IO.File]::Replace($staged,$dest,$backup,$false)
       Need ((Sha $backup)-ceq$oldHash -and (Sha $dest)-ceq$newHash -and (Version $dest)-ceq'0.1.7.0') 'RECOVERY_REPLACEMENT_READBACK_FAILED'
       Need ((Get-Acl -LiteralPath $dest).Sddl-ceq$acl) 'RECOVERY_ACL_CHANGED'
+      Need ((Get-Acl -LiteralPath $backup).Sddl-ceq$acl) 'RECOVERY_BACKUP_ACL_CHANGED'
       ProtectedAcl $backup;ProtectedAcl $dest
       AssertUnchanged
     }catch{
