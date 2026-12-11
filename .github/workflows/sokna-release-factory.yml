@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -655,4 +655,135 @@ jobs:
         with:
           name: SOKNA-RECOVERY-017-OFFLINE-ACCEPTANCE
           path: ${{ runner.temp }}/recovery-offline-receipt/
+          if-no-files-found: error
+
+  windows-1130-installer-lifecycle:
+    name: Exact Windows Services 1.1.29 to 1.1.30 installer shell lifecycle
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[windows-1130-installer]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 47321358113
+          github-token: ${{ github.token }}
+          name: SOKNA-WINDOWS-SERVICES-1129-INITIAL-HASH-COMPAT-QA-NOT-INSTALL
+          path: old-shell
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48799014523
+          github-token: ${{ github.token }}
+          name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
+          path: new-shell
+      - name: Test shipped exact cores on an empty disposable Windows fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          function Need([bool]$b,[string]$why){if(!$b){throw $why}}
+          function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+          function CheckNoServices {
+            Need (@(Get-Service -ErrorAction Stop|Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB')).Count-eq0) 'EXISTING_SERVICE'
+          }
+          CheckNoServices
+          Need (!(Test-Path (Join-Path $env:ProgramData 'SOKNA'))) 'EXISTING_DATA'
+          $out=Join-Path $env:RUNNER_TEMP 'shell-installer-lifecycle'
+          New-Item -ItemType Directory -Force $out|Out-Null
+          $ctx=Join-Path $env:LOCALAPPDATA 'SOKNA/Installer/active-context.json'
+          # Same isolated bootstrap core capture contract used by the
+          # accepted 1.1.30 builder. No install action is invoked in capture.
+          function CaptureCore($dir,$version,$pin){
+            $index=Get-Content "$dir/INSTALLER_BUILD.json" -Raw|ConvertFrom-Json
+            $exe=(Resolve-Path "$dir/SOKNA-Windows-Services-Setup-$version.exe").Path
+            Need ((Sha $exe)-ceq$pin -and $index.distributable_sha256-ceq$pin -and $index.package_version-ceq$version) 'BOOTSTRAP_PIN_MISMATCH'
+            $core=Join-Path $out "core-$version.exe"
+            $p=Start-Process -FilePath $exe -PassThru
+            $child=$null;$ready=$false
+            try{
+              for($i=0;$i-lt240;$i++){
+                if($p.HasExited){throw 'BOOTSTRAP_EXITED'}
+                if(Test-Path $ctx){
+                  try{
+                    $context=Get-Content $ctx -Raw|ConvertFrom-Json
+                    $events=Join-Path $context.log_directory 'bootstrap-events.jsonl'
+                    if(Test-Path $events){
+                      $rows=@(Get-Content $events|ForEach-Object{$_|ConvertFrom-Json})
+                      $s=@($rows|Where-Object event_name -eq 'setup_bootstrap_started')
+                      $e=@($rows|Where-Object event_name -eq 'elevation_succeeded')
+                      if($s.Count-eq1 -and $s[0].data.process_id-eq$p.Id -and $e.Count-eq1){
+                        $child=Get-Process -Id $e[0].data.child_process_id -ErrorAction Stop
+                        $path=Join-Path ([IO.Path]::GetTempPath()) ('SOKNA/Installer/'+$context.transaction_id+'/SOKNA-Windows-Services-Core.exe')
+                        if((Test-Path $path) -and (Get-Item $path).Length-gt100000000){
+                          Copy-Item $path $core
+                          Need ((Sha $core)-ceq$index.embedded_core_sha256 -and (Get-Item $core).Length-eq$index.embedded_core_size_bytes) 'CORE_PIN_MISMATCH'
+                          $ready=$true;break
+                        }
+                      }
+                    }
+                  }catch{if($_.Exception.Message-eq'CORE_PIN_MISMATCH'){throw}}
+                }
+                Start-Sleep -Milliseconds 500
+              }
+              Need $ready 'CORE_CAPTURE_FAILED'
+            }finally{
+              # Only the two fixture-owned processes on the disposable runner.
+              if(!$p.HasExited){Stop-Process -Id $p.Id -Force}
+              if($child -and !$child.HasExited){Stop-Process -Id $child.Id -Force}
+            }
+            CheckNoServices
+            return $core
+          }
+          $old=CaptureCore 'old-shell' '1.1.29' '68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326'
+          $new=CaptureCore 'new-shell' '1.1.30' '1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da'
+          $target=Join-Path $env:RUNNER_TEMP 'Windows Services shell with spaces'
+          Need (!(Test-Path $target)) 'TARGET_EXISTS'
+          function Install($core,$label){
+            $log=Join-Path $out "$label.log"
+            $p=Start-Process -FilePath $core -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$target+'"'),'/NOICONS',('/LOG="'+$log+'"')) -Wait -PassThru
+            return $p.ExitCode
+          }
+          function VerifyShell($dir,$version){
+            $m=Get-Content "$target/payload-manifest.json" -Raw|ConvertFrom-Json
+            Need ($m.package_version-ceq$version -and (Sha "$target/payload-manifest.json")-ceq(Sha "$dir/payload-manifest.json")) 'INSTALLED_MANIFEST_DRIFT'
+            foreach($row in $m.files){
+              $path=Join-Path $target $row.path
+              Need ((Test-Path $path -PathType Leaf) -and (Get-Item $path).Length-eq[long]$row.size -and (Sha $path)-ceq$row.sha256) ('INSTALLED_PAYLOAD_DRIFT_'+$row.path)
+            }
+            CheckNoServices
+          }
+          Need ((Install $old 'old-shell-clean')-eq0) 'OLD_SHELL_COPY_FAILED'
+          VerifyShell 'old-shell' '1.1.29'
+          $ui=Join-Path $target 'SoknaSetupUi.exe'
+          $oldHash=Sha $ui
+          $app=Start-Process -FilePath $ui -PassThru
+          try{
+            for($i=0;$i-lt30;$i++){
+              $app.Refresh();if($app.HasExited){throw 'DASHBOARD_EXITED'}
+              if($app.MainWindowHandle-ne0){break};Start-Sleep -Seconds 1
+            }
+            Need ($app.MainWindowHandle-ne0) 'DASHBOARD_NOT_VISIBLE'
+            $blocked=Install $new 'upgrade-dashboard-open'
+            $app.Refresh()
+            Need ($blocked-ne0 -and !$app.HasExited -and (Sha $ui)-ceq$oldHash -and (Get-Content "$out/upgrade-dashboard-open.log" -Raw)-match'SOKNA_SETUP_BLOCKED_DASHBOARD_OPEN_OR_UNVERIFIED') 'OPEN_DASHBOARD_GUARD_FAILED'
+            VerifyShell 'old-shell' '1.1.29'
+          }finally{
+            if(!$app.HasExited){Need ($app.CloseMainWindow() -and $app.WaitForExit(30000)) 'DASHBOARD_CLOSE_FAILED'}
+            $app.Dispose()
+          }
+          Need ((Install $new 'upgrade-after-close')-eq0) 'UPGRADE_RETRY_FAILED'
+          VerifyShell 'new-shell' '1.1.30'
+          $newHash=Sha $ui
+          Need ($newHash-cne$oldHash) 'UI_NOT_UPDATED'
+          Need ((Install $new 'same-version-reinstall')-eq0) 'REINSTALL_FAILED'
+          VerifyShell 'new-shell' '1.1.30'
+          Need ((Install $old 'actual-older-installer')-ne0 -and (Get-Content "$out/actual-older-installer.log" -Raw)-match'BLOCK_DOWNGRADE') 'DOWNGRADE_NOT_REFUSED'
+          VerifyShell 'new-shell' '1.1.30'
+          [ordered]@{status='PASS_EXACT_WINDOWS_SERVICES_SHELL_INSTALLER_LIFECYCLE';old_shell_installer_sha256='68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326';new_shell_installer_sha256='1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da';open_dashboard_blocked_without_termination=$true;retry_after_close=$true;reinstall_same=$true;actual_older_installer_refused=$true;all_shell_file_hashes_verified=$true;real_service_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$out/SHELL-INSTALLER-LIFECYCLE.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-1130-SHELL-INSTALLER-LIFECYCLE-QA
+          path: |
+            ${{ runner.temp }}/shell-installer-lifecycle/*.json
+            ${{ runner.temp }}/shell-installer-lifecycle/*.log
           if-no-files-found: error
