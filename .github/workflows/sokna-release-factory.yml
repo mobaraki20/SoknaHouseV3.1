@@ -287,9 +287,14 @@ jobs:
           $data=Join-Path $env:RUNNER_TEMP 'recovery-empty-readonly-fixture'
           New-Item -ItemType Directory -Force $data|Out-Null
           $before=@(Get-ChildItem -Force -Recurse $data).Count
-          $raw=& $exe status --data-root $data
-          if($LASTEXITCODE-ne3){throw 'RECOVERY_EMPTY_STATE_EXIT_MISMATCH'}
-          $r=($raw -join [Environment]::NewLine)|ConvertFrom-Json
+          # An empty-state read-only command deliberately returns 3. Capture
+          # its real process exit and JSON without treating it as shell failure.
+          $stdout=Join-Path $out 'recovery-empty.stdout.json'
+          $stderr=Join-Path $out 'recovery-empty.stderr.txt'
+          $p=Start-Process -FilePath $exe -ArgumentList @('status','--data-root',('"'+$data+'"')) -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Write-Host "Recovery empty-state exit: $($p.ExitCode)"
+          if($p.ExitCode-ne3){throw "RECOVERY_EMPTY_STATE_EXIT_MISMATCH_$($p.ExitCode)"}
+          $r=Get-Content $stdout -Raw|ConvertFrom-Json
           if($r.code-ne'SUPERVISOR_STATE_UNAVAILABLE' -or $r.data.web_required -or $r.data.mutations_enabled -or @(Get-ChildItem -Force -Recurse $data).Count-ne$before){throw 'RECOVERY_FALLBACK_CONTRACT_FAILED'}
           [ordered]@{status='PASS_BUILD_AND_EMPTY_STATE_READONLY_FALLBACK';version='0.1.7';sha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();existing_recovery_upgrade='NOT_RUN';offline_business_recovery='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$out/RECOVERY-017-QA.json" -Encoding utf8NoBOM
       - uses: actions/upload-artifact@v4
