@@ -1,0 +1,4 @@
+# Embedded Maintenance PHP is hashed and compared byte-for-byte on Windows.
+# Never convert these trusted resources to CRLF during Actions checkout.
+windows/maintenance/src/Sokna.Maintenance.Core/StableLocalRecovery.php text eol=lf
+windows/maintenance/src/Sokna.Maintenance.Core/RoutineLocalDatabase.php text eol=lf
