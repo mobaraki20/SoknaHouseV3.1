@@ -40,7 +40,8 @@ $refused=$false
 try{Invoke-SoknaStateAclFixtureOnly $root|Out-Null}catch{if($_.Exception.Message-eq'STATE_ACL_EXPLICIT_OR_UNKNOWN_WRITER'){$refused=$true}else{throw}}
 StateAclNeed ($refused -and (StateAclRead $root $true).Sddl-ceq$oldRoot -and (StateAclRead $ops $true).Sddl-ceq$beforeBad) 'EXPLICIT_WRITER_REFUSAL_NOT_PROVEN'
 $bad=StateAclRead $ops $true
-$bad.RemoveAccessRuleSpecific($rule)
+# The fixture added its only Everyone grant; remove that synthetic principal's grant.
+$bad.RemoveAccessRuleAll($rule)
 [IO.Directory]::SetAccessControl($ops,$bad)
 $done=Invoke-SoknaStateAclFixtureOnly $root
 StateAclNeed ($done.Changed -and (StateAclRead $parent $true).Sddl-ceq$oldParent) 'PARENT_CHANGED'

@@ -96,19 +96,36 @@ function Get-SoknaMaintenanceStateAclPlan([string]$StateRoot){
   return [pscustomobject]@{Root=$root;Before=$acl.Sddl;After=$acl.Sddl;Changed=$false;Rows=$rows}
  }
  StateAclNeed (!$acl.AreAccessRulesProtected) 'STATE_ACL_ROOT_ALREADY_PROTECTED_BUT_WRITABLE'
- # Converting inherited ACEs first preserves trusted and read-only grants.
- # Delete the exact converted writer ACEs, not an entire principal or DACL.
- $acl.SetAccessRuleProtection($true,$true)
- foreach($rule in @(StateAclRules $acl|Where-Object{StateAclIsUntrustedWriter $_ $trusted})){
-  $original=@($remove|Where-Object{
-   $_.IdentityReference.Value-eq$rule.IdentityReference.Value -and
-   $_.FileSystemRights-eq$rule.FileSystemRights -and
-   $_.InheritanceFlags-eq$rule.InheritanceFlags -and
-   $_.PropagationFlags-eq$rule.PropagationFlags -and
-   $_.AccessControlType-eq$rule.AccessControlType})
-  StateAclNeed ($original.Count-eq1) 'STATE_ACL_CONVERTED_RULE_UNQUALIFIED'
-  $acl.RemoveAccessRuleSpecific($rule)
+ # Filter the underlying DACL before freezing inheritance. RemoveAccessRuleSpecific
+ # on converted inherited entries can silently retain a writer on Windows.
+ # Every retained ACE is copied byte-for-byte except the inherited marker;
+ # the candidate must still be canonical and pass the normal rights check.
+ $raw=[Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
+ StateAclNeed ($null-ne$raw.DiscretionaryAcl) 'STATE_ACL_NULL_DACL_REFUSED'
+ $filtered=[Security.AccessControl.RawAcl]::new($raw.DiscretionaryAcl.Revision,$raw.DiscretionaryAcl.Count)
+ $deleted=0
+ $mask=[int64]$script:StateAclWrite -bor 0x50000000
+ foreach($ace in $raw.DiscretionaryAcl){
+  StateAclNeed ($ace -is [Security.AccessControl.CommonAce] -and !$ace.IsCallback -and $ace.AceQualifier-in@([Security.AccessControl.AceQualifier]::AccessAllowed,[Security.AccessControl.AceQualifier]::AccessDenied)) 'STATE_ACL_UNSUPPORTED_ACE'
+  if($ace.AceQualifier-eq[Security.AccessControl.AceQualifier]::AccessAllowed -and $ace.SecurityIdentifier.Value-notin$trusted -and ([int64]$ace.AccessMask-band$mask)-ne0){
+   StateAclNeed (($ace.AceFlags-band[Security.AccessControl.AceFlags]::Inherited)-ne0 -and $ace.SecurityIdentifier.Value-in@('S-1-5-32-545','S-1-5-11','S-1-3-0')) 'STATE_ACL_RAW_WRITER_UNQUALIFIED'
+   $deleted++
+   continue
+  }
+  $bytes=New-Object byte[] $ace.BinaryLength
+  $ace.GetBinaryForm($bytes,0)
+  $copy=[Security.AccessControl.GenericAce]::CreateFromBinaryForm($bytes,0)
+  $copy.AceFlags=[Security.AccessControl.AceFlags]([int]$copy.AceFlags-band(-bnot [int][Security.AccessControl.AceFlags]::Inherited))
+  $filtered.InsertAce($filtered.Count,$copy)
  }
+ StateAclNeed ($deleted-eq$remove.Count) 'STATE_ACL_RAW_WRITER_COUNT_MISMATCH'
+ $raw.DiscretionaryAcl=$filtered
+ $raw.SetFlags($raw.ControlFlags-bor[Security.AccessControl.ControlFlags]::DiscretionaryAclProtected)
+ $candidateBytes=New-Object byte[] $raw.BinaryLength
+ $raw.GetBinaryForm($candidateBytes,0)
+ $candidate=[Security.AccessControl.DirectorySecurity]::new()
+ $candidate.SetSecurityDescriptorBinaryForm($candidateBytes,$script:StateAclSections)
+ $acl=$candidate
  StateAclNeed (@(StateAclRules $acl|Where-Object{StateAclIsUntrustedWriter $_ $trusted}).Count-eq0) 'STATE_ACL_CANDIDATE_WRITER'
  StateAclNeed ($acl.AreAccessRulesProtected -and $acl.AreAccessRulesCanonical) 'STATE_ACL_CANDIDATE_INVALID'
  # Ensure SYSTEM and Administrators retain inheritable FullControl.
