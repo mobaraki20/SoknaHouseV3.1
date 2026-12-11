@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -558,3 +558,161 @@ jobs:
           بایت نصاب دقیقاً همان خروجی Run 48791255946 است. کنترل کامپایل، UI، بررسی نصب، MariaDB و پیش‌شرط‌های PowerShell موفق بوده‌اند؛ رسید مستقل جدید، قواعد واقعی Public در Windows آزمایشگاهی و HTTP یک fixture در همان میزبان را ثبت می‌کند. آزمون دستگاه دوم، تراکنش کامل سامانه کافه و نصب روی سیستم مالک انجام نشده‌اند. این انتشار مستقل به معنای تأیید نصب میدانی نیست. قبل از فعال‌سازی، شبکه مورد اعتماد و جدا از مهمانان و نسخه پشتیبان معتبر را احراز کنید. روشن بودن فایروال توصیه می‌شود.
           EOF
           gh release create prerequisites-v1.0.23 SOKNA-Prerequisites-Setup-1.0.23.exe SHA256SUMS.txt NATIVE-PUBLIC-LAN-ACCEPTANCE.json acceptance.json artifact-index.json lan-script-preflight.json visual-receipt.json RELEASE-NOTES-FA.md --target 51fa5cbeb597fdaa23ab150b8158e73f18f5cfa9 --title 'SOKNA Prerequisites 1.0.23' --notes-file RELEASE-NOTES-FA.md --latest=false
+
+  prerequisites-installer-124:
+    name: Prerequisites 1.0.24 exact Windows build and scoped regression (QA only)
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-124]')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Stage exact accepted prerequisite dependency lock and build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $lock='packaging/prerequisites/inputs/release-lock.json'
+          if((Get-FileHash $lock -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b'){throw 'PINNED_PREREQUISITE_LOCK_MISMATCH'}
+          Copy-Item $lock platform/windows/release-lock.json -Force
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/build"
+          Copy-Item $lock "$env:RUNNER_TEMP/build/installer/QA-release-lock.json"
+      - name: Run existing infrastructure contract gate
+        shell: pwsh
+        run: |
+          python tests/g7-infrastructure-prerequisites-gate.py
+          if($LASTEXITCODE-ne0){throw 'G7_GATE_FAILED'}
+      - name: Compiled policy and existing installation safety regressions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $app=Join-Path $env:RUNNER_TEMP 'build/publish/SoknaPrerequisitesSetup.exe'
+          foreach($case in @('--self-test-lan-policy','--self-test-endpoint-port','--self-test-mariadb-bind','--self-test-inspection')){
+            $p=Start-Process -FilePath $app -ArgumentList $case -Wait -PassThru
+            if($p.ExitCode-ne0){throw "COMPILED_SELFTEST_FAILED: $case $($p.ExitCode)"}
+          }
+          $out=Join-Path $env:RUNNER_TEMP 'prerequisite-visual'
+          New-Item -ItemType Directory -Force $out|Out-Null
+          $p=Start-Process -FilePath $app -ArgumentList @('--layout-self-test',('"'+$out+'"')) -Wait -PassThru
+          if($p.ExitCode-ne0){throw "VISUAL_SELFTEST_FAILED_$($p.ExitCode)"}
+          Copy-Item "$out/*.json" "$env:RUNNER_TEMP/build/installer/"
+      - name: Exact production PowerShell preflight regression (mocked inputs, read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source=Get-Content 'packaging/prerequisites/setup-ui/LanAccess.cs' -Raw
+          $match=[regex]::Match($source,'(?s)private const string FirewallScript = """\r?\n(.*?)\r?\n""";')
+          if(!$match.Success){throw 'EXACT_FIREWALL_SCRIPT_NOT_FOUND'}
+          $scriptText=$match.Groups[1].Value
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseInput($scriptText,[ref]$tokens,[ref]$errors)|Out-Null
+          if($errors.Count){throw ($errors|Out-String)}
+          $boundary=$scriptText.IndexOf('foreach($name in $names){')
+          if($boundary -lt 0){throw 'PREFLIGHT_BOUNDARY_MISSING'}
+          $preflight=$scriptText.Substring(0,$boundary)
+          if($preflight -match '(?im)\b(?:Set|New|Remove|Enable|Disable)-NetFirewall'){throw 'PREFLIGHT_NOT_READONLY'}
+          $env:SOKNA_LAN_ENABLE='1'
+          $env:SOKNA_LAN_IPS='192.168.1.5'
+          function Get-NetFirewallProfile {param($PolicyStore) $script:profiles}
+          function Get-NetConnectionProfile { [pscustomobject]@{NetworkCategory=$script:category;InterfaceIndex=12} }
+          function Get-NetIPAddress {param($AddressFamily) [pscustomobject]@{IPAddress='192.168.1.5';InterfaceIndex=12} }
+          function Profile($name,$enabled,$default='Block',$local='True',$inbound='True'){
+            [pscustomobject]@{Name=$name;Enabled=$enabled;DefaultInboundAction=$default;AllowLocalFirewallRules=$local;AllowInboundRules=$inbound}
+          }
+          function Check($name,$expected){
+            $actual=$true
+            try{ & ([scriptblock]::Create($preflight)) }catch{$actual=$false}
+            if($actual -ne $expected){throw "PREFLIGHT_CASE_FAILED_$name"}
+            $script:results[$name]=$actual
+          }
+          $results=[ordered]@{}
+          $profiles=@(Profile Private True; Profile Public True; Profile Domain True)
+          $category='Private';$env:SOKNA_LAN_PROFILE='Private';Check private_on $true
+          $category='Public';$env:SOKNA_LAN_PROFILE='Public';Check public_on $true
+          $category='Private';Check mismatched_profile $false
+          $category='Public'
+          $profiles=@(Profile Private False Allow False False; Profile Public False Allow False False; Profile Domain False Allow False False)
+          Check public_all_off $true
+          $profiles=@(Profile Private True; Profile Public True Block False False; Profile Domain True)
+          Check public_policy_denied $false
+          $env:SOKNA_LAN_PROFILE='Domain';Check domain_not_supported $false
+          $env:SOKNA_LAN_PROFILE='Public';$profiles=@(Profile Private False; Profile Public False);Check missing_profile $false
+          $env:SOKNA_LAN_ENABLE='0';Check disable_without_profile_admission $true
+          [ordered]@{status='PASS_EXACT_SCRIPT_PREFLIGHT_FIXTURES';cases=$results;native_firewall_mutation=$false;native_lan=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$env:RUNNER_TEMP/build/installer/lan-script-preflight.json"
+      - name: Validate exact installer identity and declare acceptance boundary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out="$env:RUNNER_TEMP/build/installer"
+          $index=Get-Content "$out/artifact-index.json" -Raw|ConvertFrom-Json
+          $exe=Get-Item "$out/SOKNA-Prerequisites-Setup-1.0.24.exe"
+          $inner=Get-Item "$env:RUNNER_TEMP/build/publish/SoknaPrerequisitesSetup.exe"
+          if($index.version-cne'1.0.24' -or $index.file-cne$exe.Name -or $index.sha256-cne(Get-FileHash $exe).Hash.ToLowerInvariant()){throw 'INDEX_MISMATCH'}
+          if($inner.VersionInfo.ProductVersion-cne'1.0.24' -or $inner.VersionInfo.FileVersion-cne'1.0.24.0'){throw 'INTERNAL_VERSION_MISMATCH'}
+          $v=$exe.VersionInfo
+          if($v.ProductVersion.Trim()-cne'1.0.24' -or $v.FileVersion.Trim()-cne'1.0.24' -or "$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)"-cne'1.0.24.0' -or "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"-cne'1.0.24.0'){throw 'INSTALLER_VERSION_MISMATCH'}
+          [ordered]@{status='PASS_BUILD_AND_SCOPED_QA_ONLY';version='1.0.24';source_commit=$env:GITHUB_SHA;installer_sha256=$index.sha256;native_lan='NOT_RUN';native_firewall='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$out/acceptance.json" -Encoding utf8NoBOM
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791255946
+          github-token: ${{ github.token }}
+          name: SOKNA-PREREQUISITES-1.0.23-PUBLIC-LAN-QA-NOT-INSTALL
+          path: previous
+      - name: Native installer clean, upgrade while helper open, retry and reinstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $out="$env:RUNNER_TEMP/build/installer"
+          $old=(Resolve-Path previous/SOKNA-Prerequisites-Setup-1.0.23.exe).Path
+          if((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant()-cne'12a1c778e701a78ae2712f2672907f6ae884de2cd895c0dccc040047b6989108'){throw 'PREDECESSOR_HASH_MISMATCH'}
+          $new=Join-Path $out 'SOKNA-Prerequisites-Setup-1.0.24.exe'
+          $target=Join-Path $env:RUNNER_TEMP 'Prerequisites install fixture'
+          $helper=Join-Path $target 'SoknaPrerequisitesSetup.exe'
+          $checks=[ordered]@{}
+          function Install($exe,$name){
+            $log=Join-Path $out "$name.log"
+            $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$target+'"'),('/LOG="'+$log+'"')) -Wait -PassThru
+            return $p.ExitCode
+          }
+          function HashHelper { (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant() }
+          if((Install $old 'clean-previous')-ne0 -or !(Test-Path $helper)){throw 'CLEAN_123_FAILED'}
+          $oldHash=HashHelper
+          $checks.clean_previous=$true
+          $app=Start-Process -FilePath $helper -PassThru
+          try{
+            for($i=0;$i-lt30;$i++){$app.Refresh();if($app.HasExited){throw 'HELPER_EXITED'};if($app.MainWindowHandle-ne0){break};Start-Sleep -Seconds 1}
+            if($app.MainWindowHandle-eq0){throw 'HELPER_WINDOW_NOT_READY'}
+            $blocked=Install $new 'upgrade-helper-open'
+            $app.Refresh()
+            if($blocked-eq0 -or $app.HasExited -or (HashHelper)-cne$oldHash -or (Get-Content "$out/upgrade-helper-open.log" -Raw)-notmatch'SOKNA_SETUP_BLOCKED_HELPER_OPEN_OR_UNVERIFIED'){throw 'OPEN_HELPER_GUARD_FAILED'}
+            $checks.open_helper_blocked_without_termination_or_replace=$true
+          }finally{
+            if(!$app.HasExited){if(!$app.CloseMainWindow() -or !$app.WaitForExit(30000)){throw 'HELPER_CLOSE_FAILED'}}
+            $app.Dispose()
+          }
+          if((Install $new 'upgrade-after-close')-ne0 -or (HashHelper)-ceq$oldHash){throw 'UPGRADE_RETRY_FAILED'}
+          $newHash=HashHelper
+          if((Get-Item $helper).VersionInfo.ProductVersion-cne'1.0.24'){throw 'INSTALLED_VERSION_MISMATCH'}
+          $checks.upgrade_after_close=$true
+          if((Install $new 'same-version-reinstall')-ne0 -or (HashHelper)-cne$newHash){throw 'REINSTALL_FAILED'}
+          $checks.same_version_reinstall=$true
+          [ordered]@{status='PASS_NATIVE_INSTALLER_LIFECYCLE';checks=$checks;previous_sha256=$oldHash;installed_sha256=$newHash;scope='helper installer only; no infrastructure service or data changes';production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content "$out/installer-lifecycle-receipt.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PREREQUISITES-1.0.24-INSTALLER-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/build/installer/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-1.0.24-VISUAL-EVIDENCE
+          path: ${{ runner.temp }}/prerequisite-visual/
+          if-no-files-found: warn
+
