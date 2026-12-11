@@ -822,7 +822,12 @@ internal static class PrerequisiteInspection
                 if(!inheritedModify)return 73;
                 var linked=Inspect(root,a,m);
                 if(!Same(linked.ResolvedWebRoot,target)||linked.WebResolutionDetail!="production_sibling_slot"||!linked.CanEnableLan||linked.StandardLayout||linked.CanRepair)return 67;
-                if(!IsVerifiedProductionLinkOnly(linked))return 101;
+                // The earlier case intentionally left an unrelated invalid
+                // infrastructure-state fixture. A valid Web link must not hide that.
+                if(IsVerifiedProductionLinkOnly(linked)||!linked.LayoutIssues.Contains("infrastructure_state_mismatch"))return 101;
+                File.Delete(Path.Combine(infra,"infrastructure-state.json"));
+                var linkedOnly=Inspect(root,a,m);
+                if(!IsVerifiedProductionLinkOnly(linkedOnly)||linkedOnly.CanRepair||linkedOnly.CanRecover)return 102;
                 var targetVersion=Path.Combine(target,"VERSION.txt");
                 File.WriteAllText(targetVersion,fieldVersion.Replace(".231gw-",".231zz-"));
                 if(Inspect(root,a,m).CanEnableLan)return 74;
