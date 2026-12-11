@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -598,3 +598,61 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+
+  recovery-017-exact-offline:
+    name: Exact Recovery 0.1.7 offline snapshot and journal read-only acceptance
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[recovery-017-offline]')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48799014523
+          github-token: ${{ github.token }}
+          name: SOKNA-RECOVERY-CONSOLE-017-QA-NOT-INSTALL
+          path: exact-recovery
+      - name: Read synthetic durable state using original Recovery executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $exe=(Resolve-Path exact-recovery/SoknaMaintenanceRecoveryConsole.exe).Path
+          $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($hash-cne'9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'){throw 'EXACT_RECOVERY_DRIFT'}
+          $out=Join-Path $env:RUNNER_TEMP 'recovery-offline-receipt'
+          $data=Join-Path $env:RUNNER_TEMP 'recovery-offline-synthetic-state'
+          if(Test-Path $data){throw 'FIXTURE_EXISTS'}
+          New-Item -ItemType Directory -Force $data,$out|Out-Null
+          $id='d0c4d2ec-820e-4e16-bc0e-87fc57753fb0'
+          $at='2026-12-11T00:00:00Z'
+          [ordered]@{format='sokna-maintenance-supervisor-state-v1';schema_version=1;protocol='1.0';instance_id=$id;install_generation=2;created_at_utc=$at;last_started_at_utc=$at;recovery_required=$true;local_release_binding_state='unbound_p1'}|ConvertTo-Json|Set-Content "$data/supervisor-state.json" -Encoding utf8NoBOM
+          @(
+            [ordered]@{sequence=1;event_id='qa-fixture-1';event_type='fixture';occurred_at_utc=$at;instance_id=$id;install_generation=2;details=@{}}
+            [ordered]@{sequence=2;event_id='qa-fixture-2';event_type='fixture';occurred_at_utc=$at;instance_id=$id;install_generation=2;details=@{}}
+          )|ForEach-Object{$_|ConvertTo-Json -Compress}|Set-Content "$data/maintenance-journal.jsonl" -Encoding utf8NoBOM
+          function Snapshot {
+            @(Get-ChildItem $data -File -Force -Recurse|Sort-Object FullName|ForEach-Object{[ordered]@{name=$_.FullName;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash;length=$_.Length}})|ConvertTo-Json -Compress
+          }
+          function ReadOffline($label,$expectedCode,$sequence){
+            $before=Snapshot
+            $stdout=Join-Path $out "$label.json";$stderr=Join-Path $out "$label.stderr.txt"
+            $p=Start-Process -FilePath $exe -ArgumentList @('status','--data-root',('"'+$data+'"')) -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if($p.ExitCode-ne$expectedCode){throw "RECOVERY_EXIT_$label"}
+            $r=Get-Content $stdout -Raw|ConvertFrom-Json
+            if($r.data.journal_sequence-ne$sequence -or $r.data.web_required -or $r.data.mutations_enabled -or (Snapshot)-cne$before){throw "RECOVERY_READONLY_CONTRACT_$label"}
+            return $r
+          }
+          $good=ReadOffline 'valid-snapshot' 1 2
+          if(!$good.ok -or $good.code-ne'OFFLINE_READ_ONLY_FALLBACK' -or $good.data.authoritative_state_snapshot.instance_id-ne$id -or $good.data.authoritative_state_snapshot.install_generation-ne2 -or !$good.data.authoritative_state_snapshot.recovery_required){throw 'SNAPSHOT_READBACK_FAILED'}
+          Add-Content "$data/maintenance-journal.jsonl" '{invalid synthetic fixture'
+          $bad=ReadOffline 'corrupt-journal' 1 -1
+          if(!$bad.ok -or $bad.code-ne'OFFLINE_READ_ONLY_FALLBACK'){throw 'CORRUPT_JOURNAL_FALLBACK_FAILED'}
+          Set-Content "$data/supervisor-state.json" '{invalid synthetic fixture' -Encoding utf8NoBOM
+          $badstate=ReadOffline 'corrupt-state' 3 -1
+          if($badstate.ok -or $badstate.code-ne'SUPERVISOR_STATE_UNAVAILABLE'){throw 'CORRUPT_STATE_FALLBACK_FAILED'}
+          [ordered]@{status='PASS_EXACT_RECOVERY_OFFLINE_READONLY';sha256=$hash;valid_snapshot=$true;journal_head=$true;corrupt_journal_safe_fallback=$true;corrupt_state_safe_fallback=$true;fixture_bytes_unchanged_during_each_read=$true;actual_existing_recovery_upgrade='NOT_RUN';offline_business_restore='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$out/RECOVERY-017-OFFLINE-ACCEPTANCE.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-RECOVERY-017-OFFLINE-ACCEPTANCE
+          path: ${{ runner.temp }}/recovery-offline-receipt/
+          if-no-files-found: error
