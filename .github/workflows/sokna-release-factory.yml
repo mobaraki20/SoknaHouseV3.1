@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1497,3 +1497,23 @@ jobs:
           retention-days: 30
 
 # Recovery native Windows ACL read is module independent.
+
+  maintenance-state-acl-lab:
+    name: Native NTFS inherited state ACL policy (synthetic fixture only)
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate narrow state ACL remediation and refusal on synthetic fixture
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          & "$env:GITHUB_WORKSPACE/release-ops/tests/test-maintenance-state-acl-v1.ps1" -RepoRoot $env:GITHUB_WORKSPACE -Output "$env:RUNNER_TEMP/state-acl-policy.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-STATE-ACL-SYNTHETIC-QA
+          path: ${{ runner.temp }}/state-acl-policy.json
+          if-no-files-found: error
