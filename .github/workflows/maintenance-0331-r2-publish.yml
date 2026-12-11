@@ -26,8 +26,8 @@ jobs:
           P=pathlib.Path
           repo=os.environ['GH_REPO']
           assert repo=='mobaraki20/SoknaHouseV3.1'
-          run=48763437250
-          sha='d28fc25a6c2fc9d5d19b83cdf2c2ef014f5bdf1a'
+          run=48763695733
+          sha='6187138bac1ee8d4b005a5efb4d02ba7e7042259'
           source='a7a850f5cf5028d00359f48ca8fafb835f5c5ade'
           branch='fix/maintenance-0331-overlay-readonly-diagnostic-20261211'
           recovery='fd36bf0170a357aa3d0a283e9989fa0b442607f238bb70b659c2def8f5791598'
@@ -97,7 +97,7 @@ jobs:
           import hashlib,json,os,pathlib,subprocess
           repo=os.environ['GH_REPO']
           tag='sokna-maintenance-v0.3.31-r2'
-          target='d28fc25a6c2fc9d5d19b83cdf2c2ef014f5bdf1a'
+          target='6187138bac1ee8d4b005a5efb4d02ba7e7042259'
           p=pathlib.Path('release-0331-r2')
           def api(s): return json.loads(subprocess.check_output(['gh','api',s]))
           prefix='repos/'+repo
