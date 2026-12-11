@@ -3,8 +3,12 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $RepoRoot 'packaging/windows/scripts/maintenance-state-acl-v1.ps1')
 StateAclNeed ($env:GITHUB_ACTIONS-eq'true' -and $env:RUNNER_ENVIRONMENT-eq'github-hosted' -and $env:RUNNER_OS-eq'Windows') 'DISPOSABLE_ONLY'
-$parent=Join-Path $env:RUNNER_TEMP ('sokna-state-acl-lab-'+[Guid]::NewGuid().ToString('N'))
+# Runner's data drive may have an unqualified owner or replace rights.
+# A new, uniquely named fixture directly under the normal Program Files
+# security boundary is tested with the same full ancestor checks.
+$parent=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) ('sokna-state-acl-lab-'+[Guid]::NewGuid().ToString('N'))
 $root=Join-Path $parent 'Maintenance'
+StateAclNeed (![IO.Directory]::Exists($parent) -and ![IO.File]::Exists($parent)) 'FIXTURE_ALREADY_EXISTS'
 [IO.Directory]::CreateDirectory($parent)|Out-Null
 $acl=[Security.AccessControl.DirectorySecurity]::new()
 $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;CI;0x120116;;;BU)(A;OICI;FR;;;BU)')

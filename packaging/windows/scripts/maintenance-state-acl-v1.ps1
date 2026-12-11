@@ -28,8 +28,12 @@ function StateAclSafe([string]$p){
   $q=$parent
  }
 }
-function StateAclOwner($acl,[string[]]$trusted){
- StateAclNeed ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-in$trusted) 'STATE_ACL_OWNER_UNQUALIFIED'
+function StateAclOwner($acl,[string[]]$trusted,[string]$category='STATE_TREE'){
+ $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+ if($owner-notin$trusted){
+  $kind=if($owner-eq'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'){'TRUSTED_INSTALLER'}elseif($owner-eq'S-1-5-32-545'){'BUILTIN_USERS'}elseif($owner-eq'S-1-5-11'){'AUTHENTICATED_USERS'}else{'OTHER_UNQUALIFIED_OWNER'}
+  throw ('STATE_ACL_OWNER_UNQUALIFIED: category='+$category+' owner='+$kind)
+ }
  StateAclNeed ($acl.AreAccessRulesCanonical) 'STATE_ACL_NONCANONICAL'
 }
 function StateAclIsUntrustedWriter($rule,[string[]]$trusted){
@@ -51,7 +55,7 @@ function StateAclReadTree([string]$root,[string[]]$trusted,[bool]$allowInherited
   StateAclNeed (($attrs-band[IO.FileAttributes]::ReparsePoint)-eq0) 'STATE_ACL_REPARSE_REFUSED'
   $dir=($attrs-band[IO.FileAttributes]::Directory)-ne0
   $acl=StateAclRead $p $dir
-  StateAclOwner $acl $trusted
+  StateAclOwner $acl $trusted $(if($p-eq$root){'STATE_ROOT'}elseif($dir){'STATE_DIRECTORY'}else{'STATE_FILE'})
   $writers=@(StateAclRules $acl|Where-Object{StateAclIsUntrustedWriter $_ $trusted})
   foreach($rule in $writers){
    StateAclNeed ($allowInherited -and !$acl.AreAccessRulesProtected -and (StateAclKnownInherited $rule)) 'STATE_ACL_EXPLICIT_OR_UNKNOWN_WRITER'
@@ -68,11 +72,16 @@ function Get-SoknaMaintenanceStateAclPlan([string]$StateRoot){
  $trusted=@(StateAclTrusted)
  # The immediate parent must not permit untrusted replacement of the root.
  # Ancestor replacement of that parent is separately checked up to volume root.
+ $ancestorLevel=0
+ # TrustedInstaller is an OS-controlled owner for Windows ancestors only,
+ # not permission to accept foreign owners in Maintenance state.
+ $ancestorTrusted=@($trusted)+@('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
  for($p=[IO.Path]::GetDirectoryName($root);$p;){
+  $ancestorLevel++
   $a=StateAclRead $p $true
-  StateAclOwner $a $trusted
+  StateAclOwner $a $ancestorTrusted ('ANCESTOR_'+$ancestorLevel)
   foreach($rule in (StateAclRules $a)){
-   if($rule.AccessControlType-eq'Allow' -and $rule.IdentityReference.Value-notin$trusted -and ($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0){
+   if($rule.AccessControlType-eq'Allow' -and $rule.IdentityReference.Value-notin$ancestorTrusted -and ($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0){
     StateAclNeed (($rule.FileSystemRights-band$script:StateAclParentReplace)-eq0) 'STATE_ACL_ANCESTOR_REPLACEMENT_UNQUALIFIED'
    }
   }
@@ -117,8 +126,10 @@ function Invoke-SoknaStateAclFixtureOnly([string]$StateRoot){
  # This mutation is intentionally inaccessible on an installed customer system.
  StateAclNeed ($env:GITHUB_ACTIONS-eq'true' -and $env:RUNNER_ENVIRONMENT-eq'github-hosted' -and $env:RUNNER_OS-eq'Windows') 'STATE_ACL_DISPOSABLE_ONLY'
  $root=[IO.Path]::GetFullPath($StateRoot)
- $temp=[IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')+'\'
- StateAclNeed ($root.StartsWith($temp,[StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($root)-eq'Maintenance' -and [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($root))-like'sokna-state-acl-lab-*') 'STATE_ACL_FIXTURE_ROOT_REQUIRED'
+ $labParent=[IO.Path]::GetDirectoryName($root)
+ $hostRoot=[IO.Path]::GetDirectoryName($labParent)
+ $allowed=@([IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\'),[IO.Path]::GetFullPath([Environment]::GetFolderPath('ProgramFiles')).TrimEnd('\'))
+ StateAclNeed ($hostRoot-in$allowed -and [IO.Path]::GetFileName($root)-eq'Maintenance' -and [IO.Path]::GetFileName($labParent)-match'^sokna-state-acl-lab-[0-9a-f]{32}$') 'STATE_ACL_FIXTURE_ROOT_REQUIRED'
  $plan=Get-SoknaMaintenanceStateAclPlan $root
  if(!$plan.Changed){return $plan}
  # Re-read all preimages immediately before applying. This is a disposable
