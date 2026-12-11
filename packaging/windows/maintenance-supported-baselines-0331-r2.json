@@ -1,0 +1,40 @@
+[
+  {
+    "version": "0.3.29",
+    "engine_version": "0.3.29",
+    "recovery_console_version": "preserved",
+    "proof": "exact_0329_pair_and_committed_0327_0329_receipt_with_retained_ancestry",
+    "source_commit": "896c322666c1313b9bc0a2f1a4745166c16aacfc",
+    "files": [
+      {
+        "path": "Maintenance/App/SoknaMaintenanceSupervisor.exe",
+        "bytes": 97140738,
+        "sha256": "5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad"
+      },
+      {
+        "path": "Maintenance/App/SoknaMaintenanceUpdateEngine.exe",
+        "bytes": 69402308,
+        "sha256": "2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660"
+      }
+    ]
+  },
+  {
+    "version": "0.3.30",
+    "engine_version": "0.3.30",
+    "recovery_console_version": "preserved",
+    "proof": "exact_official_0330_pair_and_committed_0329_0330_receipts_with_retained_ancestry",
+    "source_commit": "6c66603d5ceb18c2fa95f43f0093b525ea93775f",
+    "files": [
+      {
+        "path": "Maintenance/App/SoknaMaintenanceSupervisor.exe",
+        "bytes": 97140738,
+        "sha256": "be966c65c11a4266dd2e5d86c1bc93e3a767dbf5d4d869b74e30517afe957801"
+      },
+      {
+        "path": "Maintenance/App/SoknaMaintenanceUpdateEngine.exe",
+        "bytes": 69402308,
+        "sha256": "12f4fda443a524e8531d96b8f9b37f1d5a27d5f1319374d918b24297fc82a42c"
+      }
+    ]
+  }
+]
