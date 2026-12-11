@@ -1511,7 +1511,13 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
+          try{
           & "$env:GITHUB_WORKSPACE/release-ops/tests/test-maintenance-state-acl-v1.ps1" -RepoRoot $env:GITHUB_WORKSPACE -Output "$env:RUNNER_TEMP/state-acl-policy.json"
+          }catch{
+            Write-Host ("STATE_ACL_TEST_EXCEPTION_TYPE="+$_.Exception.GetType().FullName)
+            Write-Host ("STATE_ACL_TEST_STACK="+$_.ScriptStackTrace)
+            throw
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: SOKNA-MAINTENANCE-STATE-ACL-SYNTHETIC-QA
