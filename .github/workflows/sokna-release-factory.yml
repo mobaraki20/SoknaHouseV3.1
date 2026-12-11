@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211'
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -314,3 +314,287 @@ jobs:
           name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
           path: ${{ runner.temp }}/windows-1130/
           if-no-files-found: error
+
+  windows-1130-native-clean:
+    name: Exact Windows Services 1.1.30 native clean component activation
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[windows-1130-native]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: 82e8c3f6f88fdff7a8908d857cbc3f2bf256c0cc
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-PREREQUISITES-108-WEB-COMPAT-QA-NOT-INSTALL
+          run-id: 47309002298
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/helper
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
+          run-id: 48799014523
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/services
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-231HG-USER-SEED-FREE-EXACT-LOCAL-QA-NOT-INSTALL
+          run-id: 47280534122
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/web-package
+      - name: Acquire and verify all exact dependencies, install candidate on disposable volume
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          if(@(Get-Service -ErrorAction Stop|Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB')).Count-ne0){throw 'EXISTING_SERVICE'}
+          $dir=Join-Path $env:RUNNER_TEMP 'helper'
+          $index=Get-Content "$dir/artifact-index.json" -Raw|ConvertFrom-Json
+          $setup=Join-Path $dir $index.file
+          if($index.sha256 -cne 'e2d865fd7a4679b38710b4a658eb9ae005b6af6ba9ebfeb95a26c55b7b0f31bd'){throw 'HELPER_PIN_MISMATCH'}
+          if((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -cne $index.sha256){throw 'HELPER_HASH_MISMATCH'}
+          $lock=Get-Content "$dir/QA-release-lock.json" -Raw|ConvertFrom-Json
+          $cache=Join-Path $env:ProgramData 'SOKNA/PrerequisiteCache'
+          New-Item -ItemType Directory -Force $cache|Out-Null
+          foreach($a in $lock.artifacts|Where-Object dependency -in @('php','apache','mariadb')){
+            $target=Join-Path $cache $a.filename
+            $urls=@($a.source_url)+@($a.fallback_urls)
+              if($a.dependency -eq 'php'){$urls+=('https://downloads.php.net/~windows/releases/archives/'+$a.filename)}
+              $ok=$false
+              foreach($url in $urls){
+                Remove-Item $target -ErrorAction SilentlyContinue
+                & curl.exe --location --fail --silent --show-error --max-time 180 --output $target $url
+                if($LASTEXITCODE -eq 0 -and (Test-Path $target) -and (Get-Item $target).Length -eq $a.size -and (Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant() -eq $a.sha256){$ok=$true;break}
+              }
+              if(-not $ok){throw "DEPENDENCY_UNAVAILABLE_$($a.dependency)"}
+            if((Get-Item $target).Length -ne $a.size -or (Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $a.sha256){throw "DEPENDENCY_HASH_WRONG_$($a.dependency)"}
+            Write-Host "VERIFIED $($a.dependency) $($a.version)"
+          }
+          $vol=Get-CimInstance Win32_LogicalDisk|Where-Object { $_.DriveType -eq 3 -and $_.DeviceID -ne $env:SystemDrive -and $_.FreeSpace -gt 3GB }|Select-Object -First 1
+          if(-not $vol){throw 'NO_REAL_NON_SYSTEM_VOLUME'}
+          $root=Join-Path ($vol.DeviceID+'\') ("Sokna-Infra-QA-"+$env:GITHUB_RUN_ID)
+          $app=Join-Path ($vol.DeviceID+'\') ("Sokna-Helper-QA-"+$env:GITHUB_RUN_ID)
+          if((Test-Path $root) -or (Test-Path $app)){throw 'QA_PATH_EXISTS'}
+          $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$app+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'INSTALL_CANDIDATE_FAILED'}
+          "SOKNA_QA_INFRA_ROOT=$root"|Out-File $env:GITHUB_ENV -Append
+          "SOKNA_QA_INFRA_EXE=$(Join-Path $app 'SoknaPrerequisitesSetup.exe')"|Out-File $env:GITHUB_ENV -Append
+      - name: Fresh actual infrastructure, Web and Windows Services integration
+        shell: pwsh
+        run: |
+          # The original failure was the missing-service query returning exit 1.
+          # Enumerate existing services with a strict error policy; zero matches
+          # are valid, but any actual existing SOKNA service still blocks the test.
+          $p='qa/sokna-prerequisites-real/windows-ui.py'
+          $old="Get-Service -Name SoknaApache,SoknaMariaDB -ErrorAction SilentlyContinue"
+          $new='Get-Service -ErrorAction Stop | Where-Object { $_.Name -in @(''SoknaApache'',''SoknaMariaDB'') }'
+          $s=Get-Content $p -Raw
+          if(([regex]::Matches($s,[regex]::Escape($old))).Count-ne1){throw 'INFRA_HARNESS_ANCHOR_DRIFT'}
+          $s=$s.Replace($old,$new).Replace("`r`n","`n")
+          # Select the root edit structurally from the pinned MainForm pathLayout.
+          $oldUi=@'
+            fields=dlg.descendants(class_name_re=r'WindowsForms10\.EDIT\..*')
+            roots=[w for w in fields if ':\\' in w.window_text()]
+            assert len(roots)==1,'cannot identify root edit'
+            roots[0].set_edit_text(str(root))
+          '@
+          $newUi=@'
+            from pywinauto.controls.win32_controls import EditWrapper
+            import re
+            is_edit=lambda w: bool(re.match(r'^(?:WindowsForms10\.)?EDIT(?:\.|$)',w.class_name(),re.I))
+            browse=dlg.child_window(title='انتخاب مسیر').wrapper_object()
+            row=browse.rectangle()
+            roots=[w for w in browse.parent().children() if is_edit(w) and not (w.style() & 0x20) and row.top <= (w.rectangle().top+w.rectangle().bottom)//2 <= row.bottom]
+            assert len(roots)==1,'ROOT_SIBLING_COUNT='+str(len(roots))
+            root_edit=EditWrapper(roots[0].handle)
+            root_edit.set_edit_text(str(root))
+            assert Path(root_edit.text_block()).resolve()==root,'ROOT_READBACK_MISMATCH'
+            fields=[EditWrapper(w.handle) for w in dlg.descendants() if is_edit(w)]
+          '@
+          $oldUi=$oldUi.Replace("`r`n","`n")
+          $newUi=$newUi.Replace("`r`n","`n")
+          if(([regex]::Matches($s,[regex]::Escape($oldUi))).Count-ne1){throw 'INFRA_ROOT_HARNESS_ANCHOR_DRIFT'}
+          $s=$s.Replace($oldUi,$newUi)
+          # Only fresh install is a setup prerequisite of this integration.
+          # Reuse the previously qualified Repair/Recovery receipt.
+          $boundary="d=run_mode('install','نصب جدید')"
+          $at=$s.IndexOf($boundary)
+          if($at-lt0){throw 'FRESH_HARNESS_ANCHOR_DRIFT'}
+          $s=$s.Substring(0,$at+$boundary.Length)
+          $extra=@'
+          import hashlib,zipfile,urllib.request,urllib.error,http.cookiejar
+          from pywinauto import Desktop
+          def sha(p):
+           with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          temp=Path(os.environ['RUNNER_TEMP'])
+          web_zip=temp/'web-package'/'LOCAL-231HG-CLEAN-WEB-QA-NOT-INSTALL.zip'
+          shell=temp/'services'/'SOKNA-Windows-Services-Setup-1.1.30.exe'
+          assert sha(web_zip)=='246ee20bc2e6e9ef9263056b10c87a89be70a34005432736323e9a37d7588b59'
+          assert sha(shell)=='1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da'
+          web=root/'Web'
+          with zipfile.ZipFile(web_zip) as z:
+           for n in z.namelist():
+            assert (web/n).resolve().is_relative_to(web.resolve())
+           z.extractall(web)
+          port=int(d['endpoints']['local_web']['port'])
+          origin=f'http://127.0.0.1:{port}'
+          session=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+          def api(action,body=None):
+           data=None if body is None else json.dumps(body).encode()
+           req=urllib.request.Request(origin+'/setup/api.php?action='+action,data=data,headers={'Content-Type':'application/json'})
+           with session.open(req,timeout=360) as r:return json.load(r)
+          status=api('status')
+          print('INTEGRATION_PREFLIGHT '+json.dumps([(c['id'],c['ok']) for c in status['preflight']['checks']]),flush=True)
+          assert status['success'] and status['preflight']['ok'] and status['setup']['state']=='new','INTEGRATION_SETUP_PREFLIGHT'
+          ap=list((root/'Infrastructure').rglob('httpd.exe'))
+          assert len(ap)==1,'APACHE_PATH_AMBIGUOUS'
+          conf=ap[0].parent.parent/'conf'/'httpd.conf'
+          modules=subprocess.run([str(ap[0]),'-M','-f',str(conf)],capture_output=True,text=True,cwd=str(ap[0].parent),timeout=30)
+          assert modules.returncode==0 and 'rewrite_module' in modules.stdout+modules.stderr,'ACTUAL_REWRITE_MODULE_MISSING'
+          assert next(c for c in status['preflight']['checks'] if c['id']=='ext_zip')['ok'],'ACTUAL_PHP_ZIP_MISSING'
+          admin=secrets.token_urlsafe(24)
+          body=dict(csrf=status['csrf'],data_dir=str(root/'Data'),db=dict(host='127.0.0.1',port='3306',name='sokna_ci_integrated_windows',user='root',password=password,**{'pass':password}),create_database=True,admin_user='ci-admin',admin_password=admin,cafe_name='DISPOSABLE CI',table_count=5)
+          res=api('install_new',body)
+          assert res['success'] and res['state']=='installed' and res['health']['migrations_applied']==94,'INTEGRATION_WEB_SETUP'
+          status=api('status')
+          assert status['setup']['installed'] and status['setup']['binding_current']
+          print('INTEGRATION_WEB_PASS',flush=True)
+          # Exercise the shipped bootstrap -> existing Dashboard -> SetupHost,
+          # not a handwritten service installer.
+          data=Path(os.environ['ProgramData'])/'SOKNA'
+          logs=data/'Installer'/'logs'
+          before=set(logs.glob('*/install-result.json'))
+          proc=subprocess.Popen([str(shell)])
+          desktop=Desktop(backend='win32')
+          dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز')
+          # The shipped Inno core is interactive; complete its normal wizard
+          # before waiting for the Dashboard. Never approve unknown dialogs.
+          import time
+          wizard=desktop.window(title='سکنا | نصب جدید',class_name='TWizardForm')
+          userlogs=Path(os.environ['LOCALAPPDATA'])/'SOKNA'/'Installer'/'logs'
+          def bootstrap_summary():
+           for f in sorted(userlogs.glob('*/bootstrap-events.jsonl'),key=lambda p:p.stat().st_mtime)[-1:]:
+            for line in f.read_text(encoding='utf-8-sig').splitlines():
+             try:
+              e=json.loads(line)
+              print('BOOTSTRAP_EVENT',e.get('event_name'),e.get('result'),flush=True)
+             except ValueError: pass
+           for f in sorted(userlogs.glob('*/inno-elevated.log'),key=lambda p:p.stat().st_mtime)[-1:]:
+            content=f.read_text(encoding='utf-8-sig',errors='replace')
+            for marker in ('SOKNA_INSTALL_MODE=','Starting the installation process','Installation process succeeded','Setup exit code:'):
+             print('INNO_MARKER',marker,marker in content,flush=True)
+          try:
+           wizard.wait('exists visible enabled',timeout=90)
+           print('INTEGRATION_INNO_WIZARD_VISIBLE',flush=True)
+           for i in range(12):
+            if dash.exists(timeout=1):break
+            if not wizard.exists(timeout=1):break
+            w=wizard.wrapper_object()
+            # Inno English default controls; preserve default install choices.
+            buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
+            actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
+            if len(actions)!=1:raise RuntimeError('INNO_WIZARD_ACTION_NOT_UNIQUE:'+str(len(actions)))
+            b=actions[0]
+            caption=b.window_text().replace('&','').strip()
+            print('INNO_ACTION',caption,flush=True)
+            b.click()
+            if caption=='Finish':break
+            if caption=='Install':
+             wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
+            else:time.sleep(1)
+           dash.wait('exists ready',timeout=180)
+           print('INTEGRATION_DASHBOARD_READY',flush=True)
+          except Exception:
+           bootstrap_summary()
+           print('INTEGRATION_WINDOW_CLASSES',json.dumps([w.class_name() for w in desktop.windows() if w.is_visible()]),flush=True)
+           print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
+           raise
+          bootstrap_summary()
+          deadline=time.monotonic()+60
+          ready=False
+          while time.monotonic()<deadline:
+           w=dash.wrapper_object()
+           labels=[c.window_text() for c in w.descendants() if c.is_visible()]
+           blocked='ادامه نصب ایمن نیست' in labels
+           ready='برنامه تغییرات آماده است' in labels
+           modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
+           if blocked or ready or modal:break
+           time.sleep(0.5)
+          print('INTEGRATION_PLAN_CLASSIFICATION',blocked,ready,modal,flush=True)
+          assert ready and not blocked and not modal,'FRESH_INSTALL_PLAN_NOT_READY'
+          button=dash.child_window(title='نصب اجزای لازم')
+          button.wait('exists visible enabled',timeout=90)
+          button.wrapper_object().post_message(0x00F5)
+          plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
+          plan.wait('exists ready',timeout=60)
+          proceed=plan.child_window(title='اجرای برنامه')
+          proceed.wait('exists visible enabled',timeout=30)
+          print('INTEGRATION_PLAN_READY',flush=True)
+          proceed.wrapper_object().post_message(0x00F5)
+          result=desktop.window(title='نتیجه عملیات')
+          failure=desktop.window(title='عملیات کامل نشد')
+          deadline=time.monotonic()+600
+          while time.monotonic()<deadline:
+           if result.exists(timeout=1) and result.is_visible():break
+           if failure.exists(timeout=1) and failure.is_visible():break
+           time.sleep(1)
+          rows=set(logs.glob('*/install-result.json'))-before
+          assert rows,'INSTALL_RESULT_MISSING'
+          receipt_path=max(rows,key=lambda x:x.stat().st_mtime)
+          receipt=json.loads(receipt_path.read_text(encoding='utf-8-sig'))
+          print('INTEGRATION_LIFECYCLE_STATUS',receipt.get('status'),receipt.get('exit_code'),receipt.get('failed_component'),receipt.get('failed_phase'),flush=True)
+          events=[json.loads(line) for line in (receipt_path.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+          print('INTEGRATION_LIFECYCLE_EVENTS',json.dumps([(e.get('event_name'),e.get('result'),e.get('component'),e.get('phase')) for e in events],ensure_ascii=True),flush=True)
+          assert receipt['status']=='completed' and receipt['exit_code']==0,'LIFECYCLE_NOT_COMPLETED'
+          assert result.exists(timeout=1) and result.is_visible(),'SUCCESS_RESULT_DIALOG_MISSING'
+          actions={x['component_id']:x['action'] for x in receipt['components']}
+          assert actions=={x:'INSTALL' for x in ('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console')},'NOT_ALL_FIRST_INSTALL'
+          initial=[e for e in events if e.get('event_name')=='recovery_initial_provision_completed' and e.get('result')=='completed']
+          assert len(initial)==1 and initial[0]['data']['existing_recovery_mutation'] is False,'FIRST_RECOVERY_PROVISION_UNVERIFIED'
+          assert initial[0]['data']['after_sha256']=='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
+          # Independent readback of registered service paths and installed bytes.
+          srv=json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Select-Object Name,State,PathName | ConvertTo-Json -Compress"))
+          assert len(srv)==3,'INTEGRATED_SERVICE_COUNT'
+          import re
+          by={x['Name']:x for x in srv}
+          def binary(name):
+           x=by[name]['PathName']
+           if x.startswith('"'):return Path(x.split('"')[1])
+           return Path(re.match(r'^.*?\\.exe',x,re.I).group(0))
+          sup=binary('SoknaMaintenanceSupervisor')
+          assert sha(sup)=='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'
+          assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04'
+          assert sha(sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe')=='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
+          assert sha(binary('SoknaRuntime'))=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
+          assert sha(binary('SoknaPrintWorker'))=='48b9e78c1d4786843625d9cb1e80e2377b76d7a2c2ae92b3db48809d959bb08e'
+          assert by['SoknaMaintenanceSupervisor']['State']=='Running' and by['SoknaPrintWorker']['State']=='Running'
+          # Unpaired Runtime is allowed by its shipped policy.
+          with session.open(origin+'/login.php',timeout=30) as resp:
+           assert resp.status==200 and resp.headers['X-Sokna-Build']=='3.0.0-g6.2-workspace.231hg-user-seed-free-qa-20261204'
+          assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='94'
+          assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
+          evidence.mkdir(parents=True,exist_ok=True)
+          (evidence/'clean-integration.json').write_text(json.dumps(dict(status='PASS',prerequisite_sha256=json.loads((temp/'helper'/'artifact-index.json').read_text(encoding='utf-8-sig'))['sha256'],rewrite_module_loaded=True,php_zip_loaded=True,shell_sha256=sha(shell),web_sha256=sha(web_zip),actual_bootstrap_dashboard_setuphost=True,initial_recovery_provision_verified=True,all_five_initial_actions_verified=True,service_file_hashes_verified=True,maintenance_running=True,print_running=True,runtime_state=by['SoknaRuntime']['State'],pairing_tested=False,web_http_setup=True,migrations=94,admin_only=True,operator_authorized=False,production_approved=False),indent=2))
+          print('PASS INTEGRATED CLEAN INSTALLED EXACT COMPONENTS',flush=True)
+          '@
+          $s+=[Environment]::NewLine+$extra
+          $s|Set-Content $p -Encoding utf8NoBOM
+          pip install pywinauto
+          if($LASTEXITCODE-ne0){throw 'UI_AUTOMATION_UNAVAILABLE'}
+          python $p "$env:SOKNA_QA_INFRA_EXE" "$env:SOKNA_QA_INFRA_ROOT" "$env:RUNNER_TEMP/clean-integration"
+          if($LASTEXITCODE-ne0){throw 'INTEGRATION_FAILED'}
+          $r=Get-Content "$env:RUNNER_TEMP/clean-integration/clean-integration.json" -Raw|ConvertFrom-Json
+          if($r.status-ne'PASS' -or !$r.actual_bootstrap_dashboard_setuphost -or !$r.initial_recovery_provision_verified -or !$r.all_five_initial_actions_verified -or !$r.service_file_hashes_verified -or !$r.web_http_setup -or !$r.admin_only -or $r.production_approved){throw 'INTEGRATION_RECEIPT_INVALID'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-1130-NATIVE-CLEAN-QA-RECEIPT-ONLY
+          path: ${{ runner.temp }}/clean-integration/*.json
+          if-no-files-found: error
+          retention-days: 30
+
