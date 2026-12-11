@@ -1,0 +1,55 @@
+name: SOKNA Maintenance 0330 recovery field diagnostics QA - NO INSTALL
+on:
+  push:
+    branches:
+      - fix/maintenance-0331-overlay-readonly-diagnostic-20261211
+    paths:
+      - 'windows/maintenance/src/Sokna.Maintenance.Core/**'
+      - 'windows/maintenance/tests/Sokna.Maintenance.OverlayReadOnlyFieldQa/**'
+      - '.github/workflows/maintenance-0330-recovery-field-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery-field:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Exact embedded Recovery resource, physical-slot diagnosis, no writes to host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          dotnet run --project windows/maintenance/tests/Sokna.Maintenance.OverlayReadOnlyFieldQa/Sokna.Maintenance.OverlayReadOnlyFieldQa.csproj -c Release
+          if($LASTEXITCODE -ne 0){throw 'OVERLAY_FIELD_DIAGNOSTIC_QA_FAILED'}
+      - name: Compile original 0.3.30 Maintenance pair with read-only diagnostics only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($component in @('Supervisor','UpdateEngine')){
+            $p="windows/maintenance/src/Sokna.Maintenance.$component/Sokna.Maintenance.$component.csproj"
+            dotnet build $p -c Release --no-incremental
+            if($LASTEXITCODE -ne 0){throw "MAINTENANCE_BUILD_FAILED_$component"}
+          }
+          $result=[ordered]@{
+            format='sokna-maintenance-recovery-field-qa-v1'
+            status='SOURCE_QA_PASS'
+            original_version='0.3.30'
+            source_commit=$env:GITHUB_SHA
+            field_host_tested=$false
+            field_host_repair_tested=$false
+            actual_field_root_cause='NOT_YET_PROVEN'
+            operator_install_authorized=$false
+            production_approved=$false
+          }
+          $result|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/recovery-field-qa.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0330-RECOVERY-FIELD-DIAG-QA-RECEIPT-ONLY
+          path: ${{ runner.temp }}/recovery-field-qa.json
+          if-no-files-found: error
