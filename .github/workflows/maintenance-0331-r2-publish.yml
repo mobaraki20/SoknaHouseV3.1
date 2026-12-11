@@ -1,4 +1,4 @@
-name: Maintenance 0.3.31 R2 publish after exact two-origin acceptance
+name: Maintenance 0.3.31 R2 exact release asset staging (no publication)
 on:
   push:
     branches:
@@ -15,7 +15,6 @@ jobs:
   publish-exact:
     runs-on: ubuntu-latest
     timeout-minutes: 65
-    environment: sokna-release
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -92,36 +91,10 @@ jobs:
           (out/'SHA256SUMS.txt').write_text(''.join(H(p.read_bytes())+'  '+p.name+'\n' for p in sorted(out.iterdir())),encoding='utf-8')
           print('PASS exact original installer and all four independent receipts: '+installer_sha)
           PY
-      - name: Publish only accepted exact release, preserve R1 and earlier assets
-        env:
-          GH_TOKEN: ${{ secrets.SOKNA_RELEASE_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo '::error::OWNER_RELEASE_PERMISSION_REQUIRED: Configure an authorized repository-scoped token in the sokna-release environment; no fallback to GITHUB_TOKEN.'
-            exit 1
-          fi
-          python3 - <<'PY'
-          import hashlib,json,os,pathlib,subprocess
-          repo=os.environ['GH_REPO']
-          tag='sokna-maintenance-v0.3.31-r2'
-          target='6187138bac1ee8d4b005a5efb4d02ba7e7042259'
-          p=pathlib.Path('release-0331-r2')
-          def api(s): return json.loads(subprocess.check_output(['gh','api',s]))
-          prefix='repos/'+repo
-          existing=api(prefix+'/releases?per_page=100')
-          assert not any(r['tag_name']==tag for r in existing), 'Existing release: refuse to overwrite'
-          files=sorted(p.iterdir())
-          subprocess.run(['gh','release','create',tag,'--repo',repo,'--target',target,'--draft','--latest=false','--title','SOKNA Maintenance 0.3.31 R2 — independent 0329/0330 update','--notes-file',str(p/'RELEASE-NOTES-FA.md'),*[str(f) for f in files]],check=True)
-          def verify(draft):
-              r=[x for x in api(prefix+'/releases?per_page=100') if x['tag_name']==tag]
-              assert len(r)==1 and r[0]['draft'] is draft and r[0]['target_commitish']==target
-              a=api(prefix+'/releases/'+str(r[0]['id'])+'/assets?per_page=100')
-              assert {x['name'] for x in a}=={f.name for f in files}
-              for x in a:
-                  f=p/x['name']
-                  assert x['size']==f.stat().st_size and x['state']=='uploaded' and x['digest']=='sha256:'+hashlib.sha256(f.read_bytes()).hexdigest()
-              return r[0]
-          verify(True)
-          subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--latest=false'],check=True)
-          print('PASS published and verified release '+verify(False)['html_url'])
-          PY
+      - name: Preserve the verified release files for authorized owner publication
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-MAINTENANCE-0331-R2-RELEASE-READY-NOT-PUBLISHED
+          path: release-0331-r2/
+          if-no-files-found: error
+          retention-days: 90
