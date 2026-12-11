@@ -100,7 +100,7 @@ function Get-SoknaMaintenanceStateAclPlan([string]$StateRoot){
  if(-not ('Sokna.Windows.Qa.MaintenanceStateAclFilter' -as [type])){
   Add-Type -Path (Join-Path $PSScriptRoot 'MaintenanceStateAclFilter.cs') -ErrorAction Stop
  }
- $candidateBytes=[Sokna.Windows.Qa.MaintenanceStateAclFilter]::RemoveInheritedWriters([byte[]]$acl.GetSecurityDescriptorBinaryForm(),[string[]]$trusted,[int]$script:StateAclWrite,[int]$remove.Count)
+ $candidateBytes=[Sokna.Windows.Qa.MaintenanceStateAclFilter]::RemoveInheritedWriters([byte[]]$acl.GetSecurityDescriptorBinaryForm(),[string[]]$trusted,[int]$script:StateAclWrite,[Security.AccessControl.FileSystemAccessRule[]]$remove)
  $candidate=[Security.AccessControl.DirectorySecurity]::new()
  $candidate.SetSecurityDescriptorBinaryForm([byte[]]$candidateBytes,$script:StateAclSections)
  $acl=$candidate
