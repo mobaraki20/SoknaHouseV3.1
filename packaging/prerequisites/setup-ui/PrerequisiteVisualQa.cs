@@ -167,6 +167,12 @@ internal static class PrerequisiteVisualQa
                         if(apply.Enabled||!checkbox.Checked||combo.SelectedIndex!=0)return 91;
                         update(MainForm.VisualRuntime(false,false,true),adapter);
                         if(!apply.Enabled||!checkbox.Checked||combo.SelectedIndex!=0)return 92;
+                        var publicAdapter=adapter.Select(a=>a with { Category="Public" }).ToArray();
+                        update(MainForm.VisualRuntime(false,false,true),publicAdapter);
+                        if(!apply.Enabled||!checkbox.Checked||!Desc(p).OfType<RichTextBox>().Any(r=>r.Text.Contains("پروفایل Public")))return 94;
+                        rows.Add(Capture(p,output,"lan-public-firewall-off-ready"));
+                        update(MainForm.VisualRuntime(false,true,false),publicAdapter);
+                        if(apply.Enabled)return 95;
                         update(null,Array.Empty<AdapterObservation>());
                         if(apply.Enabled)return 93;
                     }

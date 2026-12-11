@@ -54,6 +54,22 @@ internal static class PrerequisiteDiagnostics
         return new(db,fw,disabled,qualified,admitted);
     }
 
+    internal static bool ProfileAdmitted(JsonElement? report,string? category)
+    {
+        if(!LanAccess.SupportedProfile(category)||report is not { } j)return false;
+        try{
+            if(j.GetProperty("firewall_status").GetString()!="observed")return false;
+            var rows=j.GetProperty("profiles").EnumerateArray().Where(a=>a.GetProperty("name").GetString()==category).ToArray();
+            if(rows.Length!=1)return false;
+            var a=rows[0];
+            return LanAccess.SelectedProfileAdmitted(category,a.GetProperty("enabled").GetString(),a.GetProperty("default_inbound").GetString(),a.GetProperty("local_rules").GetString(),a.GetProperty("inbound_rules").GetString());
+        }catch{return false;}
+    }
+
+    internal static bool PolicyAdapterPresent(JsonElement? report,int? port,LanPolicy policy)
+        => policy.Enabled && ProfileAdmitted(report,policy.Profile) &&
+           Network(report,port).Any(a=>a.Candidate && a.Category==policy.Profile && a.Subnet==policy.Network);
+
     internal static AdapterObservation[] Network(JsonElement? report,int? port)
     {
         var categories=new Dictionary<int,string>();
@@ -84,9 +100,9 @@ internal static class PrerequisiteDiagnostics
                         bool privateIp=(ip&0xff000000u)==0x0a000000u||(ip&0xfff00000u)==0xac100000u||(ip&0xffff0000u)==0xc0a80000u;
                         bool validSubnet=false;
                         if(privateIp&&prefix is >=16 and <=30)try{LanAccess.Parse(subnet);validSubnet=true;}catch{}
-                        bool candidate=validSubnet&&category=="Private"&&nic.NetworkInterfaceType!=NetworkInterfaceType.Tunnel;
-                        // Public/unknown adapters remain visible; only a verified
-                        // private adapter receives a proposed HTTP URL.
+                        bool candidate=validSubnet&&LanAccess.SupportedProfile(category)&&nic.NetworkInterfaceType!=NetworkInterfaceType.Tunnel;
+                        // Public is a Windows profile, not a public IP range.
+                        // Unknown/Domain profiles remain visible but ineligible.
                         var url=candidate&&port is >=1024 and <=65535?$"http://{u.Address}:{port}/":null;
                         rows.Add(new(index,kind,u.Address.ToString(),prefix,subnet,category,url,candidate));
                     }

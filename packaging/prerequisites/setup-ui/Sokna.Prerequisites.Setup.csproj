@@ -11,9 +11,9 @@
     <RootNamespace>Sokna.Prerequisites.Setup</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\windows\Sokna.ico</ApplicationIcon>
-    <Version>1.0.22</Version>
-    <AssemblyVersion>1.0.22.0</AssemblyVersion>
-    <FileVersion>1.0.22.0</FileVersion>
+    <Version>1.0.23</Version>
+    <AssemblyVersion>1.0.23.0</AssemblyVersion>
+    <FileVersion>1.0.23.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -22,4 +22,4 @@
     <Content Include="..\..\..\platform\windows\release-lock.json" Link="release-lock.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\windows\Sokna.ico" Link="Sokna.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-<PropertyGroup><IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion></PropertyGroup><ItemGroup><AssemblyMetadata Include="SoknaSourceCommit" Value="e408c9277e605099690ba5077b84ca3eba869b58" /></ItemGroup></Project>
+<PropertyGroup><IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion></PropertyGroup><ItemGroup><AssemblyMetadata Include="SoknaSourceCommit" Value="$(SourceRevisionId)" /></ItemGroup></Project>

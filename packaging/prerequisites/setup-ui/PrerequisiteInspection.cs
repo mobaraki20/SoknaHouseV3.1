@@ -600,7 +600,7 @@ internal static class PrerequisiteInspection
             return "هویت Local Web: "+WebLabel(x.Web.State)+"؛ نشانگرهای معتبر لازم‌اند. نصب مجدد انجام ندهید.";
         if(!x.OriginMatches)return "آدرس محلی ثبت‌شده یا اتصال پایگاه داده با پورت واقعی تطبیق ندارد.";
         if(!x.CanEnableLan)return "مالکیت اجزای لازم یا فایل‌های Web برای تغییر ایمن شبکه احراز نشد.";
-        return "آماده بررسی تنظیم شبکه خصوصی؛ خاموش بودن فایروال مانع نیست.";
+        return "آماده بررسی شبکه داخلی مورد اعتماد؛ خاموش بودن فایروال هشدار است.";
     }
     internal static string LayoutLabel(string issue)=>issue switch
     {

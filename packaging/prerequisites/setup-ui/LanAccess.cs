@@ -12,7 +12,7 @@ namespace Sokna.Prerequisites.Setup;
 
 // Owned by Prerequisites only. No Web, database, service registration or
 // operational credential changes. Disabled unless the Windows operator opts in.
-internal sealed record LanPolicy(bool Enabled, string Network)
+internal sealed record LanPolicy(bool Enabled, string Network, string? Profile = "Private")
 {
     public static LanPolicy Off => new(false, "");
 }
@@ -53,8 +53,13 @@ internal static class LanAccess
     {
         if (!p.Enabled) return LanPolicy.Off;
         Parse(p.Network);
-        return p;
+        // Missing profile is the historical private-only policy.
+        var profile = p.Profile ?? "Private";
+        if (!SupportedProfile(profile)) throw new InvalidOperationException("پروفایل شبکه برای دسترسی داخلی مجاز نیست.");
+        return p with { Profile = profile };
     }
+
+    internal static bool SupportedProfile(string? profile) => profile is "Private" or "Public";
 
     internal static LanPolicy Load(string infra)
     {
@@ -246,6 +251,12 @@ internal static class LanAccess
         return enabled=="False" || FirewallProfileReady(name,enabled,inboundDefault,localRules,inboundRules);
     }
 
+    // A selected Public profile must actually admit local inbound rules.
+    // Shielded, unselected profiles can remain blocked by organizational policy.
+    internal static bool SelectedProfileAdmitted(string? name,string? enabled,string? inboundDefault,string? localRules,string? inboundRules)
+        => SupportedProfile(name) && (enabled=="False" || (enabled=="True" && inboundDefault=="Block" &&
+            (localRules is "True" or "NotConfigured") && (inboundRules is "True" or "NotConfigured")));
+
     internal static void Firewall(string httpd, int port, LanPolicy policy)
     {
         policy = Validate(policy);
@@ -263,6 +274,7 @@ internal static class LanAccess
         env["SOKNA_LAN_PORT"] = port.ToString();
         env["SOKNA_LAN_ENABLE"] = policy.Enabled ? "1" : "0";
         env["SOKNA_LAN_NETWORK"] = policy.Network;
+        env["SOKNA_LAN_PROFILE"] = policy.Profile ?? "Private";
         env["SOKNA_LAN_IPS"] = string.Join(",", policy.Enabled ? Addresses(policy.Network) : Array.Empty<string>());
         env["SOKNA_LAN_OUTSIDE"] = string.Join(",", Outside(policy.Enabled ? policy.Network : null));
         env["SOKNA_LAN_NONLOOPBACK"] = string.Join(",", Outside(null));
@@ -279,7 +291,10 @@ $ErrorActionPreference='Stop'
 $group='SOKNA Local LAN v1'
 $names=@('SOKNA-LAN-v1-RemoteBlock','SOKNA-LAN-v1-LocalBlock','SOKNA-LAN-v1-ProfileBlock','SOKNA-LAN-v1-PrivateAllow')
 $enable=$env:SOKNA_LAN_ENABLE -eq '1'
+$selectedProfile=$env:SOKNA_LAN_PROFILE
 if($enable){
+  if($selectedProfile -notin @('Private','Public')){throw 'Unsupported LAN profile.'}
+  $blockedProfiles=@('Private','Public','Domain'|Where-Object {$_ -ne $selectedProfile})
   $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore)
   # Disabled profiles are advisory, not a veto, by explicit owner decision.
   # Preserve active profile restrictions; do not change global policy.
@@ -290,12 +305,12 @@ if($enable){
     $name="$($profile.Name)"
     if("$($profile.Enabled)" -eq 'False'){continue}
     if("$($profile.Enabled)" -ne 'True' -or "$($profile.DefaultInboundAction)" -ne 'Block'){throw "Active firewall policy for $name does not admit the scoped LAN rules; policy not changed."}
-    $shielded=$name -ne 'Private' -and "$($profile.AllowInboundRules)" -eq 'False'
+    $shielded=$name -ne 'Private' -and $name -ne $selectedProfile -and "$($profile.AllowInboundRules)" -eq 'False'
     if(-not $shielded -and ("$($profile.AllowLocalFirewallRules)" -notin @('True','NotConfigured') -or "$($profile.AllowInboundRules)" -notin @('True','NotConfigured'))){throw "Scoped firewall rule admission not established for $name; policy not changed."}
   }
-  $private=@(Get-NetConnectionProfile|Where-Object NetworkCategory -eq Private)
+  $connected=@(Get-NetConnectionProfile|Where-Object NetworkCategory -eq $selectedProfile)
   $ips=@($env:SOKNA_LAN_IPS.Split(',')|Where-Object {$_})
-  if(-not @((Get-NetIPAddress -AddressFamily IPv4)|Where-Object { $_.IPAddress -in $ips -and $_.InterfaceIndex -in $private.InterfaceIndex }).Count){throw 'No connected Private network interface in approved subnet.'}
+  if(-not @((Get-NetIPAddress -AddressFamily IPv4)|Where-Object { $_.IPAddress -in $ips -and $_.InterfaceIndex -in $connected.InterfaceIndex }).Count){throw 'No connected interface in the approved subnet and profile.'}
 }
 foreach($name in $names){
   $old=Get-NetFirewallRule -PolicyStore PersistentStore -Name $name -ErrorAction SilentlyContinue
@@ -310,8 +325,8 @@ if($enable){
   $nonloop=$env:SOKNA_LAN_NONLOOPBACK.Split(',')
   New-NetFirewallRule @base -Name $names[0] -DisplayName $names[0] -Action Block -Profile Any -RemoteAddress $outside|Out-Null
   New-NetFirewallRule @base -Name $names[1] -DisplayName $names[1] -Action Block -Profile Any -LocalAddress $outside|Out-Null
-  New-NetFirewallRule @base -Name $names[2] -DisplayName $names[2] -Action Block -Profile Domain,Public -RemoteAddress $nonloop|Out-Null
-  New-NetFirewallRule @base -Name $names[3] -DisplayName $names[3] -Action Allow -Profile Private -LocalAddress $env:SOKNA_LAN_NETWORK -RemoteAddress $env:SOKNA_LAN_NETWORK -EdgeTraversalPolicy Block|Out-Null
+  New-NetFirewallRule @base -Name $names[2] -DisplayName $names[2] -Action Block -Profile $blockedProfiles -RemoteAddress $nonloop|Out-Null
+  New-NetFirewallRule @base -Name $names[3] -DisplayName $names[3] -Action Allow -Profile $selectedProfile -LocalAddress $env:SOKNA_LAN_NETWORK -RemoteAddress $env:SOKNA_LAN_NETWORK -EdgeTraversalPolicy Block|Out-Null
   # The effective store must contain all four rules with their exact owner,
   # profile, port, program, direction and action. Never relax other rules.
   function AddrKey($s){
@@ -335,8 +350,8 @@ if($enable){
     if($i -lt 2 -and "$($r.Profile)" -ne 'Any'){throw 'Block profile mismatch.'}
     if($i -eq 0 -and -not (SameAddresses $addr.RemoteAddress $outside)){throw 'Remote block scope mismatch.'}
     if($i -eq 1 -and -not (SameAddresses $addr.LocalAddress $outside)){throw 'Local block scope mismatch.'}
-    if($i -eq 2 -and ("$($r.Profile)" -notin @('Domain, Public','Domain,Public','Public, Domain','Public,Domain') -or -not (SameAddresses $addr.RemoteAddress $nonloop))){throw 'Non-private block scope mismatch.'}
-    if($i -eq 3 -and ("$($r.Profile)" -ne 'Private' -or "$($r.EdgeTraversalPolicy)" -ne 'Block' -or -not (SameAddresses $addr.LocalAddress @($env:SOKNA_LAN_NETWORK)) -or -not (SameAddresses $addr.RemoteAddress @($env:SOKNA_LAN_NETWORK)))){throw 'Private allow scope mismatch.'}
+    if($i -eq 2 -and (@(Compare-Object @($blockedProfiles|Sort-Object) @("$($r.Profile)" -split ',\s*'|Sort-Object)).Count -or -not (SameAddresses $addr.RemoteAddress $nonloop))){throw 'Unselected profile block scope mismatch.'}
+    if($i -eq 3 -and ("$($r.Profile)" -ne $selectedProfile -or "$($r.EdgeTraversalPolicy)" -ne 'Block' -or -not (SameAddresses $addr.LocalAddress @($env:SOKNA_LAN_NETWORK)) -or -not (SameAddresses $addr.RemoteAddress @($env:SOKNA_LAN_NETWORK)))){throw 'Selected profile allow scope mismatch.'}
   }
 }else{
   foreach($name in $names){if(Get-NetFirewallRule -PolicyStore ActiveStore -Name $name -ErrorAction SilentlyContinue){throw 'Owned firewall rule remains in effective store.'}}
@@ -363,6 +378,15 @@ Write-Output 'SOKNA_LAN_FIREWALL_OK'
         if(FirewallProfileAdmitted("Unknown","False","Block","True","True")||
            FirewallProfileAdmitted("Private","True","Block","False","False")||
            !FirewallProfileAdmitted("Private","True","Block","True","True"))return 30;
+        if(!SelectedProfileAdmitted("Public","True","Block","True","True")||
+           !SelectedProfileAdmitted("Public","False","Allow","False","False")||
+           SelectedProfileAdmitted("Public","True","Block","False","False")||
+           SelectedProfileAdmitted("Domain","True","Block","True","True")||
+           SelectedProfileAdmitted("Unknown","False","Block","True","True"))return 35;
+        var legacy=JsonSerializer.Deserialize<LanPolicy>("{\"Enabled\":true,\"Network\":\"192.168.1.0/24\"}");
+        if(legacy==null||Validate(legacy).Profile!="Private"||
+           Validate(new(true,"192.168.1.0/24","Public")).Profile!="Public")return 36;
+        try{Validate(new(true,"192.168.1.0/24","Domain"));return 37;}catch(InvalidOperationException){}
         var p = Parse("192.168.1.0/24");
         if (Ip(p.First) != "192.168.1.0" || Ip(p.Last) != "192.168.1.255") return 21;
         foreach (var invalid in new[] {"0.0.0.0/0","8.8.8.0/24","192.168.1.1/24","192.168.0.0/8","127.0.0.0/24","::/0","192.168.1.0/24;foo"})

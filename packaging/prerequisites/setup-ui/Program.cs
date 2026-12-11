@@ -1183,7 +1183,8 @@ internal sealed partial class MainForm : Form
             var current=PrerequisiteInspection.Inspect(root);
             if(!current.CanEnableLan||PrerequisiteDiagnostics.ServiceHealth(PrerequisiteDiagnostics.ReadRuntime(current),"SoknaApache",port)!="در حال اجرا")
                 throw new InvalidOperationException("مالکیت شنونده و هویت Web پس از راه‌اندازی احراز نشد.");
-            var ips = LanAccess.Addresses(expected.Network);
+            var ips = PrerequisiteDiagnostics.Network(PrerequisiteDiagnostics.ReadRuntime(current),port)
+                .Where(a=>a.Candidate&&a.Subnet==expected.Network&&a.Category==expected.Profile).Select(a=>a.Address).ToArray();
             if (ips.Length == 0) throw new InvalidOperationException("IP شبکه انتخاب‌شده دیگر موجود نیست.");
             var version=PrerequisiteInspection.Markers(root,Path.Combine(root,"Web")).WebVersion;
             if(verifyWeb&&(string.IsNullOrWhiteSpace(version)||!VerifyLoginSurface($"http://127.0.0.1:{port}/",version)||!ips.Any(ip=>VerifyLoginSurface($"http://{ip}:{port}/",version))))
@@ -1271,8 +1272,8 @@ internal sealed partial class MainForm : Form
             if(!observed.CanEnableLan)throw new InvalidOperationException(PrerequisiteInspection.LanReason(observed));
             VerifyLanDatabaseIsolation(observed);
             var runtime=PrerequisiteDiagnostics.ReadRuntime(observed);
-            if(!PrerequisiteDiagnostics.Security(runtime).CanConsiderLan)
-                throw new InvalidOperationException("حفاظت مؤثر شبکه یا محدودسازی MariaDB احراز نشد؛ هیچ تنظیمی تغییر نکرد.");
+            if(!PrerequisiteDiagnostics.Security(runtime).CanConsiderLan||!PrerequisiteDiagnostics.PolicyAdapterPresent(runtime,observed.ActualPort,requested))
+                throw new InvalidOperationException("پروفایل و زیرشبکه انتخابی، سیاست ورودی یا محدودسازی MariaDB احراز نشد؛ هیچ تنظیمی تغییر نکرد.");
             if(PrerequisiteDiagnostics.ServiceHealth(runtime,"SoknaApache",observed.ActualPort)!="در حال اجرا")
                 throw new InvalidOperationException("مالکیت شنونده فعال Apache احراز نشد؛ هیچ تنظیمی تغییر نکرد.");
             // An old binding version is not a security veto by itself.
@@ -1343,8 +1344,9 @@ internal sealed partial class MainForm : Form
                 if(!actual.CanEnableLan||!PrerequisiteInspection.Same(actual.ResolvedWebRoot,observed.ResolvedWebRoot)||actual.Web.WebVersion!=observed.Web.WebVersion)
                     throw new InvalidOperationException("مقصد Web پس از راه‌اندازی تغییر کرد؛ بازگشت لازم است.");
                 VerifyLanDatabaseIsolation(actual);
-                if(!PrerequisiteDiagnostics.Security(PrerequisiteDiagnostics.ReadRuntime(actual)).CanConsiderLan)
-                    throw new InvalidOperationException("حفاظت شبکه پس از راه‌اندازی احراز نشد؛ بازگشت لازم است.");
+                var finalRuntime=PrerequisiteDiagnostics.ReadRuntime(actual);
+                if(!PrerequisiteDiagnostics.Security(finalRuntime).CanConsiderLan||!PrerequisiteDiagnostics.PolicyAdapterPresent(finalRuntime,actual.ActualPort,requested))
+                    throw new InvalidOperationException("پروفایل و حفاظت شبکه پس از راه‌اندازی احراز نشد؛ بازگشت لازم است.");
             }
             if (persist) LanAccess.Save(Path.Combine(root,"Infrastructure"),requested);
             Log($"LAN policy applied. Enabled={requested.Enabled}; Port={before.Port}; Network={requested.Network}");

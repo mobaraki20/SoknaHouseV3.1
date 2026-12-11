@@ -292,7 +292,7 @@ internal sealed partial class MainForm
         var copy=new Button{Text="کپی آدرس",Enabled=false};var peerUrl=new TextBox{ReadOnly=true,Dock=DockStyle.Fill,RightToLeft=RightToLeft.No,Margin=new Padding(4,6,4,4)};
         urlRow.Controls.Add(copy,0,0);urlRow.Controls.Add(peerUrl,1,0);t.Controls.Add(urlRow,0,7);
         var row=Table(2,1);row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,43));row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,57));
-        var enabled=new CheckBox{Text="اجازه دسترسی از شبکه خصوصی",AutoSize=true,Checked=x.Wildcard==true&&x.LanEnabled==true,Enabled=false,Anchor=AnchorStyles.Right};
+        var enabled=new CheckBox{Text="اجازه دسترسی از شبکه داخلی",AutoSize=true,Checked=x.Wildcard==true&&x.LanEnabled==true,Enabled=false,Anchor=AnchorStyles.Right};
         var network=new TextBox{Dock=DockStyle.Fill,RightToLeft=RightToLeft.No,ReadOnly=true,Text=x.LanNetwork??"",Margin=new Padding(4,6,4,4),PlaceholderText="زیرشبکه رابط انتخابی"};
         row.Controls.Add(network,0,0);row.Controls.Add(enabled,1,0);t.Controls.Add(row,0,8);
         var hint=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes};t.Controls.Add(hint,0,9);
@@ -306,18 +306,18 @@ internal sealed partial class MainForm
         {
             var sec=PrerequisiteDiagnostics.Security(observedRuntime);
             bool allowed=CanEnable();
-            status.Text=applying?"در حال اعمال تنظیم شبکه...":allowed?"شبکه خصوصی را انتخاب و تنظیم را اعمال کنید.":x.Wildcard==true?"شنونده شبکه تنظیم شده؛ حفاظت یا اتصال هنوز احراز نشده است.":observedRuntime==null?"وضعیت واقعی هنوز احراز نشده است.":"شبکه خاموش است؛ موارد لازم را در زیر بررسی کنید.";
+            status.Text=applying?"در حال اعمال تنظیم شبکه...":allowed?"شبکه داخلی مورد اعتماد را انتخاب و تنظیم را اعمال کنید.":x.Wildcard==true?"شنونده شبکه تنظیم شده؛ حفاظت یا اتصال هنوز احراز نشده است.":observedRuntime==null?"وضعیت واقعی هنوز احراز نشده است.":"شبکه خاموش است؛ موارد لازم را در زیر بررسی کنید.";
             bool needsRepair=sec.MariaScope=="non_loopback"&&x.MariaRepairReason=="ready";
             repairDb.Visible=needsRepair;repairDb.Enabled=!applying&&needsRepair;
             status.ForeColor=allowed?SetupPalette.Good:SetupPalette.Warning;
             enabled.Enabled=!applying&&(allowed||canDisable);network.Enabled=!applying&&allowed&&enabled.Checked;addresses.Enabled=!applying;
-            var selectedPrivate=addresses.SelectedItem is AdapterObservation {Candidate:true} adapter&&adapter.Subnet==network.Text.Trim();
-            apply.Enabled=!applying&&(enabled.Checked?allowed&&selectedPrivate:canDisable);
+            var selectedEligible=addresses.SelectedItem is AdapterObservation {Candidate:true} adapter&&adapter.Subnet==network.Text.Trim()&&PrerequisiteDiagnostics.ProfileAdmitted(observedRuntime,adapter.Category);
+            apply.Enabled=!applying&&(enabled.Checked?allowed&&selectedEligible:canDisable);
             var selected=addresses.SelectedItem as AdapterObservation;
             peerUrl.Text=selected is {Candidate:true,SuggestedUrl:not null}?selected.SuggestedUrl:"";
             copy.Enabled=!preview&&!applying&&peerUrl.Text.Length>0;
             firewallSettings.Enabled=!applying&&!sec.FirewallQualified;
-            string proposed=selected is {Candidate:true}?"آدرس بالا پیشنهادی است؛ پس از اعمال تنظیم، از دستگاه دوم امتحان کنید.":"یک شبکه خصوصی معتبر انتخاب کنید؛ آدرس قابل استفاده هنوز احراز نشده.";
+            string proposed=selected is {Candidate:true}?"آدرس بالا پیشنهادی است؛ پس از اعمال تنظیم، از دستگاه دوم امتحان کنید.":"یک زیرشبکه IPv4 خصوصی معتبر با پروفایل Private یا Public انتخاب کنید؛ اتصال هنوز احراز نشده.";
             hint.Text=proposed+"\n"+(selected==null?"رابط شبکه فعال احراز نشده.":"نوع شبکه: "+NetworkCategoryFa(selected.Category)+"؛ زیرشبکه: "+Technical(selected.Subnet))+"\n"+
                 (!x.CanEnableLan?PrerequisiteInspection.LanReason(x)+"\n":"")+
                 (x.ResolvedWebRoot==null&&x.WebResolutionDetail!=null?"مقصد Web: "+PrerequisiteInspection.WebResolutionLabel(x.WebResolutionDetail)+"\n":"")+
@@ -326,7 +326,9 @@ internal sealed partial class MainForm
                 "الزام امنیتی پایگاه داده: "+sec.DatabaseText+"\n"+(sec.MariaScope=="non_loopback"?(x.MariaRepairReason=="ready"?"اقدام: دکمه اصلاح MariaDB؛ بدون تعمیر سایر اجزا.":PrerequisiteInspection.MariaRepairLabel(x.MariaRepairReason))+"\n":"")+
                 "وضعیت فایروال: "+sec.FirewallText+"\n"+
                 (!sec.FirewallAdmitted?"اقدام: وضعیت قواعد اختصاصی یا سیاست فعال را بررسی کنید؛ سیاست سازمانی خودکار تغییر نمی‌کند.\n":"")+
-                "توصیه: HTTP بدون رمزنگاری است؛ فقط شبکه خصوصی مورد اعتماد. در صورت تغییر شبکه، LAN را خاموش کنید. تغییر IP در همان زیرشبکه نیاز به نصب مجدد ندارد.";
+                (selected?.Category=="Public"?"هشدار: پروفایل Public؛ فقط در شبکه داخلی مورد اعتماد و جدا از مهمانان فعال کنید.\n":"")+
+                (selected is {Candidate:true}&&!PrerequisiteDiagnostics.ProfileAdmitted(observedRuntime,selected.Category)?"سیاست فعال پروفایل انتخابی اجازه قواعد ورودی را نمی‌دهد.\n":"")+
+                "توصیه: HTTP بدون رمزنگاری است؛ در صورت تغییر شبکه یا پروفایل، LAN را خاموش و دوباره بررسی کنید.";
         }
         void RefreshAddresses(AdapterObservation[] rows)
         {
@@ -342,7 +344,7 @@ internal sealed partial class MainForm
                     if(found<0||!current[found].Candidate)found=Array.FindIndex(current,a=>a.Candidate);
                     addresses.SelectedIndex=found>=0?found:0;
                 }
-                // A suggestion is derived only from a real identified Private
+                // A suggestion is derived only from a real identified supported
                 // interface. Never present an invented default as observation.
                 network.Text=addresses.SelectedItem is AdapterObservation {Candidate:true} adapter?adapter.Subnet:"";
             }finally{addresses.EndUpdate();setting=false;}
@@ -366,7 +368,7 @@ internal sealed partial class MainForm
                 !before.DisabledProfiles.SequenceEqual(after.DisabledProfiles);
             observedRuntime=report;
             if(!current.SequenceEqual(rows))RefreshAddresses(rows);
-            else if(changed)RefreshControls();
+            else RefreshControls();
         }
         async Task ObserveNetwork()
         {
@@ -394,11 +396,15 @@ internal sealed partial class MainForm
             if(preview||applying)return;
             try{
                 timer.Stop();applying=true;observationGeneration++;close.Enabled=false;f.UseWaitCursor=true;RefreshControls();
-                var requested=LanAccess.Validate(new LanPolicy(enabled.Checked,network.Text.Trim()));
+                var selectedAdapter=addresses.SelectedItem as AdapterObservation;
+                var requested=LanAccess.Validate(new LanPolicy(enabled.Checked,network.Text.Trim(),selectedAdapter?.Category));
                 var now=PrerequisiteInspection.Inspect(RootPath());
                 if(now.ApacheLanReason!="ready"||now.ActualPort!=x.ActualPort||!PrerequisiteInspection.Same(now.DocumentRoot,x.DocumentRoot))throw new InvalidOperationException("مالکیت Apache یا مسیر و پورت پس از بررسی تغییر کرده است؛ دوباره بررسی کنید.");
-                if(requested.Enabled&&(!now.CanEnableLan||!CanEnable()||!PrerequisiteInspection.Same(now.ResolvedWebRoot,x.ResolvedWebRoot)||addresses.SelectedItem is not AdapterObservation {Candidate:true} selected||selected.Subnet!=requested.Network))throw new InvalidOperationException("شبکه انتخابی، مقصد Web یا شرایط حفاظت احراز نشده است. "+PrerequisiteInspection.LanReason(now));
+                if(requested.Enabled&&(!now.CanEnableLan||!CanEnable()||!PrerequisiteInspection.Same(now.ResolvedWebRoot,x.ResolvedWebRoot)||addresses.SelectedItem is not AdapterObservation {Candidate:true} selected||(selected.Subnet!=requested.Network||selected.Category!=requested.Profile||!PrerequisiteDiagnostics.ProfileAdmitted(observedRuntime,selected.Category))))throw new InvalidOperationException("شبکه انتخابی، مقصد Web یا شرایط حفاظت احراز نشده است. "+PrerequisiteInspection.LanReason(now));
                 if(!requested.Enabled&&!now.CanDisableLan)throw new InvalidOperationException("شنونده شبکه تحت مدیریت احراز نشد؛ تغییری اعمال نشد.");
+                if(requested.Enabled&&requested.Profile=="Public"&&MessageBox.Show(f,
+                    "فقط اگر این شبکه داخلی تحت کنترل و جدا از دستگاه‌های مهمان است ادامه دهید. HTTP رمزنگاری نشده است. در صورت تغییر شبکه LAN را خاموش کنید.",
+                    "تأیید اعتماد به شبکه Public",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 var selectedRoot=RootPath();
                 using var guard=LanAccess.Lock(Path.Combine(selectedRoot,"Infrastructure"));
                 await ApplyLanPolicyAsync(selectedRoot,requested,new Progress<string>(message=>{if(applying&&!closed&&!f.IsDisposed)ShowOperationStage(message);}));
