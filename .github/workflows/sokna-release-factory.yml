@@ -1456,6 +1456,24 @@ jobs:
            print('RECOVERY_TRANSITION_OUTPUT',p.stdout[-1000:],flush=True)
            if p.returncode:print('RECOVERY_TRANSITION_FAILURE',p.stderr[-2000:],flush=True)
            return p
+          # Separate, explicitly quiescent ACL migration on the exact CI
+          # predecessor. Never run this script on a customer machine.
+          env=dict(os.environ)
+          env.pop('PSModulePath',None)
+          native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+          transition_root=Path.cwd()/'transition-source'
+          acl_script=transition_root/'release-ops'/'tests'/'test-installed-maintenance-state-acl-v1.ps1'
+          acl_receipt=evidence/'state-acl-installed-qa.json'
+          secured=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(acl_script),'-RepoRoot',str(transition_root),'-FixtureInfraRoot',str(root),'-ExpectedSupervisor',str(sup),'-Output',str(acl_receipt)],env=env,capture_output=True,text=True,timeout=240)
+          print('STATE_ACL_MIGRATION_EXIT',secured.returncode,flush=True)
+          print(secured.stdout[-1500:],flush=True)
+          if secured.returncode:print(secured.stderr[-2500:],flush=True)
+          assert secured.returncode==0 and acl_receipt.exists(),'EXACT_PREDECESSOR_ACL_LAB_FAILED'
+          acl_result=json.loads(acl_receipt.read_text(encoding='utf-8-sig'))
+          assert acl_result['status']=='PASS_EXACT_PREDECESSOR_ACL_LAB' and acl_result['protected_descendants_preserved'] and acl_result['post_restart_state_protected'] and not acl_result['production_approved']
+          assert_preserved()
+          # PID preservation in the subsequent Recovery transition is separate
+          # from the graceful Supervisor restart during ACL migration.
           # A real Windows sharing handle prevents atomic replacement.
           q=lambda p:str(p).replace("'","''")
           lock_cmd="$f=[IO.File]::Open('"+q(recovery)+"',[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);try{Write-Output 'LOCK_READY';[Console]::Out.Flush();[Console]::ReadLine()|Out-Null}finally{$f.Dispose()}"
@@ -1487,6 +1505,8 @@ jobs:
           if($LASTEXITCODE-ne0){throw 'INTEGRATION_FAILED'}
           $r=Get-Content "$env:RUNNER_TEMP/clean-integration/clean-integration.json" -Raw|ConvertFrom-Json
           $rr=Get-Content "$env:RUNNER_TEMP/clean-integration/recovery-transition-acceptance.json" -Raw|ConvertFrom-Json
+          $acl=Get-Content "$env:RUNNER_TEMP/clean-integration/state-acl-installed-qa.json" -Raw|ConvertFrom-Json
+          if($acl.status-ne'PASS_EXACT_PREDECESSOR_ACL_LAB' -or !$acl.state_bytes_preserved_while_quiescent -or !$acl.post_restart_state_protected -or $acl.production_approved){throw 'STATE_ACL_NATIVE_RECEIPT_INVALID'}
           if($rr.status-ne'PASS_RECOVERY_013_017_EXISTING_REAL_SERVICE' -or !$rr.locked_refusal -or !$rr.rerun_no_change -or !$rr.db_marker_preserved){throw 'RECOVERY_TRANSITION_RECEIPT_INVALID'}
           if($r.status-ne'PASS' -or !$r.actual_bootstrap_dashboard_setuphost -or !$r.initial_recovery_provision_verified -or !$r.all_five_initial_actions_verified -or !$r.service_file_hashes_verified -or !$r.web_http_setup -or !$r.admin_only -or $r.production_approved){throw 'INTEGRATION_RECEIPT_INVALID'}
       - uses: actions/upload-artifact@v4
