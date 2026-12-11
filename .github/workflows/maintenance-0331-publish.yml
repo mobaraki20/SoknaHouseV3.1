@@ -71,7 +71,7 @@ jobs:
           for layout in ('standard','extended'):
               p=out/('REAL-SERVICE-0331-'+layout+'.json')
               q=json.loads(p.read_bytes())
-              assert q['format']=='sokna-0331-native-windows-service-qa-v1' and q['origin']=='0.3.30' and q['target']=='0.3.31' and q['source_git_sha']==source and q['wrapper_source_commit']==sha and q['installer_sha256']==installer_sha and q['trusted_recovery_hash']==recovery and q['qa_layout']==layout and q['qa_runner_os']=='Windows'
+              assert q['format']=='sokna-0331-native-windows-service-qa-v1' and q['origin']=='0.3.30' and q['target']=='0.3.31' and q['source_git_sha']==source and q['wrapper_source_commit']==sha and q['installer_sha256']==installer_sha and q['trusted_recovery_hash']==recovery and q['qa_layout']=={'standard':'SOKNA Windows Services','extended':'SOKNA سکنا Windows Services'}[layout] and q['qa_runner_os']=='Windows'
               for k in ('real_service_activation','locked_engine_rollback','locked_supervisor_rollback','idempotent_replay'): assert q[k]=='PASS'
               for k in ('prior_0330_receipt_preserved','recovery_console_preserved','local_public_identity_preserved'): assert q[k] is True
               for k in ('production_approved','field_host_tested','actual_local_hh_activation_tested','business_database_tested'): assert q[k] is False
