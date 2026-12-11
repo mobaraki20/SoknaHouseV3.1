@@ -1458,3 +1458,5 @@ jobs:
           path: ${{ runner.temp }}/clean-integration/*.json
           if-no-files-found: error
           retention-days: 30
+
+# Recovery native Windows ACL read is module independent.

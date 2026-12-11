@@ -31,8 +31,15 @@ function SafePath([string]$p,[bool]$directory){
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 Need ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) 'RECOVERY_ADMIN_REQUIRED'
 $trusted=@('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+# Native .NET Framework ACL read: equivalent owner/DACL checks without
+# relying on the PowerShell.Security module loading on the target Windows.
+function ReadAcl([string]$p){
+  $sections=[Security.AccessControl.AccessControlSections]'Owner,Group,Access'
+  if([IO.Directory]::Exists($p)){return [IO.Directory]::GetAccessControl($p,$sections)}
+  return [IO.File]::GetAccessControl($p,$sections)
+}
 function ProtectedAcl([string]$p){
-  $acl=Get-Acl -LiteralPath $p
+  $acl=ReadAcl $p
   $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
   Need ($owner-in$trusted) 'RECOVERY_OWNERSHIP_UNQUALIFIED'
   $write=[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
@@ -120,12 +127,12 @@ try{
     Write-Output 'RECOVERY_ALREADY_VERIFIED_NO_CHANGES'
     return
   }
-  $acl=(Get-Acl -LiteralPath $dest).Sddl
+  $acl=(ReadAcl $dest).Sddl
   if($before-ceq$newHash){
     Need ($hasBackup -and (Version $dest)-ceq'0.1.7.0') 'RECOVERY_TARGET_WITHOUT_TRANSITION_PREIMAGE'
     # File.Replace has already committed; after a crash only reconcile exact
     # old/new bytes and the unchanged baseline. No historical receipt is edited.
-    Need ((Get-Acl -LiteralPath $backup).Sddl-ceq(Get-Acl -LiteralPath $dest).Sddl) 'RECOVERY_RESUME_ACL_UNPROVEN'
+    Need ((ReadAcl $backup).Sddl-ceq(ReadAcl $dest).Sddl) 'RECOVERY_RESUME_ACL_UNPROVEN'
     AssertUnchanged
   }else{
     Need (!$hasBackup -and $before-ceq$oldHash -and (Version $dest)-ceq'0.1.3.0') 'RECOVERY_SOURCE_OR_BACKUP_UNQUALIFIED'
@@ -134,8 +141,12 @@ try{
     try{
       $probe=[IO.File]::Open($dest,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
       $probe.Dispose()
-    }catch [IO.IOException]{
-      if(($_.Exception.HResult-band 65535)-in@(32,33)){throw 'RECOVERY_SOURCE_SHARING_LOCK'}
+    }catch{
+      $e=$_.Exception
+      while($null-ne$e){
+        if($e-is[IO.IOException] -and ($e.HResult-band 65535)-in@(32,33)){throw 'RECOVERY_SOURCE_SHARING_LOCK'}
+        $e=$e.InnerException
+      }
       throw
     }
     $staged=$dest+'.stage.'+[Guid]::NewGuid().ToString('N')
@@ -150,15 +161,15 @@ try{
       # No forced process termination. A sharing violation refuses the update.
       [IO.File]::Replace($staged,$dest,$backup,$false)
       Need ((Sha $backup)-ceq$oldHash -and (Sha $dest)-ceq$newHash -and (Version $dest)-ceq'0.1.7.0') 'RECOVERY_REPLACEMENT_READBACK_FAILED'
-      Need ((Get-Acl -LiteralPath $dest).Sddl-ceq$acl) 'RECOVERY_ACL_CHANGED'
-      Need ((Get-Acl -LiteralPath $backup).Sddl-ceq$acl) 'RECOVERY_BACKUP_ACL_CHANGED'
+      Need ((ReadAcl $dest).Sddl-ceq$acl) 'RECOVERY_ACL_CHANGED'
+      Need ((ReadAcl $backup).Sddl-ceq$acl) 'RECOVERY_BACKUP_ACL_CHANGED'
       ProtectedAcl $backup;ProtectedAcl $dest
       AssertUnchanged
     }catch{
       if((Test-Path -LiteralPath $backup -PathType Leaf) -and (Test-Path -LiteralPath $dest -PathType Leaf) -and (Sha $backup)-ceq$oldHash -and (Sha $dest)-ceq$newHash){
         $rejected=$dest+'.rejected.'+[Guid]::NewGuid().ToString('N')
         [IO.File]::Replace($backup,$dest,$rejected,$false)
-        Need ((Sha $dest)-ceq$oldHash -and (Get-Acl -LiteralPath $dest).Sddl-ceq$acl) 'RECOVERY_ROLLBACK_READBACK_FAILED'
+        Need ((Sha $dest)-ceq$oldHash -and (ReadAcl $dest).Sddl-ceq$acl) 'RECOVERY_ROLLBACK_READBACK_FAILED'
         Write-Output 'RECOVERY_ATOMIC_ROLLBACK_VERIFIED'
       }
       throw
