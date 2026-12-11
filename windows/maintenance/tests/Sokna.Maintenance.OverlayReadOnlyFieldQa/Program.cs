@@ -18,6 +18,11 @@ try
     resource.CopyTo(ms);
     var bytes = ms.ToArray();
     var trusted = SHA256.HashData(bytes);
+    var sourceBytes = File.ReadAllBytes("windows/maintenance/src/Sokna.Maintenance.Core/StableLocalRecovery.php");
+    Console.WriteLine("TRUSTED_RESOURCE_LENGTH=" + bytes.Length +
+        " TRUSTED_RESOURCE_SHA=" + Convert.ToHexString(trusted).ToLowerInvariant() +
+        " CHECKOUT_SOURCE_LENGTH=" + sourceBytes.Length +
+        " CHECKOUT_SOURCE_SHA=" + Convert.ToHexString(SHA256.HashData(sourceBytes)).ToLowerInvariant());
     Need(Convert.ToHexString(trusted).ToLowerInvariant() ==
         "fd36bf0170a357aa3d0a283e9989fa0b442607f238bb70b659c2def8f5791598",
         "0330 maintenance resource hash diverged from owner field observed hash");
