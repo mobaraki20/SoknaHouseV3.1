@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/maintenance-0331-r2-publish.yml'
 permissions:
-  contents: write
+  contents: read
   actions: read
 concurrency:
   group: sokna-maintenance-0331-r2-publication
@@ -15,6 +15,7 @@ jobs:
   publish-exact:
     runs-on: ubuntu-latest
     timeout-minutes: 65
+    environment: sokna-release
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -92,7 +93,13 @@ jobs:
           print('PASS exact original installer and all four independent receipts: '+installer_sha)
           PY
       - name: Publish only accepted exact release, preserve R1 and earlier assets
+        env:
+          GH_TOKEN: ${{ secrets.SOKNA_RELEASE_TOKEN }}
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo '::error::OWNER_RELEASE_PERMISSION_REQUIRED: Configure an authorized repository-scoped token in the sokna-release environment; no fallback to GITHUB_TOKEN.'
+            exit 1
+          fi
           python3 - <<'PY'
           import hashlib,json,os,pathlib,subprocess
           repo=os.environ['GH_REPO']
