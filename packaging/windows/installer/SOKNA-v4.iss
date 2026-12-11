@@ -127,3 +127,27 @@ begin
     if BootstrapTransaction <> '' then begin TxPath := MarkerDir + '\last-bootstrap-transaction.txt'; SaveStringToFile(TxPath, BootstrapTransaction, False); end;
   end;
 end;
+
+
+function ExistingServicesSetupOpen(): Boolean;
+var Locator, Services, Processes: Variant;
+begin
+  Result := True;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := Services.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''SoknaSetupUi.exe'' OR Name = ''SoknaSetupHost.exe''');
+    Result := Processes.Count > 0;
+  except
+    Log('SOKNA_SETUP_PROCESS_CHECK_UNAVAILABLE');
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if ExistingServicesSetupOpen() then begin
+    Log('SOKNA_SETUP_BLOCKED_DASHBOARD_OPEN_OR_UNVERIFIED');
+    Result := 'پنجره مدیریت سرویس‌های ویندوز سکنا را ببندید و سپس دوباره نصب را اجرا کنید. اگر عملیاتی در حال اجراست ابتدا اجازه دهید کامل شود.';
+  end;
+end;

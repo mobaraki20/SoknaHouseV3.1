@@ -4,8 +4,11 @@ on:
   push:
     branches:
       - migration/scm-mig-20261209
+      - fix/windows-infrastructure-final-20261211
     paths:
       - release-ops/factory-request.json
+      - '.github/workflows/sokna-release-factory.yml'
+      - 'packaging/windows/**'
 permissions:
   contents: read
   actions: read
@@ -243,3 +246,66 @@ jobs:
           persist-credentials: false
       - name: Run isolated BCL-only discovery method tests
         run: python3 release-ops/tests/test_local_health_discovery.py
+
+  windows-infrastructure-composition:
+    name: Windows Services 1.1.30 exact component composition candidate (not install)
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47321358113
+          repository: mobaraki20/SoknaCafeV3
+          github-token: ${{ github.token }}
+          name: SOKNA-WINDOWS-SERVICES-1129-INITIAL-HASH-COMPAT-QA-NOT-INSTALL
+          path: base-shell
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48760477434
+          github-token: ${{ github.token }}
+          name: SOKNA-MAINTENANCE-0331-PAIR-BUILD-QA-NOT-INSTALL
+          path: latest-pair
+      - name: Build and verify Recovery Console 0.1.7 in isolation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $out="$env:RUNNER_TEMP/recovery-017"
+          dotnet publish windows/maintenance/src/Sokna.Maintenance.RecoveryConsole/Sokna.Maintenance.RecoveryConsole.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $out
+          if($LASTEXITCODE-ne0){throw 'RECOVERY_BUILD_FAILED'}
+          $exe=Join-Path $out 'SoknaMaintenanceRecoveryConsole.exe'
+          if(!(Test-Path $exe -PathType Leaf) -or (Get-Item $exe).VersionInfo.FileVersion-ne'0.1.7.0'){throw 'RECOVERY_VERSION_MISMATCH'}
+          $data=Join-Path $env:RUNNER_TEMP 'recovery-empty-readonly-fixture'
+          New-Item -ItemType Directory -Force $data|Out-Null
+          $before=@(Get-ChildItem -Force -Recurse $data).Count
+          $raw=& $exe status --data-root $data
+          if($LASTEXITCODE-ne3){throw 'RECOVERY_EMPTY_STATE_EXIT_MISMATCH'}
+          $r=($raw -join [Environment]::NewLine)|ConvertFrom-Json
+          if($r.code-ne'SUPERVISOR_STATE_UNAVAILABLE' -or $r.data.web_required -or $r.data.mutations_enabled -or @(Get-ChildItem -Force -Recurse $data).Count-ne$before){throw 'RECOVERY_FALLBACK_CONTRACT_FAILED'}
+          [ordered]@{status='PASS_BUILD_AND_EMPTY_STATE_READONLY_FALLBACK';version='0.1.7';sha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();existing_recovery_upgrade='NOT_RUN';offline_business_recovery='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$out/RECOVERY-017-QA.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-RECOVERY-CONSOLE-017-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/recovery-017/
+          if-no-files-found: error
+      - name: Build updated shell using accepted exact inputs and existing installer builder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          & packaging/windows/scripts/prepare-shell-1130-candidate.ps1 -RepoRoot (Resolve-Path .).Path -PriorArtifactDir (Resolve-Path base-shell).Path -PairDir (Resolve-Path latest-pair).Path -RecoveryDir "$env:RUNNER_TEMP/recovery-017" -OutputRoot "$env:RUNNER_TEMP/windows-1130"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/windows-1130/
+          if-no-files-found: error

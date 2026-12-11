@@ -84,8 +84,51 @@ internal static class ComponentUpdatePlanner
         foreach (var c in root.GetProperty("components").EnumerateArray())
             rows.Add(BuildRow(c, shellRoot, installRoot, dataRoot, paired, forceRepair));
 
+        // A new installation provisions Recovery exactly once. Existing Recovery
+        // remains governed by the independent lifecycle and may never be
+        // updated or repaired by this component installer.
+        if (!forceRepair && IsPristineRecoveryProvision(shellRoot, installRoot, dataRoot, rows))
+        {
+            var index = rows.FindIndex(x => x.ComponentId == "maintenance-recovery-console");
+            rows[index] = rows[index] with { Action = ComponentAction.Install, ActionText = "نصب اولیه",
+                UpdateState = "initial_recovery_provision_required", Reason = "نصب اولیه مستقل Recovery؛ جایگزینی فایل موجود مجاز نیست." };
+        }
         PromoteDependentActions(rows);
         return new ComponentPlanSnapshot(packageVersion, DateTimeOffset.UtcNow, rows);
+    }
+
+    private static bool IsPristineRecoveryProvision(string shellRoot, string installRoot, string dataRoot, IReadOnlyList<ComponentPlanRow> rows)
+    {
+        try
+        {
+            if (!string.Equals(shellRoot.TrimEnd(Path.DirectorySeparatorChar), installRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(dataRoot.TrimEnd(Path.DirectorySeparatorChar), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA"), StringComparison.OrdinalIgnoreCase) ||
+                rows.Count != 5 || rows.Any(x => !x.Required || x.InstalledSha256.Length != 0 || x.CurrentVersion != "—" || x.TargetSha256.Length != 64)) return false;
+            var recovery = rows.Single(x => x.ComponentId == "maintenance-recovery-console");
+            if (recovery.Action != ComponentAction.Blocked || recovery.UpdateState != "blocked_recovery_lifecycle" ||
+                rows.Where(x => x.ComponentId != recovery.ComponentId).Any(x => x.Action != ComponentAction.Install)) return false;
+            foreach (var root in new[] { shellRoot, dataRoot })
+                for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
+                    if (!PathAbsent(dir.FullName) && (File.GetAttributes(dir.FullName) & FileAttributes.ReparsePoint) != 0) return false;
+            foreach (var rel in new[] { "Runtime", "PrintAgent", "Maintenance" })
+                if (!PathAbsent(Path.Combine(installRoot, rel))) return false;
+            foreach (var rel in new[] { @"setup\windows-services-state.json", @"setup\maintenance-only-component-receipt-v1.json", @"setup\previous-windows-services-version.txt", @"runtime\runtime-config.json", "Maintenance" })
+                if (!PathAbsent(Path.Combine(dataRoot, rel))) return false;
+            foreach (var name in new[] { "SoknaRuntime", "SoknaPrintWorker", "SoknaMaintenanceSupervisor", "SoknaPrintAgent6" })
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
+                if (key != null) return false;
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private static bool PathAbsent(string path)
+    {
+        try { _ = File.GetAttributes(path); return false; }
+        catch (FileNotFoundException) { return true; }
+        catch (DirectoryNotFoundException) { return true; }
     }
 
     // Snapshot child rows first: assigning a new parent record invalidates List<T>'s

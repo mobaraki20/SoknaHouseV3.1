@@ -61,6 +61,8 @@ internal sealed class ComponentPlanDialog : Form
             ? "یکی از اجزا با این نسخه سازگار نیست. تا رفع وضعیت مسدود، هیچ تغییری اعمال نمی‌شود."
             : plan.HasMutation ? "فقط اجزایی که در ستون «اقدام» مشخص شده‌اند تغییر می‌کنند؛ اجزای «بدون تغییر» متوقف یا جایگزین نمی‌شوند."
             : "همه اجزای نصب‌شده با نسخه هدف یکسان هستند و تغییری لازم نیست.";
+        if (plan.Rows.Any(x => x.ComponentId == "maintenance-recovery-console" && x.Action == ComponentAction.Install))
+            description += "\nRecovery Console برای نخستین بار و به‌صورت مستقل نصب می‌شود؛ هیچ فایل Recovery موجود جایگزین نخواهد شد.";
         root.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(820, 0), Text = description, ForeColor = plan.IsBlocked ? SetupPalette.Danger : SetupPalette.Muted, Margin = new Padding(0, 0, 0, 14) }, 0, 1);
         root.Controls.Add(BuildTable(), 0, 2);
         root.Controls.Add(BuildFooter(), 0, 3);
