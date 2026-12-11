@@ -1,10 +1,12 @@
-name: SOKNA Maintenance 0330 recovery field diagnostics QA - NO INSTALL
+name: SOKNA Maintenance 0.3.31 trusted Recovery resource + pair QA (NOT INSTALL)
 on:
   push:
     branches:
       - fix/maintenance-0331-overlay-readonly-diagnostic-20261211
     paths:
       - 'windows/maintenance/src/Sokna.Maintenance.Core/**'
+      - 'windows/maintenance/src/Sokna.Maintenance.Supervisor/**'
+      - 'windows/maintenance/src/Sokna.Maintenance.UpdateEngine/**'
       - 'windows/maintenance/tests/Sokna.Maintenance.OverlayReadOnlyFieldQa/**'
       - '.github/workflows/maintenance-0330-recovery-field-qa.yml'
       - '.gitattributes'
@@ -14,7 +16,7 @@ permissions:
 jobs:
   recovery-field:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,35 +24,57 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Exact embedded Recovery resource, physical-slot diagnosis, no writes to host
+      - name: Check trusted 7303-byte LF PHP in BOTH source and embedded resource
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          $file='windows/maintenance/src/Sokna.Maintenance.Core/StableLocalRecovery.php'
+          if((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()-cne'fd36bf0170a357aa3d0a283e9989fa0b442607f238bb70b659c2def8f5791598'){throw 'RECOVERY_PHP_WINDOWS_CHECKOUT_SHA_DRIFT'}
           dotnet run --project windows/maintenance/tests/Sokna.Maintenance.OverlayReadOnlyFieldQa/Sokna.Maintenance.OverlayReadOnlyFieldQa.csproj -c Release
-          if($LASTEXITCODE -ne 0){throw 'OVERLAY_FIELD_DIAGNOSTIC_QA_FAILED'}
-      - name: Compile original 0.3.30 Maintenance pair with read-only diagnostics only
+          if($LASTEXITCODE-ne0){throw 'OVERLAY_FIELD_DIAGNOSTIC_QA_FAILED'}
+      - name: Publish matched 0.3.31 Supervisor and Update Engine, no deployment
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'maintenance-pair-0331'
+          if(Test-Path $root){throw 'OUTPUT_ALREADY_EXISTS'}
+          New-Item -ItemType Directory -Path $root|Out-Null
+          $files=@()
           foreach($component in @('Supervisor','UpdateEngine')){
-            $p="windows/maintenance/src/Sokna.Maintenance.$component/Sokna.Maintenance.$component.csproj"
-            dotnet build $p -c Release --no-incremental
-            if($LASTEXITCODE -ne 0){throw "MAINTENANCE_BUILD_FAILED_$component"}
+            $project="windows/maintenance/src/Sokna.Maintenance.$component/Sokna.Maintenance.$component.csproj"
+            $out=Join-Path $env:RUNNER_TEMP "maintenance-publish-0331-$component"
+            dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=None -p:DebugSymbols=false -o $out
+            if($LASTEXITCODE-ne0){throw "PUBLISH_FAILED_$component"}
+            $name="SoknaMaintenance$component.exe"
+            $exe=Join-Path $out $name
+            $v=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+            if($v.FileVersion-ne'0.3.31.0' -or $v.ProductVersion-ne'0.3.31'){throw "WRONG_0331_VERSION_$component"}
+            Copy-Item -LiteralPath $exe -Destination $root
+            $files+=@{file=$name;version=$v.ProductVersion;bytes=(Get-Item $exe).Length;sha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()}
           }
-          $result=[ordered]@{
-            format='sokna-maintenance-recovery-field-qa-v1'
-            status='SOURCE_QA_PASS'
-            original_version='0.3.30'
-            source_commit=$env:GITHUB_SHA
-            field_host_tested=$false
-            field_host_repair_tested=$false
-            actual_field_root_cause='NOT_YET_PROVEN'
-            operator_install_authorized=$false
+          $receipt=[ordered]@{
+            status='BUILD_QA_ONLY'
+            version='0.3.31'
+            source_git_sha=$env:GITHUB_SHA
+            run_id=$env:GITHUB_RUN_ID
+            scope='maintenance_pair_only'
+            trusted_recovery_php_sha256='fd36bf0170a357aa3d0a283e9989fa0b442607f238bb70b659c2def8f5791598'
+            trusted_recovery_php_bytes=7303
+            windows_checkout_LF_pinned=$true
+            recovery_console_action='KEEP_UNCHANGED'
+            database_mutated=$false
+            local_mutated=$false
+            public_mutated=$false
+            installer_acceptance='NOT_RUN'
+            field_host_acceptance='NOT_RUN'
             production_approved=$false
+            files=$files
           }
-          $result|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/recovery-field-qa.json" -Encoding utf8NoBOM
+          $receipt|ConvertTo-Json -Depth 8|Set-Content (Join-Path $root 'BUILD-QA.json') -Encoding utf8NoBOM
+          $receipt|ConvertTo-Json -Depth 8|Write-Host
       - uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-MAINTENANCE-0330-RECOVERY-FIELD-DIAG-QA-RECEIPT-ONLY
-          path: ${{ runner.temp }}/recovery-field-qa.json
+          name: SOKNA-MAINTENANCE-0331-PAIR-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/maintenance-pair-0331/*
           if-no-files-found: error
+          retention-days: 30
