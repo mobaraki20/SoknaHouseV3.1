@@ -1409,7 +1409,12 @@ jobs:
            assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
            assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='94'
           def invoke():
-           p=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-File',str(source),'-PayloadRoot',str(payload)],capture_output=True,text=True,timeout=120)
+           # Use the native Windows PowerShell module search defaults, not
+           # the inherited PowerShell 7 runner module path.
+           env=dict(os.environ)
+           env.pop('PSModulePath',None)
+           native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+           p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(source),'-PayloadRoot',str(payload)],env=env,capture_output=True,text=True,timeout=120)
            print('RECOVERY_TRANSITION_EXIT',p.returncode,flush=True)
            print('RECOVERY_TRANSITION_OUTPUT',p.stdout[-1000:],flush=True)
            if p.returncode:print('RECOVERY_TRANSITION_FAILURE',p.stderr[-2000:],flush=True)
@@ -1421,7 +1426,7 @@ jobs:
           try:
            assert locker.stdout.readline().strip()=='LOCK_READY'
            denied=invoke()
-           assert denied.returncode!=0 and sha(recovery)==old_recovery and not backup.exists() and not proof.exists(),'LOCKED_SOURCE_MUTATED'
+           assert denied.returncode!=0 and 'RECOVERY_SOURCE_SHARING_LOCK' in denied.stderr and sha(recovery)==old_recovery and not backup.exists() and not proof.exists(),'LOCKED_SOURCE_REFUSAL_NOT_PROVEN'
            assert_preserved()
           finally:
            locker.communicate('\n',timeout=30)

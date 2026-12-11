@@ -8,7 +8,15 @@ $oldHash='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
 $newHash='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
 $expectedPair=@{'SoknaMaintenanceSupervisor.exe'='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad';'SoknaMaintenanceUpdateEngine.exe'='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'}
 function Need([bool]$b,[string]$why){if(!$b){throw $why}}
-function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()}
+# Same .NET SHA256 implementation used by the accepted Maintenance installer.
+function Sha([string]$p){
+  $stream=[IO.File]::OpenRead($p)
+  try{
+    $algorithm=[Security.Cryptography.SHA256]::Create()
+    try{return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-','').ToLowerInvariant()}
+    finally{$algorithm.Dispose()}
+  }finally{$stream.Dispose()}
+}
 function SafePath([string]$p,[bool]$directory){
   $p=[IO.Path]::GetFullPath($p)
   Need (Test-Path -LiteralPath $p -PathType $(if($directory){'Container'}else{'Leaf'})) 'RECOVERY_REQUIRED_PATH_MISSING'
@@ -121,6 +129,15 @@ try{
     AssertUnchanged
   }else{
     Need (!$hasBackup -and $before-ceq$oldHash -and (Version $dest)-ceq'0.1.3.0') 'RECOVERY_SOURCE_OR_BACKUP_UNQUALIFIED'
+    # Prove the old executable is available before staging. File.Replace
+    # remains the atomic authority if a new reader arrives after this probe.
+    try{
+      $probe=[IO.File]::Open($dest,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+      $probe.Dispose()
+    }catch [IO.IOException]{
+      if(($_.Exception.HResult-band 65535)-in@(32,33)){throw 'RECOVERY_SOURCE_SHARING_LOCK'}
+      throw
+    }
     $staged=$dest+'.stage.'+[Guid]::NewGuid().ToString('N')
     try{
       $input=[IO.File]::OpenRead($source)
