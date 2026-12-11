@@ -567,6 +567,13 @@ internal static class PrerequisiteInspection
         return result with {MariaRepairReason=MariaRepairAdmission(result)};
     }
 
+    // Separate normal updater-created Web layout from full-repair admission.
+    // Never silently admit arbitrary links or unqualified infrastructure repair.
+    internal static bool IsVerifiedProductionLinkOnly(InstallObservation x)
+        => x.LayoutIssues.Length==1 && x.LayoutIssues[0]=="reparse_web" &&
+           x.WebResolutionDetail=="production_sibling_slot" && x.ResolvedWebRoot!=null &&
+           x.Web.LockValid && x.Web.BindingValid && x.CanEnableLan && x.DataStatus=="present";
+
     internal static string WebResolutionLabel(string? code)=>code switch{
         "web_root_not_physical_fixed"=>"ریشه نصب باید در مسیر محلی ثابت و بدون پیوند ناشناخته باشد.",
         "web_directory_missing"=>"پوشه Web احراز نشد.",
@@ -815,6 +822,7 @@ internal static class PrerequisiteInspection
                 if(!inheritedModify)return 73;
                 var linked=Inspect(root,a,m);
                 if(!Same(linked.ResolvedWebRoot,target)||linked.WebResolutionDetail!="production_sibling_slot"||!linked.CanEnableLan||linked.StandardLayout||linked.CanRepair)return 67;
+                if(!IsVerifiedProductionLinkOnly(linked))return 101;
                 var targetVersion=Path.Combine(target,"VERSION.txt");
                 File.WriteAllText(targetVersion,fieldVersion.Replace(".231gw-",".231zz-"));
                 if(Inspect(root,a,m).CanEnableLan)return 74;

@@ -175,6 +175,12 @@ internal sealed partial class MainForm
         _observed=x;_runtime=null;
         _installStatus.Text=InstallLabel(x.State);_installStatus.ForeColor=x.State is "new" or "existing" or "recoverable"?SetupPalette.BrandDark:SetupPalette.Warning;
         _installReason.Text=x.Reason;
+        if(PrerequisiteInspection.IsVerifiedProductionLinkOnly(x))
+        {
+            _installStatus.Text="زیرساخت موجود؛ پیوند Web معتبر";
+            _installStatus.ForeColor=SetupPalette.BrandDark;
+            _installReason.Text="پیوند نسخه فعال Web معتبر است و نیاز به حذف یا تعمیر ندارد. مدیریت شبکه مستقل مجاز است. تعمیر کامل و بازیابی این ساختار هنوز نیازمند پذیرش جداگانه است.";
+        }
         _webStatus.Text="وب محلی: "+PrerequisiteInspection.WebLabel(x.Web.State);
         _webStatus.ForeColor=x.Web.State=="installed"?SetupPalette.Good:SetupPalette.Muted;
         if((x.ActualPort??x.SavedPort) is int port&&port>=_apachePort.Minimum&&port<=_apachePort.Maximum)_apachePort.Value=port;

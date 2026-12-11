@@ -10,10 +10,10 @@ AppId={{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}
 AppName=SOKNA Prerequisites
 UninstallDisplayName=SOKNA Prerequisites Setup
 AppVersion={#ProductVersion}
-VersionInfoVersion=1.0.23.0
-VersionInfoTextVersion=1.0.23
-VersionInfoProductVersion=1.0.23.0
-VersionInfoProductTextVersion=1.0.23
+VersionInfoVersion=1.0.24.0
+VersionInfoTextVersion=1.0.24
+VersionInfoProductVersion=1.0.24.0
+VersionInfoProductTextVersion=1.0.24
 AppPublisher=SOKNA
 DefaultDirName={autopf}\SOKNA Prerequisites
 DefaultGroupName=SOKNA
@@ -47,3 +47,49 @@ Name: "{autodesktop}\آماده‌سازی زیرساخت سکنا"; Filename: "
 
 [Run]
 Filename: "{app}\SoknaPrerequisitesSetup.exe"; Description: "آماده‌سازی PHP، Apache و MariaDB"; Flags: postinstall nowait skipifsilent runascurrentuser
+
+
+[Code]
+function ExistingHelperOpen(): Boolean;
+var Locator, Services, Processes: Variant;
+begin
+  { Do not terminate an active helper, which may be repairing a database. }
+  Result := True;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := Services.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''SoknaPrerequisitesSetup.exe''');
+    Result := Processes.Count > 0;
+  except
+    Log('SOKNA_HELPER_PROCESS_CHECK_UNAVAILABLE');
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if ExistingHelperOpen() then begin
+    Log('SOKNA_SETUP_BLOCKED_HELPER_OPEN_OR_UNVERIFIED');
+    Result := 'برنامه آماده‌سازی زیرساخت سکنا را ببندید و سپس دوباره نصب را اجرا کنید. اگر عملیاتی در حال انجام است، ابتدا اجازه دهید آن عملیات کامل شود.';
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var Previous: String; OldVersion, NewVersion: Int64;
+begin
+  Result := True;
+  Previous := '';
+  if RegQueryStringValue(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}_is1', 'DisplayVersion', Previous) then begin
+    if not StrToVersion(Previous, OldVersion) then begin
+      Log('SOKNA_SETUP_UNKNOWN_PREVIOUS_VERSION');
+      SuppressibleMsgBox('نسخه نصب‌شده قابل تشخیص نیست. برای جلوگیری از جایگزینی نادرست، نصب متوقف شد.', mbCriticalError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+    if not StrToVersion('{#ProductVersion}', NewVersion) then begin Result := False; Exit; end;
+    if ComparePackedVersion(OldVersion, NewVersion) > 0 then begin
+      Log('SOKNA_SETUP_BLOCKED_DOWNGRADE');
+      SuppressibleMsgBox('نسخه جدیدتری نصب شده است. بازگشت به نسخه قدیمی از این نصاب مجاز نیست.', mbCriticalError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+  end;
+end;
