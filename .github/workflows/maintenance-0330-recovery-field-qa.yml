@@ -7,6 +7,7 @@ on:
       - 'windows/maintenance/src/Sokna.Maintenance.Core/**'
       - 'windows/maintenance/tests/Sokna.Maintenance.OverlayReadOnlyFieldQa/**'
       - '.github/workflows/maintenance-0330-recovery-field-qa.yml'
+      - '.gitattributes'
   workflow_dispatch:
 permissions:
   contents: read
