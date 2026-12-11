@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211'
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -351,3 +351,210 @@ jobs:
           name: SOKNA-PREREQUISITES-1.0.23-VISUAL-EVIDENCE
           path: ${{ runner.temp }}/prerequisite-visual/
           if-no-files-found: warn
+
+  prerequisites-public-lan-native-acceptance:
+    name: Prerequisites 1.0.23 native Public profile and HTTP fixture (no production host)
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-finalize]')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 51fa5cbeb597fdaa23ab150b8158e73f18f5cfa9
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791255946
+          github-token: ${{ github.token }}
+          name: SOKNA-PREREQUISITES-1.0.23-PUBLIC-LAN-QA-NOT-INSTALL
+          path: exact
+      - name: Confirm exact prior installer and test native LAN scope
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'DISPOSABLE_GITHUB_RUNNER_REQUIRED'}
+          $r=Get-Content exact/acceptance.json -Raw|ConvertFrom-Json
+          $exe=Get-Item exact/SOKNA-Prerequisites-Setup-1.0.23.exe
+          $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($r.status -cne 'PASS_BUILD_AND_SCOPED_QA_ONLY' -or $r.source_commit -cne '51fa5cbeb597fdaa23ab150b8158e73f18f5cfa9' -or $hash -cne '12a1c778e701a78ae2712f2672907f6ae884de2cd895c0dccc040047b6989108' -or $r.installer_sha256 -cne $hash -or $exe.Length -ne 35537113){throw 'EXACT_INSTALLER_DRIFT'}
+          $out=Join-Path $env:RUNNER_TEMP 'native-prereq-123'
+          New-Item -ItemType Directory -Force $out|Out-Null
+          $source=Get-Content 'packaging/prerequisites/setup-ui/LanAccess.cs' -Raw
+          $m=[regex]::Match($source,'(?s)private const string FirewallScript = """\r?\n(.*?)\r?\n""";')
+          if(!$m.Success){throw 'EXACT_SCRIPT_NOT_FOUND'}
+          $script=Join-Path $out 'exact-firewall.ps1'
+          $m.Groups[1].Value|Set-Content $script -Encoding utf8BOM
+          $ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          $names=@('SOKNA-LAN-v1-RemoteBlock','SOKNA-LAN-v1-LocalBlock','SOKNA-LAN-v1-ProfileBlock','SOKNA-LAN-v1-PrivateAllow')
+          foreach($store in @('PersistentStore','ActiveStore')){
+            foreach($n in $names){if(Get-NetFirewallRule -PolicyStore $store -Name $n -ErrorAction SilentlyContinue){throw 'EXISTING_OWNED_RULES_NOT_A_CLEAN_FIXTURE'}}
+          }
+          function ProfilesSnapshot {
+            @(Get-NetFirewallProfile -PolicyStore ActiveStore|Sort-Object Name|Select-Object Name,Enabled,DefaultInboundAction,AllowLocalFirewallRules,AllowInboundRules)|ConvertTo-Json -Compress
+          }
+          $before=ProfilesSnapshot
+          $idx=@(Get-NetConnectionProfile|Where-Object NetworkCategory -eq Public|ForEach-Object InterfaceIndex)
+          $candidates=@(Get-NetIPAddress -AddressFamily IPv4|Where-Object {$_.InterfaceIndex -in $idx -and $_.AddressState -eq 'Preferred'}|Select-Object IPAddress,PrefixLength)
+          ConvertTo-Json -InputObject $candidates -Compress|Set-Content "$out/addresses.json" -Encoding utf8
+          @'
+          import ipaddress as ip,json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          private=[ip.ip_network(x) for x in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
+          candidates=[]
+          for x in json.loads((root/'addresses.json').read_text(encoding='utf-8-sig')):
+              a=ip.ip_address(x['IPAddress']); n=ip.ip_network(f"{a}/{x['PrefixLength']}",strict=False)
+              if 16<=n.prefixlen<=30 and any(n.subnet_of(p) for p in private) and a not in (n.network_address,n.broadcast_address):
+                  candidates.append((a,n))
+          if not candidates: raise SystemExit('NO_ELIGIBLE_NATIVE_PUBLIC_ADAPTER')
+          a,n=sorted(candidates,key=lambda x:int(x[0]))[0]
+          def outside(excluded):
+              items=[ip.ip_network('0.0.0.0/0')]
+              for ex in excluded:
+                  items=[y for x in items for y in (list(x.address_exclude(ex)) if ex.subnet_of(x) else ([] if x.subnet_of(ex) else [x]))]
+              return ','.join(str(x) for x in sorted(items,key=lambda q:int(q.network_address)))
+          (root/'scope.json').write_text(json.dumps({'ip':str(a),'network':str(n),'outside':outside([ip.ip_network('127.0.0.0/8'),n]),'nonloopback':outside([ip.ip_network('127.0.0.0/8')])}))
+          '@ | Set-Content "$out/scope.py" -Encoding utf8
+          python "$out/scope.py" $out
+          if($LASTEXITCODE-ne0){throw 'NATIVE_PUBLIC_PROFILE_NOT_AVAILABLE'}
+          $scope=Get-Content "$out/scope.json" -Raw|ConvertFrom-Json
+          $zip=Join-Path $out 'httpd-2.4.71-261112-Win64-VS18.zip'
+          & curl.exe --location --fail --silent --show-error --max-time 120 --output $zip 'https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip'
+          if($LASTEXITCODE-ne0 -or (Get-Item $zip).Length-ne14518924 -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()-cne'44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc'){throw 'PINNED_APACHE_UNAVAILABLE_OR_DRIFT'}
+          Expand-Archive -LiteralPath $zip -DestinationPath "$out/vendor"
+          $bins=@(Get-ChildItem "$out/vendor" -Filter httpd.exe -File -Recurse|Where-Object {$_.Directory.Name-eq'bin'})
+          if($bins.Count-ne1){throw 'FIXTURE_HTTPD_AMBIGUOUS'}
+          $httpd=$bins[0].FullName
+          $apache=$bins[0].Directory.Parent.FullName.Replace('\','/')
+          $www=Join-Path $out 'fixture-web'
+          New-Item -ItemType Directory -Force "$www/internal"|Out-Null
+          'SOKNA-123-FIXTURE'|Set-Content "$www/probe.txt" -Encoding ascii
+          'SOKNA-123-INTERNAL-FIXTURE'|Set-Content "$www/internal/probe.txt" -Encoding ascii
+          $w=$www.Replace('\','/')
+          $o=$out.Replace('\','/')
+          $listener=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,0)
+          $listener.Start();$port=([System.Net.IPEndPoint]$listener.LocalEndpoint).Port;$listener.Stop()
+          $conf=Join-Path $out 'httpd-fixture.conf'
+          @"
+          ServerRoot "$apache"
+          Listen 0.0.0.0:$port
+          ServerName localhost
+          LoadModule authz_core_module modules/mod_authz_core.so
+          LoadModule authz_host_module modules/mod_authz_host.so
+          DocumentRoot "$w"
+          <Directory />
+              Require all denied
+          </Directory>
+          <Directory "$w">
+              Require ip 127.0.0.1 ::1 $($scope.network)
+          </Directory>
+          <Directory "$w/internal">
+              Require ip 127.0.0.1 ::1
+          </Directory>
+          ErrorLog "$o/httpd-error.log"
+          PidFile "$o/httpd-fixture.pid"
+          "@ | Set-Content $conf -Encoding ascii
+          & $httpd -t -f $conf
+          if($LASTEXITCODE-ne0){throw 'FIXTURE_CONFIG_INVALID'}
+          $env:SOKNA_LAN_HTTPD=$httpd
+          $env:SOKNA_LAN_PORT=[string]$port
+          $env:SOKNA_LAN_PROFILE='Public'
+          $env:SOKNA_LAN_NETWORK=$scope.network
+          $env:SOKNA_LAN_IPS=$scope.ip
+          $env:SOKNA_LAN_OUTSIDE=$scope.outside
+          $env:SOKNA_LAN_NONLOOPBACK=$scope.nonloopback
+          $env:SOKNA_LAN_ENABLE='1'
+          $proc=$null
+          $accepted=$false
+          try{
+            & $ps -NoProfile -NonInteractive -File $script
+            if($LASTEXITCODE-ne0){throw 'NATIVE_EXACT_PUBLIC_RULES_FAILED'}
+            $proc=Start-Process -FilePath $httpd -ArgumentList @('-f',('"'+$conf+'"')) -PassThru
+            $ok=$false
+            for($i=0;$i -lt 20;$i++){
+              $body=& curl.exe --noproxy '*' --silent --max-time 2 "http://127.0.0.1:$port/probe.txt"
+              if($LASTEXITCODE-eq0 -and $body -eq 'SOKNA-123-FIXTURE'){$ok=$true;break}
+              Start-Sleep -Seconds 1
+            }
+            if(!$ok){throw 'FIXTURE_LOOPBACK_HTTP_FAILED'}
+            $body=& curl.exe --noproxy '*' --interface $scope.ip --silent --show-error --fail --max-time 8 "http://$($scope.ip):$port/probe.txt"
+            if($LASTEXITCODE-ne0 -or $body-ne'SOKNA-123-FIXTURE'){throw 'FIXTURE_LOCAL_INTERFACE_HTTP_FAILED'}
+            $code=& curl.exe --noproxy '*' --interface $scope.ip --silent --show-error --max-time 8 --output NUL --write-out '%{http_code}' "http://$($scope.ip):$port/internal/probe.txt"
+            if($LASTEXITCODE-ne0 -or $code-ne'403'){throw 'FIXTURE_INTERNAL_ACL_FAILED'}
+            $accepted=$true
+          }finally{
+            if($proc -and !$proc.HasExited){& taskkill.exe /PID $proc.Id /T /F|Out-Null}
+            $env:SOKNA_LAN_ENABLE='0'
+            & $ps -NoProfile -NonInteractive -File $script
+            if($LASTEXITCODE-ne0){throw 'NATIVE_EXACT_RULE_CLEANUP_FAILED'}
+            if((ProfilesSnapshot)-cne$before){throw 'GLOBAL_FIREWALL_POLICY_CHANGED'}
+          }
+          if(!$accepted){throw 'NATIVE_ACCEPTANCE_INCOMPLETE'}
+          [ordered]@{
+            status='PASS_NATIVE_PUBLIC_RULES_AND_SAME_HOST_HTTP_FIXTURE'
+            source_commit='51fa5cbeb597fdaa23ab150b8158e73f18f5cfa9'
+            installer_sha256=$hash
+            real_windows_public_profile=$true
+            exact_firewall_script=$true
+            exact_effective_rule_filters=$true
+            global_firewall_policy_unchanged=$true
+            exact_rule_cleanup=$true
+            same_host_http_private_address=$true
+            internal_acl_denial=$true
+            separate_peer_connection='NOT_RUN'
+            actual_cafe_host='NOT_RUN'
+            application_transaction='NOT_RUN'
+            public_firewall_enabled=[string](Get-NetFirewallProfile -PolicyStore ActiveStore -Name Public).Enabled
+          }|ConvertTo-Json|Set-Content exact/NATIVE-PUBLIC-LAN-ACCEPTANCE.json -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PREREQUISITES-1.0.23-NATIVE-PUBLIC-LAN-ACCEPTANCE
+          path: exact/NATIVE-PUBLIC-LAN-ACCEPTANCE.json
+          if-no-files-found: error
+  prerequisites-public-lan-publish:
+    name: Publish exact 1.0.23 independent release after native acceptance
+    needs: prerequisites-public-lan-native-acceptance
+    if: needs.prerequisites-public-lan-native-acceptance.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791255946
+          github-token: ${{ github.token }}
+          name: SOKNA-PREREQUISITES-1.0.23-PUBLIC-LAN-QA-NOT-INSTALL
+          path: exact
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PREREQUISITES-1.0.23-NATIVE-PUBLIC-LAN-ACCEPTANCE
+          path: exact
+      - name: Publish original unchanged bytes with honest evidence boundary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd exact
+          python - <<'PY'
+          import hashlib,json,pathlib
+          p=pathlib.Path('SOKNA-Prerequisites-Setup-1.0.23.exe')
+          h=hashlib.sha256(p.read_bytes()).hexdigest()
+          assert h=='12a1c778e701a78ae2712f2672907f6ae884de2cd895c0dccc040047b6989108'
+          r=json.loads(pathlib.Path('NATIVE-PUBLIC-LAN-ACCEPTANCE.json').read_text(encoding='utf-8-sig'))
+          assert r['status']=='PASS_NATIVE_PUBLIC_RULES_AND_SAME_HOST_HTTP_FIXTURE' and r['installer_sha256']==h
+          assert all(r[k] is True for k in ('real_windows_public_profile','exact_firewall_script','exact_effective_rule_filters','global_firewall_policy_unchanged','exact_rule_cleanup','same_host_http_private_address','internal_acl_denial'))
+          assert r['separate_peer_connection']=='NOT_RUN' and r['actual_cafe_host']=='NOT_RUN'
+          PY
+          sha256sum SOKNA-Prerequisites-Setup-1.0.23.exe NATIVE-PUBLIC-LAN-ACCEPTANCE.json acceptance.json artifact-index.json lan-script-preflight.json visual-receipt.json > SHA256SUMS.txt
+          cat > RELEASE-NOTES-FA.md <<'EOF'
+          # SOKNA Prerequisites 1.0.23
+          اصلاح مستقل انتخاب پروفایل Public یا Private برای LAN مورد اعتماد، با تأیید صریح Public و حفظ محدودیت زیرشبکه IPv4 خصوصی، قواعد اختصاصی و MariaDB محلی. هیچ تغییر خودکار در پروفایل شبکه، سیاست عمومی فایروال، Local یا Maintenance.
+          بایت نصاب دقیقاً همان خروجی Run 48791255946 است. کنترل کامپایل، UI، بررسی نصب، MariaDB و پیش‌شرط‌های PowerShell موفق بوده‌اند؛ رسید مستقل جدید، قواعد واقعی Public در Windows آزمایشگاهی و HTTP یک fixture در همان میزبان را ثبت می‌کند. آزمون دستگاه دوم، تراکنش کامل سامانه کافه و نصب روی سیستم مالک انجام نشده‌اند. این انتشار مستقل به معنای تأیید نصب میدانی نیست. قبل از فعال‌سازی، شبکه مورد اعتماد و جدا از مهمانان و نسخه پشتیبان معتبر را احراز کنید. روشن بودن فایروال توصیه می‌شود.
+          EOF
+          gh release create prerequisites-v1.0.23 SOKNA-Prerequisites-Setup-1.0.23.exe SHA256SUMS.txt NATIVE-PUBLIC-LAN-ACCEPTANCE.json acceptance.json artifact-index.json lan-script-preflight.json visual-receipt.json RELEASE-NOTES-FA.md --target 51fa5cbeb597fdaa23ab150b8158e73f18f5cfa9 --title 'SOKNA Prerequisites 1.0.23' --notes-file RELEASE-NOTES-FA.md --latest=false
