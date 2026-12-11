@@ -1,0 +1,120 @@
+name: Maintenance 0.3.31 R2 publish after exact two-origin acceptance
+on:
+  push:
+    branches:
+      - fix/maintenance-0331-overlay-readonly-diagnostic-20261211
+    paths:
+      - '.github/workflows/maintenance-0331-r2-publish.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: sokna-maintenance-0331-r2-publication
+  cancel-in-progress: false
+jobs:
+  publish-exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Require completed successful pinned acceptance and verify exact original bytes
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, json, os, pathlib, subprocess, time, zipfile
+          P=pathlib.Path
+          repo=os.environ['GH_REPO']
+          assert repo=='mobaraki20/SoknaHouseV3.1'
+          run=48763437250
+          sha='d28fc25a6c2fc9d5d19b83cdf2c2ef014f5bdf1a'
+          source='a7a850f5cf5028d00359f48ca8fafb835f5c5ade'
+          branch='fix/maintenance-0331-overlay-readonly-diagnostic-20261211'
+          recovery='fd36bf0170a357aa3d0a283e9989fa0b442607f238bb70b659c2def8f5791598'
+          exe='SOKNA-Maintenance-Only-0331-Independent-R2.exe'
+          expected_pair={'SoknaMaintenanceSupervisor.exe':'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SoknaMaintenanceUpdateEngine.exe':'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04'}
+          def raw(path):
+              return subprocess.check_output(['gh','api',path])
+          def api(path):
+              return json.loads(raw(path))
+          def H(data):
+              return hashlib.sha256(data).hexdigest()
+          prefix='repos/'+repo
+          for _ in range(110):
+              r=api(f'{prefix}/actions/runs/{run}')
+              assert r['head_sha']==sha and r['head_branch']==branch
+              if r['status']=='completed': break
+              time.sleep(30)
+          else: raise SystemExit('ACCEPTANCE_NOT_COMPLETE')
+          assert r['conclusion']=='success', 'PINNED_ACCEPTANCE_FAILED'
+          jobs=api(f'{prefix}/actions/runs/{run}/jobs?per_page=100')['jobs']
+          expected_jobs={'build-installer'}
+          combos=[(o,l,r) for o in ('0.3.29','0.3.30') for l,r in (('standard','windows-2022'),('extended','windows-2025'))]
+          expected_jobs.update(f'real-service ({r}, {l}, {o})' for o,l,r in combos)
+          assert {j['name']:j['conclusion'] for j in jobs}=={n:'success' for n in expected_jobs}, 'REQUIRED_MATRIX_MISSING'
+          artifacts=api(f'{prefix}/actions/runs/{run}/artifacts?per_page=100')['artifacts']
+          specs={'SOKNA-MAINTENANCE-0331-R2-INDEPENDENT-INSTALLER-QA-NOT-APPROVED':{exe:'', 'BUILD-QA.json':'','COMPONENT-MANIFEST.json':''}}
+          for o,l,r in combos: specs[f'SOKNA-MAINTENANCE-0331-R2-REAL-SERVICE-{o}-{l}']={'REAL-SERVICE-0331.json':f'REAL-SERVICE-0331-{o}-{l}.json'}
+          assert len(artifacts)==len(specs) and {a['name'] for a in artifacts}==set(specs)
+          out=P('release-0331-r2');out.mkdir()
+          receipts={};artifact_proofs=[]
+          for a in artifacts:
+              aid=a['id'];name=a['name'];m=api(f'{prefix}/actions/artifacts/{aid}')
+              assert m['id']==aid and m['name']==name and m['expired'] is False and m['workflow_run']['id']==run and m['workflow_run']['head_sha']==sha and m['digest']==a['digest']
+              archive=raw(f'{prefix}/actions/artifacts/{aid}/zip')
+              assert m['digest']=='sha256:'+H(archive), 'ARTIFACT_ARCHIVE_DIGEST_MISMATCH'
+              artifact_proofs.append({'id':aid,'name':name,'sha256':H(archive)})
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  assert set(z.namelist())==set(specs[name]) and len(z.namelist())==len(specs[name]) and z.testzip() is None
+                  for member,target in specs[name].items(): (out/(target or member)).write_bytes(z.read(member))
+          b=json.loads((out/'BUILD-QA.json').read_bytes())
+          installer_sha=H((out/exe).read_bytes())
+          assert b['status']=='BUILT_PENDING_NATIVE_ACCEPTANCE' and b['version']=='0.3.31' and b['source_git_sha']==source and b['wrapper_source_commit']==sha and b['installer_sha256']==installer_sha and b['trusted_resource_sha256']==recovery
+          assert {f['file']:f['sha256'] for f in b['fixed_pair']}==expected_pair and b['production_approved'] is False
+          m=json.loads((out/'COMPONENT-MANIFEST.json').read_bytes().decode('utf-8-sig'))
+          assert m['source_commit']==source and m['wrapper_source_commit']==sha and m['target_version']=='0.3.31' and m['scope']=='maintenance_pair_only' and m['recovery_console_action']=='KEEP_UNCHANGED'
+          assert len(m['supported_baselines'])==2 and {x['version'] for x in m['supported_baselines']}=={'0.3.29','0.3.30'}
+          assert {P(f['path']).name:f['sha256'] for f in m['files']}==expected_pair
+          for o,l,r in combos:
+              p=out/f'REAL-SERVICE-0331-{o}-{l}.json'
+              q=json.loads(p.read_bytes().decode('utf-8-sig'))
+              assert q['format']=='sokna-0331-native-windows-service-qa-v1' and q['origin']==o and q['target']=='0.3.31' and q['source_git_sha']==source and q['wrapper_source_commit']==sha and q['installer_sha256']==installer_sha and q['trusted_recovery_hash']==recovery and q['qa_layout']=={'standard':'SOKNA Windows Services','extended':'SOKNA سکنا Windows Services'}[l] and q['qa_runner_os']=='Windows'
+              for k in ('real_service_activation','locked_engine_rollback','locked_supervisor_rollback','idempotent_replay'): assert q[k]=='PASS'
+              for k in ('recovery_console_preserved','local_public_identity_preserved'): assert q[k] is True
+              assert q['prior_0330_receipt_preserved'] is (o=='0.3.30') and q['direct_0329_without_intermediate'] is (o=='0.3.29')
+              for k in ('production_approved','field_host_tested','actual_local_hh_activation_tested','business_database_tested'): assert q[k] is False
+              assert {f['file']:f['sha256'] for f in q['fixed_binary_hashes']}==expected_pair
+              receipts[o+'-'+l]=H(p.read_bytes())
+          accept={'version':'0.3.31','revision':'R2','status':'LAB_ACCEPTED_TWO_ORIGIN_INDEPENDENT_UPDATE','producer_run_id':run,'source_git_sha':source,'wrapper_source_commit':sha,'installer_sha256':installer_sha,'supported_origins':['0.3.29','0.3.30'],'direct_0329_without_intermediate':True,'receipt_sha256':receipts,'artifact_proofs':artifact_proofs,'field_host_tested':False,'actual_local_hh_activation_tested':False,'business_database_tested':False,'production_approved':False}
+          (out/'RELEASE-ACCEPTANCE.json').write_text(json.dumps(accept,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+          (out/'RELEASE-NOTES-FA.md').write_text('# SOKNA Maintenance 0.3.31 R2\n\nبسته مستقل به‌روزرسانی با مبدأ رسمی 0.3.29 و پشتیبانی از 0.3.30، بدون نیاز به نصب نسخه واسط؛ همان دو باینری نسخه 0.3.31 و نصاب اصلاح‌شده.\n\nچهار مسیر پذیرش آزمایشگاهی روی Windows Server 2022 و 2025 در مسیر عادی و فارسی. حفظ کنترل هش و رسیدهای معتبر، نصب سرویس، بازگردانی در قفل هر دو مؤلفه، حفظ Recovery و هویت Local/Public، و اجرای مجدد. مبدأهای معتبر 0.3.29 و 0.3.30؛ مستقل از رایانه مالک. این بسته نصب تمیز نیست و نصب واقعی HH، Windows 10/11 میدانی و پایگاه داده کسب‌وکار در این پذیرش تأیید نشده‌اند. نسخه‌های قبلی بدون بازنویسی حفظ شده‌اند.\n\nRun: https://github.com/'+repo+'/actions/runs/'+str(run)+'\n',encoding='utf-8')
+          (out/'SHA256SUMS.txt').write_text(''.join(H(p.read_bytes())+'  '+p.name+'\n' for p in sorted(out.iterdir())),encoding='utf-8')
+          print('PASS exact original installer and all four independent receipts: '+installer_sha)
+          PY
+      - name: Publish only accepted exact release, preserve R1 and earlier assets
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          repo=os.environ['GH_REPO']
+          tag='sokna-maintenance-v0.3.31-r2'
+          target='d28fc25a6c2fc9d5d19b83cdf2c2ef014f5bdf1a'
+          p=pathlib.Path('release-0331-r2')
+          def api(s): return json.loads(subprocess.check_output(['gh','api',s]))
+          prefix='repos/'+repo
+          existing=api(prefix+'/releases?per_page=100')
+          assert not any(r['tag_name']==tag for r in existing), 'Existing release: refuse to overwrite'
+          files=sorted(p.iterdir())
+          subprocess.run(['gh','release','create',tag,'--repo',repo,'--target',target,'--draft','--latest=false','--title','SOKNA Maintenance 0.3.31 R2 — independent 0329/0330 update','--notes-file',str(p/'RELEASE-NOTES-FA.md'),*[str(f) for f in files]],check=True)
+          def verify(draft):
+              r=[x for x in api(prefix+'/releases?per_page=100') if x['tag_name']==tag]
+              assert len(r)==1 and r[0]['draft'] is draft and r[0]['target_commitish']==target
+              a=api(prefix+'/releases/'+str(r[0]['id'])+'/assets?per_page=100')
+              assert {x['name'] for x in a}=={f.name for f in files}
+              for x in a:
+                  f=p/x['name']
+                  assert x['size']==f.stat().st_size and x['state']=='uploaded' and x['digest']=='sha256:'+hashlib.sha256(f.read_bytes()).hexdigest()
+              return r[0]
+          verify(True)
+          subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--latest=false'],check=True)
+          print('PASS published and verified release '+verify(False)['html_url'])
+          PY
