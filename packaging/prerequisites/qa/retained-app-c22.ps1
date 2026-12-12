@@ -71,8 +71,16 @@ ErrorLog "$($r.Replace('\','/'))/Logs/apache-error.log"
 "@|Set-Content $conf -Encoding ascii
 [ordered]@{format='sokna-infrastructure-state-v1';root=$r;paths=@{apache=$ap;mariadb=$mdb;local_web_root="$r/Web";mariadb_data=$db};endpoints=@{local_web=@{host='127.0.0.1';port=$port;origin="http://127.0.0.1:$port/";base_url="http://127.0.0.1:$port/"}}}|ConvertTo-Json -Depth 7|Set-Content "$infra/infrastructure-state.json" -Encoding utf8NoBOM
 # Install only in this isolated runner. Never initialize retained real data.
-$p=Start-Process msiexec.exe -ArgumentList @('/i',('"'+$maria+'"'),('INSTALLDIR="'+$mdb+'"'),'ADDLOCAL=MYSQLSERVER,Client,SharedLibraries','REMOVE=DBInstance,DEVEL,HeidiSQL','/qn','/norestart') -Wait -PassThru
-if($p.ExitCode-ne0){throw 'FIXTURE_MSI'}
+# Reuse the already accepted C21 vendor install sequence for the synthetic baseline.
+$old=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.12-winx64.msi'
+Pin $old 87056384 '4d92fb5f16c0ec8d5a9fc1efdb33a377eaa712d6bce97451e151465c3041ccac'
+if((Get-AuthenticodeSignature $old).Status-ne'Valid'){throw 'OLD_MSI_SIGNATURE'}
+New-Item $mdb -ItemType Directory -Force|Out-Null
+foreach($inputMsi in @($old,$maria)){
+ $log=Join-Path $r ((Split-Path $inputMsi -Leaf)+'.log')
+ $p=Start-Process msiexec.exe -ArgumentList @('/i',('"'+$inputMsi+'"'),('INSTALLDIR="'+$mdb+'"'),'ADDLOCAL=MYSQLSERVER,Client,SharedLibraries','REMOVE=DBInstance,DEVEL,HeidiSQL','/qn','/norestart','/l*v',('"'+$log+'"')) -Wait -PassThru
+ if($p.ExitCode-ne0){Get-Content $log -Tail 35;throw "FIXTURE_MSI_EXIT_$($p.ExitCode)"}
+}
 $init=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb-install-db.exe','mysql_install_db.exe')|Select-Object -First 1).FullName
 $server=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadbd.exe','mysqld.exe')|Select-Object -First 1).FullName
 $pass='C22-Disposable-Only-Database-32'
