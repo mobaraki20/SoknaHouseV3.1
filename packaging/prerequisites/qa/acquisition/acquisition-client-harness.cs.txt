@@ -1,0 +1,116 @@
+// Generated test project ONLY. Production code snippets are copied verbatim by prepare-acquisition-qa.py.
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+
+/*EXACT_ARTIFACT*/
+internal sealed class AcquisitionQa
+{
+    private readonly HttpClient _http;
+    private AcquisitionQa(HttpClient http) { _http = http; }
+    private static string FormatBytes(long n) => n.ToString();
+    private static void Log(string _) { }
+    private Action<long>? OnProgress;
+    private void UpdateDownloadUi(LockedArtifact _, long done, double speed, long? length) => OnProgress?.Invoke(done);
+/*EXACT_IDENTITY*/
+/*EXACT_TRANSFER*/
+/*EXACT_VERIFY*/
+
+    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    private static async Task Reject<T>(Func<Task> test, string reason) where T:Exception
+    {
+        try { await test(); }
+        catch(Exception ex) when (ex is T) { return; }
+        throw new Exception("Expected rejection: " + reason);
+    }
+    private static async Task Interrupted(Func<Task> test)
+    {
+        try { await test(); }
+        catch(Exception ex) when (ex is IOException or HttpRequestException) { return; }
+        throw new Exception("Expected a real interrupted body.");
+    }
+    public static async Task<int> Main(string[] args)
+    {
+        if (args.Length != 3 || !Uri.TryCreate(args[0], UriKind.Absolute, out var server) || server.Scheme != "https" || server.Host != "127.0.0.1" || !server.IsLoopback || server.UserInfo.Length != 0)
+            throw new InvalidOperationException("Disposable loopback HTTPS fixture only.");
+        using var certificate = X509Certificate2.CreateFromPem(File.ReadAllText(args[1]));
+        var certPin = SHA256.HashData(certificate.RawData);
+        // Test-only trust of this exact ephemeral certificate and loopback hostname.
+        // Never set the machine trust store or the product's certificate callback.
+        using var handler = new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None };
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, remote, _, errors) => remote is not null &&
+            (errors & SslPolicyErrors.RemoteCertificateNameMismatch) == 0 &&
+            CryptographicOperations.FixedTimeEquals(SHA256.HashData(remote.GetRawCertData()), certPin);
+        using var http = new HttpClient(handler) { Timeout=TimeSpan.FromSeconds(35) };
+        var qa = new AcquisitionQa(http);
+        var temp = Path.Combine(Path.GetTempPath(),"sokna-acquisition-qa-" + Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
+        var payload=Enumerable.Range(0,524288).Select(i=>(byte)(i%256)).ToArray();
+        var pin=Convert.ToHexString(SHA256.HashData(payload));
+        var pass=new List<string>();
+        string Url(string path) => new Uri(server,path).AbsoluteUri;
+        string FileFor(string name) => Path.Combine(temp,name+".partial");
+        LockedArtifact Art(string path) => new(){Dependency="fixture",Version="test-only",FileName="fixture.bin",SourceUrl=Url(path),Size=payload.Length,Sha256=pin};
+        async Task Transfer(string path,string file,CancellationToken ct=default) => await qa.DownloadArtifactResumableAsync(Art(path),Url(path),file,ct);
+        void Seed(string path,string file,string? effective=null)
+        {
+            File.WriteAllBytes(file,payload[..65536]);
+            File.WriteAllText(file+".resume.json",JsonSerializer.Serialize(new ResumeIdentity(Url(path),pin,payload.Length,"\"fixture-v1\"",UriFingerprint(new Uri(effective??Url(path))))));
+        }
+        void Valid(string path,string file,string name){Check(VerifyFile(file,Art(path)),name+" final SHA");pass.Add(name);}
+        void Reset(string file,string name){Check(!File.Exists(file)&&!File.Exists(file+".resume.json"),name+" partial discarded");pass.Add(name);}
+        try
+        {
+            var f=FileFor("full");await Transfer("/ok",f);Valid("/ok",f,"full 200 exact bytes");
+            f=FileFor("drop");await Interrupted(()=>Transfer("/drop",f));Check(new FileInfo(f).Length==payload.Length/2,"interrupted prefix");
+            using(var restart=new HttpClient(new SocketsHttpHandler {AutomaticDecompression=DecompressionMethods.None, SslOptions=handler.SslOptions}))
+            { var restarted=new AcquisitionQa(restart);await restarted.DownloadArtifactResumableAsync(Art("/drop"),Url("/drop"),f,default); }
+            Valid("/drop",f,"interrupt + new client + strong ETag 206");
+            f=FileFor("range416");Seed("/unsat",f);await Reject<IOException>(()=>Transfer("/unsat",f),"416");Reset(f,"416 resets partial");await Transfer("/unsat",f);Valid("/unsat",f,"416 full retry");
+            f=FileFor("bad-range");Seed("/bad-range",f);await Reject<IOException>(()=>Transfer("/bad-range",f),"bad range");Reset(f,"incorrect Content-Range resets partial");
+            f=FileFor("no-etag");await Interrupted(()=>Transfer("/no-etag-drop",f));Check(!File.Exists(f+".resume.json"),"no validator metadata");await Transfer("/no-etag-drop",f);Valid("/no-etag-drop",f,"no ETag full restart");
+            f=FileFor("weak");await Interrupted(()=>Transfer("/weak-etag-drop",f));Check(!File.Exists(f+".resume.json"),"weak validator metadata");await Transfer("/weak-etag-drop",f);Valid("/weak-etag-drop",f,"weak ETag full restart");
+            f=FileFor("rangeignored");Seed("/ignore-range",f);await Transfer("/ignore-range",f);Valid("/ignore-range",f,"200 ignores Range without append");
+            f=FileFor("redirect");await Interrupted(()=>Transfer("/redirect",f));Check(File.Exists(f+".resume.json"),"redirect metadata");
+            // Some transports may remove Range at a redirect and receive a safe full 200.
+            // If Range survives, a 206 from the changed target must be refused.
+            try { await Transfer("/redirect",f);Valid("/redirect",f,"redirect returned a complete safe representation"); }
+            catch(IOException) {Reset(f,"changed redirect resets partial");await Transfer("/redirect",f);Valid("/redirect",f,"redirect full retry");}
+            // Independently force a 206 with a mismatched effective resource identity.
+            f=FileFor("wrong-resource");Seed("/drop-b",f,Url("/drop-a"));await Reject<IOException>(()=>Transfer("/drop-b",f),"same ETag, wrong resource");Reset(f,"same ETag on distinct resource rejected");
+            f=FileFor("completed");File.WriteAllBytes(f,payload);await Transfer("/ok",f);Valid("/ok",f,"complete partial verified without request");
+            f=FileFor("corrupt-sidecar");Seed("/ok",f);File.WriteAllText(f+".resume.json","broken JSON");await Transfer("/ok",f);Valid("/ok",f,"corrupt sidecar full restart");
+            f=FileFor("wrong-digest");await Transfer("/wrong-hash",f);Check(!VerifyFile(f,Art("/wrong-hash")),"wrong hash accepted");pass.Add("wrong SHA never verified");
+            f=FileFor("oversize");await Reject<InvalidOperationException>(()=>Transfer("/oversize",f),"oversize");Check(!File.Exists(f),"oversize wrote output");pass.Add("oversize rejected before write");
+            f=FileFor("encoding");await Reject<InvalidOperationException>(()=>Transfer("/gzip",f),"encoding");Check(!File.Exists(f),"encoded response wrote output");pass.Add("encoding rejected");
+            f=FileFor("cancel");using(var cts=new CancellationTokenSource())
+            {
+                qa.OnProgress=done=>{ if(done>0&&done<payload.Length)cts.Cancel(); };
+                try { await Reject<OperationCanceledException>(()=>Transfer("/slow",f,cts.Token),"pause"); }
+                finally { qa.OnProgress=null; }
+                Check(new FileInfo(f).Length>0&&new FileInfo(f).Length<payload.Length,"cancelled prefix preserved");
+            }
+            await Transfer("/slow",f);Valid("/slow",f,"cancel active transfer and resume");
+            var trace=await http.GetStringAsync(Url("/trace"));
+            using(var doc=JsonDocument.Parse(trace))
+            {
+                var rows=doc.RootElement.EnumerateArray().ToArray();
+                int Count(string path)=>rows.Count(x=>x.GetProperty("path").GetString()==path);
+                bool NoRangeOnLast(string path)=>rows.Last(x=>x.GetProperty("path").GetString()==path).GetProperty("range").ValueKind==JsonValueKind.Null;
+                Check(Count("/ok")==2,"complete partial unexpectedly contacted server");
+                Check(NoRangeOnLast("/no-etag-drop")&&NoRangeOnLast("/weak-etag-drop")&&NoRangeOnLast("/unsat"),"unexpected resume");
+                Check(rows.Last(x=>x.GetProperty("path").GetString()=="/slow").GetProperty("range").ValueKind==JsonValueKind.String,"pause retry did not use range");
+                pass.Add("wire trace confirms safe restart and actual range");
+            }
+            File.WriteAllText(args[2],JsonSerializer.Serialize(new{scope="EXTRACTED_PRODUCTION_TRANSFER_HTTPS_FIXTURE_NOT_WINDOWS_UI_OR_VENDOR",passed=pass.Count,checks=pass,trace=JsonSerializer.Deserialize<JsonElement>(trace)},new JsonSerializerOptions{WriteIndented=true}));
+            Console.WriteLine("PASS extracted production transfer: "+pass.Count);return 0;
+        }
+        finally { Directory.Delete(temp,true); }
+    }
+}

@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -776,4 +776,29 @@ jobs:
         with:
           name: SOKNA-PREREQUISITES-1.0.25-C18-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/build/installer/*
+          if-no-files-found: warn
+
+  prerequisites-125-acquisition:
+    name: Prerequisites exact C18 compiled acquisition client (disposable loopback HTTPS)
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-125-acquisition]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run existing exact-method acceptance from C17 on integrated C18
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python packaging/prerequisites/qa/acquisition/run-acquisition-qa.py . --out "$RUNNER_TEMP/acquisition"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-C18-ACQUISITION-RECEIPT
+          path: |
+            ${{ runner.temp }}/acquisition/extraction-receipt.json
+            ${{ runner.temp }}/acquisition/client-receipt.json
           if-no-files-found: warn
