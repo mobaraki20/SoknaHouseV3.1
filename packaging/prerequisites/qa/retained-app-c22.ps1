@@ -34,7 +34,7 @@ with zipfile.ZipFile(io.BytesIO(raw)) as z:
 if($LASTEXITCODE-ne0){throw 'CAFE_EXTRACT'}
 $slot=Join-Path $r 'Web.release.231hk-5947b363f197'
 New-Item -ItemType Junction -Path "$r/Web" -Target $slot|Out-Null
-$infra="$r/Infrastructure";$php="$infra/PHP";$ap="$infra/Apache";$mdb="$infra/MariaDB";$db="$r/Data/MariaDB"
+$infra=Join-Path $r 'Infrastructure';$php=Join-Path $infra 'PHP';$ap=Join-Path $infra 'Apache';$mdb=Join-Path $infra 'MariaDB';$db=Join-Path $r 'Data\MariaDB'
 New-Item $infra,"$r/Data",$db,"$r/Logs" -ItemType Directory -Force|Out-Null
 Expand-Archive $phpzip $php
 Expand-Archive $apache "$r/apache-dist"
@@ -79,7 +79,7 @@ New-Item $mdb -ItemType Directory -Force|Out-Null
 foreach($inputMsi in @($old,$maria)){
  $log=Join-Path $r ((Split-Path $inputMsi -Leaf)+'.log')
  $p=Start-Process msiexec.exe -ArgumentList @('/i',('"'+$inputMsi+'"'),('INSTALLDIR="'+$mdb+'"'),'ADDLOCAL=MYSQLSERVER,Client,SharedLibraries','REMOVE=DBInstance,DEVEL,HeidiSQL','/qn','/norestart','/l*v',('"'+$log+'"')) -Wait -PassThru
- if($p.ExitCode-ne0){Get-Content $log -Tail 35;throw "FIXTURE_MSI_EXIT_$($p.ExitCode)"}
+ if($p.ExitCode-ne0){Select-String -Path $log -Pattern "Return value 3|Error [0-9]{4}|invalid.*directory" -Context 6,3 | Select-Object -First 12 | Out-String | Write-Host;Get-Content $log -Tail 15;throw "FIXTURE_MSI_EXIT_$($p.ExitCode)"}
 }
 $init=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb-install-db.exe','mysql_install_db.exe')|Select-Object -First 1).FullName
 $server=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadbd.exe','mysqld.exe')|Select-Object -First 1).FullName
