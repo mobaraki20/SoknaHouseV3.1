@@ -1,0 +1,1 @@
+SCM-OPS diagnostic: GitHub UTF-8 object transfer check, 2026-12-13. No branch or release changes.
