@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -894,4 +894,27 @@ jobs:
         with:
           name: SOKNA-PREREQUISITES-C21-RETAINED-REPAIR-RECEIPT
           path: ${{ runner.temp }}/retained-helper/retained-repair-receipt.json
+          if-no-files-found: warn
+
+  prerequisites-125-maria-native:
+    name: Prerequisites exact MariaDB minor MSI upgrade and independent restore fixture
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-125-maria-native]')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sokna-maria-exact-inputs
+          key: sokna-public-maria-11412-11414-4d92fb5f-a5ce9558
+      - name: Native fixture exact inputs, cold backup, restore, MSI and SCM reattachment
+        shell: pwsh
+        run: ./packaging/prerequisites/qa/maria-native-c21.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-C21-MARIA-NATIVE-RECEIPTS
+          path: ${{ runner.temp }}/maria-c21/receipts/*
           if-no-files-found: warn
