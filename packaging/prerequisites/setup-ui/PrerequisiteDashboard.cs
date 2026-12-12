@@ -179,7 +179,9 @@ internal sealed partial class MainForm
         {
             _installStatus.Text="زیرساخت موجود؛ پیوند Web معتبر";
             _installStatus.ForeColor=SetupPalette.BrandDark;
-            _installReason.Text="پیوند نسخه فعال Web معتبر است و نیاز به حذف یا تعمیر ندارد. مدیریت شبکه مستقل مجاز است. تعمیر کامل و بازیابی این ساختار هنوز نیازمند پذیرش جداگانه است.";
+            _installReason.Text=x.RetainedLinkedRepair
+                ?"پیوند نسخه فعال Web معتبر است. تعمیر محدود سرویس موجود بدون بازنویسی تنظیمات یا باینری‌ها مجاز است؛ ارتقا و بازیابی کامل مستقل‌اند."
+                :"پیوند نسخه فعال Web معتبر است و نیاز به حذف ندارد. تعمیر کامل و بازیابی هنوز مجاز نیست.";
         }
         _webStatus.Text="وب محلی: "+PrerequisiteInspection.WebLabel(x.Web.State);
         _webStatus.ForeColor=x.Web.State=="installed"?SetupPalette.Good:SetupPalette.Muted;
@@ -259,7 +261,8 @@ internal sealed partial class MainForm
         var title=Caption(mode==OperationMode.Install?"نصب زیرساخت جدید":mode==OperationMode.Repair?"تعمیر زیرساخت موجود":"بازیابی زیرساخت",true);title.Font=SetupPalette.Font(16f,FontStyle.Bold);t.Controls.Add(title,0,0);
         var path=Caption("مسیر و آدرس:\n"+Technical(x.SelectedRoot)+"\n"+Technical(LocalWebUrl()));path.AutoEllipsis=false;t.Controls.Add(path,0,1);
         var box=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.FixedSingle,RightToLeft=RightToLeft.Yes,Text=mode==OperationMode.Install?"PHP، Apache و MariaDB از فایل‌های معتبر آماده می‌شوند. Local Web و حساب‌های کاربردی در این مرحله نصب نمی‌شوند.": "فایل‌ها و سرویس‌های زیرساخت بررسی و در صورت نیاز ترمیم می‌شوند. داده MariaDB و حساب‌ها دوباره ایجاد نمی‌شوند. پورت نصب فعلی حفظ می‌شود. در صورت نیاز سرویس‌ها موقتاً متوقف می‌شوند."};
-        if(mode!=OperationMode.Install)box.Text+="\nپیش از اجرا نسخه پشتیبان معتبر داشته باشید. اگر شنونده MariaDB فراگیر باشد، تعمیر پس از احراز مالکیت آن را به localhost محدود می‌کند. سیاست عمومی Windows Firewall تغییر نمی‌کند.";t.Controls.Add(box,0,2);var proceed=new Button{Text="اجرای عملیات",DialogResult=DialogResult.OK,Enabled=ModeAllowed(mode,x)};var cancel=new Button{Text="انصراف",DialogResult=DialogResult.Cancel};t.Controls.Add(Flow(proceed,cancel),0,3);f.Controls.Add(t);StyleTree(f);f.AcceptButton=proceed;f.CancelButton=cancel;return f;
+        if(x.RetainedLinkedRepair)box.Text="فقط بررسی نسخه و سلامت اجزای فعلی و در صورت توقف، راه‌اندازی Apache ثبت‌شده. MariaDB باید در حال اجرا و فقط محلی باشد. فایل‌های Web، PHP، تنظیمات، حساب‌ها، LAN و داده جایگزین نمی‌شوند. اگر نسخه جدید لازم باشد عملیات بدون تغییر متوقف می‌شود.\nپشتیبان معتبر داده را حفظ کنید.";
+        else if(mode!=OperationMode.Install)box.Text+="\nپیش از اجرا نسخه پشتیبان معتبر داشته باشید. اگر شنونده MariaDB فراگیر باشد، تعمیر پس از احراز مالکیت آن را به localhost محدود می‌کند. سیاست عمومی Windows Firewall تغییر نمی‌کند.";t.Controls.Add(box,0,2);var proceed=new Button{Text="اجرای عملیات",DialogResult=DialogResult.OK,Enabled=ModeAllowed(mode,x)};var cancel=new Button{Text="انصراف",DialogResult=DialogResult.Cancel};t.Controls.Add(Flow(proceed,cancel),0,3);f.Controls.Add(t);StyleTree(f);f.AcceptButton=proceed;f.CancelButton=cancel;return f;
     }
 
     private Form BuildMariaRepairDialog(InstallObservation x)

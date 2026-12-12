@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -864,4 +864,34 @@ jobs:
         with:
           name: SOKNA-PREREQUISITES-C21-TARGET-PROFILE-RECEIPTS
           path: ${{ runner.temp }}/target-profile/receipts/*
+          if-no-files-found: warn
+
+  prerequisites-125-retained-repair:
+    name: Prerequisites retained Web scoped repair compile and linked layout admission
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-125-retained-repair]')
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile real WinForms and reject nullable return warning
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -o "$env:RUNNER_TEMP/retained-helper" -p:WarningsAsErrors=CS8603
+          if($LASTEXITCODE-ne0){throw 'COMPILE_FAILED'}
+          $app="$env:RUNNER_TEMP/retained-helper/SoknaPrerequisitesSetup.exe"
+          $p=Start-Process $app -ArgumentList '--self-test-inspection' -Wait -PassThru
+          if($p.ExitCode-ne0){throw "INSPECTION_FIXTURE_FAILED_$($p.ExitCode)"}
+          [ordered]@{status='PASS_COMPILE_RETAINED_LINK_ADMISSION_FIXTURE';source_commit=$env:GITHUB_SHA;warning_CS8603='ERROR_IF_PRESENT';actual_service_repair='NOT_RUN';full_upgrade_recovery='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$env:RUNNER_TEMP/retained-helper/retained-repair-receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-C21-RETAINED-REPAIR-RECEIPT
+          path: ${{ runner.temp }}/retained-helper/retained-repair-receipt.json
           if-no-files-found: warn

@@ -26,6 +26,7 @@ internal sealed record InstallObservation(string SelectedRoot,string? DetectedRo
     public bool OriginMatches { get; init; }
     public string? LastOperation { get; init; }
     public string[] LayoutIssues { get; init; }=Array.Empty<string>();
+    public bool RetainedLinkedRepair { get; init; }
     public string OriginStatus { get; init; }="unknown";
     public PathLinkObservation[] PathLinks { get; init; }=Array.Empty<PathLinkObservation>();
     public string MariaRepairReason { get; init; }="not_verified";
@@ -568,7 +569,17 @@ internal static class PrerequisiteInspection
         if(resolvedWeb!=null&&!Same(resolvedWeb,expectedWeb))lanWarnings.Add("مسیر Web به مقصد محلی معتبر متصل است: "+resolvedWeb);
         var reason=!layout?string.Join("؛ ",issues.Select(LayoutLabel).Distinct())+"؛ تعمیر کامل یا بازیابی نیازمند بررسی است.":state=="new"?"زیرساخت موجود در این مسیر شناسایی نشد.":state=="recoverable"?"داده موجود است؛ مسیر بازیابی زیرساخت را انتخاب کنید.":state=="existing"?"زیرساخت موجود شناسایی شد؛ نصب جدید مجاز نیست.":"وضعیت نصب ناقص یا نامشخص است؛ ابتدا جزئیات را بررسی کنید.";
         var result=new InstallObservation(root,detected,a,m,doc,port,wildcard,dat??(servicesAbsent?expectedData:null),dataStatus,web,state,reason,layout,fresh,repair,recover,canLan,network,lanEnabled,stateStatus){SavedPort=savedPort,OriginMatches=originMatches,LastOperation=lastOperation,LayoutIssues=issues.ToArray(),PathLinks=links.Distinct().ToArray(),ApacheLanReason=apacheLan,MariaLanOwner=mariaLanOwner,CanDisableLan=apacheLan=="ready"&&wildcard==true,ResolvedWebRoot=docOwned?resolvedWeb:null,WebResolutionDetail=resolvedWeb!=null&&!docOwned?"web_document_root_mismatch":webResolutionDetail,ApacheTopologyDetail=apacheTopologyDetail,LanWarnings=lanWarnings.ToArray(),OriginStatus=originMatches?"matches":port==null||webPort==null||web.DbEndpointStatus=="unknown"?"unknown":"mismatch"};
-        return result with {MariaRepairReason=MariaRepairAdmission(result)};
+        result = result with {MariaRepairReason=MariaRepairAdmission(result)};
+        // A valid Maintenance sibling junction may use a narrowly scoped
+        // repair of the already registered services. Do not admit full
+        // replacement or recovery with unknown ownership or missing SCM.
+        if (IsVerifiedProductionLinkOnly(result) && result.StateStatus=="matches" &&
+            result.Web.BindingCurrent && result.MariaRepairReason=="ready" &&
+            result.ActualPort!=null && result.SavedPort==result.ActualPort &&
+            result.LanEnabled!=null && result.LanEnabled==result.Wildcard)
+            result=result with {RetainedLinkedRepair=true,CanRepair=true,State="existing",
+                Reason="پیوند معتبر نسخه فعال Web؛ فقط تعمیر محدود سرویس موجود بدون جایگزینی فایل یا داده مجاز است."};
+        return result;
     }
 
     // Separate normal updater-created Web layout from full-repair admission.
@@ -832,6 +843,18 @@ internal static class PrerequisiteInspection
                 File.Delete(Path.Combine(infra,"infrastructure-state.json"));
                 var linkedOnly=Inspect(root,a,m);
                 if(!IsVerifiedProductionLinkOnly(linkedOnly)||linkedOnly.CanRepair||linkedOnly.CanRecover)return 102;
+                // Exact retained state + current binding and known service
+                // owners, matching port and LAN: only scoped repair.
+                var stateFile=Path.Combine(infra,"infrastructure-state.json");
+                File.WriteAllText(stateFile,JsonSerializer.Serialize(new{format="sokna-infrastructure-state-v1",root,
+                    paths=new{apache=ap,mariadb=Path.Combine(infra,"MariaDB"),local_web_root=web,mariadb_data=db},
+                    endpoints=new{local_web=new{host="127.0.0.1",port=18081}}}));
+                var retained=Inspect(root,a,m);
+                if(!retained.RetainedLinkedRepair||!retained.CanRepair||retained.CanRecover||retained.CanInstall||retained.StandardLayout)return 105;
+                if(Inspect(root,absentA,absentM).CanRecover||Inspect(root,a,absentM).RetainedLinkedRepair)return 106;
+                File.WriteAllText(stateFile,"{}");
+                if(Inspect(root,a,m).RetainedLinkedRepair||Inspect(root,a,m).CanRepair)return 107;
+                File.Delete(stateFile);
                 // A missing junction target must not be interpreted as a fresh Web layout.
                 var heldTarget=target+".fixture-held";
                 Directory.Move(target,heldTarget);

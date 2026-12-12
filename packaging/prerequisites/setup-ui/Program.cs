@@ -368,7 +368,7 @@ internal sealed partial class MainForm : Form
             }
             catch { }
         }
-        return SystemFonts.MessageBoxFont;
+        return SystemFonts.MessageBoxFont is Font systemFont ? (Font)systemFont.Clone() : new Font(FontFamily.GenericSansSerif, 10.0f);
     }
 
     private Icon? TryLoadIcon()
@@ -975,6 +975,15 @@ internal sealed partial class MainForm : Form
             var plan=PrerequisiteInspection.Inspect(RootPath());
             using(var confirm=BuildPlanDialog(mode,plan))if(confirm.ShowDialog(this)!=DialogResult.OK)return;
             ValidateInputs(mode);
+            // The updater-owned linked Web is not a vendor deployment tree.
+            // Admit only the non-replacing service repair contract; never fall
+            // through to the legacy PHP/Apache/Maria installation path.
+            if (plan.RetainedLinkedRepair)
+            {
+                if (mode != OperationMode.Repair) throw new InvalidOperationException("RETAINED_WEB_REPAIR_MODE_REQUIRED");
+                await RepairRetainedLinkedWebAsync(plan, token);
+                return;
+            }
             await StageRequiredArtifactsAsync(token);
             // Hold the existing Maintenance mutation lease through the entire operation.
             using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
@@ -1031,6 +1040,100 @@ internal sealed partial class MainForm : Form
             _operationCts = null;
             RefreshInspection(true);
         }
+    }
+
+    private async Task RepairRetainedLinkedWebAsync(InstallObservation plan, CancellationToken token)
+    {
+        using var machineLease = PrerequisiteMutationScope.Acquire("prerequisites-retained-web-repair");
+        using var lanGuard = LanAccess.Lock(InfraPath());
+        var now = PrerequisiteInspection.Inspect(RootPath());
+        if (!now.RetainedLinkedRepair || !PrerequisiteInspection.Same(plan.SelectedRoot, now.SelectedRoot) ||
+            !PrerequisiteInspection.Same(plan.ResolvedWebRoot, now.ResolvedWebRoot) ||
+            plan.Web.WebVersion != now.Web.WebVersion || plan.ActualPort != now.ActualPort ||
+            now.ActualPort != ApachePort() || plan.Wildcard != now.Wildcard ||
+            plan.LanEnabled != now.LanEnabled || plan.LanNetwork != now.LanNetwork)
+            throw new InvalidOperationException("RETAINED_WEB_REPAIR_IDENTITY_CHANGED");
+        token.ThrowIfCancellationRequested();
+
+        // No binary replacement, configuration rewrite, registry replacement,
+        // database startup, firewall mutation, or Web directory creation here.
+        // Version changes and a stopped/unregistered DB require the separate
+        // backed-up upgrade/recovery transaction.
+        var httpd = now.Apache.Executable!;
+        var conf = now.Apache.Config!;
+        var maria = now.Maria.Executable!;
+        var ini = now.Maria.Config!;
+        var savedLan = LanAccess.Load(InfraPath());
+        if (savedLan.Enabled != now.Wildcard || savedLan.Enabled != now.LanEnabled)
+            throw new InvalidOperationException("RETAINED_WEB_LAN_POLICY_MISMATCH");
+        var phpExe = Path.Combine(PhpPath(), "php.exe");
+        var phpIni = Path.Combine(PhpPath(), "php.ini");
+        foreach (var file in new[] { phpExe, phpIni, httpd, conf, maria, ini })
+            if (!File.Exists(file) || PrerequisiteInspection.IsReparsePath(file))
+                throw new InvalidOperationException("RETAINED_WEB_BINARY_OR_CONFIG_UNVERIFIED");
+        if (!PhpReady(Artifact("php").Version))
+            throw new InvalidOperationException("نسخه یا تنظیم PHP نیازمند ارتقای مستقل و پشتیبان‌گیری است؛ تغییری انجام نشد.");
+        var apacheVersion = RunProcess(httpd, "-v", "-v", allowFailure: true);
+        var expectedApache = Artifact("apache").Version.Split('-')[0];
+        if (apacheVersion.ExitCode != 0 || !Regex.IsMatch(apacheVersion.Output + "\n" + apacheVersion.Error,
+            @"\bApache/" + Regex.Escape(expectedApache) + @"(?=\s|\(|$)"))
+            throw new InvalidOperationException("نسخه Apache نیازمند ارتقای مستقل است؛ تغییری انجام نشد.");
+        var mariaVersion = RunProcess(maria, "--version", "--version", allowFailure: true);
+        if (mariaVersion.ExitCode != 0 || !Regex.IsMatch(mariaVersion.Output + "\n" + mariaVersion.Error,
+            @"(?<![\d.])" + Regex.Escape(Artifact("mariadb").Version) + @"-MariaDB\b"))
+            throw new InvalidOperationException("نسخه MariaDB نیازمند ارتقای مستقل است؛ تغییری انجام نشد.");
+        if (!string.Equals(ServiceStatus("SoknaMariaDB"), "RUNNING", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("MariaDB متوقف است؛ بازیابی داده با پشتیبان مستقل لازم است. تغییری انجام نشد.");
+        VerifyMariaLoopback();
+
+        // Validate the effective existing Apache config before changing SCM
+        // state. Record exact config bytes and the resolved Web link.
+        var configBytes = File.ReadAllBytes(conf);
+        var iniBytes = File.ReadAllBytes(ini);
+        var phpIniBytes = File.ReadAllBytes(phpIni);
+        var versionBytes = File.ReadAllBytes(Path.Combine(now.ResolvedWebRoot!, "VERSION.txt"));
+        var syntax = RunProcess(httpd, $"-t -f \"{conf}\"", "-t (retained config)", allowFailure: true);
+        var modules = RunProcess(httpd, $"-M -f \"{conf}\"", "-M (retained config)", allowFailure: true);
+        if (syntax.ExitCode != 0 || modules.ExitCode != 0 ||
+            !Regex.IsMatch(modules.Output + "\n" + modules.Error, @"\brewrite_module\s+\(shared\)") ||
+            !Regex.IsMatch(modules.Output + "\n" + modules.Error, @"\bphp_module\s+\(shared\)"))
+            throw new InvalidOperationException("RETAINED_WEB_APACHE_PREFLIGHT_FAILED");
+        var prior = ServiceStatus("SoknaApache");
+        if (prior is not ("RUNNING" or "STOPPED")) throw new InvalidOperationException("RETAINED_WEB_APACHE_STATE_UNSTABLE");
+        bool starting = prior == "STOPPED";
+        if (starting && !LocalEndpointPortPolicy.CanBindLoopback(ApachePort(), out _))
+            throw new InvalidOperationException("RETAINED_WEB_PORT_OCCUPIED");
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            if (starting)
+            {
+                RunProcess("sc.exe", "start SoknaApache", "start SoknaApache", allowFailure: true);
+                if (!WaitForPort(ApachePort(), TimeSpan.FromSeconds(30)) ||
+                    ServiceStatus("SoknaApache") != "RUNNING")
+                    throw new InvalidOperationException("RETAINED_WEB_APACHE_START_FAILED");
+            }
+            await ValidateHealthAsync(token);
+            var after = PrerequisiteInspection.Inspect(RootPath());
+            if (!after.RetainedLinkedRepair || !PrerequisiteInspection.Same(after.ResolvedWebRoot, now.ResolvedWebRoot) ||
+                after.Web.WebVersion != now.Web.WebVersion || after.ActualPort != now.ActualPort ||
+                after.Wildcard != now.Wildcard || after.LanEnabled != now.LanEnabled ||
+                after.LanNetwork != now.LanNetwork || after.Apache != now.Apache || after.Maria != now.Maria ||
+                !configBytes.SequenceEqual(File.ReadAllBytes(conf)) || !iniBytes.SequenceEqual(File.ReadAllBytes(ini)) ||
+                !phpIniBytes.SequenceEqual(File.ReadAllBytes(phpIni)) ||
+                !versionBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(now.ResolvedWebRoot!, "VERSION.txt"))))
+                throw new InvalidOperationException("RETAINED_WEB_READBACK_MISMATCH");
+        }
+        catch
+        {
+            // The only permitted mutation was starting an existing Apache.
+            // Return it to the original stopped state if validation failed.
+            if (starting && ServiceStatus("SoknaApache") != "STOPPED") StopApacheForMaintenance();
+            throw;
+        }
+        SetProgress(100, "بررسی و تعمیر محدود سرویس موجود موفق بود؛ هیچ فایل یا داده‌ای جایگزین نشد.");
+        _lastResult = "تعمیر محدود پیوند معتبر Web؛ تنظیمات و نسخه فعال حفظ شدند. ارتقای باینری و بازیابی کامل مستقل‌اند.";
+        ShowNotice("تعمیر محدود انجام شد", _lastResult, false);
     }
 
     private IEnumerable<string> RequiredReplacementArtifacts()
