@@ -135,3 +135,5 @@ echo "PASS actual Cafe setup on target profile\n";
   if($svc -and $svc.PathName-like "*$r*"){Stop-Service $s -ErrorAction SilentlyContinue;& sc.exe delete $s|Out-Null}
  }
 }
+
+# C22 scope: retained application and owned service repair only.
