@@ -27,6 +27,7 @@ internal sealed record InstallObservation(string SelectedRoot,string? DetectedRo
     public string? LastOperation { get; init; }
     public string[] LayoutIssues { get; init; }=Array.Empty<string>();
     public bool RetainedLinkedRepair { get; init; }
+    public bool RetainedServiceRecovery { get; init; }
     public string OriginStatus { get; init; }="unknown";
     public PathLinkObservation[] PathLinks { get; init; }=Array.Empty<PathLinkObservation>();
     public string MariaRepairReason { get; init; }="not_verified";
@@ -43,7 +44,7 @@ internal static class PrerequisiteInspection
 {
     internal static bool ReplacementPlanUnchanged(InstallObservation before, InstallObservation after)
     {
-        return !before.RetainedLinkedRepair && !after.RetainedLinkedRepair &&
+        return !before.RetainedLinkedRepair && !after.RetainedLinkedRepair && !before.RetainedServiceRecovery && !after.RetainedServiceRecovery &&
             before.StandardLayout && after.StandardLayout &&
             Same(before.SelectedRoot, after.SelectedRoot) &&
             before.Apache == after.Apache && before.Maria == after.Maria &&
@@ -593,6 +594,15 @@ internal static class PrerequisiteInspection
             result.LanEnabled!=null && result.LanEnabled==result.Wildcard)
             result=result with {RetainedLinkedRepair=true,CanRepair=true,State="existing",
                 Reason="پیوند معتبر نسخه فعال Web؛ فقط تعمیر محدود سرویس موجود بدون جایگزینی فایل یا داده مجاز است."};
+        // Missing SCM does not make an authenticated retained Web a fresh install.
+        // Recovery is a separate, cold, same-profile route, never the legacy
+        // overlay. Pending recovery is admitted only by its durable identity.
+        if (RetainedServiceRecovery.Candidate(result))
+            result=result with {RetainedServiceRecovery=true,RetainedLinkedRepair=false,CanInstall=false,CanRepair=false,CanRecover=true,State="recoverable",
+                Reason="بازیابی سرویس‌های مفقود با حفظ فایل‌ها، پشتیبان سرد و نسخه موتور موجود."};
+        else if (RetainedServiceRecovery.PendingOrUnreadable(root))
+            result=result with {CanInstall=false,CanRepair=false,CanRecover=false,CanEnableLan=false,CanDisableLan=false,
+                Reason="بازیابی نیمه‌تمام یا journal نامعتبر؛ هیچ جایگزینی مجاز نیست."};
         return result;
     }
 

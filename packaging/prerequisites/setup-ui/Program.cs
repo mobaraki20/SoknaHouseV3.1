@@ -239,6 +239,7 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         if(args.Length==2&&args[0]=="--layout-self-test")return PrerequisiteVisualQa.Run(args[1]);
         if(args.Length==3&&args[0]=="--self-test-retained-web-native")return MainForm.NativeRetainedRepairQa(args[1],args[2]);
+        if(args.Length==3&&args[0]=="--self-test-retained-recovery-native")return MainForm.NativeRetainedRecoveryQa(args[1],args[2]);
         // One helper per machine; no concurrent writers to the shared cache.
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "PrerequisiteCache");
         Directory.CreateDirectory(cache);
@@ -979,6 +980,13 @@ internal sealed partial class MainForm : Form
             // The updater-owned linked Web is not a vendor deployment tree.
             // Admit only the non-replacing service repair contract; never fall
             // through to the legacy PHP/Apache/Maria installation path.
+            if (plan.RetainedServiceRecovery)
+            {
+                if(mode!=OperationMode.Recover)throw new InvalidOperationException("RETAINED_RECOVERY_MODE_REQUIRED");
+                await RecoverRetainedServicesAsync(plan,token);
+                return;
+            }
+            RetainedServiceRecovery.RequireNoPending(RootPath());
             if (plan.RetainedLinkedRepair)
             {
                 if (mode != OperationMode.Repair) throw new InvalidOperationException("RETAINED_WEB_REPAIR_MODE_REQUIRED");
@@ -1586,6 +1594,7 @@ internal sealed partial class MainForm : Form
             // existing exclusive infrastructure-operation lock.
             using var mutationLease=PrerequisiteMutationScope.Acquire("prerequisites-maria-repair");
             using var guard=LanAccess.Lock(InfraPath());
+            RetainedServiceRecovery.RequireNoPending(RootPath());
             var now=PrerequisiteInspection.Inspect(selected);
             if(!PrerequisiteInspection.Same(selected,RootPath())||now.MariaRepairReason!="ready"||
                !PrerequisiteInspection.Same(before.Maria.Executable,now.Maria.Executable)||
