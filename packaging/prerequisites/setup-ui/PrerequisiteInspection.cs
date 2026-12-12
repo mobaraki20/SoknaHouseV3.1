@@ -41,6 +41,20 @@ internal sealed record InstallObservation(string SelectedRoot,string? DetectedRo
 
 internal static class PrerequisiteInspection
 {
+    internal static bool ReplacementPlanUnchanged(InstallObservation before, InstallObservation after)
+    {
+        return !before.RetainedLinkedRepair && !after.RetainedLinkedRepair &&
+            before.StandardLayout && after.StandardLayout &&
+            Same(before.SelectedRoot, after.SelectedRoot) &&
+            before.Apache == after.Apache && before.Maria == after.Maria &&
+            before.Web == after.Web && before.ActualPort == after.ActualPort &&
+            before.SavedPort == after.SavedPort && before.Wildcard == after.Wildcard &&
+            before.DataStatus == after.DataStatus && before.StateStatus == after.StateStatus &&
+            before.LanEnabled == after.LanEnabled && before.LanNetwork == after.LanNetwork &&
+            before.CanInstall == after.CanInstall && before.CanRepair == after.CanRepair &&
+            before.CanRecover == after.CanRecover;
+    }
+
     internal static string? Full(string? value)
     {
         if(string.IsNullOrWhiteSpace(value))return null;
@@ -851,6 +865,13 @@ internal static class PrerequisiteInspection
                     endpoints=new{local_web=new{host="127.0.0.1",port=18081}}}));
                 var retained=Inspect(root,a,m);
                 if(!retained.RetainedLinkedRepair||!retained.CanRepair||retained.CanRecover||retained.CanInstall||retained.StandardLayout)return 105;
+                var ordinary=retained with{RetainedLinkedRepair=false,StandardLayout=true};
+                if(!ReplacementPlanUnchanged(ordinary,ordinary))return 108;
+                if(ReplacementPlanUnchanged(ordinary,retained)||ReplacementPlanUnchanged(retained,ordinary))return 109;
+                if(ReplacementPlanUnchanged(ordinary,ordinary with{SavedPort=18082})||
+                   ReplacementPlanUnchanged(ordinary,ordinary with{Maria=absentM})||
+                   ReplacementPlanUnchanged(ordinary,ordinary with{DataStatus="changed"})||
+                   ReplacementPlanUnchanged(ordinary,ordinary with{LanEnabled=!ordinary.LanEnabled}))return 110;
                 if(Inspect(root,absentA,absentM).CanRecover||Inspect(root,a,absentM).RetainedLinkedRepair)return 106;
                 File.WriteAllText(stateFile,"{}");
                 if(Inspect(root,a,m).RetainedLinkedRepair||Inspect(root,a,m).CanRepair)return 107;

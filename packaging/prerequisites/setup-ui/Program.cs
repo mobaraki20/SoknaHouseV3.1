@@ -987,8 +987,12 @@ internal sealed partial class MainForm : Form
             await StageRequiredArtifactsAsync(token);
             // Hold the existing Maintenance mutation lease through the entire operation.
             using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
-            // Re-observe after downloads and under the shared lease; admission is unchanged.
+            // The chosen route must remain the replacement route after staging.
+            // A new Maintenance junction must never fall through into replacement.
             ValidateInputs(mode);
+            var stagedPlan = PrerequisiteInspection.Inspect(RootPath());
+            if (!PrerequisiteInspection.ReplacementPlanUnchanged(plan, stagedPlan))
+                throw new InvalidOperationException("INFRASTRUCTURE_PLAN_CHANGED_AFTER_STAGING");
             AssertRequiredArtifactsStaged();
             _progressText.Text = "شروع عملیات...";
             PreparePersistentLayout(mode);
