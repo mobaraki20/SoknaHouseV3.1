@@ -598,7 +598,7 @@ internal static class PrerequisiteInspection
         // Recovery is a separate, cold, same-profile route, never the legacy
         // overlay. Pending recovery is admitted only by its durable identity.
         if (RetainedServiceRecovery.Candidate(result))
-            result=result with {RetainedServiceRecovery=true,RetainedLinkedRepair=false,CanInstall=false,CanRepair=false,CanRecover=true,State="recoverable",
+            result=result with {RetainedServiceRecovery=true,RetainedLinkedRepair=false,CanInstall=false,CanRepair=false,CanRecover=true,CanEnableLan=false,CanDisableLan=false,State="recoverable",
                 Reason="بازیابی سرویس‌های مفقود با حفظ فایل‌ها، پشتیبان سرد و نسخه موتور موجود."};
         else if (RetainedServiceRecovery.PendingOrUnreadable(root))
             result=result with {CanInstall=false,CanRepair=false,CanRecover=false,CanEnableLan=false,CanDisableLan=false,

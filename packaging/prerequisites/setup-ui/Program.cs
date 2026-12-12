@@ -1016,6 +1016,7 @@ internal sealed partial class MainForm : Form
                 throw new InvalidOperationException("در مسیر انتخاب‌شده Data قبلی MariaDB وجود دارد. برای جلوگیری از overwrite، «تعمیر» یا «بازیابی بعد از ویندوز» را انتخاب کنید.");
 
             using var lanGuard = LanAccess.Lock(InfraPath());
+            RetainedServiceRecovery.RequireNoPending(RootPath());
             var savedLan = LanAccess.Load(InfraPath());
             PrepareLanForInfrastructure(savedLan);
             await InstallPhpAsync(token);
@@ -1061,6 +1062,7 @@ internal sealed partial class MainForm : Form
     {
         using var machineLease = PrerequisiteMutationScope.Acquire("prerequisites-retained-web-repair");
         using var lanGuard = LanAccess.Lock(InfraPath());
+        RetainedServiceRecovery.RequireNoPending(RootPath());
         var now = PrerequisiteInspection.Inspect(RootPath());
         if (!now.RetainedLinkedRepair || !PrerequisiteInspection.Same(plan.SelectedRoot, now.SelectedRoot) ||
             !PrerequisiteInspection.Same(plan.ResolvedWebRoot, now.ResolvedWebRoot) ||

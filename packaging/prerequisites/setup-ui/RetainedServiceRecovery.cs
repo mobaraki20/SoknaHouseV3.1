@@ -53,6 +53,10 @@ internal sealed class RetainedServiceRecovery
             var php=Path.Combine(root,"Infrastructure","PHP","php.exe");
             foreach(var f in new[]{conf,ini,php,Path.Combine(root,"Infrastructure","Apache","bin","httpd.exe")})
                 if(!File.Exists(f)||PrerequisiteInspection.IsReparsePath(f)||new FileInfo(f).Length==0)return false;
+            foreach(var name in new[]{"VERSION.txt",".sokna-installation.json","bootstrap.php","public/index.php","public/login.php"}){
+                var file=Path.Combine(x.ResolvedWebRoot!,name.Replace('/',Path.DirectorySeparatorChar));
+                if(!File.Exists(file)||PrerequisiteInspection.IsReparsePath(file))return false;
+            }
             var a=ApacheLanFiles.Read(conf);
             return !a.Enabled&&a.MatchesPolicy(LanPolicy.Off)&&a.Port==x.ActualPort&&
                 PrerequisiteInspection.Same(a.DocumentRoot,x.DocumentRoot)&&
@@ -197,6 +201,46 @@ internal sealed class RetainedServiceRecovery
         VerifyPrivateTree(Backup(root,e));
         if(Hash(JsonSerializer.SerializeToUtf8Bytes(Tree(Backup(root,e))))!=e.BackupHash)throw new InvalidOperationException("RECOVERY_BACKUP_CHANGED");
     }
+    internal static void VerifyColdData(string root,Entry e)
+    {
+        if(e.Phase!="backup_ready"||Read(root)!=e)throw new InvalidOperationException("RECOVERY_COLD_PHASE_REQUIRED");
+        VerifyBackup(root,e);
+        if(!Tree(Path.Combine(root,"Data","MariaDB")).SequenceEqual(ReadManifest(Path.Combine(Backup(root,e),"MariaDB-data.acl.json"))))
+            throw new InvalidOperationException("RECOVERY_COLD_DATA_CHANGED");
+    }
+    // Restores to an independent fresh sibling only; never overwrites live
+    // data, starts an engine, or makes a rollback decision.
+    internal static string RestoreIndependentCopy(string root)
+    {
+        var e=Read(root)??throw new InvalidOperationException("RECOVERY_BACKUP_REQUIRED");
+        if(e.Phase!="committed")throw new InvalidOperationException("RECOVERY_COMMITTED_REQUIRED");
+        VerifyBackup(root,e);
+        var src=Path.Combine(Backup(root,e),"MariaDB-data");
+        var expected=ReadManifest(Path.Combine(Backup(root,e),"MariaDB-data.acl.json"));
+        if(!SameContent(expected,Tree(src)))throw new InvalidOperationException("RECOVERY_RESTORE_SOURCE_MISMATCH");
+        var dest=Path.Combine(root,"Data","MariaDB.restore."+Guid.NewGuid().ToString("N"));
+        Physical(dest);if(Directory.Exists(dest)||File.Exists(dest))throw new InvalidOperationException("RECOVERY_RESTORE_DEST_EXISTS");
+        Directory.CreateDirectory(dest);
+        foreach(var row in expected){
+            var from=Path.GetFullPath(Path.Combine(src,row.Path));var to=Path.GetFullPath(Path.Combine(dest,row.Path));
+            if(row.Path!="."&&(!from.StartsWith(src+"\\",StringComparison.OrdinalIgnoreCase)||!to.StartsWith(dest+"\\",StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("RECOVERY_RESTORE_PATH_ESCAPE");
+            Physical(from);Physical(to);
+            if(row.Size<0)Directory.CreateDirectory(to);
+            else File.Copy(from,to,false);
+        }
+        // Apply the original owner, group and DACL top-down on the fresh
+        // sibling, with the original parent inheritance context. Verify exact
+        // SDDL, not merely a successful SetAccessControl return code.
+        foreach(var row in expected){
+            var to=Path.Combine(dest,row.Path);
+            if(row.Size<0){var acl=new DirectorySecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new DirectoryInfo(to).SetAccessControl(acl);}
+            else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new FileInfo(to).SetAccessControl(acl);}
+        }
+        if(!expected.SequenceEqual(Tree(dest)))throw new InvalidOperationException("RECOVERY_RESTORE_CONTENT_OR_ACL_MISMATCH");
+        VerifyBackup(root,e);
+        return dest;
+    }
     internal static Entry Advance(string root,Entry old,string phase)
     {
         if(Read(root)!=old||!(old.Phase=="backup_ready"&&phase=="database_start_intent"||old.Phase=="database_start_intent"&&phase=="committed"))throw new InvalidOperationException("RECOVERY_JOURNAL_TRANSITION");
@@ -207,7 +251,7 @@ internal sealed class RetainedServiceRecovery
 
 internal sealed partial class MainForm
 {
-    private async Task RecoverRetainedServicesAsync(InstallObservation plan,CancellationToken token,bool showNotice=true)
+    private async Task RecoverRetainedServicesAsync(InstallObservation plan,CancellationToken token,bool showNotice=true,Action? afterDatabaseStartQa=null)
     {
         using var machine=PrerequisiteMutationScope.Acquire("prerequisites-retained-service-recovery");
         using var lan=LanAccess.Lock(InfraPath());
@@ -258,12 +302,13 @@ internal sealed partial class MainForm
         using var dbScm=new ApacheScm("SoknaMariaDB",_=>{});
         using var webScm=new ApacheScm("SoknaApache",_=>{});
         if(journal.Phase=="backup_ready"){
-            Cold();token.ThrowIfCancellationRequested();
+            Cold();RetainedServiceRecovery.VerifyColdData(root,journal);token.ThrowIfCancellationRequested();
             journal=RetainedServiceRecovery.Advance(root,journal,"database_start_intent");
         }
         // Forward-only after first engine start. Never replace database
         // files or downgrade automatically, including after process death.
         dbScm.Start();VerifyMariaLoopback();
+        afterDatabaseStartQa?.Invoke();
         webScm.Start();
         await ValidateHealthAsync(token);
         await RetainedWebHealth.VerifyAsync(webScm,"SoknaApache",exe,ApachePort(),false,x.Web.WebVersion!,token);
@@ -281,21 +326,34 @@ internal sealed partial class MainForm
            !PrerequisiteInspection.Same(receipt,Path.Combine(temp,"c23-recovery-receipt.json")))return 96;
         using var form=new MainForm(visualTest:true);int code=97;
         form.Shown+=async(_,_)=>{
-            var checks=new List<string>();string? error=null;
+            var checks=new List<string>();string? error=null;string? independentCopy=null;
             try{
                 form._root.Text=root;
                 var before=PrerequisiteInspection.Inspect(root);
                 if(!before.RetainedServiceRecovery||before.ActualPort is not int port)throw new InvalidOperationException("QA_RECOVERY_ADMISSION:"+before.Reason);
                 form._apachePort.Value=port;
-                await form.RecoverRetainedServicesAsync(before,CancellationToken.None,false);
+                try{
+                    await form.RecoverRetainedServicesAsync(before,CancellationToken.None,false,()=>throw new InvalidOperationException("QA_INTERRUPTED_AFTER_DATABASE_START"));
+                    throw new InvalidOperationException("QA_INTERRUPT_NOT_OBSERVED");
+                }catch(InvalidOperationException e)when(e.Message=="QA_INTERRUPTED_AFTER_DATABASE_START"){
+                    checks.Add("intent_persisted_before_database_start_and_interruption_observed");
+                }
+                var pending=PrerequisiteInspection.Inspect(root);
+                if(!pending.RetainedServiceRecovery||!RetainedServiceRecovery.PendingOrUnreadable(root)||pending.CanRepair||pending.CanEnableLan||
+                   form.ServiceStatus("SoknaMariaDB")!="RUNNING"||form.ServiceStatus("SoknaApache")!="STOPPED")
+                    throw new InvalidOperationException("QA_PENDING_STATE_NOT_PRESERVED");
+                await form.RecoverRetainedServicesAsync(pending,CancellationToken.None,false);
+                checks.Add("actual_forward_resume_without_database_file_rollback");
                 var after=PrerequisiteInspection.Inspect(root);
                 if(!after.RetainedLinkedRepair||RetainedServiceRecovery.PendingOrUnreadable(root))throw new InvalidOperationException("QA_RECOVERY_NOT_COMMITTED");
                 checks.Add("real_recovery_registered_both_services_from_cold_data");
                 checks.Add("cold_backup_hash_and_original_owner_group_dacl_manifest_readback");
                 checks.Add("actual_cafe_http_owned_listener_and_current_binding");
+                independentCopy=RetainedServiceRecovery.RestoreIndependentCopy(root);
+                checks.Add("independent_copy_original_owner_group_dacl_and_bytes_verified");
                 code=0;
             }catch(Exception e){error=e.GetType().Name+":"+e.Message;}
-            finally{File.WriteAllText(receipt,JsonSerializer.Serialize(new{status=code==0?"PASS_RETAINED_SERVICE_RECOVERY":"FAIL",checks,error,scope="SAME_PROFILE_LOOPBACK_ONLY",production_authorized=false,upgrade="NOT_RUN",independent_restore="NOT_RUN",maintenance_registered="NOT_RUN"}));form.Close();}
+            finally{File.WriteAllText(receipt,JsonSerializer.Serialize(new{status=code==0?"PASS_RETAINED_SERVICE_RECOVERY":"FAIL",checks,error,scope="SAME_PROFILE_LOOPBACK_ONLY",production_authorized=false,upgrade="NOT_RUN",independent_copy=independentCopy,independent_engine_restore="RUN_BY_HARNESS",maintenance_registered="NOT_RUN"}));form.Close();}
         };
         Application.Run(form);return code;
     }

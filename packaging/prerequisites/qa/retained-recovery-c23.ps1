@@ -127,6 +127,19 @@ echo "PASS actual Cafe setup on target profile\n";
  $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
  $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8NoBOM
  $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/infrastructure-state.json")){$before[$f]=HashFile $f}
+ # Prove this is the same engine, not merely a healthy empty database.
+ $client=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1).FullName
+ function Query($port,$user,$password,$sql){
+  $v=& $client --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$port" "--user=$user" "--password=$password" --connect-timeout=3 --batch --skip-column-names --execute=$sql 2>"$r/qa-query.err"
+  if($LASTEXITCODE-ne0){throw 'QA_QUERY_FAILED'}
+  return ($v -join [Environment]::NewLine).Trim()
+ }
+ $appPass='C23-Disposable-Account-Only-32'
+ $null=Query 3306 'root' $pass "CREATE DATABASE c23_witness; CREATE TABLE c23_witness.ledger(id INT PRIMARY KEY,amount BIGINT NOT NULL) ENGINE=InnoDB; INSERT INTO c23_witness.ledger VALUES(1,499005),(2,99801); CREATE USER 'c23app'@'127.0.0.1' IDENTIFIED BY '$appPass'; GRANT SELECT ON c23_witness.* TO 'c23app'@'127.0.0.1';"
+ $beforeWitness=Query 3306 'c23app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c23_witness.ledger'
+ $beforeGrants=Query 3306 'root' $pass "SHOW GRANTS FOR 'c23app'@'127.0.0.1'"
+ $beforeUsers=Query 3306 'root' $pass 'SELECT id,username,role,active FROM c22_cafe.users ORDER BY id'
+ if($beforeWitness-cne'2:598806'){throw 'QA_SOURCE_WITNESS'}
  # Simulate OS service registration loss in the disposable fixture, not a live host.
  foreach($s in @('SoknaApache','SoknaMariaDB')){
   if((Get-Service $s).Status-ne'Stopped'){Stop-Service $s -ErrorAction Stop}
@@ -140,7 +153,22 @@ echo "PASS actual Cafe setup on target profile\n";
  if($process.ExitCode-ne0){if(Test-Path $receipt){Get-Content $receipt};throw 'ACTUAL_RETAINED_RECOVERY_FAILED'}
  foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw 'CONFIG_CHANGED'}}
  if((Get-Item "$r/Web").Target-ne$slot){throw 'POINTER_CHANGED'}
+ if((Query 3306 'c23app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c23_witness.ledger')-cne$beforeWitness -or (Query 3306 'root' $pass "SHOW GRANTS FOR 'c23app'@'127.0.0.1'")-cne$beforeGrants -or (Query 3306 'root' $pass 'SELECT id,username,role,active FROM c22_cafe.users ORDER BY id')-cne$beforeUsers){throw 'QA_RECOVERED_DATA_OR_ACCOUNTS_CHANGED'}
+ $result=Get-Content $receipt -Raw|ConvertFrom-Json
+ $copy=[IO.Path]::GetFullPath($result.independent_copy)
+ if($copy-notlike ((Join-Path $r 'Data\MariaDB.restore.')+'*')){throw 'QA_RESTORE_SCOPE'}
+ $l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$l.Start();$rp=$l.LocalEndpoint.Port;$l.Stop()
+ $restore=Start-Process $server -ArgumentList @('--no-defaults',('--basedir="'+$mdb+'"'),('--datadir="'+$copy+'"'),'--bind-address=127.0.0.1',"--port=$rp",'--console') -PassThru -RedirectStandardOutput "$r/restore-out.log" -RedirectStandardError "$r/restore-err.log"
+ try{
+  $ready=$false
+  for($n=0;$n-lt30;$n++){try{if((Query $rp 'root' $pass 'SELECT 1')-eq'1'){$ready=$true;break}}catch{};Start-Sleep -Seconds 1}
+  if(!$ready){throw 'QA_INDEPENDENT_RESTORE_START'}
+  if((Query $rp 'c23app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c23_witness.ledger')-cne$beforeWitness -or (Query $rp 'root' $pass "SHOW GRANTS FOR 'c23app'@'127.0.0.1'")-cne$beforeGrants -or (Query $rp 'root' $pass 'SELECT id,username,role,active FROM c22_cafe.users ORDER BY id')-cne$beforeUsers){throw 'QA_INDEPENDENT_RESTORE_DATA_OR_ACCOUNTS_CHANGED'}
+  $null=Query $rp 'root' $pass 'SHUTDOWN'
+  if(!$restore.WaitForExit(60000)){throw 'QA_RESTORE_SHUTDOWN'}
+ }finally{if(!$restore.HasExited){$restore.Kill();$restore.WaitForExit()};$restore.Dispose()}
  $checks.actual_retained_recovery=$true;$checks.config_and_pointer_preserved=$true
+ $checks.forward_resume_after_db_start=$true;$checks.actual_independent_backup_restore_accounts_and_rows=$true;$checks.original_owner_group_dacl_verified_before_restore_start=$true
  [ordered]@{status='PASS_ACTUAL_RETAINED_RECOVERY_QA';checks=$checks;target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false;upgrade_mode='NOT_RUN';maintenance_registered_scope='NOT_RUN'}|ConvertTo-Json -Depth 4|Set-Content "$env:RUNNER_TEMP/c23-recovery-proof.json"
 }finally{
  foreach($s in @('SoknaApache','SoknaMariaDB')){
