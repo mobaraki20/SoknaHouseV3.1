@@ -412,6 +412,7 @@ internal sealed partial class MainForm
                     "فقط اگر این شبکه داخلی تحت کنترل و جدا از دستگاه‌های مهمان است ادامه دهید. HTTP رمزنگاری نشده است. در صورت تغییر شبکه LAN را خاموش کنید.",
                     "تأیید اعتماد به شبکه Public",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 var selectedRoot=RootPath();
+                using var mutationLease=PrerequisiteMutationScope.Acquire("prerequisites-lan");
                 using var guard=LanAccess.Lock(Path.Combine(selectedRoot,"Infrastructure"));
                 await ApplyLanPolicyAsync(selectedRoot,requested,new Progress<string>(message=>{if(applying&&!closed&&!f.IsDisposed)ShowOperationStage(message);}));
                 applying=false;f.DialogResult=DialogResult.OK;f.Close();

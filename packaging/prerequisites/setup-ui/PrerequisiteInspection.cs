@@ -104,7 +104,11 @@ internal static class PrerequisiteInspection
         var p=path;
         while(p!=null)
         {
-            if((File.Exists(p)||Directory.Exists(p))&&(File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)return true;
+            // Existence checks follow links and can hide a dangling reparse point.
+            // Inspect the object itself; access failures must not qualify a path.
+            try { if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)return true; }
+            catch(FileNotFoundException) { }
+            catch(DirectoryNotFoundException) { }
             p=Path.GetDirectoryName(p);
         }
         return false;
@@ -828,6 +832,14 @@ internal static class PrerequisiteInspection
                 File.Delete(Path.Combine(infra,"infrastructure-state.json"));
                 var linkedOnly=Inspect(root,a,m);
                 if(!IsVerifiedProductionLinkOnly(linkedOnly)||linkedOnly.CanRepair||linkedOnly.CanRecover)return 102;
+                // A missing junction target must not be interpreted as a fresh Web layout.
+                var heldTarget=target+".fixture-held";
+                Directory.Move(target,heldTarget);
+                try{
+                    if(!IsReparsePath(web))return 103;
+                    var dangling=Inspect(root,a,m);
+                    if(dangling.CanInstall||dangling.CanRepair||dangling.CanRecover||dangling.CanEnableLan)return 104;
+                }finally{Directory.Move(heldTarget,target);}
                 var targetVersion=Path.Combine(target,"VERSION.txt");
                 File.WriteAllText(targetVersion,fieldVersion.Replace(".231gw-",".231zz-"));
                 if(Inspect(root,a,m).CanEnableLan)return 74;

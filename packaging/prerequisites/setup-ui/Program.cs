@@ -233,11 +233,22 @@ internal static class Program
             return MariaBindPolicy.SelfTest();
 
         if (args.Length==1 && args[0]=="--self-test-inspection")return PrerequisiteInspection.SelfTest();
+        if (args.Length==1 && args[0]=="--self-test-mutation-lease")return PrerequisiteMutationScope.SelfTest();
         if (args.Length==3 && args[0]=="--self-test-managed-apache-native")return ApacheLanFiles.NativeSyntaxTest(args[1],args[2]);
         if (args.Length==5 && args[0]=="--self-test-apache-scm" && int.TryParse(args[3],out int testPort))return ApacheScm.NativeTest(args[1],args[2],testPort,args[4]);
         ApplicationConfiguration.Initialize();
         if(args.Length==2&&args[0]=="--layout-self-test")return PrerequisiteVisualQa.Run(args[1]);
-        Application.Run(new MainForm());
+        // One helper per machine; no concurrent writers to the shared cache.
+        var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "PrerequisiteCache");
+        Directory.CreateDirectory(cache);
+        FileStream helperLock;
+        try { helperLock = new FileStream(Path.Combine(cache, ".helper.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException)
+        {
+            MessageBox.Show("برنامه دیگری در حال مدیریت پیش‌نیازهاست. همان برنامه را ادامه دهید.", "SOKNA Prerequisites");
+            return 2;
+        }
+        using (helperLock) Application.Run(new MainForm());
         return 0;
     }
 }
@@ -246,11 +257,25 @@ internal sealed partial class MainForm : Form
 {
     private readonly InfrastructurePolicy _policy;
     private readonly ReleaseLock _lock;
-    private readonly HttpClient _http = new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
+    private readonly HttpClient _http = new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None })
     {
         Timeout = TimeSpan.FromMinutes(30)
     };
     private CancellationTokenSource? _operationCts;
+    private readonly Button _downloadAll = new() { Text = "دریافت همه فایل‌ها", AutoSize = true };
+    private readonly List<Button> _downloadButtons = [];
+    private readonly Dictionary<string, FileStream> _stagedArtifacts = new(StringComparer.OrdinalIgnoreCase);
+    private bool _downloadOnly;
+    private bool _closeAfterDownload;
+    private static readonly string[] DownloadDependencies = ["php", "apache", "mariadb", "vc_runtime"];
+    private sealed record ResumeIdentity(string Source, string Sha256, long Size, string ETag, string EffectiveUriSha256);
+    private static string UriFingerprint(Uri uri) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
+    private static void ResetPartial(string partial)
+    {
+        // If either deletion fails, do not append or promote any bytes.
+        File.Delete(partial);
+        File.Delete(partial + ".resume.json");
+    }
 
     private readonly TextBox _root = new();
     private readonly NumericUpDown _apachePort = new() { Minimum = 1024, Maximum = 65535, Value = 18080, Width = 110, TextAlign = HorizontalAlignment.Left };
@@ -297,6 +322,7 @@ internal sealed partial class MainForm : Form
         _policy = LoadJson<InfrastructurePolicy>("infrastructure-prerequisites.json", "سیاست زیرساخت");
         _lock = LoadJson<ReleaseLock>("release-lock.json", "فهرست نسخه‌های قفل‌شده");
         ValidateContracts();
+        if (!visualTest) RememberInstallerSource();
 
         _root.Text = visualTest?@"D:\SOKNA":DefaultRoot();
         _root.TextChanged += (_, _) => { if(!_visualTest&&!_refreshing){_observed=null;_run.Enabled=false;_installReason.Text="مسیر تغییر کرد؛ بررسی وضعیت را اجرا کنید.";} };
@@ -310,6 +336,7 @@ internal sealed partial class MainForm : Form
         _support.Click += async (_, _) => await CreateSupportBundleAsync();
         _cancel.Click += (_, _) => _operationCts?.Cancel();
         _offlineFolder.Click += async (_, _) => await SelectOfflineFolderAsync();
+        _downloadAll.Click += async (_, _) => await DownloadOnlyAsync(DownloadDependencies);
         _showPassword.CheckedChanged += (_, _) => _password.UseSystemPasswordChar = _password2.UseSystemPasswordChar = !_showPassword.Checked;
         _install.CheckedChanged += (_, _) => RefreshModeHelp();
         _repair.CheckedChanged += (_, _) => RefreshModeHelp();
@@ -372,7 +399,7 @@ internal sealed partial class MainForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 5,
-            RowCount = 4,
+            RowCount = 5,
             RightToLeft = RightToLeft.No
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -383,7 +410,7 @@ internal sealed partial class MainForm : Form
 
         var kitHelp = new Label
         {
-            Text = "دریافت خودکار در صورت نیاز انجام می‌شود. در حالت آفلاین، پوشه یا فایل رسمی را انتخاب کنید. حجم و هش فایل‌ها قبل از استفاده بررسی می‌شوند.",
+            Text = "فایل‌ها را مستقل از تعمیر دریافت کنید. توقف دانلود فایل ناقص را حفظ می‌کند. فایل معتبر دوباره دانلود نمی‌شود. همه فایل‌ها پیش از تغییر سرویس‌ها بررسی می‌شوند.",
             AutoSize = true,
             Dock = DockStyle.Fill,
             RightToLeft = RightToLeft.Yes,
@@ -391,12 +418,15 @@ internal sealed partial class MainForm : Form
             MaximumSize = new Size(980, 0),
             Padding = new Padding(4, 0, 4, 8)
         };
-        layout.Controls.Add(_offlineFolder, 0, 0);
+        var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        actions.Controls.Add(_offlineFolder);
+        actions.Controls.Add(_downloadAll);
+        layout.Controls.Add(actions, 0, 0);
         layout.Controls.Add(kitHelp, 1, 0);
         layout.SetColumnSpan(kitHelp, 4);
 
         var row = 1;
-        foreach (var dependency in new[] { "php", "apache", "mariadb" })
+        foreach (var dependency in DownloadDependencies)
         {
             var artifact = Artifact(dependency);
             var select = new Button
@@ -445,9 +475,14 @@ internal sealed partial class MainForm : Form
             _artifactSelectButtons[dependency] = select;
             _artifactProgressBars[dependency] = progress;
             _artifactStatusLabels[dependency] = status;
-            select.Click += async (_, _) => await SelectManualArtifactAsync(dependency, false);
-
-            layout.Controls.Add(select, 0, row);
+            select.Click += async (_, _) => await ImportOnlyAsync(dependency);
+            var download = new Button { Text = "دریافت / ادامه", AutoSize = true, MinimumSize = new Size(105, 34) };
+            _downloadButtons.Add(download);
+            download.Click += async (_, _) => await DownloadOnlyAsync([dependency]);
+            var sourceActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+            sourceActions.Controls.Add(select);
+            sourceActions.Controls.Add(download);
+            layout.Controls.Add(sourceActions, 0, row);
             layout.Controls.Add(progress, 1, row);
             layout.Controls.Add(status, 2, row);
             layout.Controls.Add(details, 3, row);
@@ -464,6 +499,7 @@ internal sealed partial class MainForm : Form
         "php" => "PHP",
         "apache" => "Apache",
         "mariadb" => "MariaDB",
+        "vc_runtime" => "Visual C++ Runtime (فقط فایل)",
         _ => dependency
     };
 
@@ -492,9 +528,127 @@ internal sealed partial class MainForm : Form
     private static string PrerequisiteCacheRoot() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "PrerequisiteCache");
 
+    // This path acquires files only; it deliberately does not call ValidateInputs,
+    // PreparePersistentLayout, service control, MSI, or a Web/DB mutation.
+    private async Task DownloadOnlyAsync(IEnumerable<string> dependencies)
+    {
+        if (_busy) return;
+        _downloadOnly = true;
+        _operationCts = new CancellationTokenSource();
+        SetBusy(true, "دریافت مستقل فایل‌ها...");
+        try
+        {
+            var failures = new List<string>();
+            foreach (var dependency in dependencies)
+            {
+                _operationCts.Token.ThrowIfCancellationRequested();
+                try { await DownloadVerifiedAsync(Artifact(dependency), _operationCts.Token); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                { failures.Add(DependencyDisplayName(dependency) + ": " + ex.Message); }
+            }
+            if (failures.Count == 0)
+                ShowNotice("دریافت کامل", "فایل‌ها با اندازه و SHA-256 معتبر در Cache قرار گرفتند. هیچ سرویس یا فایلی از سامانه تغییر نکرد.", false);
+            else ShowNotice("دریافت ناقص", string.Join(Environment.NewLine, failures), true);
+        }
+        catch (OperationCanceledException) when (_operationCts.IsCancellationRequested)
+        {
+            _status.AppendText("\nدانلود متوقف شد. برای ادامه دوباره دریافت را انتخاب کنید.\n");
+        }
+        catch (Exception ex) { ShowError(ex); }
+        finally
+        {
+            _operationCts.Dispose();
+            _operationCts = null;
+            _downloadOnly = false;
+            SetBusy(false, "آماده");
+            if (_closeAfterDownload) { _closeAfterDownload = false; Close(); }
+        }
+    }
+
+    private async Task ImportOnlyAsync(string dependency)
+    {
+        if (_busy) return;
+        SetBusy(true, "بررسی فایل...");
+        try { await SelectManualArtifactAsync(dependency, false); }
+        catch (Exception ex) { ShowError(ex); }
+        finally { SetBusy(false, "آماده"); }
+    }
+
+    private static string? LocalSourceDirectory(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
+            var full = Path.GetFullPath(path);
+            var drive = Path.GetPathRoot(full);
+            if (drive is null || drive.Length != 3 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':' ||
+                new DriveInfo(drive).DriveType is not (DriveType.Fixed or DriveType.Removable) ||
+                !Directory.Exists(full) || PrerequisiteInspection.IsReparsePath(full)) return null;
+            return full;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    private static string SourceHintPath(string kind) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SOKNA", "Prerequisites", kind + "-source.txt");
+
+    private static void RememberSourceDirectory(string kind, string? path)
+    {
+        // This is a local discovery hint, never a trusted install input.
+        if (LocalSourceDirectory(path) is not { } full) return;
+        try
+        {
+            var file = SourceHintPath(kind);
+            var directory = Path.GetDirectoryName(file)!;
+            Directory.CreateDirectory(directory);
+            if (PrerequisiteInspection.IsReparsePath(directory) || PrerequisiteInspection.IsReparsePath(file)) return;
+            var temp = file + "." + Guid.NewGuid().ToString("N");
+            try { File.WriteAllText(temp, full, new UTF8Encoding(false)); File.Move(temp, file, true); }
+            finally { File.Delete(temp); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static string? ReadSourceDirectory(string kind)
+    {
+        try
+        {
+            var file = SourceHintPath(kind);
+            if (!File.Exists(file) || new FileInfo(file).Length > 32768 || PrerequisiteInspection.IsReparsePath(file)) return null;
+            return LocalSourceDirectory(File.ReadAllText(file));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static IEnumerable<string> InstallerSourceArguments()
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (var i = 1; i + 1 < args.Length; i++)
+            if (args[i] == "--source-directory" && LocalSourceDirectory(args[i + 1]) is { } source) yield return source;
+    }
+
+    private static void RememberInstallerSource()
+    {
+        foreach (var source in InstallerSourceArguments()) RememberSourceDirectory("installer", source);
+    }
+
+    private static IEnumerable<string> AutomaticArtifactCandidates(LockedArtifact artifact)
+    {
+        var roots = new List<string> { AppContext.BaseDirectory };
+        roots.AddRange(InstallerSourceArguments());
+        foreach (var kind in new[] { "installer", "offline", "manual" })
+            if (ReadSourceDirectory(kind) is { } source) roots.Add(source);
+        foreach (var root in roots.Select(LocalSourceDirectory).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var sub in new[] { "", "Offline Kit", "OfflineKit", "Offline-Kit", "dependencies" })
+            {
+                var candidate = Path.Combine(root, sub, artifact.FileName);
+                if (!PrerequisiteInspection.IsReparsePath(candidate)) yield return candidate;
+            }
+    }
+
     private void RefreshArtifactSourceStatus()
     {
-        foreach (var dependency in new[] { "php", "apache", "mariadb" })
+        foreach (var dependency in DownloadDependencies)
         {
             var artifact = Artifact(dependency);
             var cached = Path.Combine(PrerequisiteCacheRoot(), artifact.FileName);
@@ -538,7 +692,9 @@ internal sealed partial class MainForm : Form
             return null;
         }
 
-        return await ImportVerifiedArtifactAsync(artifact, dialog.FileName);
+        var imported = await ImportVerifiedArtifactAsync(artifact, dialog.FileName);
+        RememberSourceDirectory("manual", Path.GetDirectoryName(dialog.FileName));
+        return imported;
     }
 
     private async Task<string> ImportVerifiedArtifactAsync(LockedArtifact artifact, string sourcePath)
@@ -568,10 +724,13 @@ internal sealed partial class MainForm : Form
         var finalFull = Path.GetFullPath(final);
         if (!string.Equals(sourceFull, finalFull, StringComparison.OrdinalIgnoreCase))
         {
-            var temp = final + ".importing";
+            var temp = final + ".importing-" + Guid.NewGuid().ToString("N");
             try
             {
                 File.Copy(sourceFull, temp, true);
+                // Verify the exact copied bytes, not merely the earlier source.
+                if (!await Task.Run(() => VerifyFile(temp, artifact)))
+                    throw new InvalidOperationException("فایل هنگام کپی تغییر کرد؛ Cache جایگزین نشد.");
                 File.Move(temp, final, true);
             }
             finally
@@ -582,6 +741,7 @@ internal sealed partial class MainForm : Form
 
         var partial = final + ".partial";
         try { if (File.Exists(partial)) File.Delete(partial); } catch { }
+        try { File.Delete(partial + ".resume.json"); } catch { }
         UpdateArtifactProgress(artifact.Dependency, 100, "فایل دستی تأیید شد و آماده استفاده است.");
         Log($"Manual artifact accepted: {artifact.Dependency}; file={artifact.FileName}; sha256={artifact.Sha256}");
         return final;
@@ -603,11 +763,20 @@ internal sealed partial class MainForm : Form
             var missing = new List<string>();
             var invalid = new List<string>();
 
-            foreach (var dependency in new[] { "php", "apache", "mariadb" })
+            foreach (var dependency in DownloadDependencies)
             {
                 var artifact = Artifact(dependency);
                 UpdateArtifactProgress(dependency, 2, "در حال جست‌وجوی فایل در Offline Kit...");
-                var candidate = Directory.EnumerateFiles(dialog.SelectedPath, artifact.FileName, SearchOption.AllDirectories).FirstOrDefault();
+                var candidates = Directory.EnumerateFiles(dialog.SelectedPath, artifact.FileName,
+                    new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true,
+                        AttributesToSkip = FileAttributes.ReparsePoint, MaxRecursionDepth = 8 }).ToArray();
+                var candidate = await Task.Run(() => candidates.FirstOrDefault(path => VerifyFile(path, artifact)));
+                if (candidate is null && candidates.Length > 0)
+                {
+                    invalid.Add(artifact.FileName + ": هیچ نسخه معتبر یافت نشد.");
+                    UpdateArtifactProgress(dependency, 0, "فایل پیدا شد ولی معتبر نیست.");
+                    continue;
+                }
                 if (candidate is null)
                 {
                     missing.Add(artifact.FileName);
@@ -627,7 +796,8 @@ internal sealed partial class MainForm : Form
             }
 
             var summary = new StringBuilder();
-            summary.AppendLine($"فایل‌های تأییدشده: {accepted.Count} از 3");
+            if (accepted.Count > 0) RememberSourceDirectory("offline", dialog.SelectedPath);
+            summary.AppendLine($"فایل‌های تأییدشده: {accepted.Count} از {DownloadDependencies.Length}");
             if (accepted.Count > 0) summary.AppendLine("\nتأیید شد:\n" + string.Join("\n", accepted));
             if (missing.Count > 0) summary.AppendLine("\nپیدا نشد:\n" + string.Join("\n", missing));
             if (invalid.Count > 0) summary.AppendLine("\nنامعتبر:\n" + string.Join("\n", invalid));
@@ -756,9 +926,17 @@ internal sealed partial class MainForm : Form
             throw new InvalidOperationException("قرارداد مستقل زیرساخت معتبر نیست.");
         if (_lock.Format != "sokna-windows-prerequisite-lock-v1" || _lock.SchemaVersion != 1 || !_lock.ReleaseFrozen)
             throw new InvalidOperationException("release-lock پیش‌نیازها معتبر نیست.");
-        foreach (var dep in new[] { "php", "apache", "mariadb" })
-            if (_lock.Artifacts.SingleOrDefault(x => x.Dependency == dep) is null)
-                throw new InvalidOperationException($"artifact قفل‌شده برای {dep} وجود ندارد.");
+        foreach (var dep in DownloadDependencies)
+        {
+            var artifact = _lock.Artifacts.SingleOrDefault(x => x.Dependency == dep)
+                ?? throw new InvalidOperationException($"artifact قفل‌شده برای {dep} وجود ندارد.");
+            if (artifact.Size <= 0 || !Regex.IsMatch(artifact.Sha256, @"\A[0-9a-fA-F]{64}\z") ||
+                string.IsNullOrWhiteSpace(artifact.FileName) || Path.GetFileName(artifact.FileName) != artifact.FileName ||
+                artifact.FileName is "." or ".." || artifact.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                new[] { artifact.SourceUrl }.Concat(artifact.FallbackUrls ?? []).Any(url =>
+                    !Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps))
+                throw new InvalidOperationException("تعریف فایل قفل‌شده نامعتبر است: " + dep);
+        }
     }
 
     private T LoadJson<T>(string file, string title)
@@ -797,8 +975,14 @@ internal sealed partial class MainForm : Form
             var plan=PrerequisiteInspection.Inspect(RootPath());
             using(var confirm=BuildPlanDialog(mode,plan))if(confirm.ShowDialog(this)!=DialogResult.OK)return;
             ValidateInputs(mode);
+            await StageRequiredArtifactsAsync(token);
+            // Hold the existing Maintenance mutation lease through the entire operation.
+            using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
+            // Re-observe after downloads and under the shared lease; admission is unchanged.
+            ValidateInputs(mode);
+            AssertRequiredArtifactsStaged();
             _progressText.Text = "شروع عملیات...";
-            PreparePersistentLayout();
+            PreparePersistentLayout(mode);
             StartLog(mode);
 
             Log($"Mode={mode}; Root={RootPath()}");
@@ -840,11 +1024,59 @@ internal sealed partial class MainForm : Form
         }
         finally
         {
+            foreach (var file in _stagedArtifacts.Values) file.Dispose();
+            _stagedArtifacts.Clear();
             SetBusy(false, "آماده");
             _operationCts?.Dispose();
             _operationCts = null;
             RefreshInspection(true);
         }
+    }
+
+    private IEnumerable<string> RequiredReplacementArtifacts()
+    {
+        var phpReplacement = !PhpReady(Artifact("php").Version);
+        if (phpReplacement) yield return "php";
+        // Changing PHP can also invalidate Apache's configuration/modules.
+        if (phpReplacement || LanAccess.Load(InfraPath()).Enabled || !ApacheReady(startIfNeeded: false)) yield return "apache";
+        if (FindMariaServer() is null) yield return "mariadb";
+    }
+
+    private async Task StageRequiredArtifactsAsync(CancellationToken ct)
+    {
+        var required = RequiredReplacementArtifacts().ToArray();
+        foreach (var dependency in required)
+        {
+            var artifact = Artifact(dependency);
+            var path = await DownloadVerifiedAsync(artifact, ct);
+            // On Windows FileShare.Read prevents replacement/deletion while the
+            // verified archive is held through the entire operation.
+            var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                if (handle.Length != artifact.Size ||
+                    !string.Equals(Convert.ToHexString(await Task.Run(() => SHA256.HashData(handle), ct)), artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("فایل آماده‌شده دیگر معتبر نیست: " + artifact.FileName);
+                handle.Position = 0;
+                _stagedArtifacts.Add(dependency, handle);
+            }
+            catch { handle.Dispose(); throw; }
+        }
+    }
+
+    private void AssertRequiredArtifactsStaged()
+    {
+        foreach (var dependency in RequiredReplacementArtifacts())
+            if (!_stagedArtifacts.ContainsKey(dependency))
+                throw new InvalidOperationException("وضعیت نصب هنگام دانلود تغییر کرد؛ هیچ تغییر زیرساختی آغاز نشد.");
+    }
+
+    private string RequireStagedArtifact(LockedArtifact artifact, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!_stagedArtifacts.TryGetValue(artifact.Dependency, out var file))
+            throw new InvalidOperationException("فایل از پیش آماده نشده است؛ دانلود پس از آغاز تغییر سرویس مجاز نیست: " + artifact.FileName);
+        return file.Name;
     }
 
     private void ValidateInputs(OperationMode mode)
@@ -863,12 +1095,19 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private void PreparePersistentLayout()
+    private void PreparePersistentLayout(OperationMode mode)
     {
         Directory.CreateDirectory(InfraPath());
         Directory.CreateDirectory(LogsPath());
-        Directory.CreateDirectory(WebPath());
-        Directory.CreateDirectory(WebPublicPath());
+        // Existing Web belongs to Maintenance, not to the infrastructure helper.
+        // Never create a directory through an existing link, even if its target is absent.
+        if (mode == OperationMode.Install || !Directory.Exists(WebPath()))
+        {
+            if (PrerequisiteInspection.IsReparsePath(WebPath()))
+                throw new InvalidOperationException("WEB_LAYOUT_REPARSE_UNVERIFIED");
+            Directory.CreateDirectory(WebPath());
+            Directory.CreateDirectory(WebPublicPath());
+        }
         Directory.CreateDirectory(Path.Combine(RootPath(), "Data"));
         Directory.CreateDirectory(Path.Combine(RootPath(), "Backups"));
     }
@@ -894,7 +1133,7 @@ internal sealed partial class MainForm : Form
 
         StopApacheForMaintenance();
         SetProgress(8, "PHP: دریافت و بررسی فایل رسمی...");
-        var zip = await DownloadVerifiedAsync(a, ct);
+        var zip = RequireStagedArtifact(a, ct);
         var tmp = NewTemp("php");
         try
         {
@@ -919,7 +1158,8 @@ internal sealed partial class MainForm : Form
         var expectedExtensionDir = $"extension_dir = \"{Slash(Path.Combine(PhpPath(), "ext"))}\"";
         if (!File.Exists(ini) || !File.ReadLines(ini).Any(line => string.Equals(line.Trim(), expectedExtensionDir, StringComparison.OrdinalIgnoreCase))) return false;
         var version = RunProcess(php, "-v", "-v", allowFailure: true);
-        if (version.ExitCode != 0 || !version.Output.Contains($"PHP {expectedVersion}", StringComparison.OrdinalIgnoreCase))
+        var reported = Regex.Match(version.Output, @"(?m)^PHP[ \t]+(?<v>\d+\.\d+\.\d+)(?=[ \t]|$)", RegexOptions.CultureInvariant);
+        if (version.ExitCode != 0 || !reported.Success || !string.Equals(reported.Groups["v"].Value, expectedVersion, StringComparison.Ordinal))
             return false;
         var modules = RunProcess(php, "-m", "-m", allowFailure: true);
         if (modules.ExitCode != 0) return false;
@@ -972,7 +1212,7 @@ internal sealed partial class MainForm : Form
         EnsureApachePortAvailableWithFallback();
         SetProgress(34, "Apache: دریافت و آماده‌سازی...");
         var a = Artifact("apache");
-        var zip = await DownloadVerifiedAsync(a, ct);
+        var zip = RequireStagedArtifact(a, ct);
         var tmp = NewTemp("apache");
         try
         {
@@ -995,7 +1235,7 @@ internal sealed partial class MainForm : Form
         finally { SafeDelete(tmp); }
     }
 
-    private bool ApacheReady()
+    private bool ApacheReady(bool startIfNeeded = true)
     {
         var httpd = Path.Combine(ApachePath(), "bin", "httpd.exe");
         var conf = Path.Combine(ApachePath(), "conf", "httpd.conf");
@@ -1006,7 +1246,10 @@ internal sealed partial class MainForm : Form
         if (modules.ExitCode != 0 || !Regex.IsMatch(modules.Output + "\n" + modules.Error, @"\brewrite_module\s+\(shared\)"))
             return false;
         if (!string.Equals(ServiceStatus("SoknaApache"), "RUNNING", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!startIfNeeded) return false;
             RunProcess("sc.exe", "start SoknaApache", "start SoknaApache", allowFailure: true);
+        }
         return WaitForPort(ApachePort(), TimeSpan.FromSeconds(12));
     }
 
@@ -1139,6 +1382,7 @@ internal sealed partial class MainForm : Form
                 if(confirm.ShowDialog(this)!=DialogResult.OK)return false;
             // Revalidate after the operator's confirmation, under the same
             // existing exclusive infrastructure-operation lock.
+            using var mutationLease=PrerequisiteMutationScope.Acquire("prerequisites-maria-repair");
             using var guard=LanAccess.Lock(InfraPath());
             var now=PrerequisiteInspection.Inspect(selected);
             if(!PrerequisiteInspection.Same(selected,RootPath())||now.MariaRepairReason!="ready"||
@@ -1639,7 +1883,7 @@ DirectoryIndex index.php index.html
         }
 
         var a = Artifact("mariadb");
-        var msi = await DownloadVerifiedAsync(a, ct);
+        var msi = RequireStagedArtifact(a, ct);
         Directory.CreateDirectory(MariaPath());
         var msiLog = Path.Combine(LogsPath(), $"mariadb-msi-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         var args = $"/i \"{msi}\" INSTALLDIR=\"{MariaPath()}\" ADDLOCAL=MYSQLSERVER,Client,SharedLibraries REMOVE=DBInstance,DEVEL,HeidiSQL /qn /norestart /l*v \"{msiLog}\"";
@@ -1755,6 +1999,19 @@ DirectoryIndex index.php index.html
             try { File.Delete(final); } catch { }
         }
 
+        foreach (var candidate in AutomaticArtifactCandidates(artifact))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!File.Exists(candidate)) continue;
+            try
+            {
+                if (await Task.Run(() => VerifyFile(candidate, artifact), ct))
+                    return await ImportVerifiedArtifactAsync(artifact, candidate);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { Log("Offline candidate unavailable: " + artifact.FileName + "; " + ex.Message); }
+        }
+
         var urls = new[] { artifact.SourceUrl }
             .Concat(artifact.FallbackUrls ?? [])
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -1771,7 +2028,17 @@ DirectoryIndex index.php index.html
             {
                 UpdateArtifactProgress(artifact.Dependency, 1, $"بررسی دسترسی به منبع {i + 1} از {urls.Count}: {host}");
                 Log($"Download probe/start: {artifact.Dependency} from {url}");
-                await DownloadArtifactResumableAsync(artifact, url, partial, ct);
+                for (var attempt = 1; ; attempt++)
+                {
+                    try { await DownloadArtifactResumableAsync(artifact, url, partial, ct); break; }
+                    catch (Exception ex) when (attempt < 3 && !ct.IsCancellationRequested &&
+                        (ex is IOException or TimeoutException || ex is HttpRequestException httpError &&
+                         (httpError.StatusCode is null || (int)httpError.StatusCode.Value is 408 or 429 or >= 500)))
+                    {
+                        UpdateArtifactProgress(artifact.Dependency, 0, $"{host}: {ex.Message} — تلاش مجدد {attempt + 1}/3");
+                        await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+                    }
+                }
 
                 var file = new FileInfo(partial);
                 if (!file.Exists || file.Length != artifact.Size)
@@ -1785,6 +2052,7 @@ DirectoryIndex index.php index.html
                 }
 
                 File.Move(partial, final, true);
+                try { File.Delete(partial + ".resume.json"); } catch { }
                 UpdateArtifactProgress(artifact.Dependency, 100, "فایل دانلود و SHA-256 تأیید شد.");
                 return final;
             }
@@ -1824,7 +2092,32 @@ DirectoryIndex index.php index.html
 
     private async Task DownloadArtifactResumableAsync(LockedArtifact artifact, string sourceUrl, string partial, CancellationToken ct)
     {
+        if (!Uri.TryCreate(sourceUrl, UriKind.Absolute, out var sourceUri) || sourceUri.Scheme != Uri.UriSchemeHttps || sourceUri.UserInfo.Length != 0)
+            throw new InvalidOperationException("منبع دریافت باید HTTPS باشد.");
+        var resumePath = partial + ".resume.json";
+        ResumeIdentity? resume = null;
+        try { if (File.Exists(resumePath) && new FileInfo(resumePath).Length <= 8192) resume = JsonSerializer.Deserialize<ResumeIdentity>(File.ReadAllText(resumePath)); }
+        catch (Exception ex) when (ex is IOException or JsonException) { }
         var existing = File.Exists(partial) ? new FileInfo(partial).Length : 0L;
+        // An interrupted final read may already have produced the entire file.
+        if (existing == artifact.Size && File.Exists(partial))
+        {
+            if (await Task.Run(() => VerifyFile(partial, artifact), ct)) return;
+            ResetPartial(partial);
+            existing = 0;
+        }
+        EntityTagHeaderValue? validator = null;
+        if (existing > 0 && (resume is null || resume.Source != sourceUrl || resume.Size != artifact.Size ||
+            !string.Equals(resume.Sha256, artifact.Sha256, StringComparison.OrdinalIgnoreCase) ||
+            resume.EffectiveUriSha256 is null || !Regex.IsMatch(resume.EffectiveUriSha256, @"\A[0-9a-fA-F]{64}\z") ||
+            !EntityTagHeaderValue.TryParse(resume.ETag, out validator) || validator is null || validator.IsWeak || validator.Tag == "*"))
+        {
+            // A partial from another representation or without a strong validator
+            // cannot be safely appended. Only the exact pinned full file is usable.
+            ResetPartial(partial);
+            existing = 0;
+            validator = null;
+        }
         if (existing < 0 || existing > artifact.Size)
         {
             try { File.Delete(partial); } catch { }
@@ -1834,7 +2127,12 @@ DirectoryIndex index.php index.html
         using var request = new HttpRequestMessage(HttpMethod.Get, sourceUrl);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
-        if (existing > 0) request.Headers.Range = new RangeHeaderValue(existing, null);
+        request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
+        if (existing > 0)
+        {
+            request.Headers.Range = new RangeHeaderValue(existing, null);
+            request.Headers.IfRange = new RangeConditionHeaderValue(validator!);
+        }
 
         HttpResponseMessage response;
         using (var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -1852,12 +2150,43 @@ DirectoryIndex index.php index.html
 
         using (response)
         {
-            if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
-                throw new InvalidOperationException("مسیر دانلود از HTTPS خارج شد و برای امنیت متوقف شد.");
+            var effectiveUri = response.RequestMessage?.RequestUri;
+            if (effectiveUri is null || effectiveUri.Scheme != Uri.UriSchemeHttps || effectiveUri.UserInfo.Length != 0)
+                throw new InvalidOperationException("مسیر دانلود از HTTPS خارج شد یا نامعتبر است؛ دریافت متوقف شد.");
+            var effectiveUriSha256 = UriFingerprint(effectiveUri);
+            if (existing > 0 && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                ResetPartial(partial);
+                // The existing bounded retry loop may request a full representation.
+                throw new IOException("سرور ادامه دانلود را نپذیرفت (416)؛ تلاش بعدی از ابتدا خواهد بود.");
+            }
 
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException($"سرور کد {(int)response.StatusCode} ({response.ReasonPhrase}) برگرداند.", null, response.StatusCode);
 
+            if (response.Content.Headers.ContentEncoding.Any(x => !string.Equals(x, "identity", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("پاسخ فشرده برای دریافت بایت‌های قفل‌شده پذیرفته نیست.");
+            if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.PartialContent)
+                throw new InvalidOperationException("وضعیت پاسخ دریافت فایل معتبر نیست.");
+            if (response.StatusCode == HttpStatusCode.PartialContent)
+            {
+                var range = response.Content.Headers.ContentRange;
+                var tag = response.Headers.ETag;
+                if (existing <= 0 || range is null || range.Unit != "bytes" ||
+                    range.From != existing || range.To != artifact.Size - 1 || range.Length != artifact.Size ||
+                    tag is null || tag.IsWeak || !tag.Equals(validator) ||
+                    !string.Equals(resume?.EffectiveUriSha256, effectiveUriSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    // ETags are validators for a resource, not globally unique.
+                    // Never append bytes from a changed redirect/representation.
+                    if (existing > 0)
+                    {
+                        ResetPartial(partial);
+                        throw new IOException("Content-Range، ETag یا مقصد نهایی تغییر کرده است؛ تلاش بعدی از ابتدا خواهد بود.");
+                    }
+                    throw new InvalidOperationException("پاسخ 206 بدون درخواست ادامه معتبر پذیرفته نیست.");
+                }
+            }
             if (existing > 0 && response.StatusCode != HttpStatusCode.PartialContent)
             {
                 Log($"Server does not support resume for {artifact.Dependency}; restarting file from zero.");
@@ -1870,6 +2199,23 @@ DirectoryIndex index.php index.html
             if (serverLength.HasValue && serverLength.Value != expectedTransfer)
                 throw new InvalidOperationException($"حجم اعلام‌شده توسط سرور ({FormatBytes(serverLength.Value)}) با حجم مورد انتظار این مرحله ({FormatBytes(expectedTransfer)}) یکسان نیست.");
 
+            if (existing == 0)
+            {
+                // Do not leave an old partial paired with a new validator, even
+                // if the process terminates between writing metadata and bytes.
+                File.Delete(partial);
+                File.Delete(resumePath);
+                if (response.Headers.ETag is { IsWeak: false } tag && tag.Tag != "*")
+                {
+                    var tempMeta = resumePath + "." + Guid.NewGuid().ToString("N");
+                    try
+                    {
+                        File.WriteAllText(tempMeta, JsonSerializer.Serialize(new ResumeIdentity(sourceUrl, artifact.Sha256, artifact.Size, tag.ToString(), effectiveUriSha256)));
+                        File.Move(tempMeta, resumePath, true);
+                    }
+                    finally { if (File.Exists(tempMeta)) File.Delete(tempMeta); }
+                }
+            }
             var mode = existing > 0 ? FileMode.Append : FileMode.Create;
             await using var input = await response.Content.ReadAsStreamAsync(ct);
             await using var output = new FileStream(partial, mode, FileAccess.Write, FileShare.None, 256 * 1024, true);
@@ -1887,16 +2233,18 @@ DirectoryIndex index.php index.html
                 int read;
                 try
                 {
-                    read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct)
-                        .AsTask()
-                        .WaitAsync(TimeSpan.FromSeconds(20), ct);
+                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    readCts.CancelAfter(TimeSpan.FromSeconds(20));
+                    read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token);
                 }
-                catch (TimeoutException)
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
                     throw new TimeoutException("در ۲۰ ثانیه گذشته هیچ داده‌ای از سرور دریافت نشد.");
                 }
 
                 if (read <= 0) break;
+                if (read > artifact.Size - done)
+                    throw new InvalidOperationException("حجم داده از اندازه نسخه تأییدشده بیشتر شد.");
                 await output.WriteAsync(buffer.AsMemory(0, read), ct);
                 done += read;
                 sampledBytes += read;
@@ -1914,6 +2262,8 @@ DirectoryIndex index.php index.html
             }
 
             await output.FlushAsync(ct);
+            if (done != artifact.Size)
+                throw new IOException("ارتباط قبل از دریافت حجم کامل قطع شد؛ ادامه دانلود محفوظ است.");
             UpdateDownloadUi(artifact, done, lastSpeed, serverLength);
         }
     }
@@ -2097,6 +2447,9 @@ DirectoryIndex index.php index.html
         _browse.Enabled = !busy;
         _lan.Enabled = !busy;
         _cancel.Enabled = busy && _operationCts is not null;
+        _cancel.Text = _downloadOnly ? "توقف دانلود" : "لغو عملیات";
+        _downloadAll.Enabled = !busy;
+        foreach (var button in _downloadButtons) button.Enabled = !busy;
         _offlineFolder.Enabled = !busy;
         _support.Enabled=!busy; _logs.Enabled=!busy;
         _install.Enabled=!busy&&_observed?.CanInstall==true;
@@ -2213,7 +2566,17 @@ DirectoryIndex index.php index.html
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (_cancel.Enabled) _operationCts?.Cancel();
+        if (_busy)
+        {
+            // Keep the form alive until cancellation and file handles complete.
+            // Do not terminate an ongoing service operation or import.
+            if (_downloadOnly)
+            {
+                _closeAfterDownload = true;
+                _operationCts?.Cancel();
+            }
+            e.Cancel = true;
+        }
         base.OnFormClosing(e);
     }
 }

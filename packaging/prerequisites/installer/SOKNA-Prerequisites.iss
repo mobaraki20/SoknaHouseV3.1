@@ -10,10 +10,10 @@ AppId={{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}
 AppName=SOKNA Prerequisites
 UninstallDisplayName=SOKNA Prerequisites Setup
 AppVersion={#ProductVersion}
-VersionInfoVersion=1.0.24.0
-VersionInfoTextVersion=1.0.24
-VersionInfoProductVersion=1.0.24.0
-VersionInfoProductTextVersion=1.0.24
+VersionInfoVersion=1.0.25.0
+VersionInfoTextVersion=1.0.25
+VersionInfoProductVersion=1.0.25.0
+VersionInfoProductTextVersion=1.0.25
 AppPublisher=SOKNA
 DefaultDirName={autopf}\SOKNA Prerequisites
 DefaultGroupName=SOKNA
@@ -46,7 +46,7 @@ Name: "{group}\آماده‌سازی زیرساخت سکنا"; Filename: "{app}\
 Name: "{autodesktop}\آماده‌سازی زیرساخت سکنا"; Filename: "{app}\SoknaPrerequisitesSetup.exe"; IconFilename: "{app}\Sokna.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\SoknaPrerequisitesSetup.exe"; Description: "آماده‌سازی PHP، Apache و MariaDB"; Flags: postinstall nowait skipifsilent runascurrentuser
+Filename: "{app}\SoknaPrerequisitesSetup.exe"; Parameters: "--source-directory ""{src}\."""; Description: "آماده‌سازی PHP، Apache و MariaDB"; Flags: postinstall nowait skipifsilent runascurrentuser
 
 
 [Code]

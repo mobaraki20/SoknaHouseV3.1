@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -716,3 +716,64 @@ jobs:
           path: ${{ runner.temp }}/prerequisite-visual/
           if-no-files-found: warn
 
+  prerequisites-installer-125-c18:
+    name: Prerequisites 1.0.25 C18 actual .NET 10 and Inno build (QA only)
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-125-qa]')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify C18 source and use existing lock for compile-only QA
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $expected=[ordered]@{
+            'packaging/prerequisites/setup-ui/Program.cs'='a99d77b0c0e1b5d96cd1ead59d813e7959c40632'
+            'packaging/prerequisites/installer/SOKNA-Prerequisites.iss'='159e232b5653d55990bcafe9414b5cc84d401438'
+            'packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj'='36056cf9da5675549bfdd14f2afa0fb8063cfdaa'
+            'packaging/prerequisites/scripts/build-installer.ps1'='385de28e7faaaa35d401af084b5635515a06318f'
+            'packaging/prerequisites/VERSION.txt'='4a4127c371df8684c0acdc027f67fd908f947ec0'
+            'packaging/prerequisites/setup-ui/PrerequisiteDashboard.cs'='187e9e58a2150c88a3fdf5eacac863ccadd12cd0'
+            'packaging/prerequisites/setup-ui/PrerequisiteInspection.cs'='b9023a1d5dff20181bf98a573d40971880dffece'
+            'packaging/prerequisites/setup-ui/PrerequisiteMutationScope.cs'='f1778b7409062a6b403d51a1f311de98a63f7a6a'
+          }
+          foreach($path in $expected.Keys){
+            $actual=git rev-parse "HEAD:$path"
+            if($LASTEXITCODE-ne0 -or $actual-cne$expected[$path]){throw "C18_BLOB_MISMATCH: $path"}
+          }
+          $lock='packaging/prerequisites/inputs/release-lock.json'
+          if((Get-FileHash $lock -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b'){throw 'PINNED_PREREQUISITE_LOCK_MISMATCH'}
+          Copy-Item $lock platform/windows/release-lock.json -Force
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/build"
+          Copy-Item $lock "$env:RUNNER_TEMP/build/installer/QA-release-lock.json"
+      - name: Execute changed inspection and shared mutation lease in compiled helper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $app=Join-Path $env:RUNNER_TEMP 'build/publish/SoknaPrerequisitesSetup.exe'
+          $checks=[ordered]@{}
+          foreach($case in @('--self-test-inspection','--self-test-mutation-lease')){
+            $p=Start-Process -FilePath $app -ArgumentList $case -Wait -PassThru
+            if($p.ExitCode-ne0){throw "COMPILED_SELFTEST_FAILED: $case $($p.ExitCode)"}
+            $checks[$case]=$p.ExitCode
+          }
+          $out="$env:RUNNER_TEMP/build/installer"
+          $index=Get-Content "$out/artifact-index.json" -Raw|ConvertFrom-Json
+          $exe=Get-Item "$out/SOKNA-Prerequisites-Setup-1.0.25.exe"
+          if($index.version-cne'1.0.25' -or $index.file-cne$exe.Name -or $index.sha256-cne(Get-FileHash $exe).Hash.ToLowerInvariant()){throw 'INDEX_MISMATCH'}
+          if((Get-Item $app).VersionInfo.ProductVersion-cne'1.0.25' -or (Get-Item $app).VersionInfo.FileVersion-cne'1.0.25.0'){throw 'HELPER_VERSION_MISMATCH'}
+          [ordered]@{status='PASS_C18_BUILD_AND_COMPILED_SCOPED_QA_ONLY';source_commit=$env:GITHUB_SHA;installer_sha256=$index.sha256;checks=$checks;target_dependencies='NOT_QUALIFIED';native_services='NOT_RUN';download_client='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content "$out/c18-compile-receipt.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-1.0.25-C18-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/build/installer/*
+          if-no-files-found: warn

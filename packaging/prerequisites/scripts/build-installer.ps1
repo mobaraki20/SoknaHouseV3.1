@@ -14,6 +14,10 @@ New-Item -ItemType Directory -Path $publish,$installerOut -Force|Out-Null
 
 dotnet publish (Join-Path $RepoRoot 'packaging\prerequisites\setup-ui\Sokna.Prerequisites.Setup.csproj') -c Release -o $publish
 if($LASTEXITCODE -ne 0){throw 'Prerequisites Setup UI publish failed.'}
+$lockedInput=Join-Path $RepoRoot 'packaging\prerequisites\inputs\release-lock.json'
+$publishedLock=Join-Path $publish 'release-lock.json'
+if(!(Test-Path -LiteralPath $publishedLock -PathType Leaf)){throw 'Published prerequisite lock missing.'}
+if((Get-FileHash -LiteralPath $lockedInput -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $publishedLock -Algorithm SHA256).Hash){throw 'Published prerequisite lock differs from dedicated input.'}
 
 if(-not $IsccExe){
   $candidates=@("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe","$env:ProgramFiles\Inno Setup 6\ISCC.exe")
