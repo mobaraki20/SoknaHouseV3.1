@@ -100,64 +100,7 @@ try{
  if(!(Test-Path $ini)){throw 'CONFIG_MISSING'}
  $config=Get-Content $ini -Raw
  $config|Set-Content "$out/fixture-my.ini"
- if($config-notmatch"(?m)^\s*port\s*=\s*$port\s*$" -or $config-notmatch'(?m)^\s*bind-address\s*=\s*127\.0\.0\.1\s*
- $beforeOwner=Owner
- Start-Service $service;Wait-Db $client $port
- if((Query $client $port 'root' $pass 'SELECT VERSION()')-notmatch'^11\.4\.12-MariaDB'){throw 'OLD_ENGINE_VERSION'}
- $null=Query $client $port 'root' $pass "CREATE DATABASE c21; CREATE TABLE c21.ledger(id INT PRIMARY KEY,amount BIGINT NOT NULL,note VARCHAR(64)) ENGINE=InnoDB; INSERT INTO c21.ledger VALUES(1,499005,'retained'),(2,99801,'witness'); CREATE USER 'c21app'@'127.0.0.1' IDENTIFIED BY '$appPass'; GRANT SELECT,INSERT ON c21.* TO 'c21app'@'127.0.0.1';"
- $ledger=Query $client $port 'c21app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c21.ledger'
- if($ledger-cne'2:598806'){throw 'OLD_LEDGER'}
- $grants=Query $client $port 'root' $pass "SHOW GRANTS FOR 'c21app'@'127.0.0.1'"
- Stop-Owned
- $backup=Join-Path $work 'cold-backup';$oldBin=Join-Path $work 'old-binaries'
- $manifest=Copy-Verified $data $backup;$null=Copy-Verified $install $oldBin
- $manifest|Set-Content "$out/cold-backup-manifest.json" -Encoding utf8NoBOM
- $checks.cold_full_data_copy_verified=$true
- $restore=Join-Path $work 'restore-data'
- $restored=Copy-Verified $backup $restore
- if($restored-cne$manifest){throw 'RESTORE_MANIFEST_MISMATCH'}
- $rp=FreePort
- $oldServer=Exe $oldBin @('mariadbd.exe','mysqld.exe')
- $oldClient=Exe $oldBin @('mariadb.exe','mysql.exe')
- $restoreIni=Join-Path $work 'restore.ini'
- $b=$oldBin.Replace('\','/');$d=$restore.Replace('\','/')
- "[mysqld]`r`nbasedir=$b`r`ndatadir=$d`r`nport=$rp`r`nbind-address=127.0.0.1`r`nlog-error=$($work.Replace('\','/'))/restore.log`r`n"|Set-Content $restoreIni -Encoding ascii
- $rpProc=Start-Process $oldServer -ArgumentList @(('--defaults-file="'+$restoreIni+'"'),'--console') -PassThru -RedirectStandardOutput "$work/restore-stdout.log" -RedirectStandardError "$work/restore-stderr.log"
- try {
-  Wait-Db $oldClient $rp
-  if((Query $oldClient $rp 'root' $pass 'SELECT VERSION()')-notmatch'^11\.4\.12-MariaDB' -or (Query $oldClient $rp 'c21app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c21.ledger')-cne$ledger -or (Query $oldClient $rp 'root' $pass "SHOW GRANTS FOR 'c21app'@'127.0.0.1'")-cne$grants){throw 'INDEPENDENT_RESTORE_DATA_OR_ACCOUNT_MISMATCH'}
-  $checks.independent_old_engine_restore_accounts_and_rows=$true
-  $null=Query $oldClient $rp 'root' $pass 'SHUTDOWN'
-  if(!$rpProc.WaitForExit(60000)){throw 'RESTORE_SHUTDOWN_FAILED'}
- }finally{if(!$rpProc.HasExited){$rpProc.Kill();$rpProc.WaitForExit()};$rpProc.Dispose()}
- if((Tree $data)-cne$manifest -or (Tree $backup)-cne$manifest){throw 'RESTORE_MUTATED_SOURCE'}
- Install-Msi $new 'upgrade'
- $server=Exe $install @('mariadbd.exe','mysqld.exe');$client=Exe $install @('mariadb.exe','mysql.exe')
- if((Get-FileHash $ini).Hash.ToLowerInvariant()-cne$beforeIni){throw 'MSI_CONFIG_CHANGED'}
- if((ConvertTo-Json (Owner) -Compress)-cne(ConvertTo-Json $beforeOwner -Compress)){throw 'MSI_SERVICE_REGISTRATION_CHANGED'}
- $checks.msi_upgrade_preserved_service_and_ini=$true
- Start-Service $service;Wait-Db $client $port
- if((Query $client $port 'root' $pass 'SELECT VERSION()')-notmatch'^11\.4\.14-MariaDB'){throw 'TARGET_ENGINE_VERSION'}
- if((Query $client $port 'c21app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c21.ledger')-cne$ledger -or (Query $client $port 'root' $pass "SHOW GRANTS FOR 'c21app'@'127.0.0.1'")-cne$grants){throw 'UPGRADE_LEDGER_OR_ACCOUNT_CHANGED'}
- $checks.actual_minor_upgrade_and_login=$true
- Stop-Owned
- & sc.exe delete $service|Out-Null
- if($LASTEXITCODE-ne0){throw 'FIXTURE_SCM_DELETE_FAILED'}
- for($i=0;$i-lt20 -and (Get-Service $service -ErrorAction SilentlyContinue);$i++){Start-Sleep -Seconds 1}
- & $server --install $service "--defaults-file=$ini"
- if($LASTEXITCODE-ne0){throw 'REATTACH_SERVICE_FAILED'}
- $null=Owner
- Start-Service $service;Wait-Db $client $port
- if((Query $client $port 'c21app' $appPass 'SELECT CONCAT(COUNT(*),":",SUM(amount)) FROM c21.ledger')-cne$ledger -or (Query $client $port 'root' $pass "SHOW GRANTS FOR 'c21app'@'127.0.0.1'")-cne$grants -or (Get-FileHash $ini).Hash.ToLowerInvariant()-cne$beforeIni){throw 'REATTACH_DATA_OR_CONFIG_CHANGED'}
- $checks.reattach_existing_service_without_initialize=$true
- if((Tree $backup)-cne$manifest){throw 'BACKUP_CHANGED'}
- $checks.old_backup_retained=$true
- [ordered]@{status='PASS_NATIVE_MARIA_MSI_MINOR_UPGRADE_COLD_RESTORE_REATTACH_FIXTURE';source_commit=$env:GITHUB_SHA;checks=$checks;old_version='11.4.12';new_version='11.4.14';ledger=$ledger;fixture_service=$service;backup_acl_restore='NOT_RUN';actual_product_upgrade_mode='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content "$out/maria-native-receipt.json" -Encoding utf8NoBOM
-}finally{
- if(Get-Service $service -ErrorAction SilentlyContinue){try{Stop-Owned;& sc.exe delete $service|Out-Null}catch{Write-Warning 'Fixture cleanup required; disposable runner only'}}
- [ordered]@{checks=$checks;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/progress-receipt.json" -Encoding utf8NoBOM
-}
-){throw 'FIXTURE_PORT_OR_BIND_MISMATCH'}
+ if($config-notmatch"(?m)^\s*port\s*=\s*$port\s*$" -or $config-notmatch'(?m)^\s*bind-address\s*=\s*127\.0\.0\.1\s*$'){throw 'FIXTURE_PORT_OR_BIND_MISMATCH'}
  $beforeIni=(Get-FileHash $ini).Hash.ToLowerInvariant()
  $beforeOwner=Owner
  Start-Service $service;Wait-Db $client $port
