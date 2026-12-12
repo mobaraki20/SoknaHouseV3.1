@@ -208,6 +208,42 @@ internal sealed class RetainedServiceRecovery
         if(!Tree(Path.Combine(root,"Data","MariaDB")).SequenceEqual(ReadManifest(Path.Combine(Backup(root,e),"MariaDB-data.acl.json"))))
             throw new InvalidOperationException("RECOVERY_COLD_DATA_CHANGED");
     }
+    // NTFS restore needs the already-assigned Windows restore privilege to
+    // set the original owner SID, e.g. SYSTEM. Do not assign new rights or
+    // substitute the current administrator as owner. Restore previous token
+    // state synchronously, including on failure.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct RestoreLuid { public uint Low; public int High; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct RestoreTokenPrivileges { public uint Count; public RestoreLuid Luid; public uint Attributes; }
+    [System.Runtime.InteropServices.DllImport("advapi32.dll",SetLastError=true)]
+    static extern bool OpenProcessToken(IntPtr process,uint access,out Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token);
+    [System.Runtime.InteropServices.DllImport("advapi32.dll",SetLastError=true,CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool LookupPrivilegeValue(string? system,string name,out RestoreLuid luid);
+    [System.Runtime.InteropServices.DllImport("advapi32.dll",SetLastError=true)]
+    static extern bool AdjustTokenPrivileges(Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token,bool disableAll,
+        ref RestoreTokenPrivileges state,int size,out RestoreTokenPrivileges previous,out int returned);
+    static void WithRestorePrivilege(Action action)
+    {
+        using var process=Process.GetCurrentProcess();
+        if(!OpenProcessToken(process.Handle,0x28,out var token))
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(),"RECOVERY_RESTORE_TOKEN_OPEN");
+        using(token){
+            if(!LookupPrivilegeValue(null,"SeRestorePrivilege",out var luid))
+                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(),"RECOVERY_RESTORE_PRIVILEGE_LOOKUP");
+            var requested=new RestoreTokenPrivileges{Count=1,Luid=luid,Attributes=2};
+            int size=System.Runtime.InteropServices.Marshal.SizeOf<RestoreTokenPrivileges>();
+            bool adjusted=AdjustTokenPrivileges(token,false,ref requested,size,out var previous,out _);
+            int err=System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+            if(!adjusted||err!=0)throw new System.ComponentModel.Win32Exception(err,"RECOVERY_RESTORE_PRIVILEGE_UNAVAILABLE");
+            try{action();}
+            finally{
+                bool reset=AdjustTokenPrivileges(token,false,ref previous,size,out _,out _);
+                int resetError=System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                if(!reset||resetError!=0)throw new System.ComponentModel.Win32Exception(resetError,"RECOVERY_RESTORE_PRIVILEGE_RESET");
+            }
+        }
+    }
     // Restores to an independent fresh sibling only; never overwrites live
     // data, starts an engine, or makes a rollback decision.
     internal static string RestoreIndependentCopy(string root)
@@ -232,11 +268,13 @@ internal sealed class RetainedServiceRecovery
         // Apply the original owner, group and DACL top-down on the fresh
         // sibling, with the original parent inheritance context. Verify exact
         // SDDL, not merely a successful SetAccessControl return code.
+        WithRestorePrivilege(()=>{
         foreach(var row in expected){
             var to=Path.Combine(dest,row.Path);
             if(row.Size<0){var acl=new DirectorySecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new DirectoryInfo(to).SetAccessControl(acl);}
             else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new FileInfo(to).SetAccessControl(acl);}
         }
+        });
         if(!expected.SequenceEqual(Tree(dest)))throw new InvalidOperationException("RECOVERY_RESTORE_CONTENT_OR_ACL_MISMATCH");
         VerifyBackup(root,e);
         return dest;
