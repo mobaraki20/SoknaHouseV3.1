@@ -108,24 +108,51 @@ internal sealed class RetainedServiceRecovery
     {
         Physical(path);
         var acl=new DirectoryInfo(path).GetAccessControl(Sections);
-        if(!acl.AreAccessRulesProtected||acl.GetOwner(typeof(SecurityIdentifier)).Value!="S-1-5-32-544"||
+        if(!acl.AreAccessRulesProtected||acl.GetOwner(typeof(SecurityIdentifier))?.Value!="S-1-5-32-544"||
            acl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(r=>r.AccessControlType==AccessControlType.Allow&&r.IdentityReference.Value is not ("S-1-5-32-544" or "S-1-5-18")))
             throw new InvalidOperationException("RECOVERY_BACKUP_ACL_UNVERIFIED");
+    }
+    static bool SameContent(IEnumerable<Witness> a,IEnumerable<Witness> b)
+        =>a.Select(x=>(x.Path,x.Size,x.Sha256)).SequenceEqual(b.Select(x=>(x.Path,x.Size,x.Sha256)));
+    static void VerifyPrivateTree(string path)
+    {
+        foreach(var row in Tree(path)){
+            var descriptor=new RawSecurityDescriptor(row.Acl);
+            if(descriptor.DiscretionaryAcl==null||descriptor.Owner?.Value is not ("S-1-5-32-544" or "S-1-5-18")||
+               descriptor.DiscretionaryAcl.Cast<GenericAce>().Any(a=>a is QualifiedAce q&&q.AceQualifier==AceQualifier.AccessAllowed&&q.SecurityIdentifier.Value is not ("S-1-5-32-544" or "S-1-5-18")))
+                throw new InvalidOperationException("RECOVERY_BACKUP_TREE_ACL_UNVERIFIED");
+        }
     }
     static void CopyTree(string src,string dest)
     {
         var before=Tree(src);Directory.CreateDirectory(dest);
         var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"robocopy.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        // Preserve owner/group/DACL and data/timestamps. SACL is deliberately
-        // not included in the admission claim; no permission reset of source.
-        foreach(var a in new[]{src,dest,"/E","/COPY:DATSO","/DCOPY:DAT","/SECFIX","/XJ","/R:0","/W:0","/B","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
+        // Backups must not inherit the original installation's potentially
+        // broad ACL. Original owner/group/DACL are stored losslessly in a
+        // separate protected manifest. Keep backup bytes admin/SYSTEM-only.
+        foreach(var a in new[]{src,dest,"/E","/COPY:DAT","/DCOPY:DAT","/XJ","/R:0","/W:0","/B","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("RECOVERY_BACKUP_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(600000)){p.Kill(true);throw new TimeoutException("RECOVERY_BACKUP_TIMEOUT");}
         Task.WaitAll(so,se);if(p.ExitCode>=8)throw new InvalidOperationException("RECOVERY_BACKUP_COPY_FAILED_"+p.ExitCode);
-        // Root ACL is explicitly retained too (robocopy may only copy children).
-        new DirectoryInfo(dest).SetAccessControl(new DirectoryInfo(src).GetAccessControl(Sections));
-        if(!before.SequenceEqual(Tree(src))||!before.SequenceEqual(Tree(dest)))throw new InvalidOperationException("RECOVERY_BACKUP_CONTENT_OR_ACL_MISMATCH");
+        // Explicitly fix the backup root and child owner to administrators;
+        // never modify the live ACL. DACL remains protected by the private
+        // ancestor, and every copied item's effective ACL is checked below.
+        var admins=new SecurityIdentifier("S-1-5-32-544");
+        foreach(var row in Tree(dest)){
+            var f=Path.Combine(dest,row.Path);
+            if(row.Size<0){var di=new DirectoryInfo(f);var acl=di.GetAccessControl(Sections);acl.SetOwner(admins);di.SetAccessControl(acl);}
+            else{var fi=new FileInfo(f);var acl=fi.GetAccessControl(Sections);acl.SetOwner(admins);fi.SetAccessControl(acl);}
+        }
+        if(!before.SequenceEqual(Tree(src))||!SameContent(before,Tree(dest)))throw new InvalidOperationException("RECOVERY_BACKUP_CONTENT_OR_SOURCE_ACL_MISMATCH");
+        VerifyPrivateTree(dest);
+        LanAccess.WriteAtomic(dest+".acl.json",JsonSerializer.SerializeToUtf8Bytes(before));
+        var read=JsonSerializer.Deserialize<List<Witness>>(File.ReadAllBytes(dest+".acl.json"));
+        if(read==null||!before.SequenceEqual(read))throw new InvalidOperationException("RECOVERY_ACL_MANIFEST_READBACK");
+    }
+    static List<Witness> ReadManifest(string path)
+    {
+        Physical(path);return JsonSerializer.Deserialize<List<Witness>>(File.ReadAllBytes(path))??throw new InvalidDataException("RECOVERY_ACL_MANIFEST_INVALID");
     }
     internal static Entry Prepare(string root,string identity,string slot,Action proveCold)
     {
@@ -135,7 +162,7 @@ internal sealed class RetainedServiceRecovery
             VerifyBackup(root,existing);
             if(existing.Phase=="backup_ready"){
                 proveCold();
-                if(!Tree(Path.Combine(root,"Data","MariaDB")).SequenceEqual(Tree(Path.Combine(Backup(root,existing),"MariaDB-data"))))throw new InvalidOperationException("RECOVERY_COLD_DATA_CHANGED");
+                if(!Tree(Path.Combine(root,"Data","MariaDB")).SequenceEqual(ReadManifest(Path.Combine(Backup(root,existing),"MariaDB-data.acl.json"))))throw new InvalidOperationException("RECOVERY_COLD_DATA_CHANGED");
             }
             return existing;
         }
@@ -149,9 +176,17 @@ internal sealed class RetainedServiceRecovery
         // Config files can contain credentials. Restrict their copied ACL to
         // the protected parent rather than exposing originals in receipts.
         foreach(var (src,name) in new[]{(Path.Combine(root,"config.php"),"config.php"),(Path.Combine(root,"install.lock"),"install.lock"),(Path.Combine(slot,".sokna-installation.json"),"binding.json"),(Path.Combine(root,"Infrastructure","PHP","php.ini"),"php.ini"),(Path.Combine(root,"Infrastructure","infrastructure-state.json"),"infrastructure-state.json")}){
-            Physical(src);var pin=FileHash(src);File.Copy(src,Path.Combine(dest,name));if(FileHash(Path.Combine(dest,name))!=pin||FileHash(src)!=pin)throw new InvalidOperationException("RECOVERY_CONFIG_BACKUP_CHANGED");
+            Physical(src);var pin=FileHash(src);var acl=Acl(new FileInfo(src));File.Copy(src,Path.Combine(dest,name));if(FileHash(Path.Combine(dest,name))!=pin||FileHash(src)!=pin||Acl(new FileInfo(src))!=acl)throw new InvalidOperationException("RECOVERY_CONFIG_BACKUP_CHANGED");
+            LanAccess.WriteAtomic(Path.Combine(dest,name+".acl.json"),JsonSerializer.SerializeToUtf8Bytes(acl));
         }
         proveCold();
+        // Every metadata/config file is also protected. Newly created files
+        // can be owned by the elevated user rather than the Administrators group.
+        var admins=new SecurityIdentifier("S-1-5-32-544");
+        foreach(var row in Tree(dest).Where(x=>x.Size>=0)){
+            var f=new FileInfo(Path.Combine(dest,row.Path));var acl=f.GetAccessControl(Sections);acl.SetOwner(admins);f.SetAccessControl(acl);
+        }
+        VerifyPrivateTree(dest);
         var e=new Entry(Format,id,identity,Hash(JsonSerializer.SerializeToUtf8Bytes(Tree(dest))),"backup_ready");
         LanAccess.WriteAtomic(Journal(root),JsonSerializer.SerializeToUtf8Bytes(e));if(Read(root)!=e)throw new InvalidOperationException("RECOVERY_JOURNAL_READBACK");
         VerifyBackup(root,e);return e;
@@ -159,6 +194,7 @@ internal sealed class RetainedServiceRecovery
     internal static void VerifyBackup(string root,Entry e)
     {
         RequirePrivateDirectory(Base(root));RequirePrivateDirectory(Backup(root,e));
+        VerifyPrivateTree(Backup(root,e));
         if(Hash(JsonSerializer.SerializeToUtf8Bytes(Tree(Backup(root,e))))!=e.BackupHash)throw new InvalidOperationException("RECOVERY_BACKUP_CHANGED");
     }
     internal static Entry Advance(string root,Entry old,string phase)
@@ -255,7 +291,7 @@ internal sealed partial class MainForm
                 var after=PrerequisiteInspection.Inspect(root);
                 if(!after.RetainedLinkedRepair||RetainedServiceRecovery.PendingOrUnreadable(root))throw new InvalidOperationException("QA_RECOVERY_NOT_COMMITTED");
                 checks.Add("real_recovery_registered_both_services_from_cold_data");
-                checks.Add("cold_backup_hash_and_owner_group_dacl_readback");
+                checks.Add("cold_backup_hash_and_original_owner_group_dacl_manifest_readback");
                 checks.Add("actual_cafe_http_owned_listener_and_current_binding");
                 code=0;
             }catch(Exception e){error=e.GetType().Name+":"+e.Message;}
