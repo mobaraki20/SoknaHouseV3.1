@@ -99,7 +99,12 @@ require $web.'/bootstrap.php';require_once $web.'/src/Setup/BrowserSetupService.
 $db=['host'=>'127.0.0.1','port'=>'3306','name'=>'c22_cafe','user'=>'root','pass'=>'C22-Disposable-Only-Database-32'];
 for($n=0;$n<30;$n++){try{$p=new PDO('mysql:host=127.0.0.1;port=3306','root',$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);break;}catch(Throwable){sleep(1);}}
 if(!isset($p))throw new RuntimeException('fixture database not ready');
-if(array_diff($p->query('SHOW DATABASES')->fetchAll(PDO::FETCH_COLUMN),['information_schema','mysql','performance_schema','sys']))throw new RuntimeException('unexpected database');
+$actual=$p->query('SELECT @@datadir d,@@port p,VERSION() v')->fetch(PDO::FETCH_ASSOC);
+if(strcasecmp((string)realpath($actual['d']),(string)realpath($r.'/Data/MariaDB'))!==0||(int)$actual['p']!==3306||!str_starts_with($actual['v'],'11.4.14-MariaDB'))throw new RuntimeException('fixture database identity mismatch');
+$schemas=$p->query('SHOW DATABASES')->fetchAll(PDO::FETCH_COLUMN);
+// Windows vendor initialization may include its empty test database. It
+// remains untouched; any user schema or table in test is rejected.
+if(array_diff($schemas,['information_schema','mysql','performance_schema','sys','test'])||(int)$p->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='test'")->fetchColumn()!==0)throw new RuntimeException('unexpected database: '.implode(',',$schemas));
 $s=new \Sokna\Local\Setup\BrowserSetupService($r,$web);
 $result=$s->installNew(['data_dir'=>$r.'/Data/Application','db'=>$db,'create_database'=>true,'admin_user'=>'c22-admin','admin_password'=>'synthetic-qa-admin-only','cafe_name'=>'QA C22','table_count'=>2]);
 if(!($result['success']??false))throw new RuntimeException('real setup failed');
