@@ -238,6 +238,7 @@ internal static class Program
         if (args.Length==5 && args[0]=="--self-test-apache-scm" && int.TryParse(args[3],out int testPort))return ApacheScm.NativeTest(args[1],args[2],testPort,args[4]);
         ApplicationConfiguration.Initialize();
         if(args.Length==2&&args[0]=="--layout-self-test")return PrerequisiteVisualQa.Run(args[1]);
+        if(args.Length==3&&args[0]=="--self-test-retained-web-native")return MainForm.NativeRetainedRepairQa(args[1],args[2]);
         // One helper per machine; no concurrent writers to the shared cache.
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "PrerequisiteCache");
         Directory.CreateDirectory(cache);
@@ -984,6 +985,7 @@ internal sealed partial class MainForm : Form
                 await RepairRetainedLinkedWebAsync(plan, token);
                 return;
             }
+            RetainedRepairJournal.RequireNoPending(InfraPath());
             await StageRequiredArtifactsAsync(token);
             // Hold the existing Maintenance mutation lease through the entire operation.
             using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
@@ -993,6 +995,7 @@ internal sealed partial class MainForm : Form
             var stagedPlan = PrerequisiteInspection.Inspect(RootPath());
             if (!PrerequisiteInspection.ReplacementPlanUnchanged(plan, stagedPlan))
                 throw new InvalidOperationException("INFRASTRUCTURE_PLAN_CHANGED_AFTER_STAGING");
+            RetainedRepairJournal.RequireNoPending(InfraPath());
             AssertRequiredArtifactsStaged();
             _progressText.Text = "شروع عملیات...";
             PreparePersistentLayout(mode);
@@ -1046,7 +1049,7 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    private async Task RepairRetainedLinkedWebAsync(InstallObservation plan, CancellationToken token)
+    private async Task RepairRetainedLinkedWebAsync(InstallObservation plan, CancellationToken token, bool showNotice = true)
     {
         using var machineLease = PrerequisiteMutationScope.Acquire("prerequisites-retained-web-repair");
         using var lanGuard = LanAccess.Lock(InfraPath());
@@ -1096,48 +1099,140 @@ internal sealed partial class MainForm : Form
         var iniBytes = File.ReadAllBytes(ini);
         var phpIniBytes = File.ReadAllBytes(phpIni);
         var versionBytes = File.ReadAllBytes(Path.Combine(now.ResolvedWebRoot!, "VERSION.txt"));
+        var apacheFiles = ApacheLanFiles.Read(conf);
+        if (!apacheFiles.MatchesPolicy(savedLan) || apacheFiles.Port != ApachePort())
+            throw new InvalidOperationException("RETAINED_WEB_APACHE_POLICY_MISMATCH");
+        var identity = RetainedRepairIdentity(now, apacheFiles);
+        LanAccess.VerifyServiceOwner(httpd, conf);
         var syntax = RunProcess(httpd, $"-t -f \"{conf}\"", "-t (retained config)", allowFailure: true);
         var modules = RunProcess(httpd, $"-M -f \"{conf}\"", "-M (retained config)", allowFailure: true);
         if (syntax.ExitCode != 0 || modules.ExitCode != 0 ||
             !Regex.IsMatch(modules.Output + "\n" + modules.Error, @"\brewrite_module\s+\(shared\)") ||
             !Regex.IsMatch(modules.Output + "\n" + modules.Error, @"\bphp_module\s+\(shared\)"))
             throw new InvalidOperationException("RETAINED_WEB_APACHE_PREFLIGHT_FAILED");
-        var prior = ServiceStatus("SoknaApache");
-        if (prior is not ("RUNNING" or "STOPPED")) throw new InvalidOperationException("RETAINED_WEB_APACHE_STATE_UNSTABLE");
-        bool starting = prior == "STOPPED";
-        if (starting && !LocalEndpointPortPolicy.CanBindLoopback(ApachePort(), out _))
-            throw new InvalidOperationException("RETAINED_WEB_PORT_OCCUPIED");
+        using var scm = new ApacheScm("SoknaApache", e => Log("Apache SCM: " + e.Action + " state=" + e.State));
+        var prior = scm.Read();
+        if (prior.State is not (ApacheScm.Running or ApacheScm.Stopped))
+            throw new InvalidOperationException("RETAINED_WEB_APACHE_STATE_UNSTABLE");
+        bool starting = prior.State == ApacheScm.Stopped;
+        if (starting) scm.ProveStopped(httpd, ApachePort());
         token.ThrowIfCancellationRequested();
+        var journal = RetainedRepairJournal.Open(InfraPath(), identity);
+        if (starting && journal == null) journal = RetainedRepairJournal.Begin(InfraPath(), identity);
+        bool startAttempted = false;
         try
         {
             if (starting)
             {
-                RunProcess("sc.exe", "start SoknaApache", "start SoknaApache", allowFailure: true);
-                if (!WaitForPort(ApachePort(), TimeSpan.FromSeconds(30)) ||
-                    ServiceStatus("SoknaApache") != "RUNNING")
-                    throw new InvalidOperationException("RETAINED_WEB_APACHE_START_FAILED");
+                // Durable intent precedes the only service mutation.
+                startAttempted = true;
+                scm.Start();
             }
             await ValidateHealthAsync(token);
+            await RetainedWebHealth.VerifyAsync(scm, "SoknaApache", httpd, ApachePort(), savedLan.Enabled, now.Web.WebVersion!, token);
             var after = PrerequisiteInspection.Inspect(RootPath());
             if (!after.RetainedLinkedRepair || !PrerequisiteInspection.Same(after.ResolvedWebRoot, now.ResolvedWebRoot) ||
                 after.Web.WebVersion != now.Web.WebVersion || after.ActualPort != now.ActualPort ||
                 after.Wildcard != now.Wildcard || after.LanEnabled != now.LanEnabled ||
                 after.LanNetwork != now.LanNetwork || after.Apache != now.Apache || after.Maria != now.Maria ||
+                !apacheFiles.MatchesDisk() || RetainedRepairIdentity(after, apacheFiles) != identity ||
                 !configBytes.SequenceEqual(File.ReadAllBytes(conf)) || !iniBytes.SequenceEqual(File.ReadAllBytes(ini)) ||
                 !phpIniBytes.SequenceEqual(File.ReadAllBytes(phpIni)) ||
                 !versionBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(now.ResolvedWebRoot!, "VERSION.txt"))))
                 throw new InvalidOperationException("RETAINED_WEB_READBACK_MISMATCH");
+            journal?.Finish("committed");
         }
         catch
         {
-            // The only permitted mutation was starting an existing Apache.
-            // Return it to the original stopped state if validation failed.
-            if (starting && ServiceStatus("SoknaApache") != "STOPPED") StopApacheForMaintenance();
+            // Do not stop a service owned by a different installation, or
+            // one that was already running when this invocation began.
+            if (startAttempted)
+            {
+                var check = PrerequisiteInspection.Inspect(RootPath());
+                if (check.RetainedLinkedRepair && apacheFiles.MatchesDisk() &&
+                    RetainedRepairIdentity(check, apacheFiles) == identity)
+                {
+                    scm.Stop();
+                    scm.ProveStopped(httpd, ApachePort());
+                    journal?.Finish("rolled_back");
+                }
+            }
             throw;
         }
         SetProgress(100, "بررسی و تعمیر محدود سرویس موجود موفق بود؛ هیچ فایل یا داده‌ای جایگزین نشد.");
         _lastResult = "تعمیر محدود پیوند معتبر Web؛ تنظیمات و نسخه فعال حفظ شدند. ارتقای باینری و بازیابی کامل مستقل‌اند.";
-        ShowNotice("تعمیر محدود انجام شد", _lastResult, false);
+        if (showNotice) ShowNotice("تعمیر محدود انجام شد", _lastResult, false);
+    }
+
+    private static string RetainedRepairIdentity(InstallObservation x, ApacheLanFiles config)
+    {
+        string root = x.SelectedRoot;
+        string slot = x.ResolvedWebRoot ?? throw new InvalidOperationException("RETAINED_WEB_SLOT_REQUIRED");
+        string HashFile(string path)
+        {
+            if (PrerequisiteInspection.IsReparsePath(path) || !File.Exists(path))
+                throw new InvalidOperationException("RETAINED_WEB_IDENTITY_FILE_UNVERIFIED");
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+        var paths = new[] { Path.Combine(root,"config.php"), Path.Combine(root,"install.lock"),
+            Path.Combine(slot,"VERSION.txt"), Path.Combine(slot,".sokna-installation.json"),
+            Path.Combine(root,"Infrastructure","infrastructure-state.json"),
+            Path.Combine(root,"Infrastructure","PHP","php.exe"), Path.Combine(root,"Infrastructure","PHP","php.ini"),
+            x.Apache.Executable!, x.Maria.Executable!, x.Maria.Config! };
+        var lan = LanAccess.StatePath(Path.Combine(root,"Infrastructure"));
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
+            x.SelectedRoot, x.ResolvedWebRoot, x.Apache, x.Maria, x.ActualPort, x.Wildcard, x.LanEnabled, x.LanNetwork,
+            config = config.Fingerprint(), files = paths.Select(f => new {path=f,hash=HashFile(f)}).ToArray(),
+            lan = File.Exists(lan) ? HashFile(lan) : "absent"
+        })));
+    }
+
+    // Only the disposable GitHub runner can exercise the actual MainForm
+    // repair path without an interactive confirmation. No test hooks in the
+    // production mutation routine, and no authorization for a real host.
+    internal static int NativeRetainedRepairQa(string root, string receipt)
+    {
+        var temp = Environment.GetEnvironmentVariable("RUNNER_TEMP");
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
+            string.IsNullOrWhiteSpace(temp) || !PrerequisiteInspection.Same(root,Path.Combine(temp,"c22-retained-app")) ||
+            !PrerequisiteInspection.Same(receipt,Path.Combine(temp,"c22-retained-receipt.json"))) return 96;
+        using var form = new MainForm(visualTest:true);
+        int result = 97;
+        form.Shown += async (_,_) => {
+            var checks = new List<string>();
+            string? error = null;
+            try
+            {
+                form._root.Text = root;
+                var before = PrerequisiteInspection.Inspect(root);
+                if (!before.RetainedLinkedRepair || before.ActualPort is not int port) throw new InvalidOperationException("QA_ADMISSION:" + before.Reason);
+                form._apachePort.Value = port;
+                if (form.ServiceStatus("SoknaApache")!="STOPPED") throw new InvalidOperationException("QA_EXPECT_STOPPED");
+                await form.RepairRetainedLinkedWebAsync(before,CancellationToken.None,false);
+                checks.Add("actual_repair_started_owned_apache_and_verified_app");
+                var after = PrerequisiteInspection.Inspect(root);
+                if (!PrerequisiteInspection.Same(before.ResolvedWebRoot,after.ResolvedWebRoot)) throw new InvalidOperationException("QA_POINTER_CHANGED");
+                var snapshot = ApacheLanFiles.Read(after.Apache.Config!);
+                var identity = RetainedRepairIdentity(after,snapshot);
+                // Simulate process interruption after durable intent and start.
+                // This writes only the disposable fixture's journal.
+                var pending = RetainedRepairJournal.Begin(form.InfraPath(),identity);
+                await form.RepairRetainedLinkedWebAsync(after,CancellationToken.None,false);
+                if (RetainedRepairJournal.Open(form.InfraPath(),identity)!=null) throw new InvalidOperationException("QA_PENDING_NOT_RESOLVED");
+                checks.Add("resume_pending_start_with_verified_running_app");
+                checks.Add("web_pointer_and_config_identity_preserved");
+                result=0;
+            }
+            catch(Exception e){error=e.GetType().Name+":"+e.Message;}
+            finally{
+                File.WriteAllText(receipt,JsonSerializer.Serialize(new{status=result==0?"PASS_ACTUAL_RETAINED_WEB_REPAIR":"FAIL",checks,error,production_authorized=false,scope="START_ONLY_REPAIR_NO_ENGINE_UPGRADE"}));
+                form.Close();
+            }
+        };
+        Application.Run(form);
+        return result;
     }
 
     private IEnumerable<string> RequiredReplacementArtifacts()

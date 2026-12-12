@@ -324,6 +324,9 @@ internal sealed class ApacheLanFiles
         block.Append("<LocationMatch \"(?i)^/(?:setup|internal|lan-staff)(?:/|$)\">\r\n    AuthMerging And\r\n    Require ip 127.0.0.1 ::1\r\n</LocationMatch>\r\n");
         return block.Append("# END SOKNA LAN ACCESS\r\n").ToString();
     }
+    internal string Fingerprint() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
+        MainPath, ChildPath, vendorPath, mainBytes, childBytes, vendorBytes
+    })));
     internal bool MatchesDisk()
     {
         try{
