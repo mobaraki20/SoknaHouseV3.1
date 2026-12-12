@@ -6,8 +6,10 @@ $r=Join-Path $env:RUNNER_TEMP 'c22-retained-app'
 $helper=Join-Path $env:RUNNER_TEMP 'c22-retained-helper'
 New-Item $r -ItemType Directory|Out-Null
 $checks=[ordered]@{}
-function H($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
-function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (H $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
+dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -o $helper -p:WarningsAsErrors=CS8603
+ if($LASTEXITCODE-ne0){throw 'HELPER_COMPILE'}
+function HashFile($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (HashFile $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
 function Fetch($path,$size,$hash,$url){if(!(Test-Path $path)){& curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $path $url;if($LASTEXITCODE-ne0){throw 'UPSTREAM_INPUT_FAILED'}};Pin $path $size $hash}
 $phpzip=Join-Path $env:RUNNER_TEMP 'php-8.5.13-Win32-vs17-x64.zip'
 $maria=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.14-winx64.msi'
@@ -18,7 +20,7 @@ Fetch $maria 88903680 'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce24
 Pin $apache 14809387 '12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2'
 if((Get-AuthenticodeSignature $maria).Status-ne'Valid'){throw 'MSI_SIGNATURE'}
 $qa=(Resolve-Path 'cafe-input/LOCAL-231HK-C07-UPDATE-QA-NOT-INSTALL.zip').Path
-if((H $qa)-cne'62dcfce9f79080acfb9fafe4906c211e42fbd38c1f86f477cacf3d89eb699c3b'){throw 'CAFE_OUTER_PIN'}
+if((HashFile $qa)-cne'62dcfce9f79080acfb9fafe4906c211e42fbd38c1f86f477cacf3d89eb699c3b'){throw 'CAFE_OUTER_PIN'}
 $env:C22_HK_ZIP=$qa;$env:C22_ROOT=$r
 @'
 import os,pathlib,zipfile,io,hashlib
@@ -41,7 +43,7 @@ $phps=$php.Replace('\','/');$aps=$ap.Replace('\','/');$web="$r/Web/public".Repla
 $port=18080
 if(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue){throw 'EXISTING_APACHE_LISTENER_REFUSED'}
 # Actual PHP app uses GD in setup and all historically required extensions.
-@('extension_dir = "'+$phps+'/ext"','extension=php_pdo_mysql.dll','extension=php_mysqli.dll','extension=php_fileinfo.dll','extension=php_openssl.dll','extension=php_sodium.dll','extension=php_mbstring.dll','extension=php_zip.dll','extension=php_gd.dll','extension=php_curl.dll','memory_limit=512M','max_execution_time=600','date.timezone=Asia/Tehran')|Set-Content "$php/php.ini" -Encoding ascii
+@(('extension_dir = "'+$phps+'/ext"'),'extension=php_pdo_mysql.dll','extension=php_mysqli.dll','extension=php_fileinfo.dll','extension=php_openssl.dll','extension=php_sodium.dll','extension=php_mbstring.dll','extension=php_zip.dll','extension=php_gd.dll','extension=php_curl.dll','memory_limit=512M','max_execution_time=600','date.timezone=Asia/Tehran')|Set-Content "$php/php.ini" -Encoding ascii
 $env:PATH="$php;$env:PATH"
 $conf="$ap/conf/httpd.conf";$httpd="$ap/bin/httpd.exe"
 @"
@@ -104,19 +106,18 @@ echo "PASS actual Cafe setup on target profile\n";
  & $httpd -k install -n SoknaApache -f $conf
  if($LASTEXITCODE-ne0 -or !(Get-Service SoknaApache -ErrorAction SilentlyContinue)){throw 'FIXTURE_APACHE_REGISTER'}
  if((Get-Service SoknaApache).Status-ne'Stopped'){Stop-Service SoknaApache}
- dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -o $helper -p:WarningsAsErrors=CS8603
- if($LASTEXITCODE-ne0){throw 'HELPER_COMPILE'}
+
  # Only the disposable build output's lock is overlaid, not repository pins.
  $lock=Get-Content "$helper/release-lock.json" -Raw|ConvertFrom-Json
  $a=$lock.artifacts|Where-Object dependency -eq apache;$a.version='2.4.72-261209-vs18-x64';$a.filename='httpd-2.4.72-261209-Win64-VS18.zip';$a.sha256='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';$a.size=14809387
  $a=$lock.artifacts|Where-Object dependency -eq php;$a.version='8.5.13';$a.filename='php-8.5.13-Win32-vs17-x64.zip';$a.sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';$a.size=36539776
  $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
  $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8NoBOM
- $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/infrastructure-state.json")){$before[$f]=H $f}
+ $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/infrastructure-state.json")){$before[$f]=HashFile $f}
  $receipt="$env:RUNNER_TEMP/c22-retained-receipt.json"
  $process=Start-Process "$helper/SoknaPrerequisitesSetup.exe" -ArgumentList @('--self-test-retained-web-native',('"'+$r+'"'),('"'+$receipt+'"')) -PassThru -Wait
  if($process.ExitCode-ne0){if(Test-Path $receipt){Get-Content $receipt};throw 'ACTUAL_RETAINED_REPAIR_FAILED'}
- foreach($f in $before.Keys){if((H $f)-cne$before[$f]){throw 'CONFIG_CHANGED'}}
+ foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw 'CONFIG_CHANGED'}}
  if((Get-Item "$r/Web").Target-ne$slot){throw 'POINTER_CHANGED'}
  $checks.actual_retained_repair=$true;$checks.config_and_pointer_preserved=$true
  [ordered]@{status='PASS_ACTUAL_RETAINED_APP_QA';checks=$checks;target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false;upgrade_mode='NOT_RUN';maintenance_registered_scope='NOT_RUN'}|ConvertTo-Json -Depth 4|Set-Content "$env:RUNNER_TEMP/c22-retained-proof.json"
