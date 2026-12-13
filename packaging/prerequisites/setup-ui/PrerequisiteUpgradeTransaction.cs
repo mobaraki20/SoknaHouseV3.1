@@ -260,7 +260,7 @@ internal static class PrerequisiteUpgradeTransaction
             first = Advance(root, first, "rolled_back");
             if (Read(root)?.Phase != "rolled_back" || PendingOrUnreadable(root)) return 103;
 
-            var second = Begin(root, identity, "8.5.13", "2.4.72", "11.4.14", true, true, null, null);
+            var second = Begin(root, identity, "8.2.34", "2.4.71", "11.4.12", "8.5.13", "2.4.72", "11.4.14", true, true, null, null);
             second = Advance(root, second, "services_stop_intent");
             second = Advance(root, second, "services_stopped");
             second = Advance(root, second, "backup_ready", new string('B', 64));
@@ -277,6 +277,21 @@ internal static class PrerequisiteUpgradeTransaction
             second = Advance(root, second, "services_started");
             second = Advance(root, second, "committed");
             if (Read(root)?.Phase != "committed" || PendingOrUnreadable(root)) return 106;
+
+            var third=Begin(root,identity,"8.2.34","2.4.71","11.4.14","8.5.13","2.4.72","11.4.14",true,true,null,null);
+            third=Advance(root,third,"services_stop_intent");
+            third=Advance(root,third,"services_stopped");
+            third=Advance(root,third,"backup_ready",new string('C',64));
+            third=Advance(root,third,"php_swap_intent");
+            third=Advance(root,third,"php_swapped");
+            third=Advance(root,third,"apache_swap_intent");
+            third=Advance(root,third,"apache_swapped");
+            third=Advance(root,third,"database_not_required");
+            third=Advance(root,third,"services_start_intent");
+            third=Advance(root,third,"services_started");
+            if(!CanRollback(third)||IsForwardOnly(third))return 108;
+            third=Advance(root,third,"rollback_intent");
+            third=Advance(root,third,"rolled_back");
 
             File.WriteAllText(JournalPath(root), "{}");
             try { Read(root); return 107; }
