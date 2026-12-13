@@ -1088,11 +1088,35 @@ jobs:
     name: Prerequisites durable upgrade journal and database forward-boundary QA
     if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]')
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch immutable Apache and Cafe Web QA inputs
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          path: apache-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch exact Cafe 231HK disposable fixture
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48981804017
+          name: LOCAL-231HK-C07-UPDATE-QA-NOT-INSTALL
+          path: cafe-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore pinned MariaDB input cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sokna-maria-exact-inputs
+          key: sokna-maria-exact-inputs-11.4.12-11.4.14-c29-4d92fb5f-a5ce9558
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -1117,7 +1141,13 @@ jobs:
               throw "C29_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"
             }
           }
-          [ordered]@{status='PASS_DURABLE_JOURNAL_COLD_SNAPSHOT_ACL_RESTORE_AND_AUTHENTICODE';source_commit=$env:GITHUB_SHA;rollback_before_database_forward_intent=$true;forward_resume_after_database_forward_intent=true;cold_snapshot_restore=true;acl_restore=true;mariadb_authenticode_required=true;actual_vendor_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json" -Encoding utf8NoBOM
+          [ordered]@{status='PASS_DURABLE_JOURNAL_COLD_SNAPSHOT_ACL_RESTORE_AND_AUTHENTICODE';source_commit=$env:GITHUB_SHA;rollback_before_database_forward_intent=$true;forward_resume_after_database_forward_intent=$true;cold_snapshot_restore=$true;acl_restore=$true;mariadb_authenticode_required=$true;actual_vendor_upgrade='PENDING_NATIVE_TRANSACTION_QA';production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json" -Encoding utf8NoBOM
+      - name: Run real disposable Cafe prerequisite transaction
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1
+          if($LASTEXITCODE-ne0){throw 'C29_NATIVE_TRANSACTION_QA_FAILED'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1125,4 +1155,9 @@ jobs:
           path: |
             ${{ runner.temp }}/prerequisites-c29/SoknaPrerequisitesSetup.exe
             ${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json
+            ${{ runner.temp }}/prerequisites-c29/c29-preboundary-rollback.json
+            ${{ runner.temp }}/prerequisites-c29/c29-forward-resume.json
+            ${{ runner.temp }}/prerequisites-c29/c29-native-transaction-receipt.json
+            ${{ runner.temp }}/prerequisites-c29/*.error
+            ${{ runner.temp }}/c29-native-transaction-proof.json
           if-no-files-found: warn
