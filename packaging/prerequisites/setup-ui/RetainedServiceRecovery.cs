@@ -46,7 +46,7 @@ internal sealed class RetainedServiceRecovery
             if(x.LayoutIssues.Any(v=>v is not ("reparse_web" or "apache_managed_include_layout"))||
                x.WebResolutionDetail!="production_sibling_slot"||x.ResolvedWebRoot==null||!x.Web.BindingCurrent||!x.OriginMatches||
                x.StateStatus!="matches"||x.DataStatus!="present"||x.ActualPort==null||x.ActualPort!=x.SavedPort||
-               x.LanEnabled!=false||x.Wildcard!=false)return false;
+               x.LanEnabled==null||x.Wildcard!=x.LanEnabled)return false;
             var root=x.SelectedRoot;
             var conf=Path.Combine(root,"Infrastructure","Apache","conf","httpd.conf");
             var ini=Path.Combine(root,"Data","MariaDB","my.ini");
@@ -58,7 +58,8 @@ internal sealed class RetainedServiceRecovery
                 if(!File.Exists(file)||PrerequisiteInspection.IsReparsePath(file))return false;
             }
             var a=ApacheLanFiles.Read(conf);
-            return !a.Enabled&&a.MatchesPolicy(LanPolicy.Off)&&a.Port==x.ActualPort&&
+            var policy=LanAccess.Load(Path.Combine(root,"Infrastructure"));
+            return a.MatchesPolicy(policy)&&a.Port==x.ActualPort&&
                 PrerequisiteInspection.Same(a.DocumentRoot,x.DocumentRoot)&&
                 PrerequisiteInspection.Same(x.ActualData,Path.Combine(root,"Data","MariaDB"));
         }catch{return false;}
@@ -182,6 +183,13 @@ internal sealed class RetainedServiceRecovery
         foreach(var (src,name) in new[]{(Path.Combine(root,"config.php"),"config.php"),(Path.Combine(root,"install.lock"),"install.lock"),(Path.Combine(slot,".sokna-installation.json"),"binding.json"),(Path.Combine(root,"Infrastructure","PHP","php.ini"),"php.ini"),(Path.Combine(root,"Infrastructure","infrastructure-state.json"),"infrastructure-state.json")}){
             Physical(src);var pin=FileHash(src);var acl=Acl(new FileInfo(src));File.Copy(src,Path.Combine(dest,name));if(FileHash(Path.Combine(dest,name))!=pin||FileHash(src)!=pin||Acl(new FileInfo(src))!=acl)throw new InvalidOperationException("RECOVERY_CONFIG_BACKUP_CHANGED");
             LanAccess.WriteAtomic(Path.Combine(dest,name+".acl.json"),JsonSerializer.SerializeToUtf8Bytes(acl));
+        }
+        var lanPath=LanAccess.StatePath(Path.Combine(root,"Infrastructure"));
+        if(File.Exists(lanPath)){
+            Physical(lanPath);var pin=FileHash(lanPath);var acl=Acl(new FileInfo(lanPath));
+            File.Copy(lanPath,Path.Combine(dest,"lan-access-v1.json"));
+            if(FileHash(Path.Combine(dest,"lan-access-v1.json"))!=pin||FileHash(lanPath)!=pin||Acl(new FileInfo(lanPath))!=acl)throw new InvalidOperationException("RECOVERY_LAN_BACKUP_CHANGED");
+            LanAccess.WriteAtomic(Path.Combine(dest,"lan-access-v1.json.acl.json"),JsonSerializer.SerializeToUtf8Bytes(acl));
         }
         proveCold();
         // Every metadata/config file is also protected. Newly created files
@@ -348,7 +356,8 @@ internal sealed partial class MainForm
         RetainedServiceRecovery.VerifyMariaConfig(ini,MariaPath(),DataPath());
         MariaBindPolicy.VerifyDefaults(server,ini);
         var config=ApacheLanFiles.Read(conf);
-        if(!config.MatchesPolicy(LanPolicy.Off)||config.Port!=ApachePort())throw new InvalidOperationException("RECOVERY_LAN_UNSUPPORTED");
+        var policy=LanAccess.Load(InfraPath());
+        if(!config.MatchesPolicy(policy)||config.Port!=ApachePort())throw new InvalidOperationException("RECOVERY_LAN_POLICY_MISMATCH");
         ValidateApacheCandidate(exe,config);
         // Hash the stable installation identity, not current SCM status or
         // database bytes which may legitimately change after start intent.
@@ -380,6 +389,19 @@ internal sealed partial class MainForm
         CheckOwner();
         using var dbScm=new ApacheScm("SoknaMariaDB",_=>{});
         using var webScm=new ApacheScm("SoknaApache",_=>{});
+        // Restore only the owned LAN rules while the wildcard listener is stopped.
+        // Forward resume with a running listener verifies without removing rules.
+        void VerifyLan(){if(policy.Enabled)LanAccess.Firewall(exe,ApachePort(),policy,verifyOnly:true);}
+        if(policy.Enabled){
+            CheckOwner();
+            if(webScm.Read().State==ApacheScm.Running){
+                try{VerifyLan();}catch{webScm.Stop();webScm.ProveStopped(exe,ApachePort());throw;}
+            }else{
+                webScm.ProveStopped(exe,ApachePort());
+                LanAccess.Firewall(exe,ApachePort(),policy);
+                VerifyLan();
+            }
+        }
         if(journal.Phase=="backup_ready"){
             Cold();RetainedServiceRecovery.VerifyColdData(root,journal);token.ThrowIfCancellationRequested();
             journal=RetainedServiceRecovery.Advance(root,journal,"database_start_intent");
@@ -388,9 +410,16 @@ internal sealed partial class MainForm
         // files or downgrade automatically, including after process death.
         dbScm.Start();VerifyMariaLoopback();
         afterDatabaseStartQa?.Invoke();
+        VerifyLan();
         webScm.Start();
-        await ValidateHealthAsync(token);
-        await RetainedWebHealth.VerifyAsync(webScm,"SoknaApache",exe,ApachePort(),false,x.Web.WebVersion!,token);
+        try{
+            await ValidateHealthAsync(token);
+            await RetainedWebHealth.VerifyAsync(webScm,"SoknaApache",exe,ApachePort(),policy.Enabled,x.Web.WebVersion!,token);
+            VerifyLan();
+        }catch{
+            if(policy.Enabled){CheckOwner();webScm.Stop();webScm.ProveStopped(exe,ApachePort());}
+            throw;
+        }
         CheckOwner();RetainedServiceRecovery.VerifyBackup(root,journal);
         RetainedServiceRecovery.Advance(root,journal,"committed");
         SetProgress(100,"بازیابی سرویس‌ها با حفظ داده و تنظیمات کامل شد.");
@@ -405,12 +434,19 @@ internal sealed partial class MainForm
            !PrerequisiteInspection.Same(receipt,Path.Combine(temp,"c23-recovery-receipt.json")))return 96;
         using var form=new MainForm(visualTest:true);int code=97;
         form.Shown+=async(_,_)=>{
-            var checks=new List<string>();string? error=null;string? independentCopy=null;
+            var checks=new List<string>();string? error=null;string? independentCopy=null;bool lan=false;
             try{
                 form._root.Text=root;
                 var before=PrerequisiteInspection.Inspect(root);
                 if(!before.RetainedServiceRecovery||before.ActualPort is not int port)throw new InvalidOperationException("QA_RECOVERY_ADMISSION:"+before.Reason);
                 form._apachePort.Value=port;
+                lan=before.LanEnabled==true;
+                if(lan&&Environment.GetEnvironmentVariable("SOKNA_RECOVERY_EXPECT_LEASE_CONFLICT")=="1"){
+                    try{await form.RecoverRetainedServicesAsync(before,CancellationToken.None,false);throw new InvalidOperationException("QA_LEASE_CONFLICT_NOT_OBSERVED");}
+                    catch(InvalidOperationException ex)when(ex.Message==Sokna.Maintenance.Core.MachineMutationLease.ConflictCode){
+                        checks.Add("registered_maintenance_lease_refused_before_mutation");code=0;return;
+                    }
+                }
                 try{
                     await form.RecoverRetainedServicesAsync(before,CancellationToken.None,false,()=>throw new InvalidOperationException("QA_INTERRUPTED_AFTER_DATABASE_START"));
                     throw new InvalidOperationException("QA_INTERRUPT_NOT_OBSERVED");
@@ -432,7 +468,7 @@ internal sealed partial class MainForm
                 checks.Add("independent_copy_original_owner_group_dacl_and_bytes_verified");
                 code=0;
             }catch(Exception e){error=e.GetType().Name+":"+e.Message;}
-            finally{File.WriteAllText(receipt,JsonSerializer.Serialize(new{status=code==0?"PASS_RETAINED_SERVICE_RECOVERY":"FAIL",checks,error,scope="SAME_PROFILE_LOOPBACK_ONLY",production_authorized=false,upgrade="NOT_RUN",independent_copy=independentCopy,independent_engine_restore="RUN_BY_HARNESS",maintenance_registered="NOT_RUN"}));form.Close();}
+            finally{File.WriteAllText(receipt,JsonSerializer.Serialize(new{status=code==0?"PASS_RETAINED_SERVICE_RECOVERY":"FAIL",checks,error,scope=lan?"SAME_PROFILE_LAN":"SAME_PROFILE_LOOPBACK_ONLY",production_authorized=false,upgrade="NOT_RUN",independent_copy=independentCopy,independent_engine_restore="RUN_BY_HARNESS",maintenance_registered="NOT_RUN"}));form.Close();}
         };
         Application.Run(form);return code;
     }

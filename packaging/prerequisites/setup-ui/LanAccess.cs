@@ -257,7 +257,7 @@ internal static class LanAccess
         => SupportedProfile(name) && (enabled=="False" || (enabled=="True" && inboundDefault=="Block" &&
             (localRules is "True" or "NotConfigured") && (inboundRules is "True" or "NotConfigured")));
 
-    internal static void Firewall(string httpd, int port, LanPolicy policy)
+    internal static void Firewall(string httpd, int port, LanPolicy policy, bool verifyOnly = false)
     {
         policy = Validate(policy);
         if (port < 1024 || port > 65535 || port == 3306) throw new InvalidOperationException("پورت شبکه معتبر نیست.");
@@ -273,6 +273,7 @@ internal static class LanAccess
         env["SOKNA_LAN_HTTPD"] = httpd;
         env["SOKNA_LAN_PORT"] = port.ToString();
         env["SOKNA_LAN_ENABLE"] = policy.Enabled ? "1" : "0";
+        env["SOKNA_LAN_VERIFY_ONLY"] = verifyOnly ? "1" : "0";
         env["SOKNA_LAN_NETWORK"] = policy.Network;
         env["SOKNA_LAN_PROFILE"] = policy.Profile ?? "Private";
         env["SOKNA_LAN_IPS"] = string.Join(",", policy.Enabled ? Addresses(policy.Network) : Array.Empty<string>());
@@ -316,17 +317,20 @@ foreach($name in $names){
   $old=Get-NetFirewallRule -PolicyStore PersistentStore -Name $name -ErrorAction SilentlyContinue
   if($old -and $old.Group -ne $group){throw 'Firewall rule name belongs to another owner.'}
 }
+if($env:SOKNA_LAN_VERIFY_ONLY-ne'1'){
 foreach($name in $names){
   Get-NetFirewallRule -PolicyStore PersistentStore -Name $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
-}
+}}
 if($enable){
   $base=@{PolicyStore='PersistentStore';Group=$group;Direction='Inbound';Enabled='True';Program=$env:SOKNA_LAN_HTTPD;Protocol='TCP';LocalPort=[int]$env:SOKNA_LAN_PORT}
   $outside=$env:SOKNA_LAN_OUTSIDE.Split(',')
   $nonloop=$env:SOKNA_LAN_NONLOOPBACK.Split(',')
+  if($env:SOKNA_LAN_VERIFY_ONLY-ne'1'){
   New-NetFirewallRule @base -Name $names[0] -DisplayName $names[0] -Action Block -Profile Any -RemoteAddress $outside|Out-Null
   New-NetFirewallRule @base -Name $names[1] -DisplayName $names[1] -Action Block -Profile Any -LocalAddress $outside|Out-Null
   New-NetFirewallRule @base -Name $names[2] -DisplayName $names[2] -Action Block -Profile $blockedProfiles -RemoteAddress $nonloop|Out-Null
   New-NetFirewallRule @base -Name $names[3] -DisplayName $names[3] -Action Allow -Profile $selectedProfile -LocalAddress $env:SOKNA_LAN_NETWORK -RemoteAddress $env:SOKNA_LAN_NETWORK -EdgeTraversalPolicy Block|Out-Null
+  }
   # The effective store must contain all four rules with their exact owner,
   # profile, port, program, direction and action. Never relax other rules.
   function AddrKey($s){
