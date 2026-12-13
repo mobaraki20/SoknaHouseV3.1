@@ -6,6 +6,11 @@ $r=Join-Path $env:RUNNER_TEMP 'c29-prerequisite-upgrade'
 $helper=Join-Path $env:RUNNER_TEMP 'prerequisites-c29'
 New-Item $r -ItemType Directory|Out-Null
 $checks=[ordered]@{}
+$maintenanceExe=Join-Path $r 'maintenance\SoknaMaintenanceSupervisor.exe'
+New-Item (Split-Path $maintenanceExe) -ItemType Directory -Force|Out-Null
+$maintenanceData=Join-Path $r 'maintenance-data'
+New-Item $maintenanceData -ItemType Directory -Force|Out-Null
+$env:C29_MAINTENANCE_DATA_ROOT=$maintenanceData
 
 function HashFile($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (HashFile $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
@@ -75,6 +80,7 @@ DocumentRoot "$web"
 ErrorLog "$($r.Replace('\','/'))/Logs/apache-error.log"
 "@|Set-Content $conf -Encoding ascii
 [ordered]@{format='sokna-infrastructure-state-v1';root=$r;paths=@{apache=$ap;mariadb=$mdb;local_web_root="$r/Web";mariadb_data=$db};endpoints=@{local_web=@{host='127.0.0.1';port=$port;origin="http://127.0.0.1:$port/";base_url="http://127.0.0.1:$port/"}}}|ConvertTo-Json -Depth 7|Set-Content "$infra/infrastructure-state.json" -Encoding utf8NoBOM
+[ordered]@{Enabled=$false;Network='';Profile='Private'}|ConvertTo-Json -Depth 3|Set-Content "$infra/lan-access-v1.json" -Encoding utf8NoBOM
 # Install only in this isolated runner. Never initialize retained real data.
 # Reuse the already accepted C21 vendor install sequence for the synthetic baseline.
 $old=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.12-winx64.msi'
@@ -92,6 +98,10 @@ $pass='C29-Disposable-Only-Database-32'
 $template="$r/template.ini"
 @('[mysqld]','bind-address=127.0.0.1','port=3306')|Set-Content $template -Encoding ascii
 try{
+ $maintenanceImage='"'+$maintenanceExe+'" --data-root "'+$maintenanceData+'"'
+ & sc.exe create SoknaMaintenanceSupervisor "binPath= $maintenanceImage" "start= demand"|Out-Null
+ if($LASTEXITCODE-ne0 -or !(Get-Service SoknaMaintenanceSupervisor -ErrorAction SilentlyContinue)){throw 'C30_MAINTENANCE_LEASE_FIXTURE_REGISTER_FAILED'}
+ $checks.maintenance_supervisor_fixture_registered_but_not_started=$true
  & $init "--datadir=$db" '--service=SoknaMariaDB' "--password=$pass" '--port=3306' "--config=$template" --silent
  if($LASTEXITCODE-ne0){throw 'FIXTURE_INITIALIZE'}
  Start-Service SoknaMariaDB
@@ -147,48 +157,78 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
  & $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -e $probeSql
  if($LASTEXITCODE-ne0){throw 'C29_DATABASE_PROBE_SETUP_FAILED'}
 
- $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini")){$before[$f]=HashFile $f}
- $exe="$helper/SoknaPrerequisitesSetup.exe"
- $rollbackReceipt="$helper/c29-preboundary-rollback.json"
- $process=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-rollback',$r,$port,$phpzip,$apache,$maria,$rollbackReceipt) -PassThru -Wait
- if($process.ExitCode-ne0){if(Test-Path "$rollbackReceipt.error"){Get-Content "$rollbackReceipt.error" -Raw};throw "C29_PREBOUNDARY_ROLLBACK_FAILED_$($process.ExitCode)"}
- $rollback=Get-Content $rollbackReceipt -Raw|ConvertFrom-Json
- if($rollback.status-ne'PASS_NATIVE_PRE_DATABASE_ROLLBACK'){throw 'C29_PREBOUNDARY_ROLLBACK_RECEIPT_INVALID'}
- $checks.real_pre_database_rollback=$true
+ $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/lan-access-v1.json")){$before[$f]=HashFile $f}
+  $exe="$helper/SoknaPrerequisitesSetup.exe"
+  if((Get-Service SoknaMaintenanceSupervisor).Status-ne'Stopped'){throw 'C30_MAINTENANCE_SUPERVISOR_MUST_REMAIN_STOPPED'}
 
- # Simulate a process crash after MariaDB MSI completion but before the journal
- # advances beyond DATABASE_FORWARD_INTENT.
- $crash=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-crash-after-maria',$r,$port,$phpzip,$apache,$maria,"$helper/c29-crash-unexpected-return.json") -PassThru -Wait
- if($crash.ExitCode-ne73){throw "C29_EXPECTED_CRASH_EXIT_73_GOT_$($crash.ExitCode)"}
- $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
- if($journal.Phase-ne'database_forward_intent' -or !$journal.DatabaseForwardIntent -or !$journal.BackupManifestSha256){throw 'C29_DATABASE_FORWARD_JOURNAL_NOT_DURABLE'}
- if((Get-Service SoknaApache).Status-ne'Stopped' -or (Get-Service SoknaMariaDB).Status-ne'Stopped'){throw 'C29_CRASH_DID_NOT_LEAVE_SERVICES_STOPPED'}
- $checks.database_forward_intent_durable_after_process_crash=$true
+  # Crash after PHP and Apache have been swapped but before DATABASE_FORWARD_INTENT.
+  $rollbackCrash=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-crash-before-database',$r,$port,$phpzip,$apache,$maria,"$helper/c29-preboundary-crash.json") -PassThru -Wait
+  if($rollbackCrash.ExitCode-ne74){throw "C30_EXPECTED_PRE_DATABASE_CRASH_EXIT_74_GOT_$($rollbackCrash.ExitCode)"}
+  $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
+  if($journal.Phase-ne'apache_swapped' -or $journal.DatabaseForwardIntent -or !$journal.BackupManifestSha256){throw 'C30_PRE_DATABASE_CRASH_JOURNAL_INVALID'}
+  if((Get-Service SoknaApache).Status-ne'Stopped' -or (Get-Service SoknaMariaDB).Status-ne'Stopped'){throw 'C30_PRE_DATABASE_CRASH_SERVICES_NOT_STOPPED'}
+  $checks.pre_database_boundary_process_crash=$true
 
- $resumeReceipt="$helper/c29-forward-resume.json"
- $resume=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-resume',$r,$port,$resumeReceipt) -PassThru -Wait
- if($resume.ExitCode-ne0){if(Test-Path "$resumeReceipt.error"){Get-Content "$resumeReceipt.error" -Raw};throw "C29_FORWARD_RESUME_FAILED_$($resume.ExitCode)"}
- $resumed=Get-Content $resumeReceipt -Raw|ConvertFrom-Json
- if($resumed.status-ne'PASS_NATIVE_DATABASE_FORWARD_RESUME'){throw 'C29_FORWARD_RESUME_RECEIPT_INVALID'}
- $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
- if($journal.Phase-ne'committed' -or !$journal.DatabaseForwardIntent){throw 'C29_FORWARD_RESUME_NOT_COMMITTED'}
- if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C29_FINAL_SERVICES_NOT_RUNNING'}
+  # A fresh EXE process must discover the durable journal in RunAsync and roll back under the shared Maintenance lease.
+  $rollbackReceipt="$helper/c29-preboundary-rollback.json"
+  $rollback=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-rollback-resume',$r,$port,$rollbackReceipt) -PassThru -Wait
+  if($rollback.ExitCode-ne0){if(Test-Path "$rollbackReceipt.error"){Get-Content "$rollbackReceipt.error" -Raw};throw "C30_PREBOUNDARY_ROLLBACK_RESUME_FAILED_$($rollback.ExitCode)"}
+  $rollbackResult=Get-Content $rollbackReceipt -Raw|ConvertFrom-Json
+  if($rollbackResult.status-ne'PASS_NATIVE_PRE_DATABASE_ROLLBACK_AFTER_PROCESS_RESTART' -or !$rollbackResult.shared_maintenance_lease_conflict_verified){throw 'C30_PREBOUNDARY_ROLLBACK_RECEIPT_INVALID'}
+  if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C30_PREBOUNDARY_ROLLBACK_SERVICES_NOT_RESTORED'}
+  foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw "C30_ROLLBACK_PRESERVED_FILE_CHANGED:$f"}}
+  $checks.real_pre_database_rollback_after_process_restart=$true
 
- foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw "C29_PRESERVED_FILE_CHANGED:$f"}}
- if((Get-Item "$r/Web").Target-ne$slot){throw 'C29_WEB_POINTER_CHANGED'}
- if(!(Test-Path "$r/Data/Application")){throw 'C29_APPLICATION_DATA_MISSING'}
- $probe=& $client "--defaults-file=$db/my.ini" -h 127.0.0.1 -uc29_probe "-p$probePass" -N -e "SELECT payload FROM c22_cafe.c29_upgrade_probe WHERE id=1"
- if($LASTEXITCODE-ne0 -or ($probe -join '').Trim()-ne'preserved'){throw 'C29_DATABASE_ACCOUNT_GRANT_OR_DATA_NOT_PRESERVED'}
- $grants=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SHOW GRANTS FOR 'c29_probe'@'127.0.0.1'"
- if($LASTEXITCODE-ne0 -or ($grants -join ' ')-notmatch 'c29_upgrade_probe'){throw 'C29_DATABASE_GRANTS_NOT_PRESERVED'}
- $tables=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='c22_cafe'"
- if($LASTEXITCODE-ne0 -or [int]($tables -join '').Trim()-lt1){throw 'C29_CAFE_DATABASE_SCHEMA_NOT_PRESERVED'}
- $web=Invoke-WebRequest -Uri "http://127.0.0.1:$port/login.php" -UseBasicParsing
- if($web.StatusCode-ne200 -or $web.Content-notmatch'data-login-form'){throw 'C29_FINAL_HTTP_LOGIN_FAILED'}
- $checks.database_account_grant_and_row_preserved=$true
- $checks.actual_cafe_http_after_forward_resume=$true
- $checks.full_data_and_config_preserved=$true
- $checks.web_pointer_preserved=$true
+  # First forward interruption: durable DATABASE_FORWARD_INTENT is committed, but MSI has not started.
+  $beforeMsi=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-crash-before-maria',$r,$port,$phpzip,$apache,$maria,"$helper/c29-forward-before-maria-unexpected.json") -PassThru -Wait
+  if($beforeMsi.ExitCode-ne72){throw "C30_EXPECTED_PRE_MSI_CRASH_EXIT_72_GOT_$($beforeMsi.ExitCode)"}
+  $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
+  if($journal.Phase-ne'database_forward_intent' -or !$journal.DatabaseForwardIntent -or !$journal.BackupManifestSha256){throw 'C30_PRE_MSI_FORWARD_JOURNAL_INVALID'}
+  if((Get-Service SoknaApache).Status-ne'Stopped' -or (Get-Service SoknaMariaDB).Status-ne'Stopped'){throw 'C30_PRE_MSI_CRASH_SERVICES_NOT_STOPPED'}
+  $oldMariaVersion=& $server --version
+  if(($oldMariaVersion -join ' ')-notmatch '11\.4\.12'){throw 'C30_PRE_MSI_CRASH_DATABASE_VERSION_NOT_OLD'}
+  $checks.forward_intent_crash_before_msi=$true
+
+  # A new process resumes via RunAsync, executes the exact staged MSI, then crashes after MSI and before database_upgraded is journaled.
+  $afterMsi=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-resume-crash-after-maria',$r,$port,$maria,"$helper/c29-forward-after-maria-unexpected.json") -PassThru -Wait
+  if($afterMsi.ExitCode-ne73){throw "C30_EXPECTED_POST_MSI_CRASH_EXIT_73_GOT_$($afterMsi.ExitCode)"}
+  $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
+  if($journal.Phase-ne'database_forward_intent' -or !$journal.DatabaseForwardIntent){throw 'C30_POST_MSI_FORWARD_JOURNAL_INVALID'}
+  $newMariaVersion=& "$mdb/bin/mariadbd.exe" --version
+  if(($newMariaVersion -join ' ')-notmatch '11\.4\.14'){throw 'C30_POST_MSI_CRASH_DATABASE_VERSION_NOT_TARGET'}
+  if((Get-Service SoknaApache).Status-ne'Stopped' -or (Get-Service SoknaMariaDB).Status-ne'Stopped'){throw 'C30_POST_MSI_CRASH_SERVICES_NOT_STOPPED'}
+  $checks.forward_intent_crash_after_msi_before_journal_advance=$true
+
+  # Final new process observes the already-upgraded database, does not reinstall or redownload it, and commits forward.
+  $resumeReceipt="$helper/c29-forward-resume.json"
+  $resume=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-resume',$r,$port,$maria,$resumeReceipt) -PassThru -Wait
+  if($resume.ExitCode-ne0){if(Test-Path "$resumeReceipt.error"){Get-Content "$resumeReceipt.error" -Raw};throw "C30_FORWARD_RESUME_FAILED_$($resume.ExitCode)"}
+  $resumed=Get-Content $resumeReceipt -Raw|ConvertFrom-Json
+  if($resumed.status-ne'PASS_NATIVE_DATABASE_FORWARD_RESUME_AFTER_TWO_PROCESS_INTERRUPTS' -or !$resumed.shared_maintenance_lease_conflict_verified){throw 'C30_FORWARD_RESUME_RECEIPT_INVALID'}
+  $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
+  if($journal.Phase-ne'committed' -or !$journal.DatabaseForwardIntent){throw 'C30_FORWARD_RESUME_NOT_COMMITTED'}
+  if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C30_FINAL_SERVICES_NOT_RUNNING'}
+  if((Get-Service SoknaMaintenanceSupervisor).Status-ne'Stopped' -or !(Test-Path "$maintenanceData/update/machine-mutation.lock")){throw 'C30_MAINTENANCE_LEASE_OR_SERVICE_STATE_CHANGED'}
+
+  foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw "C30_PRESERVED_FILE_CHANGED:$f"}}
+  if((Get-Item "$r/Web").Target-ne$slot){throw 'C30_WEB_POINTER_CHANGED'}
+  if(!(Test-Path "$r/Data/Application")){throw 'C30_APPLICATION_DATA_MISSING'}
+  $state=Get-Content "$infra/infrastructure-state.json" -Raw|ConvertFrom-Json
+  if($state.root-ne$r -or $state.endpoints.local_web.port-ne$port -or $state.paths.mariadb_data-ne$db){throw 'C30_INFRASTRUCTURE_STATE_IDENTITY_CHANGED'}
+  $probe=& $client "--defaults-file=$db/my.ini" -h 127.0.0.1 -uc29_probe "-p$probePass" -N -e "SELECT payload FROM c22_cafe.c29_upgrade_probe WHERE id=1"
+  if($LASTEXITCODE-ne0 -or ($probe -join '').Trim()-ne'preserved'){throw 'C30_DATABASE_ACCOUNT_GRANT_OR_DATA_NOT_PRESERVED'}
+  $grants=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SHOW GRANTS FOR 'c29_probe'@'127.0.0.1'"
+  if($LASTEXITCODE-ne0 -or ($grants -join ' ')-notmatch 'c29_upgrade_probe'){throw 'C30_DATABASE_GRANTS_NOT_PRESERVED'}
+  $tables=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='c22_cafe'"
+  if($LASTEXITCODE-ne0 -or [int]($tables -join '').Trim()-lt1){throw 'C30_CAFE_DATABASE_SCHEMA_NOT_PRESERVED'}
+  $web=Invoke-WebRequest -Uri "http://127.0.0.1:$port/login.php" -UseBasicParsing
+  if($web.StatusCode-ne200 -or $web.Content-notmatch'data-login-form'){throw 'C30_FINAL_HTTP_LOGIN_FAILED'}
+  $checks.database_account_grant_and_row_preserved=$true
+  $checks.actual_cafe_http_after_forward_resume=$true
+  $checks.full_data_and_config_preserved=$true
+  $checks.web_pointer_preserved=$true
+  $checks.lan_policy_preserved=$true
+  $checks.maintenance_lease_conflict_verified=$true
  $proof=[ordered]@{
   status='PASS_NATIVE_UNIVERSAL_PREREQUISITE_UPGRADE_TRANSACTION_QA_NOT_INSTALL'
   checks=$checks
@@ -214,10 +254,11 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
  }
  [ordered]@{status='PASS_NATIVE_C29_UPGRADE_TRANSACTION';checks=$checks;old_profile='PHP8.2.34 Apache2.4.71 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8NoBOM
 }finally{
- foreach($s in @('SoknaApache','SoknaMariaDB')){
+ foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){
   $svc=Get-CimInstance Win32_Service -Filter "Name='$s'"
   if($svc -and $svc.PathName-like "*$r*"){Stop-Service $s -ErrorAction SilentlyContinue;& sc.exe delete $s|Out-Null}
  }
+ Remove-Item Env:C29_MAINTENANCE_DATA_ROOT -ErrorAction SilentlyContinue
 }
 
-# C29 scope: real disposable transaction, rollback and forward resume only.
+# C30 scope: disposable RunAsync transaction, process-restart rollback, and both forward-only crash boundaries.
