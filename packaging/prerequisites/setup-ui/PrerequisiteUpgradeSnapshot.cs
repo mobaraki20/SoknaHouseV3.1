@@ -303,6 +303,7 @@ internal static class PrerequisiteUpgradeSnapshot
     internal static int SelfTest()
     {
         var root=Path.Combine(Path.GetTempPath(),"sokna-upgrade-snapshot-"+Guid.NewGuid().ToString("N"));
+        var independent=Path.Combine(Path.GetTempPath(),"sokna-upgrade-snapshot-restore-"+Guid.NewGuid().ToString("N"));
         try
         {
             foreach(var path in new[]{"Infrastructure/PHP","Infrastructure/Apache/conf","Infrastructure/MariaDB/bin","Data/MariaDB/mysql"})
@@ -344,6 +345,40 @@ internal static class PrerequisiteUpgradeSnapshot
                File.ReadAllText(Path.Combine(root,"config.php"))!="config-original"||
                File.ReadAllText(Path.Combine(root,"install.lock"))!="install-lock-original")
                 return 91;
+
+            // Restore the same cold image into a separate destination root.
+            var sourceManifest=ReadManifest(root,journal);
+            var independentJournal=PrerequisiteUpgradeTransaction.Begin(independent,identity,
+                "8.2.34","2.4.71","11.4.12","8.5.13","2.4.72","11.4.14",true,true,null,null);
+            Directory.CreateDirectory(independentJournal.BackupPath);
+            foreach(var area in sourceManifest.Areas.Where(x=>x.Present))
+            {
+                var source=Path.Combine(journal.BackupPath,area.Name);
+                var destination=Path.Combine(independentJournal.BackupPath,area.Name);
+                if(area.IsDirectory)CopyTree(source,destination);
+                else CopyFile(source,destination);
+            }
+            var independentManifest=sourceManifest with
+            {
+                Id=independentJournal.Id,
+                Root=independent,
+                Services=Array.Empty<PrerequisiteSnapshotService>(),
+                CreatedAtUtc=DateTime.UtcNow
+            };
+            var independentBytes=JsonSerializer.SerializeToUtf8Bytes(independentManifest);
+            var independentManifestPath=Path.Combine(independentJournal.BackupPath,"manifest.json");
+            using(var output=new FileStream(independentManifestPath,FileMode.CreateNew,FileAccess.Write,FileShare.None,8192,FileOptions.WriteThrough))
+            {output.Write(independentBytes);output.Flush(true);}
+            independentJournal=PrerequisiteUpgradeTransaction.Advance(independent,independentJournal,"services_stop_intent");
+            independentJournal=PrerequisiteUpgradeTransaction.Advance(independent,independentJournal,"services_stopped");
+            independentJournal=PrerequisiteUpgradeTransaction.Advance(independent,independentJournal,"backup_ready",Hash(independentBytes));
+            VerifyBackup(independent,independentJournal);
+            Restore(independent,independentJournal);
+            VerifyLive(independent,independentJournal);
+            if(File.ReadAllText(Path.Combine(independent,"Data/MariaDB/mysql/user.frm"))!="accounts-and-grants-original"||
+               File.ReadAllText(Path.Combine(independent,"Infrastructure/Apache/conf/httpd.conf"))!="apache-original"||
+               File.ReadAllText(Path.Combine(independent,"config.php"))!="config-original")
+                return 93;
             return 0;
         }
         catch(Exception ex)
@@ -351,7 +386,7 @@ internal static class PrerequisiteUpgradeSnapshot
             try{File.WriteAllText(Path.Combine(Path.GetTempPath(),"sokna-upgrade-snapshot-selftest-error.txt"),ex.ToString());}catch{}
             return 92;
         }
-        finally{try{if(Directory.Exists(root))Directory.Delete(root,true);}catch{}}
+        finally{try{if(Directory.Exists(root))Directory.Delete(root,true);}catch{}try{if(Directory.Exists(independent))Directory.Delete(independent,true);}catch{}}
     }
 
     private static PrerequisiteSnapshotWitness[] Tree(string area,string root)
@@ -421,7 +456,8 @@ internal static class PrerequisiteUpgradeSnapshot
         psi.ArgumentList.Add(source);psi.ArgumentList.Add(destination);
         if(file is not null)psi.ArgumentList.Add(file);
         else psi.ArgumentList.Add("/E");
-        foreach(var a in new[]{"/COPY:DATSO","/DCOPY:DATSO","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
+        var directoryCopy=file is null?"/DCOPY:DATSO":"/DCOPY:DAT";
+        foreach(var a in new[]{"/COPY:DATSO",directoryCopy,"/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(1200000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ROBOCOPY_TIMEOUT");}
