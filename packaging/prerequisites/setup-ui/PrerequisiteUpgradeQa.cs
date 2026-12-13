@@ -106,7 +106,7 @@ internal sealed partial class MainForm
                         var nowMaria=form.CurrentVendorVersion("mariadb");
                         if(nowPhp!=originalPhp||nowApache!=originalApache||nowMaria!=originalMaria)
                             throw new InvalidOperationException("C29_PRE_DATABASE_ROLLBACK_VENDOR_VERSION_MISMATCH");
-                        if(ServiceStatus("SoknaApache")!="RUNNING"||ServiceStatus("SoknaMariaDB")!="RUNNING")
+                        if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING")
                             throw new InvalidOperationException("C29_PRE_DATABASE_ROLLBACK_SERVICE_STATE_INVALID");
                         await form.ValidateHealthAsync(CancellationToken.None);
                         WriteQaReceipt(receipt,new
@@ -142,7 +142,7 @@ internal sealed partial class MainForm
                         var maria=form.CurrentVendorVersion("mariadb");
                         if(php!="8.5.13"||PrerequisiteUpgradeVersionPolicy.CoreVersion(apache??"")!="2.4.72"||maria!="11.4.14")
                             throw new InvalidOperationException("C29_FORWARD_RESUME_TARGET_VERSION_MISMATCH");
-                        if(ServiceStatus("SoknaApache")!="RUNNING"||ServiceStatus("SoknaMariaDB")!="RUNNING")
+                        if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING")
                             throw new InvalidOperationException("C29_FORWARD_RESUME_SERVICE_STATE_INVALID");
                         await form.ValidateHealthAsync(CancellationToken.None);
                         WriteQaReceipt(receipt,new
