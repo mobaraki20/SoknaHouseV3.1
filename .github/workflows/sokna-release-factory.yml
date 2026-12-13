@@ -1053,7 +1053,7 @@ jobs:
           if-no-files-found: warn
 
   prerequisites-c28-version-fence:
-    if: contains(github.event.head_commit.message, '[prereq-c28-version-fence]')
+    if: contains(github.event.head_commit.message, '[prereq-c28-version-fence]') || contains(github.event.head_commit.message, '[prereq-c28-version-fence-fix]')
     name: Build Prerequisites and verify strict vendor version admission
     runs-on: windows-2022
     timeout-minutes: 20
