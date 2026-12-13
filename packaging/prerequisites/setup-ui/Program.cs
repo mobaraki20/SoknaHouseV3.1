@@ -51,7 +51,7 @@ internal static class PrerequisiteUpgradeVersionPolicy
     }
     internal static string CoreVersion(string value)
     {
-        var match=Regex.Match(value??"",@"^\\d+\\.\\d+\\.\\d+");
+        var match=Regex.Match(value??"",@"^\d+\.\d+\.\d+");
         if(!match.Success)throw new InvalidOperationException("PREREQUISITE_LOCK_VERSION_UNPARSEABLE");
         return match.Value;
     }
