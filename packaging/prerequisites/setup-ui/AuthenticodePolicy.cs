@@ -99,22 +99,23 @@ internal static class AuthenticodePolicy
         }
     }
 
-    internal static int SelfTest()
+    internal static int SelfTest(string path)
     {
-        var candidates=new[]{
-            Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
-            Path.Combine(Environment.SystemDirectory,"notepad.exe"),
-            Path.Combine(Environment.SystemDirectory,"cmd.exe")
-        };
-        var failures=new List<string>();
-        foreach(var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        const string name="c29-authenticode-selftest-error.txt";
+        path=Path.GetFullPath(path??"");
+        if(!File.Exists(path))
         {
-            if(!File.Exists(path))continue;
-            if(Verify(path,"Microsoft"))return 0;
-            failures.Add(path+"|"+LastFailure);
+            _lastFailure="PINNED_MARIADB_MSI_MISSING:"+path;
+            WriteSelfTestDiagnostic(name,path+"|"+LastFailure);
+            return 1;
         }
-        var detail=failures.Count==0?"NO_SIGNED_WINDOWS_CANDIDATE_FOUND":string.Join(Environment.NewLine,failures);
-        var name="c29-authenticode-selftest-error.txt";
+        if(Verify(path,"MariaDB"))return 0;
+        WriteSelfTestDiagnostic(name,path+"|"+LastFailure);
+        return 1;
+    }
+
+    private static void WriteSelfTestDiagnostic(string name,string detail)
+    {
         try{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,name),detail,new System.Text.UTF8Encoding(false));}catch{}
         try
         {
@@ -122,6 +123,5 @@ internal static class AuthenticodePolicy
             File.WriteAllText(Path.Combine(temp,name),detail,new System.Text.UTF8Encoding(false));
         }
         catch{}
-        return 1;
     }
 }

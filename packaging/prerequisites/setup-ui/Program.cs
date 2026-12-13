@@ -273,8 +273,8 @@ internal static class Program
         if (args.Length == 1 && args[0] == "--self-test-upgrade-snapshot")
             return PrerequisiteUpgradeSnapshot.SelfTest();
 
-        if (args.Length == 1 && args[0] == "--self-test-authenticode")
-            return AuthenticodePolicy.SelfTest();
+        if (args.Length == 2 && args[0] == "--self-test-authenticode")
+            return AuthenticodePolicy.SelfTest(args[1]);
 
         if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-crash-before-database")
             return MainForm.RunNativeUpgradeQa("rollback-crash",args.Skip(1).ToArray());

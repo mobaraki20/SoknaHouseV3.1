@@ -1117,6 +1117,19 @@ jobs:
         with:
           path: ${{ runner.temp }}/sokna-maria-exact-inputs
           key: sokna-maria-exact-inputs-11.4.12-11.4.14-c29-4d92fb5f-a5ce9558
+      - name: Fetch and pin exact MariaDB MSI for Authenticode admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $maria=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.14-winx64.msi'
+          New-Item (Split-Path $maria) -ItemType Directory -Force|Out-Null
+          if(!(Test-Path $maria)){
+            & curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $maria 'https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'
+            if($LASTEXITCODE-ne0){throw 'C30_MARIADB_MSI_FETCH_FAILED'}
+          }
+          if((Get-Item $maria).Length-ne88903680 -or (Get-FileHash $maria -Algorithm SHA256).Hash.ToLowerInvariant()-cne'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c'){throw 'C30_MARIADB_MSI_PIN_MISMATCH'}
+          $signature=Get-AuthenticodeSignature $maria
+          if($signature.Status-ne'Valid' -or $signature.SignerCertificate.Subject-notmatch'MariaDB'){throw 'C30_MARIADB_MSI_POWERSHELL_AUTHENTICODE_INVALID'}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -1133,21 +1146,23 @@ jobs:
           $ErrorActionPreference='Stop'
           $exe="${{ runner.temp }}/prerequisites-c29/SoknaPrerequisitesSetup.exe"
           if(!(Test-Path $exe)){throw 'C29_PUBLISHED_EXE_MISSING'}
-          foreach($arg in @('--self-test-upgrade-transaction','--self-test-upgrade-snapshot','--self-test-authenticode')){
+          foreach($arg in @('--self-test-upgrade-transaction','--self-test-upgrade-snapshot')){
             $test=Start-Process -FilePath $exe -ArgumentList $arg -Wait -PassThru -NoNewWindow
             if($test.ExitCode-ne0){
-              foreach($detailName in @('sokna-upgrade-snapshot-selftest-error.txt','c29-authenticode-selftest-error.txt')){
-                foreach($detailRoot in @($env:TEMP,(Join-Path $env:RUNNER_TEMP 'prerequisites-c29'))){
-                  $detail=Join-Path $detailRoot $detailName
-                  if(Test-Path $detail){Write-Host "C29_SELF_TEST_DIAGNOSTIC_$detailName";Get-Content $detail -Raw}
-                }
-              }
-              if($arg-eq'--self-test-authenticode'){
-                $candidate=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-                if(Test-Path $candidate){Get-AuthenticodeSignature $candidate|Select-Object Status,StatusMessage,@{n='SignerSubject';e={$_.SignerCertificate.Subject}}|Format-List}
-              }
-              throw "C29_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"
+              $detail=Join-Path $env:RUNNER_TEMP 'sokna-upgrade-snapshot-selftest-error.txt'
+              if(Test-Path $detail){Get-Content $detail -Raw}
+              throw "C30_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"
             }
+          }
+          $maria=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.14-winx64.msi'
+          $auth=Start-Process -FilePath $exe -ArgumentList @('--self-test-authenticode',$maria) -Wait -PassThru -NoNewWindow
+          if($auth.ExitCode-ne0){
+            foreach($detailRoot in @($env:TEMP,(Join-Path $env:RUNNER_TEMP 'prerequisites-c29'))){
+              $detail=Join-Path $detailRoot 'c29-authenticode-selftest-error.txt'
+              if(Test-Path $detail){Get-Content $detail -Raw}
+            }
+            Get-AuthenticodeSignature $maria|Select-Object Status,StatusMessage,@{n='SignerSubject';e={$_.SignerCertificate.Subject}}|Format-List
+            throw "C30_MARIADB_AUTHENTICODE_SELF_TEST_FAILED_$($auth.ExitCode)"
           }
           [ordered]@{status='PASS_DURABLE_JOURNAL_COLD_SNAPSHOT_ACL_RESTORE_AND_AUTHENTICODE';source_commit=$env:GITHUB_SHA;rollback_before_database_forward_intent=$true;forward_resume_after_database_forward_intent=$true;cold_snapshot_restore=$true;acl_restore=$true;mariadb_authenticode_required=$true;actual_vendor_upgrade='PENDING_NATIVE_TRANSACTION_QA';production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json" -Encoding utf8NoBOM
       - name: Run real disposable Cafe prerequisite transaction
@@ -1167,6 +1182,7 @@ jobs:
             ${{ runner.temp }}/prerequisites-c29/c29-forward-resume.json
             ${{ runner.temp }}/prerequisites-c29/c29-native-transaction-receipt.json
             ${{ runner.temp }}/prerequisites-c29/*.error
+            ${{ runner.temp }}/prerequisites-c29/c29-authenticode-selftest-error.txt
             ${{ runner.temp }}/c29-native-transaction-proof.json
             ${{ runner.temp }}/c29-failpoint-*.txt
             ${{ runner.temp }}/sokna-upgrade-snapshot-selftest-error.txt
