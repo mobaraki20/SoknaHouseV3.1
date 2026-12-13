@@ -600,7 +600,7 @@ internal static class PrerequisiteUpgradeSnapshot
         {
             var attributes=File.GetAttributes(entry.Source)&~FileAttributes.Directory;
             Directory.SetLastWriteTimeUtc(entry.Destination,Directory.GetLastWriteTimeUtc(entry.Source));
-            Directory.SetAttributes(entry.Destination,attributes);
+            File.SetAttributes(entry.Destination,attributes);
         }
     }
 
