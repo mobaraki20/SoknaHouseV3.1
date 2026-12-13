@@ -13,7 +13,14 @@ New-Item $maintenanceData -ItemType Directory -Force|Out-Null
 $env:C29_MAINTENANCE_DATA_ROOT=$maintenanceData
 
 function HashFile($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
-function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (HashFile $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
+function Pin($path,$size,$hash){
+  if(!(Test-Path $path)){throw "INPUT_FILE_MISSING:$path"}
+  $actualSize=(Get-Item $path).Length
+  $actualHash=HashFile $path
+  if($actualSize-ne$size -or $actualHash-cne$hash){
+    throw ("INPUT_PIN_MISMATCH:{0}:expected_size={1}:actual_size={2}:expected_sha={3}:actual_sha={4}" -f $path,$size,$actualSize,$hash,$actualHash)
+  }
+}
 function Fetch($path,$size,$hash,$url){if(!(Test-Path $path)){& curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $path $url;if($LASTEXITCODE-ne0){throw ("UPSTREAM_INPUT_FAILED:{0}:{1}" -f $path,$url)}};Pin $path $size $hash}
 $phpzip=Join-Path $env:RUNNER_TEMP 'php-8.5.13-Win32-vs17-x64.zip'
 $oldPhpZip=Join-Path $env:RUNNER_TEMP 'php-8.2.34-Win32-vs16-x64.zip'
