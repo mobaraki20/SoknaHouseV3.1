@@ -245,6 +245,50 @@ internal static class PrerequisiteUpgradeSnapshot
         VerifyServices(manifest.Services);
     }
 
+    private static (string Values,string? Description) SeparateDescription(PrerequisiteSnapshotService service)
+    {
+        // Preserve the full captured registry serialization. Remove exactly
+        // the one REG_SZ Description row, not arbitrary fields or subkeys.
+        var text="\n"+service.Values+"\n";
+        var entry="\nDescription|String|"+service.Description+"\n";
+        int pos=text.IndexOf(entry,StringComparison.Ordinal);
+        if(pos<0)
+        {
+            if(service.Description!="<absent>"||text.Contains("\nDescription|",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("PREREQUISITE_UPGRADE_DESCRIPTION_TYPE_UNSUPPORTED");
+            return (service.Values,null);
+        }
+        if(text.IndexOf(entry,pos+1,StringComparison.Ordinal)>=0)
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_DESCRIPTION_AMBIGUOUS");
+        var remainder=text.Remove(pos+1,entry.Length-1);
+        if(remainder.Contains("\nDescription|",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_DESCRIPTION_AMBIGUOUS");
+        return (remainder[1..^1],service.Description);
+    }
+
+    internal static void RestoreApacheDescriptionAfterVerifiedStart(PrerequisiteUpgradeJournal journal)
+    {
+        var manifest=ReadManifest(journal.Root,journal);
+        // Every other service and every other field must match the verified
+        // cold manifest before the single description-only SCM operation.
+        var expected=manifest.Services.Single(s=>s.Name=="SoknaApache");
+        VerifyServices(manifest.Services.Where(s=>s.Name!="SoknaApache").ToArray());
+        var current=CaptureService(expected.Name);
+        if(current==expected)return;
+        var original=SeparateDescription(expected);
+        var observed=SeparateDescription(current);
+        if((current with { Description=expected.Description,Values=observed.Values })!=
+           (expected with { Values=original.Values }))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_NON_DESCRIPTION_DRIFT");
+        // Re-read to avoid overwriting a different SCM contract discovered
+        // between verification and the description operation.
+        if(CaptureService(expected.Name)!=current)
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_DESCRIPTION_CONCURRENT_CHANGE");
+        ApacheScm.RestoreProductDescription(original.Description);
+        // Retain full equality, including Description, value type and ACL.
+        VerifyServices(manifest.Services);
+    }
+
     internal static void VerifyWebPointer(PrerequisiteUpgradeJournal journal)
     {
         var manifest=ReadManifest(journal.Root,journal);

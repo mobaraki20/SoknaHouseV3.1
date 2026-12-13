@@ -521,12 +521,25 @@ internal sealed partial class MainForm
 
     private async Task StartAndVerifyUpgradeServicesAsync(PrerequisiteUpgradeJournal journal,CancellationToken token,bool expectTarget=true)
     {
-        if(journal.BackupManifestSha256 is not null)PrerequisiteUpgradeSnapshot.VerifyServices(journal);
+        if(journal.BackupManifestSha256 is not null)
+        {
+            if(ServiceStatus("SoknaApache")=="RUNNING")
+            {
+                // A restart may have reached SCM Start before a crash.
+                // Recover a description-only vendor change under the same lease.
+                using var running=new ApacheScm("SoknaApache",o=>Log($"Apache pre-start SCM {o.Action} state={o.State} pid={o.Pid}"));
+                VerifyUpgradeApacheState(running);
+                PrerequisiteUpgradeSnapshot.RestoreApacheDescriptionAfterVerifiedStart(journal);
+            }
+            else PrerequisiteUpgradeSnapshot.VerifyServices(journal);
+        }
         StartUpgradeMaria();
         if(journal.BackupManifestSha256 is not null)PrerequisiteUpgradeSnapshot.VerifyServices(journal);
         StartUpgradeApache();
-        // Keep the post-start service contract check before HTTP probes as well.
-        if(journal.BackupManifestSha256 is not null)PrerequisiteUpgradeSnapshot.VerifyServices(journal);
+        // StartUpgradeApache has revalidated the executable, config, PID
+        // and listener. Apache itself can rewrite its service description.
+        if(journal.BackupManifestSha256 is not null)
+            PrerequisiteUpgradeSnapshot.RestoreApacheDescriptionAfterVerifiedStart(journal);
         var expectedPhp=expectTarget?journal.PhpTarget:journal.PhpOriginal;
         var expectedApache=expectTarget?journal.ApacheTarget:journal.ApacheOriginal;
         var expectedMaria=expectTarget?journal.MariaTarget:journal.MariaOriginal;

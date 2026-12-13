@@ -246,10 +246,18 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
    foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw "C32_PARTIAL_STOP_PRESERVED_FILE_CHANGED:$f"}}
    $checks.partial_stop_compensation_without_snapshot=$true
    $checks.both_maria_owner_aliases_and_negative_contract=$true
+   # Deliberately retain operator metadata, not just vendor defaults.
+   $expectedDescription='SOKNA Cafe QA retained operator description C32'
+   & sc.exe description SoknaApache $expectedDescription|Out-Null
+   if($LASTEXITCODE-ne0 -or (Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaApache' Description)-cne$expectedDescription){throw 'C32_DESCRIPTION_FIXTURE_FAILED'}
    $normal=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-normal',$r,$port,$phpzip,$apache,$maria,$resumeReceipt) -PassThru -Wait
    if($normal.ExitCode-ne0){if(Test-Path "$resumeReceipt.error"){Get-Content "$resumeReceipt.error" -Raw};throw "C31_NORMAL_UPGRADE_FAILED_$($normal.ExitCode)"}
    $resumed=Get-Content $resumeReceipt -Raw|ConvertFrom-Json
    if($resumed.status-ne'PASS_NATIVE_UNINTERRUPTED_UPGRADE' -or !$resumed.shared_maintenance_lease_conflict_verified){throw 'C31_NORMAL_RECEIPT_INVALID'}
+   $actualDescription=Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaApache' Description
+   if($actualDescription-cne$expectedDescription){throw 'C32_OPERATOR_DESCRIPTION_NOT_RETAINED'}
+   [ordered]@{status='PASS_EXACT_APACHE_OPERATOR_DESCRIPTION_PRESERVED';expected=$expectedDescription;actual=$actualDescription;source_commit=$env:GITHUB_SHA;production_authorized=$false}|ConvertTo-Json|Set-Content "$helper/c32-apache-description.json" -Encoding utf8NoBOM
+   $checks.apache_operator_description_preserved=$true
    $checks.normal_upgrade_without_interruption=$true
    $exitCodes.normal=$normal.ExitCode
   }else{

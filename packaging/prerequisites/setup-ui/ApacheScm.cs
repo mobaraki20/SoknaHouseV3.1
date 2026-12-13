@@ -28,6 +28,36 @@ internal sealed class ApacheScm : IDisposable
     [DllImport("advapi32.dll",SetLastError=true)]private static extern bool QueryServiceStatusEx(IntPtr service,int level,out Status status,int size,out int needed);
     [DllImport("advapi32.dll",SetLastError=true)]private static extern bool ControlService(IntPtr service,uint control,IntPtr status);
     [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]private static extern bool StartService(IntPtr service,uint count,IntPtr args);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    private struct ServiceDescription
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string Description;
+    }
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    private static extern bool ChangeServiceConfig2(IntPtr service,uint level,ref ServiceDescription description);
+
+    // Only the captured description of this product service can be restored.
+    // No service ImagePath, start type, account, recovery policy or ACL change.
+    internal static void RestoreProductDescription(string? description)
+    {
+        var manager=OpenSCManager(null,null,1);
+        if(manager==IntPtr.Zero)throw Error("SCM_DESCRIPTION_OPEN");
+        IntPtr service=IntPtr.Zero;
+        try
+        {
+            service=OpenService(manager,"SoknaApache",0x0002);
+            if(service==IntPtr.Zero)throw Error("SCM_DESCRIPTION_SERVICE_OPEN");
+            // SERVICE_CONFIG_DESCRIPTION: empty text removes the description.
+            var value=new ServiceDescription{Description=description??""};
+            if(!ChangeServiceConfig2(service,1,ref value))throw Error("SCM_DESCRIPTION_RESTORE");
+        }
+        finally
+        {
+            if(service!=IntPtr.Zero)CloseServiceHandle(service);
+            CloseServiceHandle(manager);
+        }
+    }
+
     private IntPtr manager,service;
     private readonly Action<Observation> record;
     internal ApacheScm(string name,Action<Observation> record)

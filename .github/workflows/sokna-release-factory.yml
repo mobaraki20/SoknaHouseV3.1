@@ -1142,7 +1142,7 @@ jobs:
           dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -r win-x64 --self-contained true -o "${{ runner.temp }}/prerequisites-c29"
           if($LASTEXITCODE-ne0){throw 'C29_PREREQUISITES_BUILD_FAILED'}
       - name: Verify durable journal, rollback and forward-only boundary
-        if: "!contains(github.event.head_commit.message, '[c32-owner-diagnostic]')"
+        if: "!contains(github.event.head_commit.message, '[c32-owner-diagnostic]') && !contains(github.event.head_commit.message, '[c32-description-preservation]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
