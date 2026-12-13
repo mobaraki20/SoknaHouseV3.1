@@ -97,13 +97,15 @@ internal static class PrerequisiteUpgradeSnapshot
                 CopyTree(src,dst);
                 var after=Tree(spec.Name,src);
                 var copied=Tree(spec.Name,dst);
-                var sourceMismatch=FirstWitnessMismatch(spec.Name,before,after);
+                var sourceMismatch=FirstWitnessMismatch(spec.Name,before,after,ignoreDirectoryLastWrite:true);
                 if(sourceMismatch is not null)
                     throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_SOURCE_CHANGED:"+spec.Name+"; "+sourceMismatch);
-                var copyMismatch=FirstWitnessMismatch(spec.Name,before,copied);
+                SyncDirectoryMetadata(src,dst);
+                copied=Tree(spec.Name,dst);
+                var copyMismatch=FirstWitnessMismatch(spec.Name,after,copied);
                 if(copyMismatch is not null)
                     throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_BACKUP_MISMATCH:"+spec.Name+"; "+copyMismatch);
-                items.AddRange(before);
+                items.AddRange(after);
             }
             else
             {
@@ -484,14 +486,16 @@ internal static class PrerequisiteUpgradeSnapshot
     }
 
     private static string? FirstWitnessMismatch(string area,IEnumerable<PrerequisiteSnapshotWitness> expectedRows,
-        IEnumerable<PrerequisiteSnapshotWitness> actualRows)
+        IEnumerable<PrerequisiteSnapshotWitness> actualRows,bool ignoreDirectoryLastWrite=false)
     {
         var expected=expectedRows.ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         var actual=actualRows.ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         foreach(var path in expected.Keys.Union(actual.Keys,StringComparer.OrdinalIgnoreCase).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase))
         {
             expected.TryGetValue(path,out var e);actual.TryGetValue(path,out var a);
-            if(e is not null&&a is not null&&e==a)continue;
+            if(e is not null&&a is not null&&e.Area==a.Area&&e.Path==a.Path&&e.Size==a.Size&&e.Sha256==a.Sha256&&
+               e.Acl==a.Acl&&e.Owner==a.Owner&&e.Group==a.Group&&e.Dacl==a.Dacl&&e.Attributes==a.Attributes&&
+               (ignoreDirectoryLastWrite&&e.Size<0||e.LastWriteUtcTicks==a.LastWriteUtcTicks))continue;
             string V(PrerequisiteSnapshotWitness? row,Func<PrerequisiteSnapshotWitness,string> get)
                 =>row is null?"<missing>":get(row);
             return "area="+area+"; relative_path="+path+
@@ -516,6 +520,7 @@ internal static class PrerequisiteUpgradeSnapshot
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         RunRobocopy(source,destination,null);
         CopyAclTree(source,destination);
+        SyncDirectoryMetadata(source,destination);
     }
 
     private static void CopyFile(string source,string destination)
@@ -571,6 +576,32 @@ internal static class PrerequisiteUpgradeSnapshot
                 RetainedServiceRecovery.ApplyRecordedDescriptor(entry.Destination,sddl,entry.Directory);
             }
         });
+    }
+
+    private static void SyncDirectoryMetadata(string source,string destination)
+    {
+        Physical(source);Physical(destination);
+        var directories=new List<(string Source,string Destination,int Depth)>();
+        void Collect(string from,string to,int depth)
+        {
+            Physical(from);Physical(to);
+            directories.Add((from,to,depth));
+            foreach(var child in Directory.EnumerateDirectories(from))
+            {
+                var target=Path.Combine(to,Path.GetFileName(child));
+                if(!Directory.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_DIRECTORY_METADATA_TARGET_MISSING:"+target);
+                Collect(child,target,depth+1);
+            }
+        }
+        Collect(source,destination,0);
+        // Apply child metadata first and the root last so parent timestamps
+        // are not changed by later directory operations.
+        foreach(var entry in directories.OrderByDescending(x=>x.Depth))
+        {
+            var attributes=File.GetAttributes(entry.Source)&~FileAttributes.Directory;
+            Directory.SetAttributes(entry.Destination,attributes);
+            Directory.SetLastWriteTimeUtc(entry.Destination,Directory.GetLastWriteTimeUtc(entry.Source));
+        }
     }
 
     private static void CopyFileAcl(string source,string destination)
