@@ -69,7 +69,7 @@ internal static class PrerequisiteUpgradeSnapshot
         return total;
     }
 
-    internal static string Capture(string root,PrerequisiteUpgradeJournal journal,string? webRoot)
+    internal static string Capture(string root,PrerequisiteUpgradeJournal journal,string? webRoot,bool captureServices=true)
     {
         root=Path.GetFullPath(root);
         if(Directory.Exists(journal.BackupPath)||File.Exists(journal.BackupPath))
@@ -112,7 +112,7 @@ internal static class PrerequisiteUpgradeSnapshot
             }
         }
 
-        var services=new[]{CaptureService("SoknaApache"),CaptureService("SoknaMariaDB")};
+        var services=captureServices?new[]{CaptureService("SoknaApache"),CaptureService("SoknaMariaDB")}:Array.Empty<PrerequisiteSnapshotService>();
         var web=CaptureWeb(root,webRoot);
         var manifest=new PrerequisiteSnapshotManifest(Format,1,journal.Id,root,areas.ToArray(),
             items.OrderBy(x=>x.Area,StringComparer.Ordinal).ThenBy(x=>x.Path,StringComparer.Ordinal).ToArray(),
@@ -140,7 +140,7 @@ internal static class PrerequisiteUpgradeSnapshot
             ??throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_INVALID");
         if(value.Format!=Format||value.SchemaVersion!=1||value.Id!=journal.Id||
            !PrerequisiteInspection.Same(value.Root,root)||value.CreatedAtUtc==default||
-           value.Areas.Length!=SourceAreas.Length||value.Services.Length!=2)
+           value.Areas.Length!=SourceAreas.Length||(value.Services.Length!=0&&value.Services.Length!=2))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_INVALID");
         return value;
     }
@@ -189,7 +189,7 @@ internal static class PrerequisiteUpgradeSnapshot
                     throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_AREA_MISMATCH:"+area.Name);
             }
         }
-        VerifyServices(manifest.Services);
+        if(manifest.Services.Length>0)VerifyServices(manifest.Services);
         VerifyWeb(root,manifest.Web);
     }
 
@@ -295,6 +295,56 @@ internal static class PrerequisiteUpgradeSnapshot
         }
         VerifyServices(manifest.Services);
         VerifyWeb(root,manifest.Web);
+    }
+
+    internal static int SelfTest()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"sokna-upgrade-snapshot-"+Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach(var path in new[]{"Infrastructure/PHP","Infrastructure/Apache/conf","Infrastructure/MariaDB/bin","Data/MariaDB/mysql"})
+                Directory.CreateDirectory(Path.Combine(root,path));
+            File.WriteAllText(Path.Combine(root,"Infrastructure/PHP/php.ini"),"php-original");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/Apache/conf/httpd.conf"),"apache-original");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/MariaDB/bin/mariadbd.exe"),"mariadb-original");
+            File.WriteAllText(Path.Combine(root,"Data/MariaDB/mysql/user.frm"),"accounts-and-grants-original");
+            File.WriteAllText(Path.Combine(root,"config.php"),"config-original");
+            File.WriteAllText(Path.Combine(root,"install.lock"),"install-lock-original");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/infrastructure-state.json"),"state-original");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/lan-access-v1.json"),"lan-original");
+            var identity=Convert.ToHexString(SHA256.HashData("snapshot-fixture"u8));
+            var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,"8.5.13","2.4.72","11.4.14",true,true,null,null);
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stop_intent");
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stopped");
+            var hash=Capture(root,journal,null,captureServices:false);
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"backup_ready",hash);
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"php_swap_intent");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/PHP/php.ini"),"mutated");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/PHP/new-file.dll"),"new");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/Apache/conf/httpd.conf"),"mutated");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/MariaDB/bin/mariadbd.exe"),"mutated");
+            File.WriteAllText(Path.Combine(root,"Data/MariaDB/mysql/user.frm"),"mutated");
+            File.WriteAllText(Path.Combine(root,"config.php"),"mutated");
+            File.WriteAllText(Path.Combine(root,"install.lock"),"mutated");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/infrastructure-state.json"),"mutated");
+            File.WriteAllText(Path.Combine(root,"Infrastructure/lan-access-v1.json"),"mutated");
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"php_swapped");
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"apache_swap_intent");
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"apache_swapped");
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"rollback_intent");
+            Restore(root,journal);
+            journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"rolled_back");
+            VerifyLive(root,journal);
+            if(File.ReadAllText(Path.Combine(root,"Infrastructure/PHP/php.ini"))!="php-original"||
+               File.Exists(Path.Combine(root,"Infrastructure/PHP/new-file.dll"))||
+               File.ReadAllText(Path.Combine(root,"Data/MariaDB/mysql/user.frm"))!="accounts-and-grants-original"||
+               File.ReadAllText(Path.Combine(root,"config.php"))!="config-original"||
+               File.ReadAllText(Path.Combine(root,"install.lock"))!="install-lock-original")
+                return 91;
+            return 0;
+        }
+        catch{return 92;}
+        finally{try{if(Directory.Exists(root))Directory.Delete(root,true);}catch{}}
     }
 
     private static PrerequisiteSnapshotWitness[] Tree(string area,string root)
@@ -433,8 +483,9 @@ internal static class PrerequisiteUpgradeSnapshot
     {
         var actual=CaptureWeb(root,expected.ResolvedRoot);
         if(actual!=expected)throw new InvalidOperationException("PREREQUISITE_UPGRADE_WEB_POINTER_CHANGED");
+        if(expected.ResolvedRoot is null)return;
         var observed=PrerequisiteInspection.Inspect(root);
-        if(expected.ResolvedRoot is not null&&!PrerequisiteInspection.Same(observed.ResolvedWebRoot,expected.ResolvedRoot))
+        if(!PrerequisiteInspection.Same(observed.ResolvedWebRoot,expected.ResolvedRoot))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_WEB_RESOLUTION_CHANGED");
     }
 
