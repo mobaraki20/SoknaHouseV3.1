@@ -36,7 +36,8 @@ internal sealed partial class MainForm
                 pattern=@"(?m)^Server version: Apache/(?<v>\d+\.\d+\.\d+)(?=[ \(]|$)";
                 break;
             case "mariadb":
-                executable=FindMariaServer()??"";
+                executable=PrerequisiteInspection.Service("SoknaMariaDB").Status=="not_registered"
+                    ?FindMariaServer()??"":ResolveUpgradeMariaOwner();
                 args="--version";
                 pattern=@"(?i)(?<v>\d+\.\d+\.\d+)-MariaDB\b";
                 break;
@@ -225,10 +226,14 @@ internal sealed partial class MainForm
             }
             catch(Exception rollback)
             {
-                throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROLLBACK_INCOMPLETE; journal and cold backup retained.",
+                throw new InvalidOperationException(latest.BackupManifestSha256 is null
+                    ?"PREREQUISITE_UPGRADE_SERVICE_RECOVERY_INCOMPLETE; no verified cold backup; journal retained."
+                    :"PREREQUISITE_UPGRADE_ROLLBACK_INCOMPLETE; journal and cold backup retained.",
                     new AggregateException(failure,rollback));
             }
-            throw new InvalidOperationException("PREREQUISITE_UPGRADE_FAILED_AND_ROLLED_BACK",failure);
+            throw new InvalidOperationException(latest.BackupManifestSha256 is null
+                ?"PREREQUISITE_UPGRADE_FAILED_BEFORE_SNAPSHOT_SERVICES_RECOVERED"
+                :"PREREQUISITE_UPGRADE_FAILED_AND_ROLLED_BACK",failure);
         }
     }
 
@@ -379,6 +384,8 @@ internal sealed partial class MainForm
         if(!File.Exists(ini))throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_CONFIG_MISSING");
         if(!AuthenticodePolicy.Verify(msi,string.IsNullOrWhiteSpace(artifact.Authenticode.PublisherContains)?"MariaDB":artifact.Authenticode.PublisherContains))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_AUTHENTICODE_INVALID");
+        VerifyUpgradeStoppedMaria(ResolveUpgradeMariaOwner());
+        PrerequisiteUpgradeSnapshot.VerifyServices(journal);
         var iniHash=UpgradeFileHashOrMissing(ini);
         var log=Path.Combine(LogsPath(),"mariadb-upgrade-"+journal.Id+".log");
         var args=$"/i \"{msi}\" INSTALLDIR=\"{MariaPath()}\" ADDLOCAL=MYSQLSERVER,Client,SharedLibraries REMOVE=DBInstance,DEVEL,HeidiSQL /qn /norestart /l*v \"{log}\"";
@@ -396,42 +403,112 @@ internal sealed partial class MainForm
         UpdateArtifactProgress("mariadb",100,"ارتقای MSI انجام شد؛ Data و سرویس موجود حفظ شده‌اند.");
     }
 
+    // Existing installation: the verified SCM command, not vendor filename
+    // preference, determines the executable. Never accept another root or config.
+    private string ResolveUpgradeMariaOwner()
+    {
+        var ini=Path.Combine(DataPath(),"my.ini");
+        var observed=PrerequisiteInspection.Service("SoknaMariaDB");
+        var owner=MariaBindPolicy.VerifyRegisteredOwner(MariaPath(),ini);
+        if(observed.Status!="registered"||!PrerequisiteInspection.Same(observed.Root,RootPath())||
+           !PrerequisiteInspection.Same(observed.Executable,owner)||!PrerequisiteInspection.Same(observed.Config,ini)||
+           !File.Exists(ini)||PrerequisiteInspection.IsReparsePath(owner)||PrerequisiteInspection.IsReparsePath(ini))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVICE_OWNER_CHANGED");
+        Log($"MariaDB upgrade owner: registered={owner}; preferred_discovery={FindMariaServer()}; config={ini}");
+        return owner;
+    }
+
+    private void VerifyUpgradeApacheOwner()
+    {
+        var observed=PrerequisiteInspection.Service("SoknaApache");
+        var exe=ApacheExe();var conf=ApacheConf();
+        if(observed.Status!="registered"||!PrerequisiteInspection.Same(observed.Root,RootPath())||
+           !PrerequisiteInspection.Same(observed.Executable,exe)||!PrerequisiteInspection.Same(observed.Config,conf)||
+           !File.Exists(exe)||!File.Exists(conf)||PrerequisiteInspection.IsReparsePath(exe)||PrerequisiteInspection.IsReparsePath(conf))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_SERVICE_OWNER_CHANGED");
+        LanAccess.VerifyServiceOwner(exe,conf);
+        if(ApacheLanFiles.Read(conf).Port!=ApachePort())
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_PORT_CHANGED");
+    }
+
+    private static bool UpgradePortListening(int port) =>
+        System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x=>x.Port==port);
+
+    private void VerifyUpgradeStoppedMaria(string owner)
+    {
+        if(!string.Equals(ResolveUpgradeMariaOwner(),owner,StringComparison.OrdinalIgnoreCase)||
+           ServiceStatus("SoknaMariaDB")!="STOPPED"||UpgradePortListening(3306))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_COLD_STOP_NOT_PROVEN");
+    }
+
+    private void VerifyUpgradeMariaState(string owner)
+    {
+        var state=ServiceStatus("SoknaMariaDB");
+        if(state=="STOPPED"){VerifyUpgradeStoppedMaria(owner);return;}
+        if(state!="RUNNING"||!MariaBindPolicy.Isolated(owner))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_RUNTIME_OWNER_UNVERIFIED");
+    }
+
+    private void VerifyUpgradeApacheState(ApacheScm scm)
+    {
+        VerifyUpgradeApacheOwner();
+        var state=scm.Read("UPGRADE_OWNER_CHECK");
+        if(state.State==ApacheScm.Stopped){scm.ProveStopped(ApacheExe(),ApachePort());return;}
+        if(state.State!=ApacheScm.Running||state.Pid==0)
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_RUNTIME_STATE_UNVERIFIED");
+        using var process=System.Diagnostics.Process.GetProcessById(checked((int)state.Pid));
+        if(!PrerequisiteInspection.Same(process.MainModule?.FileName,ApacheExe()))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_PID_OWNER_UNVERIFIED");
+        var observation=PrerequisiteInspection.Inspect(RootPath());
+        var runtime=PrerequisiteDiagnostics.ReadRuntime(observation);
+        if(PrerequisiteDiagnostics.ServiceHealth(runtime,"SoknaApache",ApachePort())!="در حال اجرا")
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_LISTENER_OWNER_UNVERIFIED");
+    }
+
     private void StopUpgradeServices()
     {
-        using(var apache=new ApacheScm("SoknaApache",o=>Log($"Apache upgrade SCM {o.Action} state={o.State} pid={o.Pid}")))
-        {
-            apache.Stop();
-            apache.ProveStopped(ApacheExe(),ApachePort());
-        }
-        var server=FindMariaServer()??throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVER_MISSING");
+        // Admit both owners and runtime states before interrupting either service.
+        var server=ResolveUpgradeMariaOwner();
+        VerifyUpgradeMariaState(server);
+        using var apache=new ApacheScm("SoknaApache",o=>Log($"Apache upgrade SCM {o.Action} state={o.State} pid={o.Pid}"));
+        VerifyUpgradeApacheState(apache);
+        if(!string.Equals(ResolveUpgradeMariaOwner(),server,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVICE_OWNER_CHANGED");
+        apache.Stop();
+        apache.ProveStopped(ApacheExe(),ApachePort());
+        // Retain the original exact owner check immediately before stop.
+        VerifyUpgradeMariaState(server);
         StopOwnedMaria(server);
-        if(ServiceStatus("SoknaMariaDB")!="STOPPED"||TcpOpen(3306))
-            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_COLD_STOP_NOT_PROVEN");
+        VerifyUpgradeStoppedMaria(server);
     }
 
     private void StartUpgradeMaria()
     {
-        var server=FindMariaServer()??throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVER_MISSING");
-        var owner=MariaBindPolicy.VerifyRegisteredOwner(MariaPath(),Path.Combine(DataPath(),"my.ini"));
-        if(!string.Equals(owner,server,StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVICE_OWNER_CHANGED");
+        var owner=ResolveUpgradeMariaOwner();
+        VerifyUpgradeMariaState(owner);
         if(ServiceStatus("SoknaMariaDB")!="RUNNING")
         {
+            if(!string.Equals(ResolveUpgradeMariaOwner(),owner,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVICE_OWNER_CHANGED");
             var start=RunProcess("sc.exe","start SoknaMariaDB","start SoknaMariaDB",allowFailure:true);
             if(start.ExitCode!=0&&ServiceStatus("SoknaMariaDB")!="RUNNING")
                 throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_START_FAILED");
         }
         if(!WaitForPort(3306,TimeSpan.FromSeconds(60)))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_PORT_NOT_READY");
+        if(!string.Equals(ResolveUpgradeMariaOwner(),owner,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVICE_OWNER_CHANGED");
         VerifyMariaLoopback();
     }
 
     private void StartUpgradeApache()
     {
         using var apache=new ApacheScm("SoknaApache",o=>Log($"Apache upgrade SCM {o.Action} state={o.State} pid={o.Pid}"));
+        VerifyUpgradeApacheState(apache);
         apache.Start();
         if(!WaitForPort(ApachePort(),TimeSpan.FromSeconds(45)))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_PORT_NOT_READY");
+        VerifyUpgradeApacheState(apache);
     }
 
     private async Task StartAndVerifyUpgradeServicesAsync(PrerequisiteUpgradeJournal journal,CancellationToken token,bool expectTarget=true)
@@ -527,23 +604,40 @@ internal sealed partial class MainForm
         if(journal.DatabaseForwardIntent)
             throw new InvalidOperationException("PREREQUISITE_DATABASE_FORWARD_ONLY");
         var originalPhase=journal.Phase;
-        if(journal.Phase!="rollback_intent")
-            journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rollback_intent",failureCode:"PRE_DATABASE_FAILURE");
-        if(originalPhase!="prepared"||journal.BackupManifestSha256 is not null)
+        var hasBackup=journal.BackupManifestSha256 is not null;
+        var failureCode=hasBackup?"PRE_DATABASE_FAILURE":
+            originalPhase=="prepared"?"PRE_DATABASE_PREPARED_NO_STOP":"PRE_DATABASE_NO_SNAPSHOT_SERVICE_RECOVERY";
+        if(originalPhase=="rollback_intent")failureCode=journal.FailureCode??failureCode;
+        else journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rollback_intent",failureCode:failureCode);
+
+        if(hasBackup)
         {
             StopUpgradeServices();
-            if(journal.BackupManifestSha256 is not null)
-            {
-                PrerequisiteUpgradeSnapshot.Restore(RootPath(),journal);
-                PrerequisiteUpgradeSnapshot.VerifyLive(RootPath(),journal);
-            }
+            PrerequisiteUpgradeSnapshot.Restore(RootPath(),journal);
+            PrerequisiteUpgradeSnapshot.VerifyLive(RootPath(),journal);
             if(journal.ApacheWasRunning||journal.MariaWasRunning)
                 await StartAndVerifyUpgradeServicesAsync(journal,token,expectTarget:false);
         }
-        journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rolled_back");
+        else if(failureCode!="PRE_DATABASE_PREPARED_NO_STOP")
+        {
+            // No vendor directory or DB mutation precedes a verified backup.
+            // Compensate each original service independently; do not stop the
+            // other service or touch data merely because one owner is invalid.
+            var failures=new List<Exception>();
+            if(journal.MariaWasRunning)
+                try{StartUpgradeMaria();}catch(Exception e){failures.Add(e);}
+            if(journal.ApacheWasRunning)
+                try{StartUpgradeApache();}catch(Exception e){failures.Add(e);}
+            if(failures.Count>0)throw new AggregateException("PREREQUISITE_UPGRADE_PRE_SNAPSHOT_SERVICE_RECOVERY_FAILED",failures);
+            if(journal.ApacheWasRunning&&journal.MariaWasRunning)
+                await StartAndVerifyUpgradeServicesAsync(journal,token,expectTarget:false);
+        }
+        journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rolled_back",failureCode:failureCode);
         DeleteUpgradeStage(journal.StagePath);
-        _lastResult="ارتقای پیش از مرز دیتابیس ناموفق بود؛ نسخه قبلی و تنظیمات از پشتیبان سرد بازیابی شدند.";
-        ShowNotice("بازگشت امن انجام شد","تغییرات پیش از مرز دیتابیس بازگردانی شدند. پشتیبان سرد حفظ شده است.",false);
+        _lastResult=hasBackup?"ارتقای پیش از مرز دیتابیس ناموفق بود؛ نسخه قبلی و تنظیمات از پشتیبان سرد بازیابی شدند.":
+            "ارتقا پیش از ایجاد پشتیبان سرد متوقف شد؛ هیچ بازیابی دیتابیس انجام نشد.";
+        ShowNotice("بازگشت امن انجام شد",hasBackup?"تغییرات پیش از مرز دیتابیس بازگردانی شدند. پشتیبان سرد حفظ شده است.":
+            "توقف پیش از Snapshot جبران شد؛ داده یا موتور دیتابیس از پشتیبان بازیابی نشده است.",false);
     }
 
     private async Task EnsureStagedArtifactAsync(string dependency,CancellationToken token)
