@@ -1048,7 +1048,7 @@ internal sealed partial class MainForm : Form
             if(pending is { } unfinished && !PrerequisiteUpgradeTransaction.IsTerminal(unfinished.Phase))
             {
                 using var recoveryLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade-recovery");
-                PrerequisiteUpgradeQa.AssertSharedLease(recoveryLease);
+                AssertSharedLease(recoveryLease);
                 using var recoveryLanGuard=LanAccess.Lock(InfraPath());
                 StartLog(OperationMode.Repair);
                 await RecoverPendingUpgradeAsync(unfinished,token);
@@ -1082,7 +1082,7 @@ internal sealed partial class MainForm : Form
                 await StageRequiredArtifactsAsync(token);
                 AssertRequiredArtifactsStaged();
                 using var upgradeLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade");
-                PrerequisiteUpgradeQa.AssertSharedLease(upgradeLease);
+                AssertSharedLease(upgradeLease);
                 using var upgradeLanGuard=LanAccess.Lock(InfraPath());
                 var upgradePlan=PrerequisiteInspection.Inspect(RootPath());
                 if(!string.Equals(UpgradeIdentity(plan),UpgradeIdentity(upgradePlan),StringComparison.Ordinal))

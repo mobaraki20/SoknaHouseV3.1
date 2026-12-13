@@ -231,7 +231,7 @@ internal sealed class RetainedServiceRecovery
     [System.Runtime.InteropServices.DllImport("advapi32.dll",SetLastError=true)]
     static extern bool AdjustTokenPrivileges(Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token,bool disableAll,
         ref RestoreTokenPrivileges state,int size,out RestoreTokenPrivileges previous,out int returned);
-    static void WithRestorePrivilege(Action action)
+    internal static void WithRestorePrivilege(Action action)
     {
         using var process=Process.GetCurrentProcess();
         if(!OpenProcessToken(process.Handle,0x28,out var token))
