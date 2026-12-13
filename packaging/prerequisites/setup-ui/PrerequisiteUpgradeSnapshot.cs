@@ -115,6 +115,27 @@ internal static class PrerequisiteUpgradeSnapshot
         return value;
     }
 
+    internal static void ApplyExistingAcl(string source,string destination)
+    {
+        Physical(source);Physical(destination);
+        if(!Directory.Exists(source)||!Directory.Exists(destination))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_SOURCE_OR_DESTINATION_MISSING");
+        var before=Tree("acl-source",source);
+        var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"robocopy.exe"))
+            {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var a in new[]{source,destination,"/E","/COPY:S","/DCOPY:S","/SECFIX","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})
+            psi.ArgumentList.Add(a);
+        using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_START_FAILED");
+        var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
+        if(!p.WaitForExit(600000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ACL_COPY_TIMEOUT");}
+        Task.WaitAll(so,se);
+        if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_FAILED_"+p.ExitCode);
+        var after=Tree("acl-stage",destination).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
+        foreach(var item in before)
+            if(!after.TryGetValue(item.Path,out var staged)||!string.Equals(item.Acl,staged.Acl,StringComparison.Ordinal))
+                throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_READBACK_MISMATCH:"+item.Path);
+    }
+
     internal static void VerifyBackup(string root,PrerequisiteUpgradeJournal journal,string? expectedHash=null)
     {
         var manifest=ReadManifest(root,journal);
@@ -313,7 +334,7 @@ internal static class PrerequisiteUpgradeSnapshot
         psi.ArgumentList.Add(source);psi.ArgumentList.Add(destination);
         if(file is not null)psi.ArgumentList.Add(file);
         else psi.ArgumentList.Add("/E");
-        foreach(var a in new[]{"/COPYALL","/DCOPY:DAT","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
+        foreach(var a in new[]{"/COPYALL","/DCOPY:DATS","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(1200000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ROBOCOPY_TIMEOUT");}

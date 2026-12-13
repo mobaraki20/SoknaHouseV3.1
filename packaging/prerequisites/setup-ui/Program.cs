@@ -858,7 +858,7 @@ internal sealed partial class MainForm : Form
             _=>"ثبت مجدد سرویس‌ها با داده و فایل‌های موجود."
         };
         _passwordPanel.Visible=_observed?.CanInstall==true&&_install.Checked;
-        if(_observed!=null)_run.Enabled=!_busy&&ModeAllowed(SelectedMode(),_observed);
+        if(_observed!=null)_run.Enabled=!_busy&&(ModeAllowed(SelectedMode(),_observed)||PrerequisiteUpgradeTransaction.PendingOrUnreadable(RootPath()));
     }
 
     private void FitToWorkingArea()
@@ -1011,35 +1011,62 @@ internal sealed partial class MainForm : Form
             _operationCts = new CancellationTokenSource();
             var token = _operationCts.Token;
             SetBusy(true, "در حال بررسی ورودی‌ها...");
-            if(!_install.Checked&&!_repair.Checked&&!_recover.Checked)throw new InvalidOperationException("ابتدا عملیات مجاز را انتخاب کنید.");
+
+            // A durable journal takes precedence over ordinary inspection: an
+            // interrupted transaction must be rolled back or resumed before
+            // any other operation is admitted.
+            var pending=PrerequisiteUpgradeTransaction.Read(RootPath());
+            if(pending is { } unfinished && !PrerequisiteUpgradeTransaction.IsTerminal(unfinished.Phase))
+            {
+                using var recoveryLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade-recovery");
+                using var recoveryLanGuard=LanAccess.Lock(InfraPath());
+                StartLog(OperationMode.Repair);
+                await RecoverPendingUpgradeAsync(unfinished,token);
+                return;
+            }
+
+            if(!_install.Checked&&!_repair.Checked&&!_recover.Checked)
+                throw new InvalidOperationException("ابتدا عملیات مجاز را انتخاب کنید.");
             var mode = SelectedMode();
             ValidateInputs(mode);
             var plan=PrerequisiteInspection.Inspect(RootPath());
-            using(var confirm=BuildPlanDialog(mode,plan))if(confirm.ShowDialog(this)!=DialogResult.OK)return;
+            using(var confirm=BuildPlanDialog(mode,plan))
+                if(confirm.ShowDialog(this)!=DialogResult.OK)return;
             ValidateInputs(mode);
-            // The updater-owned linked Web is not a vendor deployment tree.
-            // Admit only the non-replacing service repair contract; never fall
-            // through to the legacy PHP/Apache/Maria installation path.
-            if (plan.RetainedServiceRecovery)
+            if(plan.RetainedServiceRecovery)
             {
                 if(mode!=OperationMode.Recover)throw new InvalidOperationException("RETAINED_RECOVERY_MODE_REQUIRED");
                 await RecoverRetainedServicesAsync(plan,token);
                 return;
             }
+
             RetainedServiceRecovery.RequireNoPending(RootPath());
-            if (plan.RetainedLinkedRepair)
-            {
-                if (mode != OperationMode.Repair) throw new InvalidOperationException("RETAINED_WEB_REPAIR_MODE_REQUIRED");
-                await RepairRetainedLinkedWebAsync(plan, token);
-                return;
-            }
             RetainedRepairJournal.RequireNoPending(InfraPath());
             ValidateExistingVendorVersions();
+
+            if(NeedsUpgradeTransaction(mode,plan))
+            {
+                await StageRequiredArtifactsAsync(token);
+                AssertRequiredArtifactsStaged();
+                using var upgradeLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade");
+                using var upgradeLanGuard=LanAccess.Lock(InfraPath());
+                var stagedPlan=PrerequisiteInspection.Inspect(RootPath());
+                if(!string.Equals(UpgradeIdentity(plan),UpgradeIdentity(stagedPlan),StringComparison.Ordinal))
+                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_IDENTITY_CHANGED_AFTER_STAGING");
+                StartLog(mode);
+                await UpgradeExistingAsync(plan,token);
+                return;
+            }
+
+            if(plan.RetainedLinkedRepair)
+            {
+                if(mode!=OperationMode.Repair)throw new InvalidOperationException("RETAINED_WEB_REPAIR_MODE_REQUIRED");
+                await RepairRetainedLinkedWebAsync(plan,token);
+                return;
+            }
+
             await StageRequiredArtifactsAsync(token);
-            // Hold the existing Maintenance mutation lease through the entire operation.
             using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
-            // The chosen route must remain the replacement route after staging.
-            // A new Maintenance junction must never fall through into replacement.
             ValidateInputs(mode);
             var stagedPlan = PrerequisiteInspection.Inspect(RootPath());
             if (!PrerequisiteInspection.ReplacementPlanUnchanged(plan, stagedPlan))
@@ -1052,7 +1079,6 @@ internal sealed partial class MainForm : Form
 
             Log($"Mode={mode}; Root={RootPath()}");
             Log("Local Web payload is explicitly out of scope.");
-
             if (mode == OperationMode.Install && MariaDataInitialized())
                 throw new InvalidOperationException("در مسیر انتخاب‌شده Data قبلی MariaDB وجود دارد. برای جلوگیری از overwrite، «تعمیر» یا «بازیابی بعد از ویندوز» را انتخاب کنید.");
 
@@ -1074,7 +1100,7 @@ internal sealed partial class MainForm : Form
             _status.AppendText("\n✓ زیرساخت آماده شد.\n");
             _lastResult="عملیات زیرساخت با موفقیت پایان یافت؛ پذیرش Web و شبکه جداست.";
             var after=PrerequisiteInspection.Inspect(RootPath());
-            var next=after.Web.State=="installed"?"نسخه Web موجود حفظ شد. از آدرس محلی وارد سامانه شوید.":after.Web.State=="new"?"Local Web را فقط اگر نصب جدید است، جداگانه در مسیر Web قرار دهید.": "وضعیت نصب Web نیازمند بررسی است. نصب مجدد یا بازنویسی داده انجام ندهید.";
+            var next=after.Web.State=="installed"?"نسخه Web موجود حفظ شد. از آدرس محلی وارد سامانه شوید.":after.Web.State=="new"?"Local Web را فقط اگر نصب جدید است، جداگانه در مسیر Web قرار دهید.":"وضعیت نصب Web نیازمند بررسی است. نصب مجدد یا بازنویسی داده انجام ندهید.";
             ShowNotice("زیرساخت آماده شد",next+"\n"+Technical(LocalWebUrl()),false);
         }
         catch (OperationCanceledException)
@@ -1289,27 +1315,16 @@ internal sealed partial class MainForm : Form
 
     private void ValidateExistingVendorVersions()
     {
-        void Exact(string dependency,string executable,string args,string pattern)
-        {
-            if(!File.Exists(executable))return;
-            var result=RunProcess(executable,args,args,allowFailure:true);
-            var match=Regex.Match(result.Output+"\n"+result.Error,pattern,RegexOptions.CultureInvariant);
-            if(result.ExitCode!=0||!match.Success)throw new InvalidOperationException("PREREQUISITE_EXISTING_VERSION_UNVERIFIED:"+dependency);
-            var target=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact(dependency).Version);
-            PrerequisiteUpgradeVersionPolicy.RequireExactTarget(dependency,match.Groups["v"].Value,target);
-        }
-        Exact("php",Path.Combine(PhpPath(),"php.exe"),"-v",@"(?m)^PHP[ \t]+(?<v>\d+\.\d+\.\d+)(?=[ \t]|$)");
-        Exact("apache",ApacheExe(),"-v",@"(?m)^Server version: Apache/(?<v>\d+\.\d+\.\d+)(?=[ \(]|$)");
-        Exact("mariadb",FindMariaServer()??string.Empty,"--version",@"(?i)(?<v>\d+\.\d+\.\d+)-MariaDB\b");
+        ValidateExistingVendorVersionsForUpgrade();
     }
 
     private IEnumerable<string> RequiredReplacementArtifacts()
     {
-        var phpReplacement = !PhpReady(Artifact("php").Version);
+        var phpReplacement = VendorNeedsUpgrade("php") || !PhpReady(Artifact("php").Version);
         if (phpReplacement) yield return "php";
-        // Changing PHP can also invalidate Apache's configuration/modules.
-        if (phpReplacement || LanAccess.Load(InfraPath()).Enabled || !ApacheReady(startIfNeeded: false)) yield return "apache";
-        if (FindMariaServer() is null) yield return "mariadb";
+        // A PHP ABI change requires a matching Apache module profile.
+        if (phpReplacement || VendorNeedsUpgrade("apache") || LanAccess.Load(InfraPath()).Enabled || !ApacheReady(startIfNeeded: false)) yield return "apache";
+        if (VendorNeedsUpgrade("mariadb") || FindMariaServer() is null) yield return "mariadb";
     }
 
     private async Task StageRequiredArtifactsAsync(CancellationToken ct)

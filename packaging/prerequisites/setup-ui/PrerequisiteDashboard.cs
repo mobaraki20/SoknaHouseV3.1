@@ -193,7 +193,7 @@ internal sealed partial class MainForm
         _install.Enabled=!_busy&&x.CanInstall;_repair.Enabled=!_busy&&x.CanRepair;_recover.Enabled=!_busy&&x.CanRecover;
         _apachePort.Enabled=!_busy&&x.CanInstall;
         SelectAdmittedMode(x,chooseMode);
-        _run.Enabled=!_busy&&ModeAllowed(SelectedMode(),x);
+        _run.Enabled=!_busy&&(ModeAllowed(SelectedMode(),x)||PrerequisiteUpgradeTransaction.PendingOrUnreadable(_root.Text));
         _passwordPanel.Visible=x.CanInstall&&_install.Checked;
         foreach(var dep in new[]{"php","apache","mariadb"})
         {
