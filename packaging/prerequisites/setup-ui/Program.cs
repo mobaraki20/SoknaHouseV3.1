@@ -41,6 +41,33 @@ internal sealed class LockedArtifact
     [JsonPropertyName("size")] public long Size { get; init; }
 }
 
+
+internal static class PrerequisiteUpgradeVersionPolicy
+{
+    internal static int Compare(string current,string target)
+    {
+        if(!Version.TryParse(current,out var c)||!Version.TryParse(target,out var t))throw new InvalidOperationException("PREREQUISITE_VERSION_UNPARSEABLE");
+        return c.CompareTo(t);
+    }
+    internal static void RequireExactTarget(string dependency,string current,string target)
+    {
+        var cmp=Compare(current,target);
+        if(cmp>0)throw new InvalidOperationException($"PREREQUISITE_LOCK_WOULD_DOWNGRADE:{dependency}:{current}:{target}");
+        if(cmp<0)throw new InvalidOperationException($"PREREQUISITE_TRANSACTION_REQUIRED:{dependency}:{current}:{target}");
+    }
+    internal static int SelfTest()
+    {
+        if(Compare("11.4.14","11.4.12")<=0)return 81;
+        if(Compare("8.5.13","8.2.34")<=0)return 82;
+        if(Compare("2.4.72","2.4.71")<=0)return 83;
+        try{RequireExactTarget("mariadb","11.4.14","11.4.12");return 84;}catch(InvalidOperationException e)when(e.Message.StartsWith("PREREQUISITE_LOCK_WOULD_DOWNGRADE:")){}
+        try{RequireExactTarget("mariadb","11.4.10","11.4.12");return 85;}catch(InvalidOperationException e)when(e.Message.StartsWith("PREREQUISITE_TRANSACTION_REQUIRED:")){}
+        if(RequireExactTargetSafe("apache","2.4.72","2.4.72")!=0)return 86;
+        return 0;
+    }
+    private static int RequireExactTargetSafe(string d,string c,string t){RequireExactTarget(d,c,t);return 0;}
+}
+
 internal enum OperationMode { Install, Repair, Recover }
 
 internal sealed record ProcessResult(int ExitCode, string Output, string Error);
@@ -223,6 +250,9 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Any(x => string.Equals(x, "--self-test-upgrade-version-policy", StringComparison.OrdinalIgnoreCase)))
+            return PrerequisiteUpgradeVersionPolicy.SelfTest();
+
         if (args.Any(x => string.Equals(x, "--self-test-endpoint-port", StringComparison.OrdinalIgnoreCase)))
             return LocalEndpointPortPolicy.SelfTest();
 
@@ -994,6 +1024,7 @@ internal sealed partial class MainForm : Form
                 return;
             }
             RetainedRepairJournal.RequireNoPending(InfraPath());
+            ValidateExistingVendorVersions();
             await StageRequiredArtifactsAsync(token);
             // Hold the existing Maintenance mutation lease through the entire operation.
             using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
@@ -1243,6 +1274,22 @@ internal sealed partial class MainForm : Form
         };
         Application.Run(form);
         return result;
+    }
+
+
+    private void ValidateExistingVendorVersions()
+    {
+        void Exact(string dependency,string executable,string args,string pattern)
+        {
+            if(!File.Exists(executable))return;
+            var result=RunProcess(executable,args,args,allowFailure:true);
+            var match=Regex.Match(result.Output+"\\n"+result.Error,pattern,RegexOptions.CultureInvariant);
+            if(result.ExitCode!=0||!match.Success)throw new InvalidOperationException("PREREQUISITE_EXISTING_VERSION_UNVERIFIED:"+dependency);
+            PrerequisiteUpgradeVersionPolicy.RequireExactTarget(dependency,match.Groups["v"].Value,Artifact(dependency).Version);
+        }
+        Exact("php",Path.Combine(PhpPath(),"php.exe"),"-v",@"(?m)^PHP[ \\t]+(?<v>\\d+\\.\\d+\\.\\d+)(?=[ \\t]|$)");
+        Exact("apache",ApacheExe(),"-v",@"(?m)^Server version: Apache/(?<v>\\d+\\.\\d+\\.\\d+)(?=[ \\(]|$)");
+        Exact("mariadb",FindMariaServer()??string.Empty,"--version",@"(?i)(?<v>\\d+\\.\\d+\\.\\d+)-MariaDB\\b");
     }
 
     private IEnumerable<string> RequiredReplacementArtifacts()
