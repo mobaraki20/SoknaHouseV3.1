@@ -425,6 +425,12 @@ internal static class PrerequisiteUpgradeSnapshot
         if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_FAILED_"+p.ExitCode);
     }
 
+    private static PrerequisiteSnapshotService? CaptureServiceIfExists(string name)
+    {
+        using var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name);
+        return key is null?null:CaptureService(name);
+    }
+
     private static PrerequisiteSnapshotService CaptureService(string name)
     {
         using var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name)
