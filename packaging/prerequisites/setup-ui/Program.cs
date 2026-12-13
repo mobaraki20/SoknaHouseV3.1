@@ -1285,7 +1285,9 @@ internal sealed partial class MainForm : Form
             var result=RunProcess(executable,args,args,allowFailure:true);
             var match=Regex.Match(result.Output+"\n"+result.Error,pattern,RegexOptions.CultureInvariant);
             if(result.ExitCode!=0||!match.Success)throw new InvalidOperationException("PREREQUISITE_EXISTING_VERSION_UNVERIFIED:"+dependency);
-            PrerequisiteUpgradeVersionPolicy.RequireExactTarget(dependency,match.Groups["v"].Value,Artifact(dependency).Version);
+            var target=Regex.Match(Artifact(dependency).Version,@"^\\d+\\.\\d+\\.\\d+").Value;
+            if(target.Length==0)throw new InvalidOperationException("PREREQUISITE_LOCK_VERSION_UNPARSEABLE:"+dependency);
+            PrerequisiteUpgradeVersionPolicy.RequireExactTarget(dependency,match.Groups["v"].Value,target);
         }
         Exact("php",Path.Combine(PhpPath(),"php.exe"),"-v",@"(?m)^PHP[ \t]+(?<v>\d+\.\d+\.\d+)(?=[ \t]|$)");
         Exact("apache",ApacheExe(),"-v",@"(?m)^Server version: Apache/(?<v>\d+\.\d+\.\d+)(?=[ \(]|$)");
