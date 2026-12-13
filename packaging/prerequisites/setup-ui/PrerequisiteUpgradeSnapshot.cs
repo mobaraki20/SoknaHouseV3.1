@@ -172,34 +172,6 @@ internal static class PrerequisiteUpgradeSnapshot
                 throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_READBACK_MISMATCH:"+item.Path);
     }
 
-    private static void CopyAclTree(string source,string destination)
-    {
-        Physical(source);Physical(destination);
-        if(!Directory.Exists(source)||!Directory.Exists(destination))
-            throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_TREE_MISMATCH");
-        foreach(var file in Directory.EnumerateFiles(source))
-        {
-            var target=Path.Combine(destination,Path.GetFileName(file));
-            if(!File.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_FILE_MISSING");
-            CopyFileAcl(file,target);
-        }
-        foreach(var directory in Directory.EnumerateDirectories(source))
-        {
-            var target=Path.Combine(destination,Path.GetFileName(directory));
-            if(!Directory.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_DIRECTORY_MISSING");
-            CopyAclTree(directory,target);
-        }
-        var sourceSecurity=new DirectoryInfo(source).GetAccessControl(Sections);
-        new DirectoryInfo(destination).SetAccessControl(sourceSecurity);
-    }
-
-    private static void CopyFileAcl(string source,string destination)
-    {
-        Physical(source);Physical(destination);
-        var security=new FileInfo(source).GetAccessControl(Sections);
-        new FileInfo(destination).SetAccessControl(security);
-    }
-
     private static void VerifyCapturedBackup(string root,PrerequisiteUpgradeJournal journal,
         PrerequisiteSnapshotManifest expected,string expectedHash)
     {

@@ -453,6 +453,11 @@ internal sealed partial class MainForm
             {
                 await EnsureStagedArtifactAsync("mariadb",token);
                 RunMariaUpgrade(journal,token);
+                if(_qaCrashAfterMariaUpgradeBeforeJournalAdvance)
+                {
+                    _qaCrashAfterMariaUpgradeBeforeJournalAdvance=false;
+                    ExitForNativeQa(73,"QA_CRASH_AFTER_MSI_BEFORE_DATABASE_UPGRADED_JOURNAL_ADVANCE");
+                }
             }
             else
             {
