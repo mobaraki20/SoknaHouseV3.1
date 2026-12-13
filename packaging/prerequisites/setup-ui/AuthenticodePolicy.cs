@@ -68,7 +68,8 @@ internal static class AuthenticodePolicy
                 dwProvFlags=0x00001000, // cache-only retrieval; never prompt or depend on an interactive UI
                 dwUIContext=0
             };
-            var result=WinVerifyTrust(IntPtr.Zero,ref GenericVerifyV2,ref data);
+            var action=GenericVerifyV2;
+            var result=WinVerifyTrust(IntPtr.Zero,ref action,ref data);
             stateOpened=true;
             if(result!=0)return false;
 
@@ -83,7 +84,7 @@ internal static class AuthenticodePolicy
             if(stateOpened)
             {
                 data.dwStateAction=StateClose;
-                try{WinVerifyTrust(IntPtr.Zero,ref GenericVerifyV2,ref data);}catch{}
+                try{var closeAction=GenericVerifyV2;WinVerifyTrust(IntPtr.Zero,ref closeAction,ref data);}catch{}
             }
             if(fileInfoPtr!=IntPtr.Zero)Marshal.FreeHGlobal(fileInfoPtr);
             if(pathPtr!=IntPtr.Zero)Marshal.FreeCoTaskMem(pathPtr);
