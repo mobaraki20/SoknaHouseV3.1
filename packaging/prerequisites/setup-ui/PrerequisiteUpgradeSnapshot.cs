@@ -251,6 +251,55 @@ internal static class PrerequisiteUpgradeSnapshot
         VerifyWeb(journal.Root,manifest.Web);
     }
 
+    internal static int ExportDatabaseForNativeQa(string sourceRoot,string destinationRoot)
+    {
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"||
+           Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")return 96;
+        string? report=null;
+        try
+        {
+            var temp=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")??""));
+            var root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourceRoot));
+            var destination=Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationRoot));
+            if(!root.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)||
+               !destination.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)||
+               destination.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)||
+               root.StartsWith(destination+"\\",StringComparison.OrdinalIgnoreCase)||
+               PrerequisiteInspection.Same(root,destination)||Directory.Exists(destination)||File.Exists(destination)||
+               PrerequisiteInspection.IsReparsePath(destination))return 96;
+            var journal=PrerequisiteUpgradeTransaction.Read(root)
+                ??throw new InvalidDataException("C31_NATIVE_RESTORE_JOURNAL_MISSING");
+            if(journal.Phase!="apache_swapped"||journal.DatabaseForwardIntent||journal.BackupManifestSha256 is null)
+                throw new InvalidDataException("C31_NATIVE_RESTORE_SOURCE_NOT_COLD_PRE_BOUNDARY");
+            var manifest=ReadManifest(root,journal);
+            VerifyBackup(root,journal);
+            Directory.CreateDirectory(destination);
+            report=Path.Combine(destination,"copy-receipt.json");
+            foreach(var name in new[]{"mariadb","data"})
+            {
+                var area=manifest.Areas.Single(x=>x.Name==name&&x.Present&&x.IsDirectory);
+                var target=Path.Combine(destination,area.RelativePath);
+                CopyTree(Path.Combine(journal.BackupPath,name),target);
+                var expected=manifest.Items.Where(x=>x.Area==name).ToArray();
+                var actual=Tree(name,target);
+                var mismatch=FirstWitnessMismatch(name,expected,actual);
+                if(mismatch is not null)throw new InvalidDataException("C31_NATIVE_RESTORE_COPY_MISMATCH:"+mismatch);
+            }
+            File.WriteAllBytes(report,JsonSerializer.SerializeToUtf8Bytes(new{
+                status="PASS_EXACT_INDEPENDENT_DATABASE_BINARY_DATA_ACL_COPY",
+                source_journal_id=journal.Id,backup_manifest_sha256=journal.BackupManifestSha256,
+                original_mariadb=journal.MariaOriginal,source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),
+                real_database_started=false,production_authorized=false
+            }));
+            return 0;
+        }
+        catch(Exception ex)
+        {
+            try{File.WriteAllText(report is null?Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"c31-restore-copy.error"):report+".error",ex.ToString());}catch{}
+            return 97;
+        }
+    }
+
     internal static void Restore(string root,PrerequisiteUpgradeJournal journal)
     {
         root=Path.GetFullPath(root);

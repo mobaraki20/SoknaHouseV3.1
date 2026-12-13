@@ -8,7 +8,9 @@ $helper=Join-Path $env:RUNNER_TEMP 'prerequisites-c29'
 if(!$InputsOnly){New-Item $r -ItemType Directory|Out-Null}
 $checks=[ordered]@{}
 $maintenanceExe=Join-Path $r 'maintenance\SoknaMaintenanceSupervisor.exe'
-if(!$InputsOnly){New-Item (Split-Path $maintenanceExe) -ItemType Directory -Force|Out-Null}
+$maintenanceInput=Get-ChildItem 'maintenance-input' -Recurse -File -Filter 'SoknaMaintenanceSupervisor.exe'|Select-Object -First 1
+if(!$maintenanceInput -or (Get-FileHash $maintenanceInput.FullName -Algorithm SHA256).Hash.ToLowerInvariant()-cne'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'){throw 'C31_MAINTENANCE_INPUT_PIN'}
+if(!$InputsOnly){New-Item (Split-Path $maintenanceExe) -ItemType Directory -Force|Out-Null;Copy-Item $maintenanceInput.FullName $maintenanceExe}
 $maintenanceData=Join-Path $r 'maintenance-data'
 if(!$InputsOnly){New-Item $maintenanceData -ItemType Directory -Force|Out-Null}
 $env:C29_MAINTENANCE_DATA_ROOT=$maintenanceData
@@ -95,7 +97,7 @@ ErrorLog "$log"
 "@|Set-Content $cfg -Encoding ascii
  & "$apacheRoot/bin/httpd.exe" -t -f $cfg
  if($LASTEXITCODE-ne0){throw 'C31_BASELINE_PHP_APACHE_ABI_INCOMPATIBLE'}
- $pins=@($oldPhpZip,$phpzip,$apache,$old,$maria,$qa)|ForEach-Object{[ordered]@{file=(Split-Path $_ -Leaf);size=(Get-Item $_).Length;sha256=(HashFile $_)}}
+ $pins=@($oldPhpZip,$phpzip,$apache,$old,$maria,$qa,$maintenanceInput.FullName)|ForEach-Object{[ordered]@{file=(Split-Path $_ -Leaf);size=(Get-Item $_).Length;sha256=(HashFile $_)}}
  [ordered]@{status='PASS_EXACT_INPUTS_AND_BASELINE_APACHE_PHP_MODULE_LOAD';source_commit=$env:GITHUB_SHA;baseline='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';historical_apache_upgrade='OPEN';pins=@($pins);old_msi_publisher=(Get-AuthenticodeSignature $old).SignerCertificate.Subject;target_msi_publisher=(Get-AuthenticodeSignature $maria).SignerCertificate.Subject;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c31-fixture-admission.json" -Encoding utf8NoBOM
  Remove-Item $probeRoot -Recurse -Force
  return
@@ -155,8 +157,8 @@ $template="$r/template.ini"
 @('[mysqld]','bind-address=127.0.0.1','port=3306')|Set-Content $template -Encoding ascii
 try{
  $maintenanceImage='"'+$maintenanceExe+'" --data-root "'+$maintenanceData+'"'
- & sc.exe create SoknaMaintenanceSupervisor "binPath= $maintenanceImage" "start= demand"|Out-Null
- if($LASTEXITCODE-ne0 -or !(Get-Service SoknaMaintenanceSupervisor -ErrorAction SilentlyContinue)){throw 'C30_MAINTENANCE_LEASE_FIXTURE_REGISTER_FAILED'}
+ New-Service -Name SoknaMaintenanceSupervisor -BinaryPathName $maintenanceImage -StartupType Manual|Out-Null
+ if(!(Get-Service SoknaMaintenanceSupervisor -ErrorAction SilentlyContinue)){throw 'C31_MAINTENANCE_LEASE_FIXTURE_REGISTER_FAILED'}
  $checks.maintenance_supervisor_fixture_registered_but_not_started=$true
  & $init "--datadir=$db" '--service=SoknaMariaDB' "--password=$pass" '--port=3306' "--config=$template" --silent
  if($LASTEXITCODE-ne0){throw 'FIXTURE_INITIALIZE'}
@@ -196,9 +198,9 @@ if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).S
 
  # Only the disposable build output's lock is overlaid, not repository pins.
  $lock=Get-Content "$helper/release-lock.json" -Raw|ConvertFrom-Json
- $a=$lock.artifacts|Where-Object dependency -eq apache;$a.version='2.4.72-261209-vs18-x64';$a.filename='httpd-2.4.72-261209-Win64-VS18.zip';$a.sha256='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';$a.size=14809387
- $a=$lock.artifacts|Where-Object dependency -eq php;$a.version='8.5.13';$a.filename='php-8.5.13-Win32-vs17-x64.zip';$a.sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';$a.size=36539776
- $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.authenticode.required=$true;$a.authenticode.publisher_contains="MariaDB";$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
+ $a=$lock.artifacts|Where-Object dependency -eq apache;$a.id='apache-2.4.72-vs18-x64';$a.source_url='https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip';$a.fallback_urls=@();$a.version='2.4.72-261209-vs18-x64';$a.filename='httpd-2.4.72-261209-Win64-VS18.zip';$a.sha256='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';$a.size=14809387
+ $a=$lock.artifacts|Where-Object dependency -eq php;$a.id='php-8.5.13-ts-x64';$a.source_url='https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip';$a.fallback_urls=@();$a.version='8.5.13';$a.filename='php-8.5.13-Win32-vs17-x64.zip';$a.sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';$a.size=36539776
+ $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.id='mariadb-11.4.14-x64';$a.source_url='https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi';$a.fallback_urls=@();$a.authenticode.required=$true;$a.authenticode.publisher_contains="MariaDB";$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
  $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8NoBOM
  # Add a disposable database user, grant and row so the full transaction proves they survive.
  $client=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1).FullName
@@ -212,6 +214,15 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
 "@
  & $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -e $probeSql
  if($LASTEXITCODE-ne0){throw 'C29_DATABASE_PROBE_SETUP_FAILED'}
+ $baselineVersion=& $client --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 -uroot "-p$pass" -N -e "SELECT VERSION()"
+ if($LASTEXITCODE-ne0 -or ($baselineVersion -join '').Trim()-notmatch '^11\.4\.12-MariaDB'){throw 'C31_BASELINE_DB_VERSION'}
+ $baselineGrants=& $client --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 -uroot "-p$pass" -N -e "SHOW GRANTS FOR 'c29_probe'@'127.0.0.1'"
+ if($LASTEXITCODE-ne0 -or ($baselineGrants -join ' ')-notmatch 'c29_upgrade_probe'){throw 'C31_BASELINE_GRANTS_MISSING'}
+ $baselineTables=& $client --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 -uroot "-p$pass" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='c22_cafe'"
+ if($LASTEXITCODE-ne0 -or [int]($baselineTables -join '').Trim()-lt1){throw 'C31_BASELINE_SCHEMA_MISSING'}
+ $baselineHttp=Invoke-WebRequest -Uri "http://127.0.0.1:$port/login.php" -UseBasicParsing
+ if($baselineHttp.StatusCode-ne200 -or $baselineHttp.Content-notmatch'data-login-form'){throw 'C31_BASELINE_HTTP_LOGIN_FAILED'}
+ $checks.actual_baseline_http_and_database=$true
 
  $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/lan-access-v1.json")){$before[$f]=HashFile $f}
   $exe="$helper/SoknaPrerequisitesSetup.exe"
@@ -236,6 +247,46 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   if((Get-Service SoknaApache).Status-ne'Stopped' -or (Get-Service SoknaMariaDB).Status-ne'Stopped'){throw 'C30_PRE_DATABASE_CRASH_SERVICES_NOT_STOPPED'}
   $checks.pre_database_boundary_process_crash=$true
 
+  # Restore from the exact product cold backup, not the live DB or a witness fixture.
+  $independent=Join-Path $env:RUNNER_TEMP 'c31-independent-database'
+  $copy=Start-Process $exe -ArgumentList @('--self-test-prerequisites-export-native-database',$r,$independent) -PassThru -Wait
+  if($copy.ExitCode-ne0){foreach($f in @("$independent/copy-receipt.json.error","$env:RUNNER_TEMP/c31-restore-copy.error")){if(Test-Path $f){Get-Content $f -Raw}};throw "C31_INDEPENDENT_COPY_FAILED_$($copy.ExitCode)"}
+  $copyReceipt=Get-Content "$independent/copy-receipt.json" -Raw|ConvertFrom-Json
+  if($copyReceipt.status-ne'PASS_EXACT_INDEPENDENT_DATABASE_BINARY_DATA_ACL_COPY' -or $copyReceipt.backup_manifest_sha256-cne$journal.BackupManifestSha256){throw 'C31_INDEPENDENT_COPY_RECEIPT_INVALID'}
+  $restoredBin=Join-Path $independent 'Infrastructure/MariaDB'
+  $restoredData=Join-Path $independent 'Data/MariaDB'
+  if((HashFile "$restoredData/my.ini")-cne$before["$db/my.ini"]){throw 'C31_RESTORED_CONFIG_MISMATCH'}
+  $restoredServer=(Get-ChildItem "$restoredBin/bin" -File|Where-Object Name -in @('mariadbd.exe','mysqld.exe')|Select-Object -First 1).FullName
+  $restoredClient=(Get-ChildItem "$restoredBin/bin" -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1).FullName
+  $restoredAdmin=(Get-ChildItem "$restoredBin/bin" -File|Where-Object Name -in @('mariadb-admin.exe','mysqladmin.exe')|Select-Object -First 1).FullName
+  if(!$restoredServer -or !$restoredClient -or !$restoredAdmin){throw 'C31_RESTORE_BINARY_MISSING'}
+  $free=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$free.Start();$restorePort=$free.LocalEndpoint.Port;$free.Stop()
+  if($restorePort-eq3306){throw 'C31_RESTORE_PORT_COLLISION'}
+  $restoreProc=Start-Process $restoredServer -ArgumentList @('--no-defaults',('--basedir="'+$restoredBin+'"'),('--datadir="'+$restoredData+'"'),"--port=$restorePort",'--bind-address=127.0.0.1','--console') -PassThru -RedirectStandardOutput "$independent/db-stdout.txt" -RedirectStandardError "$independent/db-stderr.txt"
+  try{
+   $actual=$null
+   for($n=0;$n-lt30;$n++){
+    try{$x=& $restoredClient --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$restorePort" -uroot "-p$pass" --connect-timeout=2 -N -e "SELECT CONCAT(VERSION(),'|',@@datadir,'|',@@port)" 2>$null;if($LASTEXITCODE-eq0){$actual=($x -join '').Trim();break}}catch{}
+    if($restoreProc.HasExited){break};Start-Sleep -Seconds 1
+   }
+   if(!$actual){if(Test-Path "$independent/db-stderr.txt"){Get-Content "$independent/db-stderr.txt" -Tail 30};throw 'C31_RESTORE_DB_START_FAILED'}
+   $parts=$actual.Split('|')
+   if($parts.Count-ne3 -or $parts[0]-notmatch '^11\.4\.12-MariaDB' -or [IO.Path]::GetFullPath($parts[1]).TrimEnd('\','/')-ine [IO.Path]::GetFullPath($restoredData).TrimEnd('\','/') -or [int]$parts[2]-ne$restorePort){throw 'C31_RESTORE_DB_IDENTITY_MISMATCH'}
+   $row=& $restoredClient --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$restorePort" -uc29_probe "-p$probePass" -N -e "SELECT payload FROM c22_cafe.c29_upgrade_probe WHERE id=1"
+   if($LASTEXITCODE-ne0 -or ($row -join '').Trim()-ne'preserved'){throw 'C31_RESTORE_ACCOUNT_OR_ROW_MISMATCH'}
+   $grants=& $restoredClient --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$restorePort" -uroot "-p$pass" -N -e "SHOW GRANTS FOR 'c29_probe'@'127.0.0.1'"
+   if($LASTEXITCODE-ne0 -or ($grants -join "\n")-cne($baselineGrants -join "\n")){throw 'C31_RESTORE_GRANTS_MISMATCH'}
+   $tables=& $restoredClient --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$restorePort" -uroot "-p$pass" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='c22_cafe'"
+   if($LASTEXITCODE-ne0 -or ($tables -join '').Trim()-cne($baselineTables -join '').Trim()){throw 'C31_RESTORE_SCHEMA_MISMATCH'}
+   if((Get-Service SoknaMariaDB).Status-ne'Stopped' -or (Get-Service SoknaApache).Status-ne'Stopped'){throw 'C31_RESTORE_TOUCHED_SOURCE_SERVICES'}
+   if((HashFile "$restoredData/my.ini")-cne$before["$db/my.ini"]){throw 'C31_RESTORE_CONFIG_CHANGED'}
+   & $restoredAdmin --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$restorePort" -uroot "-p$pass" shutdown
+   if($LASTEXITCODE-ne0 -or !$restoreProc.WaitForExit(30000)){throw 'C31_RESTORE_GRACEFUL_SHUTDOWN_FAILED'}
+   [ordered]@{status='PASS_NATIVE_INDEPENDENT_BASELINE_DATABASE_RESTORE';source_commit=$env:GITHUB_SHA;manifest_sha256=$journal.BackupManifestSha256;database_version=$parts[0];independent_data_root=$restoredData;source_services_stopped=$true;row='preserved';grants_equal=$true;schema_count=[int]($tables -join '').Trim();config_sha256=(HashFile "$restoredData/my.ini");copy_witness=$copyReceipt;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$helper/c31-independent-restore.json" -Encoding utf8NoBOM
+   $checks.independent_cold_database_restore=$true
+  }finally{if(!$restoreProc.HasExited){Stop-Process -Id $restoreProc.Id -Force}}
+
+
   # A fresh EXE process must discover the durable journal in RunAsync and roll back under the shared Maintenance lease.
   $rollbackReceipt="$helper/c29-preboundary-rollback.json"
   $rollback=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-rollback-resume',$r,$port,$rollbackReceipt) -PassThru -Wait
@@ -255,6 +306,25 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   $oldMariaVersion=& $server --version
   if(($oldMariaVersion -join ' ')-notmatch '11\.4\.12'){throw 'C30_PRE_MSI_CRASH_DATABASE_VERSION_NOT_OLD'}
   $checks.forward_intent_crash_before_msi=$true
+
+  $lockFile="$helper/release-lock.json"
+  $savedLock=[IO.File]::ReadAllBytes($lockFile)
+  $journalFile="$infra/prerequisite-upgrade-journal.json"
+  $journalBefore=HashFile $journalFile
+  $rejectReceipt="$helper/c31-changed-lock.json"
+  try{
+   $changed=Get-Content $lockFile -Raw|ConvertFrom-Json
+   ($changed.artifacts|Where-Object dependency -eq mariadb).source_url='https://example.invalid/changed-contract.msi'
+   $changed|ConvertTo-Json -Depth 12|Set-Content $lockFile -Encoding utf8NoBOM
+   $rejected=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-resume',$r,$port,$maria,$rejectReceipt) -PassThru -Wait
+   if($rejected.ExitCode-eq0 -or !(Test-Path "$rejectReceipt.error") -or (Get-Content "$rejectReceipt.error" -Raw)-notmatch'PREREQUISITE_UPGRADE_ACQUISITION_CONTRACT_MISMATCH'){throw 'C31_CHANGED_LOCK_NOT_REJECTED_BY_PRODUCT'}
+   if((HashFile $journalFile)-cne$journalBefore -or (Get-Service SoknaMariaDB).Status-ne'Stopped' -or (Get-Service SoknaApache).Status-ne'Stopped'){throw 'C31_CHANGED_LOCK_MUTATED_STATE'}
+   $v=& $server --version
+   if(($v -join ' ')-notmatch '11\.4\.12'){throw 'C31_CHANGED_LOCK_MUTATED_DATABASE_BINARY'}
+   [ordered]@{status='PASS_CHANGED_ACQUISITION_CONTRACT_REFUSED_WITHOUT_MUTATION';journal_sha256=$journalBefore;source_commit=$env:GITHUB_SHA;production_authorized=$false}|ConvertTo-Json|Set-Content $rejectReceipt -Encoding utf8NoBOM
+   $checks.changed_lock_refused_without_mutation=$true
+  }finally{[IO.File]::WriteAllBytes($lockFile,$savedLock)}
+
 
   # A new process resumes via RunAsync, executes the exact staged MSI, then crashes after MSI and before database_upgraded is journaled.
   $afterMsi=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-resume-crash-after-maria',$r,$port,$maria,"$helper/c29-forward-after-maria-unexpected.json") -PassThru -Wait
@@ -287,9 +357,9 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   $probe=& $client "--defaults-file=$db/my.ini" -h 127.0.0.1 -uc29_probe "-p$probePass" -N -e "SELECT payload FROM c22_cafe.c29_upgrade_probe WHERE id=1"
   if($LASTEXITCODE-ne0 -or ($probe -join '').Trim()-ne'preserved'){throw 'C30_DATABASE_ACCOUNT_GRANT_OR_DATA_NOT_PRESERVED'}
   $grants=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SHOW GRANTS FOR 'c29_probe'@'127.0.0.1'"
-  if($LASTEXITCODE-ne0 -or ($grants -join ' ')-notmatch 'c29_upgrade_probe'){throw 'C30_DATABASE_GRANTS_NOT_PRESERVED'}
+  if($LASTEXITCODE-ne0 -or ($grants -join "\n")-cne($baselineGrants -join "\n")){throw 'C30_DATABASE_GRANTS_NOT_PRESERVED'}
   $tables=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='c22_cafe'"
-  if($LASTEXITCODE-ne0 -or [int]($tables -join '').Trim()-lt1){throw 'C30_CAFE_DATABASE_SCHEMA_NOT_PRESERVED'}
+  if($LASTEXITCODE-ne0 -or ($tables -join '').Trim()-cne($baselineTables -join '').Trim()){throw 'C30_CAFE_DATABASE_SCHEMA_NOT_PRESERVED'}
   $web=Invoke-WebRequest -Uri "http://127.0.0.1:$port/login.php" -UseBasicParsing
   if($web.StatusCode-ne200 -or $web.Content-notmatch'data-login-form'){throw 'C30_FINAL_HTTP_LOGIN_FAILED'}
   $checks.database_account_grant_and_row_preserved=$true

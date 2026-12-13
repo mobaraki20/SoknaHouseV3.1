@@ -276,6 +276,9 @@ internal static class Program
         if (args.Length == 2 && args[0] == "--self-test-authenticode")
             return AuthenticodePolicy.SelfTest(args[1]);
 
+        if(args.Length==3&&args[0]=="--self-test-prerequisites-export-native-database")
+            return PrerequisiteUpgradeSnapshot.ExportDatabaseForNativeQa(args[1],args[2]);
+
         if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-normal")
             return MainForm.RunNativeUpgradeQa("normal",args.Skip(1).ToArray());
 
