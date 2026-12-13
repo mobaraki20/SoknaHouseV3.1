@@ -134,7 +134,7 @@ internal static class PrerequisiteUpgradeTransaction
 
         var id = Guid.NewGuid().ToString("N");
         var entry = new PrerequisiteUpgradeJournal(
-            JournalFormat, 2, id, root,
+            JournalFormat, 3, id, root,
             Path.Combine(root, "Backups", "PrerequisiteUpgrade", id),
             Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", id),
             normalizedIdentity.ToUpperInvariant(), Core(phpOriginal), Core(apacheOriginal), Core(mariaOriginal),
