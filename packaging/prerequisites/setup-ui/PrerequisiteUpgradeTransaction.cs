@@ -115,7 +115,8 @@ internal static class PrerequisiteUpgradeTransaction
         string? webVersionSha256)
     {
         root = Full(root);
-        if (!Regex.IsMatch(identity ?? "", @"\A[0-9A-Fa-f]{64}\z") ||
+        var normalizedIdentity = identity ?? throw new InvalidDataException("PREREQUISITE_UPGRADE_IDENTITY_INVALID");
+        if (!Regex.IsMatch(normalizedIdentity, @"\A[0-9A-Fa-f]{64}\z") ||
             !ValidVersion(phpTarget) || !ValidVersion(apacheTarget) || !ValidVersion(mariaTarget))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_IDENTITY_INVALID");
 
@@ -128,7 +129,7 @@ internal static class PrerequisiteUpgradeTransaction
             JournalFormat, 2, id, root,
             Path.Combine(root, "Backups", "PrerequisiteUpgrade", id),
             Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", id),
-            identity.ToUpperInvariant(), "prepared", false,
+            normalizedIdentity.ToUpperInvariant(), "prepared", false,
             Core(phpTarget), Core(apacheTarget), Core(mariaTarget),
             apacheWasRunning, mariaWasRunning, webRoot, webVersionSha256,
             null, null, DateTime.UtcNow);

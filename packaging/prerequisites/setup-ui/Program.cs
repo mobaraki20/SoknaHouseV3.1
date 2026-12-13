@@ -1050,8 +1050,8 @@ internal sealed partial class MainForm : Form
                 AssertRequiredArtifactsStaged();
                 using var upgradeLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade");
                 using var upgradeLanGuard=LanAccess.Lock(InfraPath());
-                var stagedPlan=PrerequisiteInspection.Inspect(RootPath());
-                if(!string.Equals(UpgradeIdentity(plan),UpgradeIdentity(stagedPlan),StringComparison.Ordinal))
+                var upgradePlan=PrerequisiteInspection.Inspect(RootPath());
+                if(!string.Equals(UpgradeIdentity(plan),UpgradeIdentity(upgradePlan),StringComparison.Ordinal))
                     throw new InvalidOperationException("PREREQUISITE_UPGRADE_IDENTITY_CHANGED_AFTER_STAGING");
                 StartLog(mode);
                 await UpgradeExistingAsync(plan,token);

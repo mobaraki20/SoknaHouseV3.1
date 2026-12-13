@@ -39,6 +39,36 @@ internal static class PrerequisiteUpgradeSnapshot
         ("lan-policy","Infrastructure\\lan-access-v1.json",false,false)
     ];
 
+    internal static void EnsureFreeSpace(string root)
+    {
+        root=Path.GetFullPath(root);
+        long bytes=0;
+        foreach(var spec in SourceAreas)
+        {
+            var path=Path.Combine(root,spec.Relative);
+            if(spec.Directory&&Directory.Exists(path))bytes=checked(bytes+MeasureTree(path));
+            else if(!spec.Directory&&File.Exists(path))bytes=checked(bytes+new FileInfo(path).Length);
+        }
+        var volume=Path.GetPathRoot(root)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_VOLUME_UNKNOWN");
+        var drive=new DriveInfo(volume);
+        var margin=Math.Max(1024L*1024*1024,bytes/5);
+        if(drive.AvailableFreeSpace<checked(bytes+margin))
+            throw new IOException("PREREQUISITE_UPGRADE_BACKUP_SPACE_INSUFFICIENT");
+    }
+
+    private static long MeasureTree(string root)
+    {
+        Physical(root);
+        long total=0;
+        foreach(var entry in Directory.EnumerateFileSystemEntries(root))
+        {
+            Physical(entry);
+            if(Directory.Exists(entry))total=checked(total+MeasureTree(entry));
+            else total=checked(total+new FileInfo(entry).Length);
+        }
+        return total;
+    }
+
     internal static string Capture(string root,PrerequisiteUpgradeJournal journal,string? webRoot)
     {
         root=Path.GetFullPath(root);
