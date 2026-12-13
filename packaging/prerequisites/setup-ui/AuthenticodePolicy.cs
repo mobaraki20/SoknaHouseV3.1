@@ -7,6 +7,8 @@ internal static class AuthenticodePolicy
 {
     private static readonly Guid GenericVerifyV2=new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
     private const uint UiNone=2,ChoiceFile=1,StateVerify=1,StateClose=2;
+    private static string _lastFailure="NOT_RUN";
+    internal static string LastFailure=>_lastFailure;
 
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
     private struct WinTrustFileInfo
@@ -40,7 +42,10 @@ internal static class AuthenticodePolicy
 
     internal static bool Verify(string path,string publisherContains)
     {
-        if(!OperatingSystem.IsWindows()||string.IsNullOrWhiteSpace(publisherContains)||!File.Exists(path))return false;
+        _lastFailure="NOT_RUN";
+        if(!OperatingSystem.IsWindows()){_lastFailure="PLATFORM_NOT_WINDOWS";return false;}
+        if(string.IsNullOrWhiteSpace(publisherContains)){_lastFailure="PUBLISHER_EXPECTATION_MISSING";return false;}
+        if(!File.Exists(path)){_lastFailure="SIGNED_FILE_MISSING:"+path;return false;}
         IntPtr pathPtr=IntPtr.Zero,fileInfoPtr=IntPtr.Zero;
         var data=new WinTrustData();
         bool stateOpened=false;
@@ -71,14 +76,17 @@ internal static class AuthenticodePolicy
             var action=GenericVerifyV2;
             var result=WinVerifyTrust(IntPtr.Zero,ref action,ref data);
             stateOpened=true;
-            if(result!=0)return false;
+            if(result!=0){_lastFailure="WINVERIFYTRUST_RESULT=0x"+result.ToString("X8");return false;}
 
             using var raw=X509Certificate.CreateFromSignedFile(path);
             using var cert=new X509Certificate2(raw);
             var publisher=cert.Subject+" "+cert.GetNameInfo(X509NameType.SimpleName,false);
-            return publisher.Contains(publisherContains,StringComparison.OrdinalIgnoreCase);
+            if(!publisher.Contains(publisherContains,StringComparison.OrdinalIgnoreCase))
+            {_lastFailure="PUBLISHER_MISMATCH:"+publisher;return false;}
+            _lastFailure="PASS:"+publisher;
+            return true;
         }
-        catch{return false;}
+        catch(Exception ex){_lastFailure=ex.GetType().Name+":"+ex.Message;return false;}
         finally
         {
             if(stateOpened)
@@ -93,8 +101,25 @@ internal static class AuthenticodePolicy
 
     internal static int SelfTest()
     {
-        var path=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-        if(!File.Exists(path))path=Path.Combine(Environment.SystemDirectory,"notepad.exe");
-        return Verify(path,"Microsoft")?0:1;
+        var candidates=new[]{
+            Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
+            Path.Combine(Environment.SystemDirectory,"notepad.exe"),
+            Path.Combine(Environment.SystemDirectory,"cmd.exe")
+        };
+        var failures=new List<string>();
+        foreach(var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if(!File.Exists(path))continue;
+            if(Verify(path,"Microsoft"))return 0;
+            failures.Add(path+"|"+LastFailure);
+        }
+        var detail=string.Join(Environment.NewLine,failures);
+        try
+        {
+            var temp=Environment.GetEnvironmentVariable("RUNNER_TEMP")??Path.GetTempPath();
+            File.WriteAllText(Path.Combine(temp,"c29-authenticode-selftest-error.txt"),detail,new System.Text.UTF8Encoding(false));
+        }
+        catch{}
+        return 1;
     }
 }
