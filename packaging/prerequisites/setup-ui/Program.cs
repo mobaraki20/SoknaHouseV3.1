@@ -30,6 +30,12 @@ internal sealed class ReleaseLock
     [JsonPropertyName("artifacts")] public List<LockedArtifact> Artifacts { get; init; } = [];
 }
 
+internal sealed class AuthenticodeRequirement
+{
+    [JsonPropertyName("required")] public bool Required { get; init; }
+    [JsonPropertyName("publisher_contains")] public string PublisherContains { get; init; } = "";
+}
+
 internal sealed class LockedArtifact
 {
     [JsonPropertyName("dependency")] public string Dependency { get; init; } = "";
@@ -39,6 +45,7 @@ internal sealed class LockedArtifact
     [JsonPropertyName("fallback_urls")] public List<string> FallbackUrls { get; init; } = [];
     [JsonPropertyName("sha256")] public string Sha256 { get; init; } = "";
     [JsonPropertyName("size")] public long Size { get; init; }
+    [JsonPropertyName("authenticode")] public AuthenticodeRequirement Authenticode { get; init; } = new();
 }
 
 
@@ -262,6 +269,12 @@ internal static class Program
 
         if (args.Length == 1 && args[0] == "--self-test-upgrade-transaction")
             return PrerequisiteUpgradeTransaction.SelfTest();
+
+        if (args.Length == 1 && args[0] == "--self-test-upgrade-snapshot")
+            return PrerequisiteUpgradeSnapshot.SelfTest();
+
+        if (args.Length == 1 && args[0] == "--self-test-authenticode")
+            return AuthenticodePolicy.SelfTest();
 
         if (args.Any(x => string.Equals(x, "--self-test-endpoint-port", StringComparison.OrdinalIgnoreCase)))
             return LocalEndpointPortPolicy.SelfTest();
@@ -2586,7 +2599,11 @@ DirectoryIndex index.php index.html
         if (!fi.Exists || (a.Size > 0 && fi.Length != a.Size)) return false;
         using var s = File.OpenRead(path);
         var hash = Convert.ToHexString(SHA256.HashData(s)).ToLowerInvariant();
-        return string.Equals(hash, a.Sha256, StringComparison.OrdinalIgnoreCase);
+        if(!string.Equals(hash,a.Sha256,StringComparison.OrdinalIgnoreCase))return false;
+        var required=a.Authenticode.Required||string.Equals(a.Dependency,"mariadb",StringComparison.OrdinalIgnoreCase);
+        if(!required)return true;
+        var publisher=string.IsNullOrWhiteSpace(a.Authenticode.PublisherContains)?"MariaDB":a.Authenticode.PublisherContains;
+        return AuthenticodePolicy.Verify(path,publisher);
     }
 
     private string? FindMariaServer()
@@ -2728,7 +2745,7 @@ DirectoryIndex index.php index.html
     {
         _busy=busy;
         _root.Enabled=!busy;
-        _run.Enabled = !busy&&_observed!=null&&ModeAllowed(SelectedMode(),_observed);
+        _run.Enabled = !busy&&((_observed!=null&&ModeAllowed(SelectedMode(),_observed))||PrerequisiteUpgradeTransaction.PendingOrUnreadable(RootPath()));
         _analyze.Enabled = !busy;
         _browse.Enabled = !busy;
         _lan.Enabled = !busy;

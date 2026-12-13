@@ -127,6 +127,7 @@ internal sealed partial class MainForm
         {
             Directory.CreateDirectory(journal.StagePath);
             var candidates=PrepareUpgradeCandidates(journal,token);
+            PrerequisiteUpgradeSnapshot.EnsureFreeSpace(root);
             token.ThrowIfCancellationRequested();
 
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stop_intent");
@@ -315,6 +316,8 @@ internal sealed partial class MainForm
         var msi=RequireStagedArtifact(artifact,token);
         var ini=Path.Combine(DataPath(),"my.ini");
         if(!File.Exists(ini))throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_CONFIG_MISSING");
+        if(!AuthenticodePolicy.Verify(msi,string.IsNullOrWhiteSpace(artifact.Authenticode.PublisherContains)?"MariaDB":artifact.Authenticode.PublisherContains))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_AUTHENTICODE_INVALID");
         var iniHash=UpgradeFileHashOrMissing(ini);
         var log=Path.Combine(LogsPath(),"mariadb-upgrade-"+journal.Id+".log");
         var args=$"/i \"{msi}\" INSTALLDIR=\"{MariaPath()}\" ADDLOCAL=MYSQLSERVER,Client,SharedLibraries REMOVE=DBInstance,DEVEL,HeidiSQL /qn /norestart /l*v \"{log}\"";
@@ -447,16 +450,20 @@ internal sealed partial class MainForm
     {
         if(journal.DatabaseForwardIntent)
             throw new InvalidOperationException("PREREQUISITE_DATABASE_FORWARD_ONLY");
+        var originalPhase=journal.Phase;
         if(journal.Phase!="rollback_intent")
             journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rollback_intent",failureCode:"PRE_DATABASE_FAILURE");
-        StopUpgradeServices();
-        if(journal.BackupManifestSha256 is not null)
+        if(originalPhase!="prepared"||journal.BackupManifestSha256 is not null)
         {
-            PrerequisiteUpgradeSnapshot.Restore(RootPath(),journal);
-            PrerequisiteUpgradeSnapshot.VerifyLive(RootPath(),journal);
+            StopUpgradeServices();
+            if(journal.BackupManifestSha256 is not null)
+            {
+                PrerequisiteUpgradeSnapshot.Restore(RootPath(),journal);
+                PrerequisiteUpgradeSnapshot.VerifyLive(RootPath(),journal);
+            }
+            if(journal.ApacheWasRunning||journal.MariaWasRunning)
+                await StartAndVerifyUpgradeServicesAsync(journal,token);
         }
-        if(journal.ApacheWasRunning||journal.MariaWasRunning)
-            await StartAndVerifyUpgradeServicesAsync(journal,token);
         journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rolled_back");
         DeleteUpgradeStage(journal.StagePath);
         _lastResult="ارتقای پیش از مرز دیتابیس ناموفق بود؛ نسخه قبلی و تنظیمات از پشتیبان سرد بازیابی شدند.";
@@ -474,6 +481,8 @@ internal sealed partial class MainForm
             if(handle.Length!=artifact.Size||
                !string.Equals(Convert.ToHexString(await Task.Run(()=>SHA256.HashData(handle),token)),artifact.Sha256,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("PREREQUISITE_UPGRADE_RESUME_ARTIFACT_MISMATCH:"+dependency);
+            if(dependency=="mariadb"&&!AuthenticodePolicy.Verify(path,string.IsNullOrWhiteSpace(artifact.Authenticode.PublisherContains)?"MariaDB":artifact.Authenticode.PublisherContains))
+                throw new InvalidOperationException("PREREQUISITE_UPGRADE_RESUME_AUTHENTICODE_INVALID");
             handle.Position=0;
             _stagedArtifacts.Add(dependency,handle);
         }

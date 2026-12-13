@@ -167,7 +167,7 @@ internal sealed partial class MainForm
     {
         if(_refreshing||_visualTest)return;
         try{_refreshing=true;ApplyObservation(PrerequisiteInspection.Inspect(RootPath()),chooseMode);}
-        catch{_observed=null;_installStatus.Text="مسیر یا وضعیت نامشخص";_installReason.Text="مسیر را بررسی کنید؛ عملیات تغییر غیرفعال است.";_run.Enabled=false;_install.Enabled=_repair.Enabled=_recover.Enabled=false;}
+        catch{_observed=null;_installStatus.Text="مسیر یا وضعیت نامشخص";_installReason.Text="مسیر را بررسی کنید؛ اگر تراکنش ارتقا نیمه‌تمام باشد، فقط بازیابی آن مجاز است.";_run.Enabled=!_busy&&PrerequisiteUpgradeTransaction.PendingOrUnreadable(_root.Text);_install.Enabled=_repair.Enabled=_recover.Enabled=false;}
         finally{_refreshing=false;}
     }
     private void ApplyObservation(InstallObservation x,bool chooseMode)
