@@ -313,7 +313,7 @@ internal static class PrerequisiteUpgradeSnapshot
             File.WriteAllText(Path.Combine(root,"Infrastructure/infrastructure-state.json"),"state-original");
             File.WriteAllText(Path.Combine(root,"Infrastructure/lan-access-v1.json"),"lan-original");
             var identity=Convert.ToHexString(SHA256.HashData("snapshot-fixture"u8));
-            var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,"8.5.13","2.4.72","11.4.14",true,true,null,null);
+            var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,"8.2.34","2.4.71","11.4.12","8.5.13","2.4.72","11.4.14",true,true,null,null);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stop_intent");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stopped");
             var hash=Capture(root,journal,null,captureServices:false);

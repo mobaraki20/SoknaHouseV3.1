@@ -117,10 +117,13 @@ internal sealed partial class MainForm
         var versionFile=Path.Combine(webRoot,"VERSION.txt");
         if(!File.Exists(versionFile))throw new InvalidOperationException("PREREQUISITE_UPGRADE_WEB_VERSION_MISSING");
         var webVersionHash=UpgradeFileHashOrMissing(versionFile);
+        var phpOriginal=CurrentVendorVersion("php")??throw new InvalidOperationException("PREREQUISITE_UPGRADE_PHP_ORIGINAL_VERSION_MISSING");
+        var apacheOriginal=CurrentVendorVersion("apache")??throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_ORIGINAL_VERSION_MISSING");
+        var mariaOriginal=CurrentVendorVersion("mariadb")??throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_ORIGINAL_VERSION_MISSING");
         var phpTarget=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("php").Version);
         var apacheTarget=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("apache").Version);
         var mariaTarget=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("mariadb").Version);
-        var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,phpTarget,apacheTarget,mariaTarget,
+        var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,phpOriginal,apacheOriginal,mariaOriginal,phpTarget,apacheTarget,mariaTarget,
             apacheWasRunning:true,mariaWasRunning:true,webRoot:webRoot,webVersionSha256:webVersionHash);
 
         try
@@ -373,10 +376,15 @@ internal sealed partial class MainForm
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_PORT_NOT_READY");
     }
 
-    private async Task StartAndVerifyUpgradeServicesAsync(PrerequisiteUpgradeJournal journal,CancellationToken token)
+    private async Task StartAndVerifyUpgradeServicesAsync(PrerequisiteUpgradeJournal journal,CancellationToken token,bool expectTarget=true)
     {
         StartUpgradeMaria();
         StartUpgradeApache();
+        var expectedPhp=expectTarget?journal.PhpTarget:journal.PhpOriginal;
+        var expectedApache=expectTarget?journal.ApacheTarget:journal.ApacheOriginal;
+        var expectedMaria=expectTarget?journal.MariaTarget:journal.MariaOriginal;
+        if(CurrentVendorVersion("php")!=expectedPhp||CurrentVendorVersion("apache")!=expectedApache||CurrentVendorVersion("mariadb")!=expectedMaria)
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_VENDOR_VERSION_POSTCHECK_FAILED");
         await ValidateHealthAsync(token);
         if(string.IsNullOrWhiteSpace(journal.WebRoot))throw new InvalidOperationException("PREREQUISITE_UPGRADE_WEB_ROOT_MISSING");
         var versionFile=Path.Combine(journal.WebRoot,"VERSION.txt");
@@ -462,7 +470,7 @@ internal sealed partial class MainForm
                 PrerequisiteUpgradeSnapshot.VerifyLive(RootPath(),journal);
             }
             if(journal.ApacheWasRunning||journal.MariaWasRunning)
-                await StartAndVerifyUpgradeServicesAsync(journal,token);
+                await StartAndVerifyUpgradeServicesAsync(journal,token,expectTarget:false);
         }
         journal=PrerequisiteUpgradeTransaction.Advance(RootPath(),journal,"rolled_back");
         DeleteUpgradeStage(journal.StagePath);

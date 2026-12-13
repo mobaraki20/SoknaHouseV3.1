@@ -12,6 +12,9 @@ internal sealed record PrerequisiteUpgradeJournal(
     string BackupPath,
     string StagePath,
     string Identity,
+    string PhpOriginal,
+    string ApacheOriginal,
+    string MariaOriginal,
     string Phase,
     bool DatabaseForwardIntent,
     string PhpTarget,
@@ -30,7 +33,7 @@ internal sealed record PrerequisiteUpgradeJournal(
 // At and after that marker the database is forward-only and must be resumed.
 internal static class PrerequisiteUpgradeTransaction
 {
-    private const string JournalFormat = "sokna-prerequisite-upgrade-journal-v2";
+    private const string JournalFormat = "sokna-prerequisite-upgrade-journal-v3";
     private const string JournalName = "prerequisite-upgrade-journal.json";
     private static readonly string[] Phases =
     [
@@ -79,9 +82,10 @@ internal static class PrerequisiteUpgradeTransaction
 
         if (value is null ||
             value.Format != JournalFormat ||
-            value.SchemaVersion != 2 ||
+            value.SchemaVersion != 3 ||
             !Regex.IsMatch(value.Id ?? "", @"\A[0-9a-f]{32}\z") ||
             !Regex.IsMatch(value.Identity ?? "", @"\A[0-9A-Fa-f]{64}\z") ||
+            !ValidVersion(value.PhpOriginal) || !ValidVersion(value.ApacheOriginal) || !ValidVersion(value.MariaOriginal) ||
             !Phases.Contains(value.Phase, StringComparer.Ordinal) ||
             !SamePath(value.Root, root) ||
             !SamePath(value.BackupPath, Path.Combine(root, "Backups", "PrerequisiteUpgrade", value.Id ?? string.Empty)) ||
@@ -106,6 +110,9 @@ internal static class PrerequisiteUpgradeTransaction
     internal static PrerequisiteUpgradeJournal Begin(
         string root,
         string identity,
+        string phpOriginal,
+        string apacheOriginal,
+        string mariaOriginal,
         string phpTarget,
         string apacheTarget,
         string mariaTarget,
@@ -117,6 +124,7 @@ internal static class PrerequisiteUpgradeTransaction
         root = Full(root);
         var normalizedIdentity = identity ?? throw new InvalidDataException("PREREQUISITE_UPGRADE_IDENTITY_INVALID");
         if (!Regex.IsMatch(normalizedIdentity, @"\A[0-9A-Fa-f]{64}\z") ||
+            !ValidVersion(phpOriginal) || !ValidVersion(apacheOriginal) || !ValidVersion(mariaOriginal) ||
             !ValidVersion(phpTarget) || !ValidVersion(apacheTarget) || !ValidVersion(mariaTarget))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_IDENTITY_INVALID");
 
@@ -129,8 +137,8 @@ internal static class PrerequisiteUpgradeTransaction
             JournalFormat, 2, id, root,
             Path.Combine(root, "Backups", "PrerequisiteUpgrade", id),
             Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", id),
-            normalizedIdentity.ToUpperInvariant(), "prepared", false,
-            Core(phpTarget), Core(apacheTarget), Core(mariaTarget),
+            normalizedIdentity.ToUpperInvariant(), Core(phpOriginal), Core(apacheOriginal), Core(mariaOriginal),
+            "prepared", false, Core(phpTarget), Core(apacheTarget), Core(mariaTarget),
             apacheWasRunning, mariaWasRunning, webRoot, webVersionSha256,
             null, null, DateTime.UtcNow);
         Write(root, entry);
@@ -238,7 +246,7 @@ internal static class PrerequisiteUpgradeTransaction
         try
         {
             var identity = Convert.ToHexString(SHA256.HashData("fixture-identity"u8));
-            var first = Begin(root, identity, "8.5.13", "2.4.72", "11.4.14", true, true, null, null);
+            var first = Begin(root, identity, "8.2.34", "2.4.71", "11.4.12", "8.5.13", "2.4.72", "11.4.14", true, true, null, null);
             if (first.Phase != "prepared" || !CanRollback(first) || IsForwardOnly(first)) return 101;
             first = Advance(root, first, "services_stop_intent");
             first = Advance(root, first, "services_stopped");
