@@ -275,7 +275,29 @@ internal sealed class RetainedServiceRecovery
             else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new FileInfo(to).SetAccessControl(acl);}
         }
         });
-        if(!expected.SequenceEqual(Tree(dest)))throw new InvalidOperationException("RECOVERY_RESTORE_CONTENT_OR_ACL_MISMATCH");
+        var actual=Tree(dest);
+        if(!expected.SequenceEqual(actual))
+        {
+            // Diagnostics must not expose production paths, hashes or ACLs.
+            // Full witness is allowed only on the synthetic hosted QA root.
+            var temp=Environment.GetEnvironmentVariable("RUNNER_TEMP");
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted"&&
+               !string.IsNullOrEmpty(temp)&&PrerequisiteInspection.Same(root,Path.Combine(temp,"c22-retained-app")))
+            {
+                object? Descriptor(Witness? w)
+                {
+                    if(w==null)return null;
+                    var d=new RawSecurityDescriptor(w.Acl);
+                    return new {w.Path,w.Size,w.Sha256,w.Acl,Owner=d.Owner?.Value,Group=d.Group?.Value,Flags=d.ControlFlags.ToString(),
+                        Dacl=d.DiscretionaryAcl?.Cast<GenericAce>().Select(ace=>ace is QualifiedAce q?new{Type=ace.AceType.ToString(),Flags=ace.AceFlags.ToString(),Sid=q.SecurityIdentifier.Value,Mask=q.AccessMask}:null).ToArray()};
+                }
+                int n=0;
+                while(n<expected.Count&&n<actual.Count&&expected[n]==actual[n])n++;
+                var mismatch=new {ExpectedCount=expected.Count,ActualCount=actual.Count,Index=n,Expected=Descriptor(n<expected.Count?expected[n]:null),Actual=Descriptor(n<actual.Count?actual[n]:null)};
+                throw new InvalidOperationException("RECOVERY_RESTORE_CONTENT_OR_ACL_MISMATCH:"+JsonSerializer.Serialize(mismatch));
+            }
+            throw new InvalidOperationException("RECOVERY_RESTORE_CONTENT_OR_ACL_MISMATCH");
+        }
         VerifyBackup(root,e);
         return dest;
     }
