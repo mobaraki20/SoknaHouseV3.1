@@ -501,9 +501,16 @@ internal sealed partial class MainForm
     {
         if(!Directory.Exists(root)||PrerequisiteInspection.IsReparsePath(root))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_REPARSE_OR_MISSING_TREE");
-        foreach(var entry in Directory.EnumerateFileSystemEntries(root,"*",SearchOption.AllDirectories))
-            if((File.GetAttributes(entry)&FileAttributes.ReparsePoint)!=0)
-                throw new InvalidOperationException("PREREQUISITE_UPGRADE_REPARSE_TREE_ENTRY");
+        void Visit(string directory)
+        {
+            foreach(var entry in Directory.EnumerateFileSystemEntries(directory))
+            {
+                if((File.GetAttributes(entry)&FileAttributes.ReparsePoint)!=0)
+                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_REPARSE_TREE_ENTRY");
+                if(Directory.Exists(entry))Visit(entry);
+            }
+        }
+        Visit(root);
     }
 
     private static void DeleteUpgradeStage(string path)

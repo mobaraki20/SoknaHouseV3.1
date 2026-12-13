@@ -32,7 +32,7 @@ internal static class PrerequisiteUpgradeSnapshot
         ("php","Infrastructure\\PHP",true,true),
         ("apache","Infrastructure\\Apache",true,true),
         ("mariadb","Infrastructure\\MariaDB",true,true),
-        ("mariadb-data","Data\\MariaDB",true,true),
+        ("data","Data",true,true),
         ("config","config.php",false,true),
         ("install-lock","install.lock",false,true),
         ("infrastructure-state","Infrastructure\\infrastructure-state.json",false,false),
@@ -112,7 +112,10 @@ internal static class PrerequisiteUpgradeSnapshot
             }
         }
 
-        var services=captureServices?new[]{CaptureService("SoknaApache"),CaptureService("SoknaMariaDB")}:Array.Empty<PrerequisiteSnapshotService>();
+        var services=captureServices
+            ?new[]{CaptureService("SoknaApache"),CaptureService("SoknaMariaDB"),CaptureServiceIfExists("SoknaMaintenanceSupervisor")}
+                .Where(x=>x is not null).Cast<PrerequisiteSnapshotService>().ToArray()
+            :Array.Empty<PrerequisiteSnapshotService>();
         var web=CaptureWeb(root,webRoot);
         var manifest=new PrerequisiteSnapshotManifest(Format,1,journal.Id,root,areas.ToArray(),
             items.OrderBy(x=>x.Area,StringComparer.Ordinal).ThenBy(x=>x.Path,StringComparer.Ordinal).ToArray(),
@@ -140,7 +143,7 @@ internal static class PrerequisiteUpgradeSnapshot
             ??throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_INVALID");
         if(value.Format!=Format||value.SchemaVersion!=1||value.Id!=journal.Id||
            !PrerequisiteInspection.Same(value.Root,root)||value.CreatedAtUtc==default||
-           value.Areas.Length!=SourceAreas.Length||(value.Services.Length!=0&&value.Services.Length!=2))
+           value.Areas.Length!=SourceAreas.Length||(value.Services.Length!=0&&value.Services.Length!=2&&value.Services.Length!=3))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_INVALID");
         return value;
     }
@@ -153,7 +156,7 @@ internal static class PrerequisiteUpgradeSnapshot
         var before=Tree("acl-source",source);
         var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"robocopy.exe"))
             {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var a in new[]{source,destination,"/E","/COPY:S","/DCOPY:S","/SECFIX","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})
+        foreach(var a in new[]{source,destination,"/E","/COPY:SOU","/DCOPY:SOU","/SECFIX","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})
             psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
@@ -196,7 +199,7 @@ internal static class PrerequisiteUpgradeSnapshot
     internal static void VerifyColdDataUnchanged(string root,PrerequisiteUpgradeJournal journal)
     {
         var manifest=ReadManifest(root,journal);
-        var area=manifest.Areas.Single(x=>x.Name=="mariadb-data");
+        var area=manifest.Areas.Single(x=>x.Name=="data");
         if(!area.Present)throw new InvalidDataException("PREREQUISITE_UPGRADE_DATA_BACKUP_REQUIRED");
         var expected=manifest.Items.Where(x=>x.Area==area.Name).ToArray();
         var actual=Tree(area.Name,Path.Combine(root,area.RelativePath));
@@ -414,7 +417,7 @@ internal static class PrerequisiteUpgradeSnapshot
         psi.ArgumentList.Add(source);psi.ArgumentList.Add(destination);
         if(file is not null)psi.ArgumentList.Add(file);
         else psi.ArgumentList.Add("/E");
-        foreach(var a in new[]{"/COPYALL","/DCOPY:DATS","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
+        foreach(var a in new[]{"/COPYALL","/DCOPY:DATSOU","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(1200000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ROBOCOPY_TIMEOUT");}
