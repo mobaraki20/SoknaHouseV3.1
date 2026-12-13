@@ -2,12 +2,13 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace Sokna.Prerequisites.Setup;
 
 internal sealed record PrerequisiteSnapshotArea(string Name,string RelativePath,bool IsDirectory,bool Present);
-internal sealed record PrerequisiteSnapshotWitness(string Area,string Path,long Size,string Sha256,string Acl,int Attributes,long LastWriteUtcTicks);
+internal sealed record PrerequisiteSnapshotWitness(string Area,string Path,long Size,string Sha256,string Acl,string Owner,string Group,string Dacl,int Attributes,long LastWriteUtcTicks);
 internal sealed record PrerequisiteSnapshotService(
     string Name,string ImagePath,string Start,string ObjectName,string Type,string ErrorControl,
     string DisplayName,string Description,string Values,string ParametersValues,string SubKeys,
@@ -21,7 +22,8 @@ internal sealed record PrerequisiteSnapshotManifest(
 
 // A cold, byte- and ACL-verifiable snapshot of the mutable prerequisite surface.
 // Web payload is deliberately excluded; only its pointer and immutable markers
-// are recorded. Robocopy /COPYALL preserves original NTFS descriptors.
+// are recorded. Robocopy copies bytes/attributes/timestamps; the existing
+// restore-privilege path then copies and verifies NTFS owner, group and DACL.
 internal static class PrerequisiteUpgradeSnapshot
 {
     private const string Format="sokna-prerequisite-upgrade-snapshot-v1";
@@ -95,19 +97,27 @@ internal static class PrerequisiteUpgradeSnapshot
                 CopyTree(src,dst);
                 var after=Tree(spec.Name,src);
                 var copied=Tree(spec.Name,dst);
-                if(!before.SequenceEqual(after)||!before.SequenceEqual(copied))
-                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_BACKUP_MISMATCH:"+spec.Name);
+                var sourceMismatch=FirstWitnessMismatch(spec.Name,before,after);
+                if(sourceMismatch is not null)
+                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_SOURCE_CHANGED:"+spec.Name+"; "+sourceMismatch);
+                var copyMismatch=FirstWitnessMismatch(spec.Name,before,copied);
+                if(copyMismatch is not null)
+                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_BACKUP_MISMATCH:"+spec.Name+"; "+copyMismatch);
                 items.AddRange(before);
             }
             else
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                CopyFile(src,dst);
                 var before=FileWitness(spec.Name,".",src);
+                CopyFile(src,dst);
                 var after=FileWitness(spec.Name,".",src);
                 var copied=FileWitness(spec.Name,".",dst);
-                if(before!=after||before!=copied)
-                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_BACKUP_MISMATCH:"+spec.Name);
+                var sourceMismatch=FirstWitnessMismatch(spec.Name,new[]{before},new[]{after});
+                if(sourceMismatch is not null)
+                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_SOURCE_CHANGED:"+spec.Name+"; "+sourceMismatch);
+                var copyMismatch=FirstWitnessMismatch(spec.Name,new[]{before},new[]{copied});
+                if(copyMismatch is not null)
+                    throw new InvalidOperationException("PREREQUISITE_UPGRADE_COLD_BACKUP_MISMATCH:"+spec.Name+"; "+copyMismatch);
                 items.Add(before);
             }
         }
@@ -125,7 +135,7 @@ internal static class PrerequisiteUpgradeSnapshot
         using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None,8192,FileOptions.WriteThrough))
         {stream.Write(bytes);stream.Flush(true);}
         var hash=Hash(bytes);
-        VerifyBackup(root,journal,hash);
+        VerifyCapturedBackup(root,journal,manifest,hash);
         return hash;
     }
 
@@ -157,7 +167,8 @@ internal static class PrerequisiteUpgradeSnapshot
         var before=Tree("acl-source",source);
         var after=Tree("acl-stage",destination).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         foreach(var item in before)
-            if(!after.TryGetValue(item.Path,out var staged)||!string.Equals(item.Acl,staged.Acl,StringComparison.Ordinal))
+            if(!after.TryGetValue(item.Path,out var staged)||item.Acl!=staged.Acl||item.Owner!=staged.Owner||
+               item.Group!=staged.Group||item.Dacl!=staged.Dacl)
                 throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_READBACK_MISMATCH:"+item.Path);
     }
 
@@ -189,11 +200,35 @@ internal static class PrerequisiteUpgradeSnapshot
         new FileInfo(destination).SetAccessControl(security);
     }
 
+    private static void VerifyCapturedBackup(string root,PrerequisiteUpgradeJournal journal,
+        PrerequisiteSnapshotManifest expected,string expectedHash)
+    {
+        VerifyJournalPaths(root,journal);
+        var path=Path.Combine(journal.BackupPath,"manifest.json");
+        Physical(path);
+        var bytes=File.ReadAllBytes(path);
+        if(!string.Equals(Hash(bytes),expectedHash,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("PREREQUISITE_UPGRADE_CAPTURED_MANIFEST_READBACK_HASH_MISMATCH");
+        var persisted=JsonSerializer.Deserialize<PrerequisiteSnapshotManifest>(bytes)
+            ??throw new InvalidDataException("PREREQUISITE_UPGRADE_CAPTURED_MANIFEST_INVALID");
+        if(persisted.Format!=Format||persisted.SchemaVersion!=1||persisted.Id!=journal.Id||
+           !PrerequisiteInspection.Same(persisted.Root,root)||persisted.CreatedAtUtc!=expected.CreatedAtUtc||
+           !persisted.Areas.SequenceEqual(expected.Areas)||!persisted.Items.SequenceEqual(expected.Items)||
+           !persisted.Services.SequenceEqual(expected.Services)||persisted.Web!=expected.Web)
+            throw new InvalidDataException("PREREQUISITE_UPGRADE_CAPTURED_MANIFEST_CONTENT_MISMATCH");
+        VerifyManifestContents(root,journal,persisted);
+    }
+
     internal static void VerifyBackup(string root,PrerequisiteUpgradeJournal journal,string? expectedHash=null)
     {
         var manifest=ReadManifest(root,journal);
         if(expectedHash is not null&&!string.Equals(expectedHash,journal.BackupManifestSha256,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_HASH_UNEXPECTED");
+        VerifyManifestContents(root,journal,manifest);
+    }
+
+    private static void VerifyManifestContents(string root,PrerequisiteUpgradeJournal journal,PrerequisiteSnapshotManifest manifest)
+    {
         foreach(var area in manifest.Areas)
         {
             var path=Path.Combine(journal.BackupPath,area.Name);
@@ -202,14 +237,17 @@ internal static class PrerequisiteUpgradeSnapshot
             {
                 var expected=manifest.Items.Where(x=>x.Area==area.Name).ToArray();
                 var actual=Tree(area.Name,path);
-                if(!expected.SequenceEqual(actual))
-                    throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_AREA_MISMATCH:"+area.Name);
+                var mismatch=FirstWitnessMismatch(area.Name,expected,actual);
+                if(mismatch is not null)
+                    throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_AREA_MISMATCH:"+area.Name+"; "+mismatch);
             }
             else
             {
                 var expected=manifest.Items.Single(x=>x.Area==area.Name);
-                if(expected!=FileWitness(area.Name,".",path))
-                    throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_AREA_MISMATCH:"+area.Name);
+                var actual=FileWitness(area.Name,".",path);
+                var mismatch=FirstWitnessMismatch(area.Name,new[]{expected},new[]{actual});
+                if(mismatch is not null)
+                    throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_AREA_MISMATCH:"+area.Name+"; "+mismatch);
             }
         }
         if(manifest.Services.Length>0)VerifyServices(manifest.Services);
@@ -336,6 +374,18 @@ internal static class PrerequisiteUpgradeSnapshot
             File.WriteAllText(Path.Combine(root,"install.lock"),"install-lock-original");
             File.WriteAllText(Path.Combine(root,"Infrastructure/infrastructure-state.json"),"state-original");
             File.WriteAllText(Path.Combine(root,"Infrastructure/lan-access-v1.json"),"lan-original");
+            var fixtureUser=WindowsIdentity.GetCurrent().User??throw new InvalidOperationException("SNAPSHOT_FIXTURE_USER_SID_MISSING");
+            var protectedDirectory=new DirectoryInfo(Path.Combine(root,"Infrastructure/Apache/conf"));
+            var directorySecurity=protectedDirectory.GetAccessControl(Sections);
+            directorySecurity.SetAccessRuleProtection(true,false);
+            directorySecurity.SetAccessRule(new FileSystemAccessRule(fixtureUser,FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+            protectedDirectory.SetAccessControl(directorySecurity);
+            var protectedFile=new FileInfo(Path.Combine(root,"Infrastructure/PHP/php.ini"));
+            var fileSecurity=protectedFile.GetAccessControl(Sections);
+            fileSecurity.SetAccessRuleProtection(true,false);
+            fileSecurity.SetAccessRule(new FileSystemAccessRule(fixtureUser,FileSystemRights.FullControl,AccessControlType.Allow));
+            protectedFile.SetAccessControl(fileSecurity);
             var identity=Convert.ToHexString(SHA256.HashData("snapshot-fixture"u8));
             var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,"8.2.34","2.4.71","11.4.12","8.5.13","2.4.72","11.4.14",true,true,null,null);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stop_intent");
@@ -434,10 +484,20 @@ internal static class PrerequisiteUpgradeSnapshot
         return rows.OrderBy(x=>x.Path,StringComparer.Ordinal).ToArray();
     }
 
+    private static (string Acl,string Owner,string Group,string Dacl) Descriptor(FileSystemSecurity security)
+    {
+        var acl=security.GetSecurityDescriptorSddlForm(Sections);
+        var owner=security.GetOwner(typeof(SecurityIdentifier))?.Value??"<null>";
+        var group=security.GetGroup(typeof(SecurityIdentifier))?.Value??"<null>";
+        var dacl=security.GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+        return (acl,owner,group,dacl);
+    }
+
     private static PrerequisiteSnapshotWitness DirectoryWitness(string area,string relative,DirectoryInfo dir)
     {
-        var acl=dir.GetAccessControl(Sections).GetSecurityDescriptorSddlForm(Sections);
-        return new(area,relative,-1,"",acl,(int)dir.Attributes,dir.LastWriteTimeUtc.Ticks);
+        var descriptor=Descriptor(dir.GetAccessControl(Sections));
+        return new(area,relative,-1,"",descriptor.Acl,descriptor.Owner,descriptor.Group,descriptor.Dacl,
+            (int)dir.Attributes,dir.LastWriteTimeUtc.Ticks);
     }
 
     private static PrerequisiteSnapshotWitness FileWitness(string area,string relative,string path)
@@ -446,8 +506,34 @@ internal static class PrerequisiteUpgradeSnapshot
         var file=new FileInfo(path);
         using var stream=file.OpenRead();
         var hash=Convert.ToHexString(SHA256.HashData(stream));
-        var acl=file.GetAccessControl(Sections).GetSecurityDescriptorSddlForm(Sections);
-        return new(area,relative,file.Length,hash,acl,(int)file.Attributes,file.LastWriteTimeUtc.Ticks);
+        var descriptor=Descriptor(file.GetAccessControl(Sections));
+        return new(area,relative,file.Length,hash,descriptor.Acl,descriptor.Owner,descriptor.Group,descriptor.Dacl,
+            (int)file.Attributes,file.LastWriteTimeUtc.Ticks);
+    }
+
+    private static string? FirstWitnessMismatch(string area,IEnumerable<PrerequisiteSnapshotWitness> expectedRows,
+        IEnumerable<PrerequisiteSnapshotWitness> actualRows)
+    {
+        var expected=expectedRows.ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
+        var actual=actualRows.ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
+        foreach(var path in expected.Keys.Union(actual.Keys,StringComparer.OrdinalIgnoreCase).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase))
+        {
+            expected.TryGetValue(path,out var e);actual.TryGetValue(path,out var a);
+            if(e is not null&&a is not null&&e==a)continue;
+            string V(PrerequisiteSnapshotWitness? row,Func<PrerequisiteSnapshotWitness,string> get)
+                =>row is null?"<missing>":get(row);
+            return "area="+area+"; relative_path="+path+
+                "; expected_sha256="+V(e,x=>x.Sha256)+"; actual_sha256="+V(a,x=>x.Sha256)+
+                "; expected_size="+V(e,x=>x.Size.ToString())+"; actual_size="+V(a,x=>x.Size.ToString())+
+                "; expected_acl="+V(e,x=>x.Acl)+"; actual_acl="+V(a,x=>x.Acl)+
+                "; expected_owner="+V(e,x=>x.Owner)+"; actual_owner="+V(a,x=>x.Owner)+
+                "; expected_group="+V(e,x=>x.Group)+"; actual_group="+V(a,x=>x.Group)+
+                "; expected_dacl="+V(e,x=>x.Dacl)+"; actual_dacl="+V(a,x=>x.Dacl)+
+                "; expected_attributes="+V(e,x=>x.Attributes.ToString())+"; actual_attributes="+V(a,x=>x.Attributes.ToString())+
+                "; expected_last_write_utc_ticks="+V(e,x=>x.LastWriteUtcTicks.ToString())+
+                "; actual_last_write_utc_ticks="+V(a,x=>x.LastWriteUtcTicks.ToString());
+        }
+        return null;
     }
 
     private static void CopyTree(string source,string destination)
@@ -457,6 +543,7 @@ internal static class PrerequisiteUpgradeSnapshot
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_COPY_DEST_EXISTS");
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         RunRobocopy(source,destination,null);
+        CopyAclTree(source,destination);
     }
 
     private static void CopyFile(string source,string destination)
@@ -464,9 +551,64 @@ internal static class PrerequisiteUpgradeSnapshot
         Physical(source);
         if(File.Exists(destination)||Directory.Exists(destination))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_COPY_DEST_EXISTS");
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        RunRobocopy(Path.GetDirectoryName(source)!,Path.GetDirectoryName(destination)!,Path.GetFileName(source));
-        if(!File.Exists(destination))throw new IOException("PREREQUISITE_UPGRADE_COPY_FILE_MISSING");
+        var destinationDirectory=Path.GetDirectoryName(destination)!;
+        Directory.CreateDirectory(destinationDirectory);
+        var staged=Path.Combine(destinationDirectory,Path.GetFileName(source));
+        if(File.Exists(staged)||Directory.Exists(staged))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_COPY_STAGE_EXISTS:"+staged);
+        RunRobocopy(Path.GetDirectoryName(source)!,destinationDirectory,Path.GetFileName(source));
+        if(!File.Exists(staged))
+            throw new IOException("PREREQUISITE_UPGRADE_COPY_FILE_MISSING:"+source+"; staged="+staged+"; destination="+destination);
+        if(!PrerequisiteInspection.Same(staged,destination))File.Move(staged,destination,false);
+        if(!File.Exists(destination))throw new IOException("PREREQUISITE_UPGRADE_COPY_FILE_RENAME_MISSING:"+destination);
+        CopyFileAcl(source,destination);
+    }
+
+    private static void CopyAclTree(string source,string destination)
+    {
+        Physical(source);Physical(destination);
+        if(!Directory.Exists(source)||!Directory.Exists(destination))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_TREE_MISMATCH");
+        var entries=new List<(string Source,string Destination,bool Directory)>();
+        void Collect(string from,string to)
+        {
+            Physical(from);Physical(to);
+            entries.Add((from,to,true));
+            foreach(var directory in Directory.EnumerateDirectories(from).OrderBy(x=>Path.GetFileName(x),StringComparer.OrdinalIgnoreCase))
+            {
+                var target=Path.Combine(to,Path.GetFileName(directory));
+                if(!Directory.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_DIRECTORY_MISSING:"+target);
+                Collect(directory,target);
+            }
+            foreach(var file in Directory.EnumerateFiles(from).OrderBy(x=>Path.GetFileName(x),StringComparer.OrdinalIgnoreCase))
+            {
+                var target=Path.Combine(to,Path.GetFileName(file));
+                if(!File.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_FILE_MISSING:"+target);
+                Physical(file);Physical(target);
+                entries.Add((file,target,false));
+            }
+        }
+        Collect(source,destination);
+        RetainedServiceRecovery.WithRestorePrivilege(() =>
+        {
+            foreach(var entry in entries)
+            {
+                var sddl=entry.Directory
+                    ?new DirectoryInfo(entry.Source).GetAccessControl(Sections).GetSecurityDescriptorSddlForm(Sections)
+                    :new FileInfo(entry.Source).GetAccessControl(Sections).GetSecurityDescriptorSddlForm(Sections);
+                RetainedServiceRecovery.ApplyRecordedDescriptor(entry.Destination,sddl,entry.Directory);
+            }
+        });
+    }
+
+    private static void CopyFileAcl(string source,string destination)
+    {
+        Physical(source);Physical(destination);
+        if(!File.Exists(source)||!File.Exists(destination))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_FILE_MISSING:"+destination);
+        var sddl=new FileInfo(source).GetAccessControl(Sections).GetSecurityDescriptorSddlForm(Sections);
+        RetainedServiceRecovery.WithRestorePrivilege(()=>
+            RetainedServiceRecovery.ApplyRecordedDescriptor(destination,sddl,false));
     }
 
     private static void RunRobocopy(string source,string destination,string? file)

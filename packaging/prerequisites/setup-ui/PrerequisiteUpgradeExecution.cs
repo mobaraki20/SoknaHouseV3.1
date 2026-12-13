@@ -141,6 +141,11 @@ internal sealed partial class MainForm
 
             var backupHash=PrerequisiteUpgradeSnapshot.Capture(root,journal,webRoot);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"backup_ready",backupHash);
+            journal=PrerequisiteUpgradeTransaction.Read(root)
+                ??throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_JOURNAL_READBACK_MISSING");
+            if(journal.Phase!="backup_ready"||!string.Equals(journal.BackupManifestSha256,backupHash,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_JOURNAL_READBACK_MISMATCH");
+            PrerequisiteUpgradeSnapshot.VerifyBackup(root,journal,backupHash);
 
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"php_swap_intent");
             if(candidates.Php is not null)SwapUpgradeDirectory(PhpPath(),candidates.Php,journal.StagePath,"php");

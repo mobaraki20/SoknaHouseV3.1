@@ -255,9 +255,12 @@ internal sealed class RetainedServiceRecovery
     [System.Runtime.InteropServices.DllImport("advapi32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
     static extern bool SetFileSecurityW(string path,uint information,byte[] descriptor);
     static void RestoreRecordedDescriptor(string path,Witness row)
+        =>ApplyRecordedDescriptor(path,row.Acl,row.Size<0);
+
+    internal static void ApplyRecordedDescriptor(string path,string sddl,bool directory)
     {
         Physical(path);
-        var original=new RawSecurityDescriptor(row.Acl);
+        var original=new RawSecurityDescriptor(sddl);
         // Historical NTFS descriptors may contain inherited ACEs that predate
         // a parent's current ACL (MariaDB vendor installer case). The normal
         // auto-inheriting setter recomputes them. Use the non-propagating
@@ -269,8 +272,8 @@ internal sealed class RetainedServiceRecovery
             if(!SetFileSecurityW(path,7,bytes))
                 throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(),"RECOVERY_RESTORE_DESCRIPTOR_WRITE");
         }
-        else if(row.Size<0){var acl=new DirectorySecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new DirectoryInfo(path).SetAccessControl(acl);}
-        else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new FileInfo(path).SetAccessControl(acl);}
+        else if(directory){var acl=new DirectorySecurity();acl.SetSecurityDescriptorSddlForm(sddl,Sections);new DirectoryInfo(path).SetAccessControl(acl);}
+        else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(sddl,Sections);new FileInfo(path).SetAccessControl(acl);}
     }
     // Restores to an independent fresh sibling only; never overwrites live
     // data, starts an engine, or makes a rollback decision.
