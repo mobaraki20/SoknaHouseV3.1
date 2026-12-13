@@ -13,6 +13,7 @@ internal sealed record PrerequisiteUpgradeJournal(
     string StagePath,
     string Identity,
     string Phase,
+    bool DatabaseForwardIntent,
     string PhpTarget,
     string ApacheTarget,
     string MariaTarget,
@@ -29,12 +30,12 @@ internal sealed record PrerequisiteUpgradeJournal(
 // At and after that marker the database is forward-only and must be resumed.
 internal static class PrerequisiteUpgradeTransaction
 {
-    private const string JournalFormat = "sokna-prerequisite-upgrade-journal-v1";
+    private const string JournalFormat = "sokna-prerequisite-upgrade-journal-v2";
     private const string JournalName = "prerequisite-upgrade-journal.json";
     private static readonly string[] Phases =
     [
         "prepared", "services_stop_intent", "services_stopped", "backup_ready",
-        "php_swap_intent", "php_swapped", "apache_swap_intent", "apache_swapped",
+        "php_swap_intent", "php_swapped", "apache_swap_intent", "apache_swapped", "database_not_required",
         "database_forward_intent", "database_upgraded", "services_start_intent",
         "services_started", "committed", "rollback_intent", "rolled_back"
     ];
@@ -43,12 +44,10 @@ internal static class PrerequisiteUpgradeTransaction
         Path.Combine(Path.GetFullPath(root), "Infrastructure", JournalName);
 
     internal static bool IsTerminal(string phase) => phase is "committed" or "rolled_back";
-    internal static bool IsForwardOnly(string phase) =>
-        Array.IndexOf(Phases, phase) >= Array.IndexOf(Phases, "database_forward_intent") &&
-        !IsTerminal(phase) && phase is not ("rollback_intent" or "rolled_back");
+    internal static bool IsForwardOnly(PrerequisiteUpgradeJournal journal) => journal.DatabaseForwardIntent;
 
-    internal static bool CanRollback(string phase) =>
-        !IsTerminal(phase) && phase != "rollback_intent" && !IsForwardOnly(phase);
+    internal static bool CanRollback(PrerequisiteUpgradeJournal journal) =>
+        !IsTerminal(journal.Phase) && journal.Phase != "rollback_intent" && !journal.DatabaseForwardIntent;
 
     internal static bool PendingOrUnreadable(string root)
     {
@@ -80,7 +79,7 @@ internal static class PrerequisiteUpgradeTransaction
 
         if (value is null ||
             value.Format != JournalFormat ||
-            value.SchemaVersion != 1 ||
+            value.SchemaVersion != 2 ||
             !Regex.IsMatch(value.Id ?? "", @"\A[0-9a-f]{32}\z") ||
             !Regex.IsMatch(value.Identity ?? "", @"\A[0-9A-Fa-f]{64}\z") ||
             !Phases.Contains(value.Phase, StringComparer.Ordinal) ||
@@ -90,6 +89,8 @@ internal static class PrerequisiteUpgradeTransaction
             !ValidVersion(value.PhpTarget) ||
             !ValidVersion(value.ApacheTarget) ||
             !ValidVersion(value.MariaTarget) ||
+            (value.DatabaseForwardIntent && value.Phase is not ("database_forward_intent" or "database_upgraded" or "services_start_intent" or "services_started" or "committed")) ||
+            (!value.DatabaseForwardIntent && value.Phase is "database_forward_intent" or "database_upgraded") ||
             (value.WebVersionSha256 is not null && !Regex.IsMatch(value.WebVersionSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             (value.BackupManifestSha256 is not null && !Regex.IsMatch(value.BackupManifestSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             (Array.IndexOf(Phases, value.Phase) >= Array.IndexOf(Phases, "backup_ready") &&
@@ -124,10 +125,10 @@ internal static class PrerequisiteUpgradeTransaction
 
         var id = Guid.NewGuid().ToString("N");
         var entry = new PrerequisiteUpgradeJournal(
-            JournalFormat, 1, id, root,
+            JournalFormat, 2, id, root,
             Path.Combine(root, "Backups", "PrerequisiteUpgrade", id),
             Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", id),
-            identity.ToUpperInvariant(), "prepared",
+            identity.ToUpperInvariant(), "prepared", false,
             Core(phpTarget), Core(apacheTarget), Core(mariaTarget),
             apacheWasRunning, mariaWasRunning, webRoot, webVersionSha256,
             null, null, DateTime.UtcNow);
@@ -158,12 +159,13 @@ internal static class PrerequisiteUpgradeTransaction
             "php_swapped" => current.Phase == "php_swap_intent",
             "apache_swap_intent" => current.Phase == "php_swapped",
             "apache_swapped" => current.Phase == "apache_swap_intent",
+            "database_not_required" => current.Phase == "apache_swapped",
             "database_forward_intent" => current.Phase == "apache_swapped",
-            "database_upgraded" => current.Phase is "database_forward_intent" or "apache_swapped",
-            "services_start_intent" => current.Phase == "database_upgraded",
+            "database_upgraded" => current.Phase == "database_forward_intent",
+            "services_start_intent" => current.Phase is "database_upgraded" or "database_not_required",
             "services_started" => current.Phase == "services_start_intent",
             "committed" => current.Phase == "services_started",
-            "rollback_intent" => CanRollback(current.Phase),
+            "rollback_intent" => CanRollback(current),
             "rolled_back" => current.Phase == "rollback_intent",
             _ => false
         };
@@ -180,6 +182,7 @@ internal static class PrerequisiteUpgradeTransaction
         var updated = current with
         {
             Phase = next,
+            DatabaseForwardIntent = current.DatabaseForwardIntent || next == "database_forward_intent",
             BackupManifestSha256 = backupManifestSha256 ?? current.BackupManifestSha256,
             FailureCode = failureCode
         };
@@ -235,7 +238,7 @@ internal static class PrerequisiteUpgradeTransaction
         {
             var identity = Convert.ToHexString(SHA256.HashData("fixture-identity"u8));
             var first = Begin(root, identity, "8.5.13", "2.4.72", "11.4.14", true, true, null, null);
-            if (first.Phase != "prepared" || !CanRollback(first.Phase) || IsForwardOnly(first.Phase)) return 101;
+            if (first.Phase != "prepared" || !CanRollback(first) || IsForwardOnly(first)) return 101;
             first = Advance(root, first, "services_stop_intent");
             first = Advance(root, first, "services_stopped");
             first = Advance(root, first, "backup_ready", new string('A', 64));
@@ -243,7 +246,7 @@ internal static class PrerequisiteUpgradeTransaction
             first = Advance(root, first, "php_swapped");
             first = Advance(root, first, "apache_swap_intent");
             first = Advance(root, first, "apache_swapped");
-            if (!CanRollback(first.Phase)) return 102;
+            if (!CanRollback(first)) return 102;
             first = Advance(root, first, "rollback_intent", failureCode: "FIXTURE_PRE_BOUNDARY_FAILURE");
             first = Advance(root, first, "rolled_back");
             if (Read(root)?.Phase != "rolled_back" || PendingOrUnreadable(root)) return 103;
@@ -257,7 +260,7 @@ internal static class PrerequisiteUpgradeTransaction
             second = Advance(root, second, "apache_swap_intent");
             second = Advance(root, second, "apache_swapped");
             second = Advance(root, second, "database_forward_intent");
-            if (CanRollback(second.Phase) || !IsForwardOnly(second.Phase)) return 104;
+            if (CanRollback(second) || !IsForwardOnly(second)) return 104;
             try { Advance(root, second, "rollback_intent"); return 105; }
             catch (InvalidOperationException ex) when (ex.Message == "PREREQUISITE_DATABASE_FORWARD_ONLY") { }
             second = Advance(root, second, "database_upgraded");
