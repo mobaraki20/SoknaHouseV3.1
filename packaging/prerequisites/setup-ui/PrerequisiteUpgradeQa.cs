@@ -33,16 +33,15 @@ internal sealed partial class MainForm
             if(!receipt.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase))return 96;
 
             ApplicationConfiguration.Initialize();
-            form=new MainForm
+            form=new MainForm(visualTest:true)
             {
-                _visualTest=true,
                 ShowInTaskbar=false,
                 Opacity=0,
                 StartPosition=FormStartPosition.Manual,
                 Location=new System.Drawing.Point(-32000,-32000)
             };
             form._root.Text=root;
-            form._port.Text=port.ToString();
+            form._apachePort.Value=port;
             form._install.Checked=false;
             form._repair.Checked=true;
             form._recover.Checked=false;
@@ -54,7 +53,7 @@ internal sealed partial class MainForm
                 plan=PrerequisiteInspection.Inspect(root);
                 if(!plan.CanRepair||plan.RetainedServiceRecovery||plan.Apache.Status!="registered"||plan.Maria.Status!="registered")
                     throw new InvalidOperationException("C29_NATIVE_UPGRADE_FIXTURE_NOT_ADMITTED");
-                if(ServiceStatus("SoknaApache")!="RUNNING"||ServiceStatus("SoknaMariaDB")!="RUNNING")
+                if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING")
                     throw new InvalidOperationException("C29_NATIVE_UPGRADE_FIXTURE_SERVICES_NOT_RUNNING");
                 originalPhp=form.CurrentVendorVersion("php")??throw new InvalidOperationException("C29_NATIVE_OLD_PHP_VERSION_MISSING");
                 originalApache=form.CurrentVendorVersion("apache")??throw new InvalidOperationException("C29_NATIVE_OLD_APACHE_VERSION_MISSING");
