@@ -146,10 +146,11 @@ internal sealed partial class MainForm
                 try
                 {
                     await form.RunAsync();
-                    if(mode is "rollback-crash" or "crash-before-maria" or "resume-crash-after-maria")
-                        throw new InvalidOperationException("C30_NATIVE_PROCESS_CRASH_FAILPOINT_NOT_REACHED:"+mode);
+                    // If the product failed before a crash point, retain the actual product error.
                     if(form._qaLastError is not null)
                         throw new InvalidOperationException("C30_NATIVE_RUNASYNC_FAILED",new InvalidOperationException(form._qaLastError));
+                    if(mode is "rollback-crash" or "crash-before-maria" or "resume-crash-after-maria")
+                        throw new InvalidOperationException("C30_NATIVE_PROCESS_CRASH_FAILPOINT_NOT_REACHED:"+mode);
                     if(!_qaLeaseProbePassed)
                         throw new InvalidOperationException("C30_SHARED_MAINTENANCE_LEASE_PROBE_NOT_PASSED");
                     var journal=PrerequisiteUpgradeTransaction.Read(root)
