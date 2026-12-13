@@ -156,13 +156,13 @@ internal static class PrerequisiteUpgradeSnapshot
         var before=Tree("acl-source",source);
         var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"robocopy.exe"))
             {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var a in new[]{source,destination,"/E","/COPY:SOU","/DCOPY:SOU","/SECFIX","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})
+        foreach(var a in new[]{source,destination,"/E","/COPY:SO","/DCOPY:SO","/SECFIX","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})
             psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(600000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ACL_COPY_TIMEOUT");}
         Task.WaitAll(so,se);
-        if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_FAILED_"+p.ExitCode);
+        if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_FAILED_"+p.ExitCode+":"+so.Result+se.Result);
         var after=Tree("acl-stage",destination).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         foreach(var item in before)
             if(!after.TryGetValue(item.Path,out var staged)||!string.Equals(item.Acl,staged.Acl,StringComparison.Ordinal))
@@ -346,7 +346,11 @@ internal static class PrerequisiteUpgradeSnapshot
                 return 91;
             return 0;
         }
-        catch{return 92;}
+        catch(Exception ex)
+        {
+            try{File.WriteAllText(Path.Combine(Path.GetTempPath(),"sokna-upgrade-snapshot-selftest-error.txt"),ex.ToString());}catch{}
+            return 92;
+        }
         finally{try{if(Directory.Exists(root))Directory.Delete(root,true);}catch{}}
     }
 
@@ -417,12 +421,12 @@ internal static class PrerequisiteUpgradeSnapshot
         psi.ArgumentList.Add(source);psi.ArgumentList.Add(destination);
         if(file is not null)psi.ArgumentList.Add(file);
         else psi.ArgumentList.Add("/E");
-        foreach(var a in new[]{"/COPYALL","/DCOPY:DATSOU","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
+        foreach(var a in new[]{"/COPY:DATSO","/DCOPY:DATSO","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(1200000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ROBOCOPY_TIMEOUT");}
         Task.WaitAll(so,se);
-        if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_FAILED_"+p.ExitCode);
+        if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_FAILED_"+p.ExitCode+":"+so.Result+se.Result);
     }
 
     private static PrerequisiteSnapshotService? CaptureServiceIfExists(string name)

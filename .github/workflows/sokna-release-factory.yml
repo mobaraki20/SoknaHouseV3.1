@@ -1111,7 +1111,11 @@ jobs:
           if(!(Test-Path $exe)){throw 'C29_PUBLISHED_EXE_MISSING'}
           foreach($arg in @('--self-test-upgrade-transaction','--self-test-upgrade-snapshot','--self-test-authenticode')){
             $test=Start-Process -FilePath $exe -ArgumentList $arg -Wait -PassThru -NoNewWindow
-            if($test.ExitCode-ne0){throw "C29_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"}
+            if($test.ExitCode-ne0){
+              $detail=Join-Path $env:TEMP 'sokna-upgrade-snapshot-selftest-error.txt'
+              if(Test-Path $detail){Get-Content $detail -Raw}
+              throw "C29_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"
+            }
           }
           [ordered]@{status='PASS_DURABLE_JOURNAL_COLD_SNAPSHOT_ACL_RESTORE_AND_AUTHENTICODE';source_commit=$env:GITHUB_SHA;rollback_before_database_forward_intent=$true;forward_resume_after_database_forward_intent=true;cold_snapshot_restore=true;acl_restore=true;mariadb_authenticode_required=true;actual_vendor_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json" -Encoding utf8NoBOM
       - uses: actions/upload-artifact@v4
