@@ -153,20 +153,40 @@ internal static class PrerequisiteUpgradeSnapshot
         Physical(source);Physical(destination);
         if(!Directory.Exists(source)||!Directory.Exists(destination))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_SOURCE_OR_DESTINATION_MISSING");
+        CopyAclTree(source,destination);
         var before=Tree("acl-source",source);
-        var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"robocopy.exe"))
-            {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var a in new[]{source,destination,"/E","/COPY:SO","/DCOPY:SO","/SECFIX","/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})
-            psi.ArgumentList.Add(a);
-        using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_START_FAILED");
-        var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
-        if(!p.WaitForExit(600000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ACL_COPY_TIMEOUT");}
-        Task.WaitAll(so,se);
-        if(p.ExitCode>=8)throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_COPY_FAILED_"+p.ExitCode+":"+so.Result+se.Result);
         var after=Tree("acl-stage",destination).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         foreach(var item in before)
             if(!after.TryGetValue(item.Path,out var staged)||!string.Equals(item.Acl,staged.Acl,StringComparison.Ordinal))
                 throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_READBACK_MISMATCH:"+item.Path);
+    }
+
+    private static void CopyAclTree(string source,string destination)
+    {
+        Physical(source);Physical(destination);
+        if(!Directory.Exists(source)||!Directory.Exists(destination))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_TREE_MISMATCH");
+        foreach(var file in Directory.EnumerateFiles(source))
+        {
+            var target=Path.Combine(destination,Path.GetFileName(file));
+            if(!File.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_FILE_MISSING");
+            CopyFileAcl(file,target);
+        }
+        foreach(var directory in Directory.EnumerateDirectories(source))
+        {
+            var target=Path.Combine(destination,Path.GetFileName(directory));
+            if(!Directory.Exists(target))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_DIRECTORY_MISSING");
+            CopyAclTree(directory,target);
+        }
+        var sourceSecurity=new DirectoryInfo(source).GetAccessControl(Sections);
+        new DirectoryInfo(destination).SetAccessControl(sourceSecurity);
+    }
+
+    private static void CopyFileAcl(string source,string destination)
+    {
+        Physical(source);Physical(destination);
+        var security=new FileInfo(source).GetAccessControl(Sections);
+        new FileInfo(destination).SetAccessControl(security);
     }
 
     internal static void VerifyBackup(string root,PrerequisiteUpgradeJournal journal,string? expectedHash=null)
@@ -456,8 +476,8 @@ internal static class PrerequisiteUpgradeSnapshot
         psi.ArgumentList.Add(source);psi.ArgumentList.Add(destination);
         if(file is not null)psi.ArgumentList.Add(file);
         else psi.ArgumentList.Add("/E");
-        var directoryCopy=file is null?"/DCOPY:DATSO":"/DCOPY:DAT";
-        foreach(var a in new[]{"/COPY:DATSO",directoryCopy,"/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
+        var directoryCopy="/DCOPY:DAT";
+        foreach(var a in new[]{"/COPY:DAT",directoryCopy,"/XJ","/B","/R:0","/W:0","/NFL","/NDL","/NJH","/NJS","/NP"})psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROBOCOPY_START_FAILED");
         var so=p.StandardOutput.ReadToEndAsync();var se=p.StandardError.ReadToEndAsync();
         if(!p.WaitForExit(1200000)){p.Kill(true);throw new TimeoutException("PREREQUISITE_UPGRADE_ROBOCOPY_TIMEOUT");}
