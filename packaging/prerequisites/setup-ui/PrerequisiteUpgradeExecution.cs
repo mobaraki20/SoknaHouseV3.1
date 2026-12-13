@@ -291,13 +291,17 @@ internal sealed partial class MainForm
     {
         var php=Path.Combine(candidate,"php.exe");
         var target=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("php").Version);
-        var version=RunProcess(php,"-v","-v",allowFailure:true);
+        // The copied production ini can still name the live old extension directory.
+        // Probe the new executable without loading any ini; validate modules separately below.
+        var version=RunProcess(php,"-n -v","-n -v",allowFailure:true);
         var match=Regex.Match(version.Output+"\n"+version.Error,@"(?m)^PHP[ \t]+(?<v>\d+\.\d+\.\d+)(?=[ \t]|$)");
         if(version.ExitCode!=0||!match.Success||match.Groups["v"].Value!=target)
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_PHP_CANDIDATE_VERSION_INVALID");
         var ini=Path.Combine(candidate,"php.ini");
         if(!File.Exists(ini))throw new InvalidOperationException("PREREQUISITE_UPGRADE_PHP_CANDIDATE_INI_MISSING");
-        var qaIni=Path.Combine(stageRoot,"php-validation.ini");
+        var qaIniDir=Path.Combine(stageRoot,"php-validation-config");
+        Directory.CreateDirectory(qaIniDir);
+        var qaIni=Path.Combine(qaIniDir,"php.ini");
         var text=File.ReadAllText(ini,Encoding.UTF8);
         var extensionDir=$"extension_dir = \"{Slash(Path.Combine(candidate,"ext"))}\"";
         var pattern=@"(?im)^[ \t]*;?[ \t]*extension_dir[ \t]*=.*$";
@@ -328,6 +332,16 @@ internal sealed partial class MainForm
                  .Replace(PhpPath(),phpRoot,StringComparison.OrdinalIgnoreCase);
         text=Regex.Replace(text,@"(?im)^[ \t]*Define[ \t]+SRVROOT[ \t]+""[^""]*""[ \t]*$",
             _=>$"Define SRVROOT \"{Slash(candidate)}\"");
+        // When PHP is also staged, Apache must load the same isolated validation ini,
+        // not the unchanged candidate production ini which points at the live root.
+        var qaIniDir=Path.Combine(stageRoot,"php-validation-config");
+        if(File.Exists(Path.Combine(qaIniDir,"php.ini")))
+        {
+            const string iniDirPattern=@"(?im)^[ \t]*PHPIniDir[ \t]+.*$";
+            if(!Regex.IsMatch(text,iniDirPattern))
+                throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_PHP_INI_DIR_MISSING");
+            text=Regex.Replace(text,iniDirPattern,_=>$"PHPIniDir \"{Slash(qaIniDir)}\"");
+        }
         var qaConf=Path.Combine(stageRoot,"apache-validation.conf");
         File.WriteAllText(qaConf,text,new UTF8Encoding(false));
         var syntax=RunProcess(httpd,$"-t -f \"{qaConf}\"",$"-t -f \"{qaConf}\"",allowFailure:true);
