@@ -236,6 +236,8 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14'
   rollback_receipt=$rollbackReceipt
   forward_resume_receipt=$resumeReceipt
+  maintenance_data_root=$maintenanceData
+  process_exit_codes=@{pre_database=$rollbackCrash.ExitCode;pre_msi=$beforeMsi.ExitCode;post_msi=$afterMsi.ExitCode}
   journal_id=$journal.Id
   backup_manifest_sha256=$journal.BackupManifestSha256
   source_commit=$env:GITHUB_SHA
@@ -248,11 +250,14 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   $jr=Get-Content $journalReceipt -Raw|ConvertFrom-Json
   $jr.status='PASS_DURABLE_JOURNAL_AND_NATIVE_UPGRADE_TRANSACTION_QA_NOT_INSTALL'
   $jr.actual_vendor_upgrade='COMPLETED_QA_NOT_INSTALL'
-  $jr.native_pre_database_rollback=$true
-  $jr.native_forward_resume_after_process_crash=$true
+  $jr.native_pre_database_rollback_after_process_restart=$true
+   $jr.native_forward_resume_after_pre_msi_crash=$true
+   $jr.native_forward_resume_after_post_msi_crash=$true
+   $jr.shared_maintenance_lease_conflict_verified=$true
+   $jr.lan_policy_preserved=$true
   $jr|ConvertTo-Json -Depth 8|Set-Content $journalReceipt -Encoding utf8NoBOM
  }
- [ordered]@{status='PASS_NATIVE_C29_UPGRADE_TRANSACTION';checks=$checks;old_profile='PHP8.2.34 Apache2.4.71 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8NoBOM
+ [ordered]@{status='PASS_NATIVE_C30_UPGRADE_TRANSACTION_QA_NOT_INSTALL';checks=$checks;old_profile='PHP8.2.34 Apache2.4.71 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8NoBOM
 }finally{
  foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){
   $svc=Get-CimInstance Win32_Service -Filter "Name='$s'"

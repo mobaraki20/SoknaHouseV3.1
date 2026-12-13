@@ -1160,4 +1160,6 @@ jobs:
             ${{ runner.temp }}/prerequisites-c29/c29-native-transaction-receipt.json
             ${{ runner.temp }}/prerequisites-c29/*.error
             ${{ runner.temp }}/c29-native-transaction-proof.json
+            ${{ runner.temp }}/c29-failpoint-*.txt
+            ${{ runner.temp }}/sokna-upgrade-snapshot-selftest-error.txt
           if-no-files-found: warn
