@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -1082,3 +1082,41 @@ jobs:
           name: SOKNA-PREREQUISITES-C28-VERSION-FENCE-QA-NOT-INSTALL
           path: ${{ runner.temp }}/prerequisites-c28/SoknaPrerequisitesSetup.exe
           if-no-files-found: error
+
+
+  prerequisites-c29-upgrade-transaction:
+    name: Prerequisites durable upgrade journal and database forward-boundary QA
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]')
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish actual Windows prerequisite setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -r win-x64 --self-contained true -o "\${{ runner.temp }}/prerequisites-c29"
+          if($LASTEXITCODE-ne0){throw 'C29_PREREQUISITES_BUILD_FAILED'}
+      - name: Verify durable journal, rollback and forward-only boundary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe="\${{ runner.temp }}/prerequisites-c29/SoknaPrerequisitesSetup.exe"
+          if(!(Test-Path $exe)){throw 'C29_PUBLISHED_EXE_MISSING'}
+          $test=Start-Process -FilePath $exe -ArgumentList '--self-test-upgrade-transaction' -Wait -PassThru -NoNewWindow
+          if($test.ExitCode-ne0){throw "C29_UPGRADE_JOURNAL_SELF_TEST_FAILED_$($test.ExitCode)"}
+          [ordered]@{status='PASS_DURABLE_UPGRADE_JOURNAL_AND_DATABASE_FORWARD_BOUNDARY';source_commit=$env:GITHUB_SHA;rollback_before_database_forward_intent=$true;forward_resume_after_database_forward_intent=$true;corrupt_journal_fails_closed=$true;actual_vendor_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "\${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-C29-UPGRADE-JOURNAL-QA-NOT-INSTALL
+          path: |
+            \${{ runner.temp }}/prerequisites-c29/SoknaPrerequisitesSetup.exe
+            \${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json
+          if-no-files-found: warn

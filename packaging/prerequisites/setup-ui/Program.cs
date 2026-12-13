@@ -260,6 +260,9 @@ internal static class Program
         if (args.Any(x => string.Equals(x, "--self-test-upgrade-version-policy", StringComparison.OrdinalIgnoreCase)))
             return PrerequisiteUpgradeVersionPolicy.SelfTest();
 
+        if (args.Length == 1 && args[0] == "--self-test-upgrade-transaction")
+            return PrerequisiteUpgradeTransaction.SelfTest();
+
         if (args.Any(x => string.Equals(x, "--self-test-endpoint-port", StringComparison.OrdinalIgnoreCase)))
             return LocalEndpointPortPolicy.SelfTest();
 
