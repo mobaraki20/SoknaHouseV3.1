@@ -1,0 +1,212 @@
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){if(Get-Service $s -ErrorAction SilentlyContinue){throw 'EXISTING_SERVICE_REFUSED'}}
+if(Get-NetTCPConnection -State Listen -LocalPort 3306 -ErrorAction SilentlyContinue){throw 'EXISTING_DB_LISTENER_REFUSED'}
+$r=Join-Path $env:RUNNER_TEMP 'c29-prerequisite-upgrade'
+$helper=Join-Path $env:RUNNER_TEMP 'prerequisites-c29'
+New-Item $r -ItemType Directory|Out-Null
+$checks=[ordered]@{}
+
+function HashFile($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (HashFile $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
+function Fetch($path,$size,$hash,$url){if(!(Test-Path $path)){& curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $path $url;if($LASTEXITCODE-ne0){throw 'UPSTREAM_INPUT_FAILED'}};Pin $path $size $hash}
+$phpzip=Join-Path $env:RUNNER_TEMP 'php-8.5.13-Win32-vs17-x64.zip'
+$oldPhpZip=Join-Path $env:RUNNER_TEMP 'php-8.2.34-Win32-vs16-x64.zip'
+$oldApacheZip=Join-Path $env:RUNNER_TEMP 'httpd-2.4.71-261112-Win64-VS18.zip'
+$maria=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.14-winx64.msi'
+New-Item (Split-Path $maria) -ItemType Directory -Force|Out-Null
+$apache=(Resolve-Path 'apache-input/httpd-2.4.72-261209-Win64-VS18.zip').Path
+Fetch $phpzip 36539776 '792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475' 'https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip'
+Fetch $oldPhpZip 33585038 '6df2a5f59f10f08022bede47a26d61c3c16756c54d86aad58503dc8a9d3c25ad' 'https://downloads.php.net/~windows/releases/php-8.2.34-Win32-vs16-x64.zip'
+Fetch $oldApacheZip 14518924 '44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc' 'https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip'
+Fetch $maria 88903680 'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c' 'https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'
+Pin $apache 14809387 '12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2'
+if((Get-AuthenticodeSignature $maria).Status-ne'Valid'){throw 'MSI_SIGNATURE'}
+$qa=(Resolve-Path 'cafe-input/LOCAL-231HK-C07-UPDATE-QA-NOT-INSTALL.zip').Path
+if((HashFile $qa)-cne'62dcfce9f79080acfb9fafe4906c211e42fbd38c1f86f477cacf3d89eb699c3b'){throw 'CAFE_OUTER_PIN'}
+$env:C22_HK_ZIP=$qa;$env:C22_ROOT=$r
+@'
+import os,pathlib,zipfile,io,hashlib
+r=pathlib.Path(os.environ['C29_ROOT'])
+with zipfile.ZipFile(os.environ['C29_HK_ZIP']) as z: raw=z.read('artifacts/local/web.zip')
+assert hashlib.sha256(raw).hexdigest()=='5947b363f1973c51cfe81c8624ed71e5d2d356ceb9c52f7c341c0808eb3d3c55'
+with zipfile.ZipFile(io.BytesIO(raw)) as z:
+ assert z.testzip() is None
+ z.extractall(r/'Web.release.231hk-5947b363f197')
+'@ | python -
+if($LASTEXITCODE-ne0){throw 'CAFE_EXTRACT'}
+$slot=Join-Path $r 'Web.release.231hk-5947b363f197'
+New-Item -ItemType Junction -Path "$r/Web" -Target $slot|Out-Null
+$infra=Join-Path $r 'Infrastructure';$php=Join-Path $infra 'PHP';$ap=Join-Path $infra 'Apache';$mdb=Join-Path $infra 'MariaDB';$db=Join-Path $r 'Data\MariaDB'
+New-Item $infra,"$r/Data",$db,"$r/Logs" -ItemType Directory -Force|Out-Null
+Expand-Archive $oldPhpZip $php
+Expand-Archive $oldApacheZip "$r/apache-dist"
+Move-Item "$r/apache-dist/Apache24" $ap
+$phps=$php.Replace('\','/');$aps=$ap.Replace('\','/');$web="$r/Web/public".Replace('\','/')
+$port=18080
+if(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue){throw 'EXISTING_APACHE_LISTENER_REFUSED'}
+# Actual PHP app uses GD in setup and all historically required extensions.
+@(('extension_dir = "'+$phps+'/ext"'),'extension=php_pdo_mysql.dll','extension=php_mysqli.dll','extension=php_fileinfo.dll','extension=php_openssl.dll','extension=php_sodium.dll','extension=php_mbstring.dll','extension=php_zip.dll','extension=php_gd.dll','extension=php_curl.dll','memory_limit=512M','max_execution_time=600','date.timezone=Asia/Tehran')|Set-Content "$php/php.ini" -Encoding ascii
+$env:PATH="$php;$env:PATH"
+$conf="$ap/conf/httpd.conf";$httpd="$ap/bin/httpd.exe"
+@"
+ServerRoot "$aps"
+Listen 127.0.0.1:$port
+ServerName 127.0.0.1:$port
+LoadModule authz_core_module modules/mod_authz_core.so
+LoadModule authz_host_module modules/mod_authz_host.so
+LoadModule dir_module modules/mod_dir.so
+LoadModule mime_module modules/mod_mime.so
+LoadModule rewrite_module modules/mod_rewrite.so
+LoadModule php_module "$phps/php8apache2_4.dll"
+PHPIniDir "$phps"
+DocumentRoot "$web"
+<Directory "$web">
+ Options FollowSymLinks
+ AllowOverride All
+ Require ip 127.0.0.1 ::1
+ DirectoryIndex index.php
+</Directory>
+<FilesMatch "\.php$">
+ SetHandler application/x-httpd-php
+</FilesMatch>
+ErrorLog "$($r.Replace('\','/'))/Logs/apache-error.log"
+"@|Set-Content $conf -Encoding ascii
+[ordered]@{format='sokna-infrastructure-state-v1';root=$r;paths=@{apache=$ap;mariadb=$mdb;local_web_root="$r/Web";mariadb_data=$db};endpoints=@{local_web=@{host='127.0.0.1';port=$port;origin="http://127.0.0.1:$port/";base_url="http://127.0.0.1:$port/"}}}|ConvertTo-Json -Depth 7|Set-Content "$infra/infrastructure-state.json" -Encoding utf8NoBOM
+# Install only in this isolated runner. Never initialize retained real data.
+# Reuse the already accepted C21 vendor install sequence for the synthetic baseline.
+$old=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.12-winx64.msi'
+Pin $old 87056384 '4d92fb5f16c0ec8d5a9fc1efdb33a377eaa712d6bce97451e151465c3041ccac'
+if((Get-AuthenticodeSignature $old).Status-ne'Valid'){throw 'OLD_MSI_SIGNATURE'}
+New-Item $mdb -ItemType Directory -Force|Out-Null
+foreach($inputMsi in @($old)){
+ $log=Join-Path $r ((Split-Path $inputMsi -Leaf)+'.log')
+ $p=Start-Process msiexec.exe -ArgumentList @('/i',('"'+$inputMsi+'"'),('INSTALLDIR="'+$mdb+'"'),'ADDLOCAL=MYSQLSERVER,Client,SharedLibraries','REMOVE=DBInstance,DEVEL,HeidiSQL','/qn','/norestart','/l*v',('"'+$log+'"')) -Wait -PassThru
+ if($p.ExitCode-ne0){Select-String -Path $log -Pattern "Return value 3|Error [0-9]{4}|invalid.*directory" -Context 6,3 | Select-Object -First 12 | Out-String | Write-Host;Get-Content $log -Tail 15;throw "FIXTURE_MSI_EXIT_$($p.ExitCode)"}
+}
+$init=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb-install-db.exe','mysql_install_db.exe')|Select-Object -First 1).FullName
+$server=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadbd.exe','mysqld.exe')|Select-Object -First 1).FullName
+$pass='C29-Disposable-Only-Database-32'
+$template="$r/template.ini"
+@('[mysqld]','bind-address=127.0.0.1','port=3306')|Set-Content $template -Encoding ascii
+try{
+ & $init "--datadir=$db" '--service=SoknaMariaDB' "--password=$pass" '--port=3306' "--config=$template" --silent
+ if($LASTEXITCODE-ne0){throw 'FIXTURE_INITIALIZE'}
+ Start-Service SoknaMariaDB
+ $setup="$r/setup-fixture.php"
+ @'
+<?php
+if(getenv('RUNNER_ENVIRONMENT')!=='github-hosted')exit(2);
+$r=getenv('C22_ROOT'); $web=$r.'/Web';
+require $web.'/bootstrap.php';require_once $web.'/src/Setup/BrowserSetupService.php';
+$db=['host'=>'127.0.0.1','port'=>'3306','name'=>'c22_cafe','user'=>'root','pass'=>'C22-Disposable-Only-Database-32'];
+for($n=0;$n<30;$n++){try{$p=new PDO('mysql:host=127.0.0.1;port=3306','root',$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);break;}catch(Throwable){sleep(1);}}
+if(!isset($p))throw new RuntimeException('fixture database not ready');
+$actual=$p->query('SELECT @@datadir d,@@port p,VERSION() v')->fetch(PDO::FETCH_ASSOC);
+if(strcasecmp((string)realpath($actual['d']),(string)realpath($r.'/Data/MariaDB'))!==0||(int)$actual['p']!==3306||!str_starts_with($actual['v'],'11.4.12-MariaDB'))throw new RuntimeException('fixture database identity mismatch');
+$schemas=$p->query('SHOW DATABASES')->fetchAll(PDO::FETCH_COLUMN);
+// Windows vendor initialization may include its empty test database. It
+// remains untouched; any user schema or table in test is rejected.
+if(array_diff($schemas,['information_schema','mysql','performance_schema','sys','test'])||(int)$p->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='test'")->fetchColumn()!==0)throw new RuntimeException('unexpected database: '.implode(',',$schemas));
+$s=new \Sokna\Local\Setup\BrowserSetupService($r,$web);
+$result=$s->installNew(['data_dir'=>$r.'/Data/Application','db'=>$db,'create_database'=>true,'admin_user'=>'c22-admin','admin_password'=>'synthetic-qa-admin-only','cafe_name'=>'QA C22','table_count'=>2]);
+if(!($result['success']??false))throw new RuntimeException('real setup failed');
+echo "PASS actual Cafe setup on target profile\n";
+'@|Set-Content $setup -Encoding utf8NoBOM
+ & "$php/php.exe" $setup
+ if($LASTEXITCODE-ne0){throw 'ACTUAL_CAFE_SETUP'}
+ $checks.actual_cafe_setup_on_old_profile=$true
+ # Stop before invoking product repair; the service is owned by this root.
+ & $httpd -t -f $conf
+ if($LASTEXITCODE-ne0){throw 'ACTUAL_APACHE_CONFIG'}
+ & $httpd -k install -n SoknaApache -f $conf
+ if($LASTEXITCODE-ne0 -or !(Get-Service SoknaApache -ErrorAction SilentlyContinue)){throw 'FIXTURE_APACHE_REGISTER'}
+ if((Get-Service SoknaApache).Status-ne'Stopped'){Stop-Service SoknaApache}
+Start-Service SoknaMariaDB
+Start-Service SoknaApache
+if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C29_BASELINE_SERVICES_NOT_RUNNING'}
+
+ # Only the disposable build output's lock is overlaid, not repository pins.
+ $lock=Get-Content "$helper/release-lock.json" -Raw|ConvertFrom-Json
+ $a=$lock.artifacts|Where-Object dependency -eq apache;$a.version='2.4.72-261209-vs18-x64';$a.filename='httpd-2.4.72-261209-Win64-VS18.zip';$a.sha256='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';$a.size=14809387
+ $a=$lock.artifacts|Where-Object dependency -eq php;$a.version='8.5.13';$a.filename='php-8.5.13-Win32-vs17-x64.zip';$a.sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';$a.size=36539776
+ $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.authenticode.required=$true;$a.authenticode.publisher_contains="MariaDB";$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
+ $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8NoBOM
+ # Add a disposable database user, grant and row so the full transaction proves they survive.
+ $client=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1).FullName
+ if(!$client){throw 'C29_DATABASE_CLIENT_MISSING'}
+ $probePass='C29-Disposable-Probe-Only-42'
+ $probeSql=@"
+CREATE TABLE c22_cafe.c29_upgrade_probe(id INT PRIMARY KEY,payload VARCHAR(32));
+INSERT INTO c22_cafe.c29_upgrade_probe VALUES(1,'preserved');
+CREATE USER 'c29_probe'@'127.0.0.1' IDENTIFIED BY '$probePass';
+GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
+"@
+ & $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -e $probeSql
+ if($LASTEXITCODE-ne0){throw 'C29_DATABASE_PROBE_SETUP_FAILED'}
+
+ $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini")){$before[$f]=HashFile $f}
+ $exe="$helper/SoknaPrerequisitesSetup.exe"
+ $rollbackReceipt="$helper/c29-preboundary-rollback.json"
+ $process=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-rollback',$r,$port,$phpzip,$apache,$maria,$rollbackReceipt) -PassThru -Wait
+ if($process.ExitCode-ne0){if(Test-Path "$rollbackReceipt.error"){Get-Content "$rollbackReceipt.error" -Raw};throw "C29_PREBOUNDARY_ROLLBACK_FAILED_$($process.ExitCode)"}
+ $rollback=Get-Content $rollbackReceipt -Raw|ConvertFrom-Json
+ if($rollback.status-ne'PASS_NATIVE_PRE_DATABASE_ROLLBACK'){throw 'C29_PREBOUNDARY_ROLLBACK_RECEIPT_INVALID'}
+ $checks.real_pre_database_rollback=$true
+
+ # Simulate a process crash after MariaDB MSI completion but before the journal
+ # advances beyond DATABASE_FORWARD_INTENT.
+ $crash=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-crash-after-maria',$r,$port,$phpzip,$apache,$maria,"$helper/c29-crash-unexpected-return.json") -PassThru -Wait
+ if($crash.ExitCode-ne73){throw "C29_EXPECTED_CRASH_EXIT_73_GOT_$($crash.ExitCode)"}
+ $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
+ if($journal.Phase-ne'database_forward_intent' -or !$journal.DatabaseForwardIntent -or !$journal.BackupManifestSha256){throw 'C29_DATABASE_FORWARD_JOURNAL_NOT_DURABLE'}
+ if((Get-Service SoknaApache).Status-ne'Stopped' -or (Get-Service SoknaMariaDB).Status-ne'Stopped'){throw 'C29_CRASH_DID_NOT_LEAVE_SERVICES_STOPPED'}
+ $checks.database_forward_intent_durable_after_process_crash=$true
+
+ $resumeReceipt="$helper/c29-forward-resume.json"
+ $resume=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-resume',$r,$port,$resumeReceipt) -PassThru -Wait
+ if($resume.ExitCode-ne0){if(Test-Path "$resumeReceipt.error"){Get-Content "$resumeReceipt.error" -Raw};throw "C29_FORWARD_RESUME_FAILED_$($resume.ExitCode)"}
+ $resumed=Get-Content $resumeReceipt -Raw|ConvertFrom-Json
+ if($resumed.status-ne'PASS_NATIVE_DATABASE_FORWARD_RESUME'){throw 'C29_FORWARD_RESUME_RECEIPT_INVALID'}
+ $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
+ if($journal.Phase-ne'committed' -or !$journal.DatabaseForwardIntent){throw 'C29_FORWARD_RESUME_NOT_COMMITTED'}
+ if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C29_FINAL_SERVICES_NOT_RUNNING'}
+
+ foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw "C29_PRESERVED_FILE_CHANGED:$f"}}
+ if((Get-Item "$r/Web").Target-ne$slot){throw 'C29_WEB_POINTER_CHANGED'}
+ if(!(Test-Path "$r/Data/Application")){throw 'C29_APPLICATION_DATA_MISSING'}
+ $probe=& $client "--defaults-file=$db/my.ini" -h 127.0.0.1 -uc29_probe "-p$probePass" -N -e "SELECT payload FROM c22_cafe.c29_upgrade_probe WHERE id=1"
+ if($LASTEXITCODE-ne0 -or ($probe -join '').Trim()-ne'preserved'){throw 'C29_DATABASE_ACCOUNT_GRANT_OR_DATA_NOT_PRESERVED'}
+ $grants=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SHOW GRANTS FOR 'c29_probe'@'127.0.0.1'"
+ if($LASTEXITCODE-ne0 -or ($grants -join ' ')-notmatch 'c29_upgrade_probe'){throw 'C29_DATABASE_GRANTS_NOT_PRESERVED'}
+ $tables=& $client "--defaults-file=$db/my.ini" -uroot "-p$pass" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='c22_cafe'"
+ if($LASTEXITCODE-ne0 -or [int]($tables -join '').Trim()-lt1){throw 'C29_CAFE_DATABASE_SCHEMA_NOT_PRESERVED'}
+ $web=Invoke-WebRequest -Uri "http://127.0.0.1:$port/login.php" -UseBasicParsing
+ if($web.StatusCode-ne200 -or $web.Content-notmatch'data-login-form'){throw 'C29_FINAL_HTTP_LOGIN_FAILED'}
+ $checks.database_account_grant_and_row_preserved=$true
+ $checks.actual_cafe_http_after_forward_resume=$true
+ $checks.full_data_and_config_preserved=$true
+ $checks.web_pointer_preserved=$true
+ $proof=[ordered]@{
+  status='PASS_NATIVE_UNIVERSAL_PREREQUISITE_UPGRADE_TRANSACTION_QA_NOT_INSTALL'
+  checks=$checks
+  old_profile='PHP8.2.34 Apache2.4.71 MariaDB11.4.12'
+  target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14'
+  rollback_receipt=$rollbackReceipt
+  forward_resume_receipt=$resumeReceipt
+  journal_id=$journal.Id
+  backup_manifest_sha256=$journal.BackupManifestSha256
+  source_commit=$env:GITHUB_SHA
+  release_lock_changed=$false
+  production_authorized=$false
+ }
+ $proof|ConvertTo-Json -Depth 8|Set-Content "$helper/c29-native-transaction-receipt.json" -Encoding utf8NoBOM
+ [ordered]@{status='PASS_NATIVE_C29_UPGRADE_TRANSACTION';checks=$checks;old_profile='PHP8.2.34 Apache2.4.71 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8NoBOM
+}finally{
+ foreach($s in @('SoknaApache','SoknaMariaDB')){
+  $svc=Get-CimInstance Win32_Service -Filter "Name='$s'"
+  if($svc -and $svc.PathName-like "*$r*"){Stop-Service $s -ErrorAction SilentlyContinue;& sc.exe delete $s|Out-Null}
+ }
+}
+
+# C29 scope: real disposable transaction, rollback and forward resume only.
