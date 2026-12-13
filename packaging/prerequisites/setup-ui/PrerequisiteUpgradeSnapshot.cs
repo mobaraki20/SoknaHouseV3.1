@@ -599,8 +599,8 @@ internal static class PrerequisiteUpgradeSnapshot
         foreach(var entry in directories.OrderByDescending(x=>x.Depth))
         {
             var attributes=File.GetAttributes(entry.Source)&~FileAttributes.Directory;
-            Directory.SetAttributes(entry.Destination,attributes);
             Directory.SetLastWriteTimeUtc(entry.Destination,Directory.GetLastWriteTimeUtc(entry.Source));
+            Directory.SetAttributes(entry.Destination,attributes);
         }
     }
 
