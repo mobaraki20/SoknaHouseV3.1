@@ -14,7 +14,7 @@ $env:C29_MAINTENANCE_DATA_ROOT=$maintenanceData
 
 function HashFile($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (HashFile $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
-function Fetch($path,$size,$hash,$url){if(!(Test-Path $path)){& curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $path $url;if($LASTEXITCODE-ne0){throw 'UPSTREAM_INPUT_FAILED'}};Pin $path $size $hash}
+function Fetch($path,$size,$hash,$url){if(!(Test-Path $path)){& curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $path $url;if($LASTEXITCODE-ne0){throw "UPSTREAM_INPUT_FAILED:$path:$url"}};Pin $path $size $hash}
 $phpzip=Join-Path $env:RUNNER_TEMP 'php-8.5.13-Win32-vs17-x64.zip'
 $oldPhpZip=Join-Path $env:RUNNER_TEMP 'php-8.2.34-Win32-vs16-x64.zip'
 $oldApacheZip=Join-Path $env:RUNNER_TEMP 'httpd-2.4.71-261112-Win64-VS18.zip'
@@ -24,7 +24,7 @@ $apacheSource=(Resolve-Path 'apache-input/httpd-2.4.72-261209-Win64-VS18.zip').P
 $apache=Join-Path $env:RUNNER_TEMP 'httpd-2.4.72-261209-Win64-VS18.zip'
 Copy-Item $apacheSource $apache -Force
 Fetch $phpzip 36539776 '792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475' 'https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip'
-Fetch $oldPhpZip 33585038 '6df2a5f59f10f08022bede47a26d61c3c16756c54d86aad58503dc8a9d3c25ad' 'https://downloads.php.net/~windows/releases/php-8.2.34-Win32-vs16-x64.zip'
+Fetch $oldPhpZip 33585038 '6df2a5f59f10f08022bede47a26d61c3c16756c54d86aad58503dc8a9d3c25ad' 'https://downloads.php.net/~windows/releases/archives/php-8.2.34-Win32-vs16-x64.zip'
 Fetch $oldApacheZip 14518924 '44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc' 'https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip'
 Fetch $maria 88903680 'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c' 'https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'
 Pin $apache 14809387 '12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2'
