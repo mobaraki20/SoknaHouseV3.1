@@ -276,11 +276,17 @@ internal static class Program
         if (args.Length == 1 && args[0] == "--self-test-authenticode")
             return AuthenticodePolicy.SelfTest();
 
-        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-rollback")
-            return MainForm.RunNativeUpgradeQa("rollback",args.Skip(1).ToArray());
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-crash-before-database")
+            return MainForm.RunNativeUpgradeQa("rollback-crash",args.Skip(1).ToArray());
 
-        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-crash-after-maria")
-            return MainForm.RunNativeUpgradeQa("crash",args.Skip(1).ToArray());
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-rollback-resume")
+            return MainForm.RunNativeUpgradeQa("rollback-resume",args.Skip(1).ToArray());
+
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-crash-before-maria")
+            return MainForm.RunNativeUpgradeQa("crash-before-maria",args.Skip(1).ToArray());
+
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-resume-crash-after-maria")
+            return MainForm.RunNativeUpgradeQa("resume-crash-after-maria",args.Skip(1).ToArray());
 
         if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-resume")
             return MainForm.RunNativeUpgradeQa("resume",args.Skip(1).ToArray());
@@ -366,6 +372,7 @@ internal sealed partial class MainForm : Form
     private readonly Dictionary<string, ProgressBar> _artifactProgressBars = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _artifactSelectButtons = new(StringComparer.OrdinalIgnoreCase);
     private string? _currentLog;
+    private string? _qaLastError;
     private readonly string _sessionLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "Prerequisites", "Logs", $"ui-{DateTime.Now:yyyyMMdd-HHmmss}.log");
 
     public MainForm(bool visualTest=false)
@@ -1041,6 +1048,7 @@ internal sealed partial class MainForm : Form
             if(pending is { } unfinished && !PrerequisiteUpgradeTransaction.IsTerminal(unfinished.Phase))
             {
                 using var recoveryLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade-recovery");
+                PrerequisiteUpgradeQa.AssertSharedLease(recoveryLease);
                 using var recoveryLanGuard=LanAccess.Lock(InfraPath());
                 StartLog(OperationMode.Repair);
                 await RecoverPendingUpgradeAsync(unfinished,token);
@@ -1052,8 +1060,11 @@ internal sealed partial class MainForm : Form
             var mode = SelectedMode();
             ValidateInputs(mode);
             var plan=PrerequisiteInspection.Inspect(RootPath());
-            using(var confirm=BuildPlanDialog(mode,plan))
+            if(!_visualTest)
+            {
+                using var confirm=BuildPlanDialog(mode,plan);
                 if(confirm.ShowDialog(this)!=DialogResult.OK)return;
+            }
             ValidateInputs(mode);
             if(plan.RetainedServiceRecovery)
             {
@@ -1071,6 +1082,7 @@ internal sealed partial class MainForm : Form
                 await StageRequiredArtifactsAsync(token);
                 AssertRequiredArtifactsStaged();
                 using var upgradeLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade");
+                PrerequisiteUpgradeQa.AssertSharedLease(upgradeLease);
                 using var upgradeLanGuard=LanAccess.Lock(InfraPath());
                 var upgradePlan=PrerequisiteInspection.Inspect(RootPath());
                 if(!string.Equals(UpgradeIdentity(plan),UpgradeIdentity(upgradePlan),StringComparison.Ordinal))
@@ -1355,6 +1367,16 @@ internal sealed partial class MainForm : Form
         foreach (var dependency in required)
         {
             var artifact = Artifact(dependency);
+            if(_stagedArtifacts.TryGetValue(dependency,out var preStaged))
+            {
+                if(preStaged.Length!=artifact.Size)throw new InvalidOperationException("PREREQUISITE_STAGED_ARTIFACT_SIZE_MISMATCH:"+dependency);
+                preStaged.Position=0;
+                var stagedHash=Convert.ToHexString(await Task.Run(()=>SHA256.HashData(preStaged),ct));
+                preStaged.Position=0;
+                if(!string.Equals(stagedHash,artifact.Sha256,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("PREREQUISITE_STAGED_ARTIFACT_HASH_MISMATCH:"+dependency);
+                continue;
+            }
             var path = await DownloadVerifiedAsync(artifact, ct);
             // On Windows FileShare.Read prevents replacement/deletion while the
             // verified archive is held through the entire operation.
@@ -2860,6 +2882,7 @@ DirectoryIndex index.php index.html
 
     private void ShowError(Exception ex)
     {
+        if(_visualTest)_qaLastError=ex.ToString();
         _lastResult="آخرین عملیات ناموفق بود؛ نوع خطا: "+ex.GetType().Name;
         Log("ERROR: " + ex);
         _status.AppendText($"\nخطا: {ex.Message}\n");
@@ -2872,6 +2895,7 @@ DirectoryIndex index.php index.html
 
     private void ShowNotice(string title,string message,bool isError)
     {
+        if(_visualTest){Log("QA_NOTICE "+(isError?"ERROR ":"")+title+": "+message);return;}
         using var dialog=BuildNotice(title,message,isError);
         dialog.ShowDialog(this);
     }

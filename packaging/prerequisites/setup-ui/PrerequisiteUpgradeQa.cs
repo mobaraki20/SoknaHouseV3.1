@@ -1,11 +1,34 @@
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
+using Sokna.Maintenance.Core;
 
 namespace Sokna.Prerequisites.Setup;
 
 internal sealed partial class MainForm
 {
+    private static bool _qaLeaseProbeRequired;
+    private static bool _qaLeaseProbePassed;
+
+    internal static void AssertSharedLease(IDisposable? heldLease)
+    {
+        if(!_qaLeaseProbeRequired)return;
+        if(heldLease is null)throw new InvalidOperationException("C30_SHARED_MAINTENANCE_LEASE_NOT_ACQUIRED");
+        var root=Path.GetFullPath(Environment.GetEnvironmentVariable("C29_MAINTENANCE_DATA_ROOT")??"");
+        var temp=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")??""));
+        if(!root.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)||!Directory.Exists(root))
+            throw new InvalidOperationException("C30_MAINTENANCE_LEASE_FIXTURE_ROOT_INVALID");
+        try
+        {
+            using var competing=MachineMutationLease.Acquire(new MaintenancePaths(root),"c30-maintenance-contender");
+            throw new InvalidOperationException("C30_SHARED_MAINTENANCE_LEASE_DID_NOT_BLOCK_COMPETITOR");
+        }
+        catch(InvalidOperationException ex) when(ex.Message==MachineMutationLease.ConflictCode)
+        {
+            _qaLeaseProbePassed=true;
+        }
+    }
+
     internal static int RunNativeUpgradeQa(string mode,string[] args)
     {
         string? receipt=null;
@@ -16,19 +39,33 @@ internal sealed partial class MainForm
             if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"||
                Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")return 96;
             var temp=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")??""));
-            int expectedArgs=mode=="resume"?3:6;
-            if(args.Length!=expectedArgs)return 96;
+            int expectedArgs=mode switch
+            {
+                "rollback-crash" or "crash-before-maria"=>6,
+                "rollback-resume"=>3,
+                "resume-crash-after-maria" or "resume"=>4,
+                _=>-1
+            };
+            if(expectedArgs<0||args.Length!=expectedArgs)return 96;
             var root=Path.GetFullPath(args[0]);
             if(!root.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase))return 96;
             if(!int.TryParse(args[1],out var port)||port is <1024 or >65535)return 96;
+            var maintenanceRoot=Path.GetFullPath(Environment.GetEnvironmentVariable("C29_MAINTENANCE_DATA_ROOT")??"");
+            if(!maintenanceRoot.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)||!Directory.Exists(maintenanceRoot))return 96;
+
             string phpZip="",apacheZip="",mariaMsi="";
-            if(mode=="resume")receipt=args[2];
-            else
+            if(mode is "rollback-crash" or "crash-before-maria")
             {
                 phpZip=Path.GetFullPath(args[2]);apacheZip=Path.GetFullPath(args[3]);mariaMsi=Path.GetFullPath(args[4]);receipt=args[5];
                 foreach(var path in new[]{phpZip,apacheZip,mariaMsi})
                     if(!File.Exists(path)||!path.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase))return 96;
             }
+            else if(mode is "resume-crash-after-maria" or "resume")
+            {
+                mariaMsi=Path.GetFullPath(args[2]);receipt=args[3];
+                if(!File.Exists(mariaMsi)||!mariaMsi.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase))return 96;
+            }
+            else receipt=args[2];
             receipt=Path.GetFullPath(receipt);
             if(!receipt.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase))return 96;
 
@@ -48,25 +85,27 @@ internal sealed partial class MainForm
 
             InstallObservation? plan=null;
             string? originalPhp=null,originalApache=null,originalMaria=null;
-            if(mode!="resume")
+            if(mode is "rollback-crash" or "crash-before-maria")
             {
                 plan=PrerequisiteInspection.Inspect(root);
                 if(!plan.CanRepair||plan.RetainedServiceRecovery||plan.Apache.Status!="registered"||plan.Maria.Status!="registered")
-                    throw new InvalidOperationException("C29_NATIVE_UPGRADE_FIXTURE_NOT_ADMITTED");
+                    throw new InvalidOperationException("C30_NATIVE_UPGRADE_FIXTURE_NOT_ADMITTED");
                 if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING")
-                    throw new InvalidOperationException("C29_NATIVE_UPGRADE_FIXTURE_SERVICES_NOT_RUNNING");
-                originalPhp=form.CurrentVendorVersion("php")??throw new InvalidOperationException("C29_NATIVE_OLD_PHP_VERSION_MISSING");
-                originalApache=form.CurrentVendorVersion("apache")??throw new InvalidOperationException("C29_NATIVE_OLD_APACHE_VERSION_MISSING");
-                originalMaria=form.CurrentVendorVersion("mariadb")??throw new InvalidOperationException("C29_NATIVE_OLD_MARIADB_VERSION_MISSING");
+                    throw new InvalidOperationException("C30_NATIVE_UPGRADE_FIXTURE_SERVICES_NOT_RUNNING");
+                if(form.ServiceStatus("SoknaMaintenanceSupervisor")!="STOPPED")
+                    throw new InvalidOperationException("C30_MAINTENANCE_SUPERVISOR_FIXTURE_STATE_INVALID");
+                originalPhp=form.CurrentVendorVersion("php")??throw new InvalidOperationException("C30_NATIVE_OLD_PHP_VERSION_MISSING");
+                originalApache=form.CurrentVendorVersion("apache")??throw new InvalidOperationException("C30_NATIVE_OLD_APACHE_VERSION_MISSING");
+                originalMaria=form.CurrentVendorVersion("mariadb")??throw new InvalidOperationException("C30_NATIVE_OLD_MARIADB_VERSION_MISSING");
                 if(form.Artifact("php").Version!="8.5.13"||
                    PrerequisiteUpgradeVersionPolicy.CoreVersion(form.Artifact("apache").Version)!="2.4.72"||
                    form.Artifact("mariadb").Version!="11.4.14")
-                    throw new InvalidOperationException("C29_NATIVE_TARGET_PROFILE_MISMATCH");
+                    throw new InvalidOperationException("C30_NATIVE_TARGET_PROFILE_MISMATCH");
                 foreach(var pair in new[]{("php",phpZip),("apache",apacheZip),("mariadb",mariaMsi)})
                 {
                     var artifact=form.Artifact(pair.Item1);
                     if(!VerifyFile(pair.Item2,artifact))
-                        throw new InvalidOperationException("C29_NATIVE_TARGET_INPUT_PIN_OR_SIGNATURE_FAILED:"+pair.Item1);
+                        throw new InvalidOperationException("C30_NATIVE_TARGET_INPUT_PIN_OR_SIGNATURE_FAILED:"+pair.Item1);
                     form._stagedArtifacts.Add(pair.Item1,new FileStream(pair.Item2,FileMode.Open,FileAccess.Read,FileShare.Read));
                 }
                 form._observed=plan;
@@ -74,90 +113,96 @@ internal sealed partial class MainForm
             else
             {
                 var journal=PrerequisiteUpgradeTransaction.Read(root)
-                    ??throw new InvalidOperationException("C29_NATIVE_FORWARD_JOURNAL_MISSING");
-                if(!journal.DatabaseForwardIntent||journal.Phase!="database_forward_intent")
-                    throw new InvalidOperationException("C29_NATIVE_FORWARD_JOURNAL_NOT_AT_EXPECTED_BOUNDARY");
-                if(form.Artifact("php").Version!="8.5.13"||
-                   PrerequisiteUpgradeVersionPolicy.CoreVersion(form.Artifact("apache").Version)!="2.4.72"||
-                   form.Artifact("mariadb").Version!="11.4.14")
-                    throw new InvalidOperationException("C29_NATIVE_TARGET_PROFILE_MISMATCH");
+                    ??throw new InvalidOperationException("C30_NATIVE_RECOVERY_JOURNAL_MISSING");
+                if(mode=="rollback-resume")
+                {
+                    if(journal.DatabaseForwardIntent||journal.Phase!="apache_swapped")
+                        throw new InvalidOperationException("C30_PRE_DATABASE_ROLLBACK_JOURNAL_NOT_AT_EXPECTED_BOUNDARY");
+                    originalPhp=journal.PhpOriginal;originalApache=journal.ApacheOriginal;originalMaria=journal.MariaOriginal;
+                }
+                else
+                {
+                    if(!journal.DatabaseForwardIntent||journal.Phase!="database_forward_intent")
+                        throw new InvalidOperationException("C30_FORWARD_JOURNAL_NOT_AT_EXPECTED_BOUNDARY");
+                    if(form.Artifact("php").Version!="8.5.13"||
+                       PrerequisiteUpgradeVersionPolicy.CoreVersion(form.Artifact("apache").Version)!="2.4.72"||
+                       form.Artifact("mariadb").Version!="11.4.14")
+                        throw new InvalidOperationException("C30_NATIVE_TARGET_PROFILE_MISMATCH");
+                    if(!VerifyFile(mariaMsi,form.Artifact("mariadb")))
+                        throw new InvalidOperationException("C30_NATIVE_RESUME_MARIADB_PIN_OR_SIGNATURE_FAILED");
+                    form._stagedArtifacts.Add("mariadb",new FileStream(mariaMsi,FileMode.Open,FileAccess.Read,FileShare.Read));
+                }
             }
 
-            form.StartLog(OperationMode.Repair);
+            _qaLeaseProbeRequired=true;
+            _qaLeaseProbePassed=false;
+            form._qaLastError=null;
+            if(mode=="rollback-crash")_qaCrashBeforeDatabaseForwardIntent=true;
+            if(mode=="crash-before-maria")_qaCrashAfterDatabaseForwardIntentBeforeMaria=true;
+            if(mode=="resume-crash-after-maria")_qaCrashAfterMariaUpgradeBeforeJournalAdvance=true;
+
             form.Shown+=async (_,_) =>
             {
                 try
                 {
-                    if(mode=="rollback")
+                    await form.RunAsync();
+                    if(mode is "rollback-crash" or "crash-before-maria" or "resume-crash-after-maria")
+                        throw new InvalidOperationException("C30_NATIVE_PROCESS_CRASH_FAILPOINT_NOT_REACHED:"+mode);
+                    if(form._qaLastError is not null)
+                        throw new InvalidOperationException("C30_NATIVE_RUNASYNC_FAILED",new InvalidOperationException(form._qaLastError));
+                    if(!_qaLeaseProbePassed)
+                        throw new InvalidOperationException("C30_SHARED_MAINTENANCE_LEASE_PROBE_NOT_PASSED");
+                    var journal=PrerequisiteUpgradeTransaction.Read(root)
+                        ??throw new InvalidOperationException("C30_NATIVE_FINAL_JOURNAL_MISSING");
+                    if(mode=="rollback-resume")
                     {
-                        _qaFailBeforeDatabaseForwardIntent=true;
-                        try
-                        {
-                            await form.UpgradeExistingAsync(plan!,CancellationToken.None);
-                            throw new InvalidOperationException("C29_PRE_DATABASE_FAILURE_INJECTION_NOT_REACHED");
-                        }
-                        catch(InvalidOperationException ex) when(ex.Message=="PREREQUISITE_UPGRADE_FAILED_AND_ROLLED_BACK"){}
-                        var journal=PrerequisiteUpgradeTransaction.Read(root)
-                            ??throw new InvalidOperationException("C29_ROLLBACK_JOURNAL_MISSING");
                         if(journal.Phase!="rolled_back"||journal.DatabaseForwardIntent||journal.BackupManifestSha256 is null)
-                            throw new InvalidOperationException("C29_PRE_DATABASE_ROLLBACK_STATE_INVALID");
+                            throw new InvalidOperationException("C30_PRE_DATABASE_ROLLBACK_STATE_INVALID");
                         var nowPhp=form.CurrentVendorVersion("php");
                         var nowApache=form.CurrentVendorVersion("apache");
                         var nowMaria=form.CurrentVendorVersion("mariadb");
                         if(nowPhp!=originalPhp||nowApache!=originalApache||nowMaria!=originalMaria)
-                            throw new InvalidOperationException("C29_PRE_DATABASE_ROLLBACK_VENDOR_VERSION_MISMATCH");
-                        if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING")
-                            throw new InvalidOperationException("C29_PRE_DATABASE_ROLLBACK_SERVICE_STATE_INVALID");
+                            throw new InvalidOperationException("C30_PRE_DATABASE_ROLLBACK_VENDOR_VERSION_MISMATCH");
+                        if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING"||
+                           form.ServiceStatus("SoknaMaintenanceSupervisor")!="STOPPED")
+                            throw new InvalidOperationException("C30_PRE_DATABASE_ROLLBACK_SERVICE_STATE_INVALID");
                         await form.ValidateHealthAsync(CancellationToken.None);
                         WriteQaReceipt(receipt,new
                         {
-                            status="PASS_NATIVE_PRE_DATABASE_ROLLBACK",
-                            phase=journal.Phase,
-                            database_forward_intent=journal.DatabaseForwardIntent,
+                            status="PASS_NATIVE_PRE_DATABASE_ROLLBACK_AFTER_PROCESS_RESTART",
+                            phase=journal.Phase,database_forward_intent=journal.DatabaseForwardIntent,
                             backup_manifest_sha256=journal.BackupManifestSha256,
                             original_versions=new{php=originalPhp,apache=originalApache,mariadb=originalMaria},
                             restored_versions=new{php=nowPhp,apache=nowApache,mariadb=nowMaria},
-                            service_state="RUNNING",
-                            source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),
-                            production_authorized=false
+                            service_state="RUNNING",maintenance_service_state="STOPPED",
+                            shared_maintenance_lease_conflict_verified=_qaLeaseProbePassed,
+                            source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false
                         });
-                    }
-                    else if(mode=="crash")
-                    {
-                        _qaCrashAfterMariaUpgradeBeforeJournalAdvance=true;
-                        await form.UpgradeExistingAsync(plan!,CancellationToken.None);
-                        throw new InvalidOperationException("C29_DATABASE_FORWARD_CRASH_INJECTION_NOT_REACHED");
                     }
                     else if(mode=="resume")
                     {
-                        var journal=PrerequisiteUpgradeTransaction.Read(root)
-                            ??throw new InvalidOperationException("C29_FORWARD_RESUME_JOURNAL_MISSING");
-                        await form.ResumeForwardUpgradeAsync(journal,CancellationToken.None);
-                        var committed=PrerequisiteUpgradeTransaction.Read(root)
-                            ??throw new InvalidOperationException("C29_FORWARD_RESUME_COMMITTED_JOURNAL_MISSING");
-                        if(committed.Phase!="committed"||!committed.DatabaseForwardIntent)
-                            throw new InvalidOperationException("C29_FORWARD_RESUME_COMMIT_INVALID");
+                        if(journal.Phase!="committed"||!journal.DatabaseForwardIntent)
+                            throw new InvalidOperationException("C30_FORWARD_RESUME_COMMIT_INVALID");
                         var php=form.CurrentVendorVersion("php");
                         var apache=form.CurrentVendorVersion("apache");
                         var maria=form.CurrentVendorVersion("mariadb");
                         if(php!="8.5.13"||PrerequisiteUpgradeVersionPolicy.CoreVersion(apache??"")!="2.4.72"||maria!="11.4.14")
-                            throw new InvalidOperationException("C29_FORWARD_RESUME_TARGET_VERSION_MISMATCH");
-                        if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING")
-                            throw new InvalidOperationException("C29_FORWARD_RESUME_SERVICE_STATE_INVALID");
+                            throw new InvalidOperationException("C30_FORWARD_RESUME_TARGET_VERSION_MISMATCH");
+                        if(form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING"||
+                           form.ServiceStatus("SoknaMaintenanceSupervisor")!="STOPPED")
+                            throw new InvalidOperationException("C30_FORWARD_RESUME_SERVICE_STATE_INVALID");
                         await form.ValidateHealthAsync(CancellationToken.None);
                         WriteQaReceipt(receipt,new
                         {
-                            status="PASS_NATIVE_DATABASE_FORWARD_RESUME",
-                            phase=committed.Phase,
-                            database_forward_intent=committed.DatabaseForwardIntent,
-                            backup_manifest_sha256=committed.BackupManifestSha256,
+                            status="PASS_NATIVE_DATABASE_FORWARD_RESUME_AFTER_TWO_PROCESS_INTERRUPTS",
+                            phase=journal.Phase,database_forward_intent=journal.DatabaseForwardIntent,
+                            backup_manifest_sha256=journal.BackupManifestSha256,
                             versions=new{php,apache,mariadb=maria},
-                            service_state="RUNNING",
-                            source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),
-                            production_authorized=false
+                            service_state="RUNNING",maintenance_service_state="STOPPED",
+                            shared_maintenance_lease_conflict_verified=_qaLeaseProbePassed,
+                            source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false
                         });
                     }
-                    else throw new InvalidOperationException("C29_NATIVE_UPGRADE_QA_MODE_INVALID");
                     exitCode=0;
                 }
                 catch(Exception ex)
@@ -169,6 +214,7 @@ internal sealed partial class MainForm
                 {
                     foreach(var stream in form._stagedArtifacts.Values)stream.Dispose();
                     form._stagedArtifacts.Clear();
+                    _qaLeaseProbeRequired=false;
                     form.Close();
                 }
             };
@@ -188,6 +234,7 @@ internal sealed partial class MainForm
                 form._stagedArtifacts.Clear();
                 form.Dispose();
             }
+            _qaLeaseProbeRequired=false;
         }
     }
 

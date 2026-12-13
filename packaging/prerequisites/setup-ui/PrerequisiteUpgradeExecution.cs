@@ -7,9 +7,20 @@ namespace Sokna.Prerequisites.Setup;
 
 internal sealed partial class MainForm
 {
-    private static bool _qaFailBeforeDatabaseForwardIntent;
+    private static bool _qaCrashBeforeDatabaseForwardIntent;
+    private static bool _qaCrashAfterDatabaseForwardIntentBeforeMaria;
     private static bool _qaCrashAfterMariaUpgradeBeforeJournalAdvance;
     private sealed record UpgradeCandidates(string? Php,string? Apache,bool Maria);
+
+    private static void ExitForNativeQa(int code,string marker)
+    {
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"||
+           Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_QA_FAILPOINT_OUTSIDE_DISPOSABLE_RUNNER");
+        try{File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")??Path.GetTempPath(),"c29-failpoint-"+code+".txt"),marker);}
+        catch{}
+        Environment.Exit(code);
+    }
 
     private string? CurrentVendorVersion(string dependency)
     {
@@ -154,20 +165,19 @@ internal sealed partial class MainForm
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"apache_swap_intent");
             if(candidates.Apache is not null)SwapUpgradeDirectory(ApachePath(),candidates.Apache,journal.StagePath,"apache");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"apache_swapped");
-            if(_qaFailBeforeDatabaseForwardIntent)
-            {
-                _qaFailBeforeDatabaseForwardIntent=false;
-                throw new InvalidOperationException("QA_PRE_DATABASE_FORWARD_BOUNDARY_INJECTED");
-            }
+            if(_qaCrashBeforeDatabaseForwardIntent)
+                ExitForNativeQa(74,"QA_CRASH_AFTER_APACHE_SWAP_BEFORE_DATABASE_FORWARD_INTENT");
 
             if(candidates.Maria)
             {
                 journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"database_forward_intent");
+                if(_qaCrashAfterDatabaseForwardIntentBeforeMaria)
+                    ExitForNativeQa(72,"QA_CRASH_AFTER_DATABASE_FORWARD_INTENT_BEFORE_MSI");
                 RunMariaUpgrade(journal,token);
                 if(_qaCrashAfterMariaUpgradeBeforeJournalAdvance)
                 {
                     _qaCrashAfterMariaUpgradeBeforeJournalAdvance=false;
-                    Environment.Exit(73); // QA-only abrupt process termination after the durable DB boundary.
+                    ExitForNativeQa(73,"QA_CRASH_AFTER_MSI_BEFORE_DATABASE_UPGRADED_JOURNAL_ADVANCE");
                 }
                 journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"database_upgraded");
             }
