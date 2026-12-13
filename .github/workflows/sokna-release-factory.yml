@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -1051,3 +1051,34 @@ jobs:
             ${{ runner.temp }}/c23-recovery-proof.json
             ${{ runner.temp }}/c27-lease-receipt.json
           if-no-files-found: warn
+
+  prerequisites-c28-version-fence:
+    if: contains(github.event.head_commit.message, '[prereq-c28-version-fence]')
+    name: Build Prerequisites and verify strict vendor version admission
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish actual Windows prerequisite setup
+        shell: pwsh
+        run: |
+          dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -r win-x64 --self-contained true -o "${{ runner.temp }}/prerequisites-c28"
+          if($LASTEXITCODE-ne0){throw 'C28_PREREQUISITES_BUILD_FAILED'}
+      - name: Run strict version admission self-test
+        shell: pwsh
+        run: |
+          $exe="${{ runner.temp }}/prerequisites-c28/SoknaPrerequisitesSetup.exe"
+          if(!(Test-Path $exe)){throw 'C28_PUBLISHED_EXE_MISSING'}
+          & $exe --self-test-upgrade-version-policy
+          if($LASTEXITCODE-ne0){throw "C28_VERSION_POLICY_SELF_TEST_FAILED_$LASTEXITCODE"}
+          Write-Host 'PASS C28 strict exact-target gate; older/newer locked packages cannot overwrite retained vendor trees'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PREREQUISITES-C28-VERSION-FENCE-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/prerequisites-c28/SoknaPrerequisitesSetup.exe
+          if-no-files-found: error
