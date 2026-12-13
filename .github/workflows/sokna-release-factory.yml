@@ -1136,8 +1136,10 @@ jobs:
           foreach($arg in @('--self-test-upgrade-transaction','--self-test-upgrade-snapshot','--self-test-authenticode')){
             $test=Start-Process -FilePath $exe -ArgumentList $arg -Wait -PassThru -NoNewWindow
             if($test.ExitCode-ne0){
-              $detail=Join-Path $env:TEMP 'sokna-upgrade-snapshot-selftest-error.txt'
-              if(Test-Path $detail){Get-Content $detail -Raw}
+              foreach($detailName in @('sokna-upgrade-snapshot-selftest-error.txt','c29-authenticode-selftest-error.txt')){
+                $detail=Join-Path $env:TEMP $detailName
+                if(Test-Path $detail){Write-Host "C29_SELF_TEST_DIAGNOSTIC_$detailName";Get-Content $detail -Raw}
+              }
               throw "C29_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"
             }
           }
@@ -1162,4 +1164,5 @@ jobs:
             ${{ runner.temp }}/c29-native-transaction-proof.json
             ${{ runner.temp }}/c29-failpoint-*.txt
             ${{ runner.temp }}/sokna-upgrade-snapshot-selftest-error.txt
+            ${{ runner.temp }}/c29-authenticode-selftest-error.txt
           if-no-files-found: warn
