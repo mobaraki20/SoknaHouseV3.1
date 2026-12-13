@@ -244,6 +244,26 @@ internal sealed class RetainedServiceRecovery
             }
         }
     }
+    [System.Runtime.InteropServices.DllImport("advapi32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
+    static extern bool SetFileSecurityW(string path,uint information,byte[] descriptor);
+    static void RestoreRecordedDescriptor(string path,Witness row)
+    {
+        Physical(path);
+        var original=new RawSecurityDescriptor(row.Acl);
+        // Historical NTFS descriptors may contain inherited ACEs that predate
+        // a parent's current ACL (MariaDB vendor installer case). The normal
+        // auto-inheriting setter recomputes them. Use the non-propagating
+        // Win32 setter for precisely those original non-auto-inherited,
+        // unprotected descriptors. It is not a permission reset.
+        if((original.ControlFlags&(ControlFlags.DiscretionaryAclAutoInherited|ControlFlags.DiscretionaryAclProtected))==0)
+        {
+            var bytes=new byte[original.BinaryLength];original.GetBinaryForm(bytes,0);
+            if(!SetFileSecurityW(path,7,bytes))
+                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(),"RECOVERY_RESTORE_DESCRIPTOR_WRITE");
+        }
+        else if(row.Size<0){var acl=new DirectorySecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new DirectoryInfo(path).SetAccessControl(acl);}
+        else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new FileInfo(path).SetAccessControl(acl);}
+    }
     // Restores to an independent fresh sibling only; never overwrites live
     // data, starts an engine, or makes a rollback decision.
     internal static string RestoreIndependentCopy(string root)
@@ -271,8 +291,7 @@ internal sealed class RetainedServiceRecovery
         WithRestorePrivilege(()=>{
         foreach(var row in expected){
             var to=Path.Combine(dest,row.Path);
-            if(row.Size<0){var acl=new DirectorySecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new DirectoryInfo(to).SetAccessControl(acl);}
-            else{var acl=new FileSecurity();acl.SetSecurityDescriptorSddlForm(row.Acl,Sections);new FileInfo(to).SetAccessControl(acl);}
+            RestoreRecordedDescriptor(to,row);
         }
         });
         var actual=Tree(dest);
