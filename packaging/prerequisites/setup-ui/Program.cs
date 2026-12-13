@@ -49,6 +49,12 @@ internal static class PrerequisiteUpgradeVersionPolicy
         if(!Version.TryParse(current,out var c)||!Version.TryParse(target,out var t))throw new InvalidOperationException("PREREQUISITE_VERSION_UNPARSEABLE");
         return c.CompareTo(t);
     }
+    internal static string CoreVersion(string value)
+    {
+        var match=Regex.Match(value??"",@"^\\d+\\.\\d+\\.\\d+");
+        if(!match.Success)throw new InvalidOperationException("PREREQUISITE_LOCK_VERSION_UNPARSEABLE");
+        return match.Value;
+    }
     internal static void RequireExactTarget(string dependency,string current,string target)
     {
         var cmp=Compare(current,target);
@@ -60,6 +66,7 @@ internal static class PrerequisiteUpgradeVersionPolicy
         if(Compare("11.4.14","11.4.12")<=0)return 81;
         if(Compare("8.5.13","8.2.34")<=0)return 82;
         if(Compare("2.4.72","2.4.71")<=0)return 83;
+        if(CoreVersion("2.4.71-261112-vs18-x64")!="2.4.71")return 87;
         try{RequireExactTarget("mariadb","11.4.14","11.4.12");return 84;}catch(InvalidOperationException e)when(e.Message.StartsWith("PREREQUISITE_LOCK_WOULD_DOWNGRADE:")){}
         try{RequireExactTarget("mariadb","11.4.10","11.4.12");return 85;}catch(InvalidOperationException e)when(e.Message.StartsWith("PREREQUISITE_TRANSACTION_REQUIRED:")){}
         if(RequireExactTargetSafe("apache","2.4.72","2.4.72")!=0)return 86;
@@ -1285,8 +1292,7 @@ internal sealed partial class MainForm : Form
             var result=RunProcess(executable,args,args,allowFailure:true);
             var match=Regex.Match(result.Output+"\n"+result.Error,pattern,RegexOptions.CultureInvariant);
             if(result.ExitCode!=0||!match.Success)throw new InvalidOperationException("PREREQUISITE_EXISTING_VERSION_UNVERIFIED:"+dependency);
-            var target=Regex.Match(Artifact(dependency).Version,@"^\\d+\\.\\d+\\.\\d+").Value;
-            if(target.Length==0)throw new InvalidOperationException("PREREQUISITE_LOCK_VERSION_UNPARSEABLE:"+dependency);
+            var target=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact(dependency).Version);
             PrerequisiteUpgradeVersionPolicy.RequireExactTarget(dependency,match.Groups["v"].Value,target);
         }
         Exact("php",Path.Combine(PhpPath(),"php.exe"),"-v",@"(?m)^PHP[ \t]+(?<v>\d+\.\d+\.\d+)(?=[ \t]|$)");
