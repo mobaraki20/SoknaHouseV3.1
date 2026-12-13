@@ -203,6 +203,15 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   production_authorized=$false
  }
  $proof|ConvertTo-Json -Depth 8|Set-Content "$helper/c29-native-transaction-receipt.json" -Encoding utf8NoBOM
+ $journalReceipt=Join-Path $helper 'c29-journal-receipt.json'
+ if(Test-Path $journalReceipt){
+  $jr=Get-Content $journalReceipt -Raw|ConvertFrom-Json
+  $jr.status='PASS_DURABLE_JOURNAL_AND_NATIVE_UPGRADE_TRANSACTION_QA_NOT_INSTALL'
+  $jr.actual_vendor_upgrade='COMPLETED_QA_NOT_INSTALL'
+  $jr.native_pre_database_rollback=$true
+  $jr.native_forward_resume_after_process_crash=$true
+  $jr|ConvertTo-Json -Depth 8|Set-Content $journalReceipt -Encoding utf8NoBOM
+ }
  [ordered]@{status='PASS_NATIVE_C29_UPGRADE_TRANSACTION';checks=$checks;old_profile='PHP8.2.34 Apache2.4.71 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8NoBOM
 }finally{
  foreach($s in @('SoknaApache','SoknaMariaDB')){

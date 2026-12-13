@@ -1109,7 +1109,7 @@ jobs:
         with:
           repository: mobaraki20/SoknaCafeV3
           run-id: 48981804017
-          name: LOCAL-231HK-C07-UPDATE-QA-NOT-INSTALL
+          name: SCM-OPS-C07-LOCAL-EXACT-CANDIDATE
           path: cafe-input
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Restore pinned MariaDB input cache
@@ -1151,7 +1151,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SOKNA-PREREQUISITES-C29-UPGRADE-JOURNAL-QA-NOT-INSTALL
+          name: SOKNA-PREREQUISITES-C29-UPGRADE-TRANSACTION-QA-NOT-INSTALL
           path: |
             ${{ runner.temp }}/prerequisites-c29/SoknaPrerequisitesSetup.exe
             ${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json
