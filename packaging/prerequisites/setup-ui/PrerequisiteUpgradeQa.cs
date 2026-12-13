@@ -41,7 +41,7 @@ internal sealed partial class MainForm
             var temp=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")??""));
             int expectedArgs=mode switch
             {
-                "rollback-crash" or "crash-before-maria"=>6,
+                "rollback-crash" or "crash-before-maria" or "normal"=>6,
                 "rollback-resume"=>3,
                 "resume-crash-after-maria" or "resume"=>4,
                 _=>-1
@@ -54,7 +54,7 @@ internal sealed partial class MainForm
             if(!maintenanceRoot.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)||!Directory.Exists(maintenanceRoot))return 96;
 
             string phpZip="",apacheZip="",mariaMsi="";
-            if(mode is "rollback-crash" or "crash-before-maria")
+            if(mode is "rollback-crash" or "crash-before-maria" or "normal")
             {
                 phpZip=Path.GetFullPath(args[2]);apacheZip=Path.GetFullPath(args[3]);mariaMsi=Path.GetFullPath(args[4]);receipt=args[5];
                 foreach(var path in new[]{phpZip,apacheZip,mariaMsi})
@@ -85,7 +85,7 @@ internal sealed partial class MainForm
 
             InstallObservation? plan=null;
             string? originalPhp=null,originalApache=null,originalMaria=null;
-            if(mode is "rollback-crash" or "crash-before-maria")
+            if(mode is "rollback-crash" or "crash-before-maria" or "normal")
             {
                 plan=PrerequisiteInspection.Inspect(root);
                 if(!plan.CanRepair||plan.RetainedServiceRecovery||plan.Apache.Status!="registered"||plan.Maria.Status!="registered")
@@ -179,7 +179,7 @@ internal sealed partial class MainForm
                             source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false
                         });
                     }
-                    else if(mode=="resume")
+                    else if(mode is "resume" or "normal")
                     {
                         if(journal.Phase!="committed"||!journal.DatabaseForwardIntent)
                             throw new InvalidOperationException("C30_FORWARD_RESUME_COMMIT_INVALID");
@@ -194,7 +194,9 @@ internal sealed partial class MainForm
                         await form.ValidateHealthAsync(CancellationToken.None);
                         WriteQaReceipt(receipt,new
                         {
-                            status="PASS_NATIVE_DATABASE_FORWARD_RESUME_AFTER_TWO_PROCESS_INTERRUPTS",
+                            status=mode=="normal"?"PASS_NATIVE_UNINTERRUPTED_UPGRADE":"PASS_NATIVE_DATABASE_FORWARD_RESUME_AFTER_TWO_PROCESS_INTERRUPTS",
+                            original_versions=new{php=journal.PhpOriginal,apache=journal.ApacheOriginal,mariadb=journal.MariaOriginal},
+                            acquisition_contract_sha256=journal.AcquisitionContractSha256,
                             phase=journal.Phase,database_forward_intent=journal.DatabaseForwardIntent,
                             backup_manifest_sha256=journal.BackupManifestSha256,
                             versions=new{php,apache,mariadb=maria},

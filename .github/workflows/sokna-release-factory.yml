@@ -1088,7 +1088,11 @@ jobs:
     name: Prerequisites durable upgrade journal and database forward-boundary QA
     if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]')
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [interruptions, normal]
     permissions:
       contents: read
       actions: read
@@ -1117,19 +1121,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/sokna-maria-exact-inputs
           key: sokna-maria-exact-inputs-11.4.12-11.4.14-c29-4d92fb5f-a5ce9558
-      - name: Fetch and pin exact MariaDB MSI for Authenticode admission
+      - name: C31 exact fixture admission before build
         shell: pwsh
         run: |
-          $ErrorActionPreference='Stop'
-          $maria=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.14-winx64.msi'
-          New-Item (Split-Path $maria) -ItemType Directory -Force|Out-Null
-          if(!(Test-Path $maria)){
-            & curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $maria 'https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'
-            if($LASTEXITCODE-ne0){throw 'C30_MARIADB_MSI_FETCH_FAILED'}
-          }
-          if((Get-Item $maria).Length-ne88903680 -or (Get-FileHash $maria -Algorithm SHA256).Hash.ToLowerInvariant()-cne'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c'){throw 'C30_MARIADB_MSI_PIN_MISMATCH'}
-          $signature=Get-AuthenticodeSignature $maria
-          if($signature.Status-ne'Valid' -or $signature.SignerCertificate.Subject-notmatch'MariaDB'){throw 'C30_MARIADB_MSI_POWERSHELL_AUTHENTICODE_INVALID'}
+          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -InputsOnly
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -1169,13 +1164,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1
+          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}'
           if($LASTEXITCODE-ne0){throw 'C29_NATIVE_TRANSACTION_QA_FAILED'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SOKNA-PREREQUISITES-C29-UPGRADE-TRANSACTION-QA-NOT-INSTALL
+          name: SOKNA-PREREQUISITES-C31-${{ matrix.scenario }}-QA-NOT-INSTALL
           path: |
+            ${{ runner.temp }}/c31-fixture-admission.json
             ${{ runner.temp }}/prerequisites-c29/SoknaPrerequisitesSetup.exe
             ${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json
             ${{ runner.temp }}/prerequisites-c29/c29-preboundary-rollback.json

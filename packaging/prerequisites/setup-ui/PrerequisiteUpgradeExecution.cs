@@ -116,6 +116,15 @@ internal sealed partial class MainForm
         throw new InvalidOperationException("PREREQUISITE_UPGRADE_WEB_ROOT_UNVERIFIED");
     }
 
+    private string AcquisitionContractSha256() => Convert.ToHexString(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(_lock)));
+
+    private void VerifyUpgradeInput(string dependency,CancellationToken token)
+    {
+        var artifact=Artifact(dependency);
+        var path=RequireStagedArtifact(artifact,token);
+        if(!VerifyFile(path,artifact))throw new InvalidOperationException("PREREQUISITE_UPGRADE_INPUT_PIN_OR_SIGNATURE_INVALID:"+dependency);
+    }
+
     private async Task UpgradeExistingAsync(InstallObservation plan,CancellationToken token)
     {
         var root=RootPath();
@@ -136,8 +145,12 @@ internal sealed partial class MainForm
         var phpTarget=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("php").Version);
         var apacheTarget=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("apache").Version);
         var mariaTarget=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("mariadb").Version);
+        // Validate exact held inputs before the journal or any service mutation.
+        if(VendorNeedsUpgrade("php"))VerifyUpgradeInput("php",token);
+        if(VendorNeedsUpgrade("apache")||VendorNeedsUpgrade("php"))VerifyUpgradeInput("apache",token);
+        if(VendorNeedsUpgrade("mariadb"))VerifyUpgradeInput("mariadb",token);
         var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,phpOriginal,apacheOriginal,mariaOriginal,phpTarget,apacheTarget,mariaTarget,
-            apacheWasRunning:true,mariaWasRunning:true,webRoot:webRoot,webVersionSha256:webVersionHash);
+            apacheWasRunning:true,mariaWasRunning:true,webRoot:webRoot,webVersionSha256:webVersionHash,acquisitionContractSha256:AcquisitionContractSha256());
 
         try
         {
@@ -170,6 +183,8 @@ internal sealed partial class MainForm
 
             if(candidates.Maria)
             {
+                PrerequisiteUpgradeTransaction.RequireAcquisitionContract(journal,AcquisitionContractSha256());
+                VerifyUpgradeInput("mariadb",token);
                 journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"database_forward_intent");
                 if(_qaCrashAfterDatabaseForwardIntentBeforeMaria)
                     ExitForNativeQa(72,"QA_CRASH_AFTER_DATABASE_FORWARD_INTENT_BEFORE_MSI");
@@ -342,6 +357,8 @@ internal sealed partial class MainForm
 
     private void RunMariaUpgrade(PrerequisiteUpgradeJournal journal,CancellationToken token)
     {
+        PrerequisiteUpgradeTransaction.RequireAcquisitionContract(journal,AcquisitionContractSha256());
+        VerifyUpgradeInput("mariadb",token);
         var artifact=Artifact("mariadb");
         var msi=RequireStagedArtifact(artifact,token);
         var ini=Path.Combine(DataPath(),"my.ini");
@@ -441,12 +458,17 @@ internal sealed partial class MainForm
     private async Task ResumeForwardUpgradeAsync(PrerequisiteUpgradeJournal journal,CancellationToken token)
     {
         if(!journal.DatabaseForwardIntent)throw new InvalidOperationException("PREREQUISITE_UPGRADE_FORWARD_RESUME_NOT_AUTHORIZED");
+        PrerequisiteUpgradeTransaction.RequireAcquisitionContract(journal,AcquisitionContractSha256());
+        if(PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("php").Version)!=journal.PhpTarget||
+           PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("apache").Version)!=journal.ApacheTarget||
+           PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("mariadb").Version)!=journal.MariaTarget)
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_RESUME_TARGET_MISMATCH");
         if(journal.Phase=="database_forward_intent")
         {
             string? current=null;
             try { current=CurrentVendorVersion("mariadb"); }
             catch(InvalidOperationException) { }
-            var target=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact("mariadb").Version);
+            var target=journal.MariaTarget;
             if(current is not null&&PrerequisiteUpgradeVersionPolicy.Compare(current,target)>0)
                 throw new InvalidOperationException("PREREQUISITE_LOCK_WOULD_DOWNGRADE:mariadb");
             if(current!=target)

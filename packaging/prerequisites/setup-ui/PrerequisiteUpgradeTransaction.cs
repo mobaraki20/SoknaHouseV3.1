@@ -26,7 +26,8 @@ internal sealed record PrerequisiteUpgradeJournal(
     string? WebVersionSha256,
     string? BackupManifestSha256,
     string? FailureCode,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? AcquisitionContractSha256 = null);
 
 // Durable transaction boundary shared by the installer and its recovery path.
 // Before DATABASE_FORWARD_INTENT a verified cold snapshot permits rollback.
@@ -99,6 +100,7 @@ internal static class PrerequisiteUpgradeTransaction
             (value.BackupManifestSha256 is not null && !Regex.IsMatch(value.BackupManifestSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             (Array.IndexOf(Phases, value.Phase) >= Array.IndexOf(Phases, "backup_ready") &&
              value.Phase is not ("rollback_intent" or "rolled_back") && value.BackupManifestSha256 is null) ||
+            (value.AcquisitionContractSha256 is not null && !Regex.IsMatch(value.AcquisitionContractSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             value.CreatedAtUtc == default)
             throw new InvalidDataException("PREREQUISITE_UPGRADE_JOURNAL_INVALID");
 
@@ -119,7 +121,8 @@ internal static class PrerequisiteUpgradeTransaction
         bool apacheWasRunning,
         bool mariaWasRunning,
         string? webRoot,
-        string? webVersionSha256)
+        string? webVersionSha256,
+        string? acquisitionContractSha256 = null)
     {
         root = Full(root);
         var normalizedIdentity = identity ?? throw new InvalidDataException("PREREQUISITE_UPGRADE_IDENTITY_INVALID");
@@ -140,7 +143,7 @@ internal static class PrerequisiteUpgradeTransaction
             normalizedIdentity.ToUpperInvariant(), Core(phpOriginal), Core(apacheOriginal), Core(mariaOriginal),
             "prepared", false, Core(phpTarget), Core(apacheTarget), Core(mariaTarget),
             apacheWasRunning, mariaWasRunning, webRoot, webVersionSha256,
-            null, null, DateTime.UtcNow);
+            null, null, DateTime.UtcNow, acquisitionContractSha256);
         Write(root, entry);
         return entry;
     }
@@ -239,6 +242,12 @@ internal static class PrerequisiteUpgradeTransaction
         }
     }
 
+    internal static void RequireAcquisitionContract(PrerequisiteUpgradeJournal journal,string actual)
+    {
+        if(journal.AcquisitionContractSha256 is null || !string.Equals(journal.AcquisitionContractSha256,actual,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACQUISITION_CONTRACT_MISMATCH");
+    }
+
     internal static int SelfTest()
     {
         var root = Path.Combine(Path.GetTempPath(), "sokna-prerequisite-upgrade-journal-" + Guid.NewGuid().ToString("N"));
@@ -260,7 +269,10 @@ internal static class PrerequisiteUpgradeTransaction
             first = Advance(root, first, "rolled_back");
             if (Read(root)?.Phase != "rolled_back" || PendingOrUnreadable(root)) return 103;
 
-            var second = Begin(root, identity, "8.2.34", "2.4.71", "11.4.12", "8.5.13", "2.4.72", "11.4.14", true, true, null, null);
+            var second = Begin(root, identity, "8.2.34", "2.4.71", "11.4.12", "8.5.13", "2.4.72", "11.4.14", true, true, null, null, new string('D',64));
+            RequireAcquisitionContract(Read(root)!,new string('D',64));
+            try{RequireAcquisitionContract(Read(root)!,new string('E',64));return 109;}catch(InvalidOperationException ex)when(ex.Message=="PREREQUISITE_UPGRADE_ACQUISITION_CONTRACT_MISMATCH"){}
+            try{RequireAcquisitionContract(first,new string('D',64));return 110;}catch(InvalidOperationException ex)when(ex.Message=="PREREQUISITE_UPGRADE_ACQUISITION_CONTRACT_MISMATCH"){}
             second = Advance(root, second, "services_stop_intent");
             second = Advance(root, second, "services_stopped");
             second = Advance(root, second, "backup_ready", new string('B', 64));
