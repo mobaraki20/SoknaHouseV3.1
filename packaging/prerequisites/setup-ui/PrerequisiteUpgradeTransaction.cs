@@ -92,6 +92,8 @@ internal static class PrerequisiteUpgradeTransaction
             !ValidVersion(value.MariaTarget) ||
             (value.WebVersionSha256 is not null && !Regex.IsMatch(value.WebVersionSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             (value.BackupManifestSha256 is not null && !Regex.IsMatch(value.BackupManifestSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
+            (Array.IndexOf(Phases, value.Phase) >= Array.IndexOf(Phases, "backup_ready") &&
+             value.Phase is not ("rollback_intent" or "rolled_back") && value.BackupManifestSha256 is null) ||
             value.CreatedAtUtc == default)
             throw new InvalidDataException("PREREQUISITE_UPGRADE_JOURNAL_INVALID");
 
@@ -193,8 +195,13 @@ internal static class PrerequisiteUpgradeTransaction
             !SamePath(value.StagePath, Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", value.Id)))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_JOURNAL_PATH_INVALID");
 
+        if (!Regex.IsMatch(value.Id ?? "", @"\A[0-9a-f]{32}\z") ||
+            !Phases.Contains(value.Phase, StringComparer.Ordinal))
+            throw new InvalidDataException("PREREQUISITE_UPGRADE_JOURNAL_INVALID");
         var path = JournalPath(root);
         var parent = Path.GetDirectoryName(path)!;
+        if (PrerequisiteInspection.IsReparsePath(parent) || PrerequisiteInspection.IsReparsePath(path))
+            throw new InvalidDataException("PREREQUISITE_UPGRADE_JOURNAL_REPARSE");
         Directory.CreateDirectory(parent);
         if (PrerequisiteInspection.IsReparsePath(parent) || PrerequisiteInspection.IsReparsePath(path))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_JOURNAL_REPARSE");
