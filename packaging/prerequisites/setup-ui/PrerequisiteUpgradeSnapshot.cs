@@ -716,8 +716,26 @@ internal static class PrerequisiteUpgradeSnapshot
     private static void VerifyServices(PrerequisiteSnapshotService[] expected)
     {
         foreach(var row in expected)
-            if(row!=CaptureService(row.Name))
-                throw new InvalidOperationException("PREREQUISITE_UPGRADE_SERVICE_CONFIG_CHANGED:"+row.Name);
+        {
+            var current=CaptureService(row.Name);
+            if(row==current)continue;
+            var fields=typeof(PrerequisiteSnapshotService).GetProperties()
+                .Where(p=>!Equals(p.GetValue(row),p.GetValue(current))).Select(p=>p.Name).ToArray();
+            static string DiffNames(string before,string after)
+            {
+                static Dictionary<string,string> Map(string values)=>values.Split('\n',StringSplitOptions.RemoveEmptyEntries)
+                    .GroupBy(v=>v.Split('|')[0],StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g=>g.Key,g=>string.Join("\n",g),StringComparer.OrdinalIgnoreCase);
+                var a=Map(before);var b=Map(after);
+                return string.Join(",",a.Keys.Concat(b.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(k=>!a.TryGetValue(k,out var x)||!b.TryGetValue(k,out var y)||x!=y).OrderBy(k=>k));
+            }
+            // Field and value names only; never emit registry data or service secrets.
+            throw new InvalidOperationException("PREREQUISITE_UPGRADE_SERVICE_CONFIG_CHANGED:"+row.Name+
+                ";fields="+string.Join(",",fields)+";registry_values="+DiffNames(row.Values,current.Values)+
+                ";parameters="+DiffNames(row.ParametersValues,current.ParametersValues)+
+                ";subkeys="+DiffNames(row.SubKeys,current.SubKeys));
+        }
     }
 
     private static PrerequisiteSnapshotWeb CaptureWeb(string root,string? webRoot)

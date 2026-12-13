@@ -7,6 +7,7 @@ namespace Sokna.Prerequisites.Setup;
 
 internal sealed partial class MainForm
 {
+    private static bool _qaFailAfterApacheStop;
     private static bool _qaCrashBeforeDatabaseForwardIntent;
     private static bool _qaCrashAfterDatabaseForwardIntentBeforeMaria;
     private static bool _qaCrashAfterMariaUpgradeBeforeJournalAdvance;
@@ -476,6 +477,13 @@ internal sealed partial class MainForm
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_SERVICE_OWNER_CHANGED");
         apache.Stop();
         apache.ProveStopped(ApacheExe(),ApachePort());
+        if(_qaFailAfterApacheStop)
+        {
+            _qaFailAfterApacheStop=false;
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"||Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")
+                throw new InvalidOperationException("PREREQUISITE_UPGRADE_QA_FAILPOINT_OUTSIDE_DISPOSABLE_RUNNER");
+            throw new InvalidOperationException("QA_FAIL_AFTER_APACHE_STOP_BEFORE_MARIA");
+        }
         // Retain the original exact owner check immediately before stop.
         VerifyUpgradeMariaState(server);
         StopOwnedMaria(server);
@@ -513,8 +521,12 @@ internal sealed partial class MainForm
 
     private async Task StartAndVerifyUpgradeServicesAsync(PrerequisiteUpgradeJournal journal,CancellationToken token,bool expectTarget=true)
     {
+        if(journal.BackupManifestSha256 is not null)PrerequisiteUpgradeSnapshot.VerifyServices(journal);
         StartUpgradeMaria();
+        if(journal.BackupManifestSha256 is not null)PrerequisiteUpgradeSnapshot.VerifyServices(journal);
         StartUpgradeApache();
+        // Keep the post-start service contract check before HTTP probes as well.
+        if(journal.BackupManifestSha256 is not null)PrerequisiteUpgradeSnapshot.VerifyServices(journal);
         var expectedPhp=expectTarget?journal.PhpTarget:journal.PhpOriginal;
         var expectedApache=expectTarget?journal.ApacheTarget:journal.ApacheOriginal;
         var expectedMaria=expectTarget?journal.MariaTarget:journal.MariaOriginal;

@@ -189,16 +189,23 @@ internal static class MariaBindPolicy
     {
         using var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SoknaMariaDB")
             ?? throw new InvalidOperationException("SoknaMariaDB service not found.");
-        var image=Environment.ExpandEnvironmentVariables(key.GetValue("ImagePath") as string??"").Trim();
+        return VerifyOwnerCommand(mariaRoot,ini,key.GetValue("ImagePath") as string??"");
+    }
+
+    internal static string VerifyOwnerCommand(string mariaRoot,string ini,string command)
+    {
+        var image=Environment.ExpandEnvironmentVariables(command).Trim();
         if(image.Length==0)throw new InvalidOperationException("MariaDB service ImagePath missing.");
         var args=Argv(image);
+        if(args.Length==0||!Path.IsPathFullyQualified(args[0]))
+            throw new InvalidOperationException("MariaDB service executable must be absolute.");
         var exe=Path.GetFullPath(args[0]);
         var allowed=new[]{"mysqld.exe","mariadbd.exe"}.Select(n=>Path.GetFullPath(Path.Combine(mariaRoot,"bin",n)));
         if(!allowed.Contains(exe,StringComparer.OrdinalIgnoreCase)||!File.Exists(exe))
             throw new InvalidOperationException("MariaDB service executable is outside the selected SOKNA installation.");
         var opts=args.Skip(1).ToArray();
         var defaults=opts.Where(a=>a.StartsWith("--defaults-file=",StringComparison.OrdinalIgnoreCase)).ToArray();
-        if(defaults.Length!=1 || !string.Equals(Path.GetFullPath(defaults[0]["--defaults-file=".Length..]),Path.GetFullPath(ini),StringComparison.OrdinalIgnoreCase) ||
+        if(defaults.Length!=1 || !Path.IsPathFullyQualified(defaults[0]["--defaults-file=".Length..]) || !string.Equals(Path.GetFullPath(defaults[0]["--defaults-file=".Length..]),Path.GetFullPath(ini),StringComparison.OrdinalIgnoreCase) ||
            opts.Any(a=>!a.StartsWith("--defaults-file=",StringComparison.OrdinalIgnoreCase)&&!string.Equals(a,"SoknaMariaDB",StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("MariaDB active config/command-line overrides are not the standard SOKNA contract.");
         return exe;
@@ -278,6 +285,12 @@ internal static class Program
 
         if(args.Length==3&&args[0]=="--self-test-prerequisites-export-native-database")
             return PrerequisiteUpgradeSnapshot.ExportDatabaseForNativeQa(args[1],args[2]);
+
+        if(args.Length==4&&args[0]=="--self-test-upgrade-maria-owner")
+            return MainForm.RunMariaOwnerContractQa(args[1],args[2],args[3]);
+
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-partial-stop")
+            return MainForm.RunNativeUpgradeQa("partial-stop",args.Skip(1).ToArray());
 
         if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-normal")
             return MainForm.RunNativeUpgradeQa("normal",args.Skip(1).ToArray());

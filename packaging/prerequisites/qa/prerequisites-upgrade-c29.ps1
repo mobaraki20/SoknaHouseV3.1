@@ -232,6 +232,20 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   $rollbackReceipt=$null
   $exitCodes=@{}
   if($Scenario-eq'normal'){
+   $ownerProof="$helper/c32-maria-owner.json"
+   $owner=Start-Process $exe -ArgumentList @('--self-test-upgrade-maria-owner',$mdb,"$db/my.ini",$ownerProof) -PassThru -Wait
+   if($owner.ExitCode-ne0){if(Test-Path "$ownerProof.error"){Get-Content "$ownerProof.error" -Raw};throw 'C32_MARIA_OWNER_CONTRACT_FAILED'}
+   $ownerRecord=Get-Content $ownerProof -Raw|ConvertFrom-Json
+   $service=Get-CimInstance Win32_Service -Filter "Name='SoknaMariaDB'"
+   $process=Get-CimInstance Win32_Process -Filter "ProcessId=$($service.ProcessId)"
+   $listeners=@(Get-NetTCPConnection -State Listen -LocalPort 3306|Select-Object LocalAddress,LocalPort,OwningProcess)
+   if($process.ExecutablePath-ine$ownerRecord.registered_executable -or $listeners.Count-eq0 -or @($listeners|Where-Object {$_.OwningProcess-ne$service.ProcessId -or $_.LocalAddress-ne'127.0.0.1'}).Count-ne0){throw 'C32_MARIA_OWNER_RUNTIME_MISMATCH'}
+   [ordered]@{image_path=$service.PathName;pid=$service.ProcessId;actual_executable=$process.ExecutablePath;listeners=$listeners;contract=$ownerRecord;production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$helper/c32-maria-owner-runtime.json" -Encoding utf8NoBOM
+   $partial=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-partial-stop',$r,$port,$phpzip,$apache,$maria,"$helper/c32-partial-stop.json") -PassThru -Wait
+   if($partial.ExitCode-ne0){if(Test-Path "$helper/c32-partial-stop.json.error"){Get-Content "$helper/c32-partial-stop.json.error" -Raw};throw 'C32_PARTIAL_STOP_FAILED'}
+   foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw "C32_PARTIAL_STOP_PRESERVED_FILE_CHANGED:$f"}}
+   $checks.partial_stop_compensation_without_snapshot=$true
+   $checks.both_maria_owner_aliases_and_negative_contract=$true
    $normal=Start-Process $exe -ArgumentList @('--self-test-prerequisites-upgrade-normal',$r,$port,$phpzip,$apache,$maria,$resumeReceipt) -PassThru -Wait
    if($normal.ExitCode-ne0){if(Test-Path "$resumeReceipt.error"){Get-Content "$resumeReceipt.error" -Raw};throw "C31_NORMAL_UPGRADE_FAILED_$($normal.ExitCode)"}
    $resumed=Get-Content $resumeReceipt -Raw|ConvertFrom-Json

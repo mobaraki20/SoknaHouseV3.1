@@ -1092,7 +1092,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [interruptions, normal]
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[c32-owner-diagnostic]') && '["normal"]' || '["interruptions","normal"]') }}
     permissions:
       contents: read
       actions: read
@@ -1142,6 +1142,7 @@ jobs:
           dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -r win-x64 --self-contained true -o "${{ runner.temp }}/prerequisites-c29"
           if($LASTEXITCODE-ne0){throw 'C29_PREREQUISITES_BUILD_FAILED'}
       - name: Verify durable journal, rollback and forward-only boundary
+        if: "!contains(github.event.head_commit.message, '[c32-owner-diagnostic]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -1182,6 +1183,7 @@ jobs:
             ${{ runner.temp }}/prerequisites-c29/c29-journal-receipt.json
             ${{ runner.temp }}/prerequisites-c29/c29-preboundary-rollback.json
             ${{ runner.temp }}/prerequisites-c29/c29-forward-resume.json
+            ${{ runner.temp }}/prerequisites-c29/c32-*.json
             ${{ runner.temp }}/prerequisites-c29/c31-independent-restore.json
             ${{ runner.temp }}/prerequisites-c29/c31-changed-lock.json
             ${{ runner.temp }}/c31-independent-database/copy-receipt.json

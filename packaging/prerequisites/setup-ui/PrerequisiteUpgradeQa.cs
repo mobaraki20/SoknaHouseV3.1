@@ -29,6 +29,37 @@ internal sealed partial class MainForm
         }
     }
 
+    internal static int RunMariaOwnerContractQa(string root,string ini,string receipt)
+    {
+        try
+        {
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"||Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")return 96;
+            var temp=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")??""));
+            root=Path.GetFullPath(root);ini=Path.GetFullPath(ini);receipt=Path.GetFullPath(receipt);
+            if(new[]{root,ini,receipt}.Any(p=>!p.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)))return 96;
+            string Cmd(string p,string f)=>"\""+p+"\" --defaults-file=\""+f+"\" SoknaMariaDB";
+            var mysql=Path.Combine(root,"bin","mysqld.exe");var maria=Path.Combine(root,"bin","mariadbd.exe");
+            foreach(var exe in new[]{mysql,maria})
+                if(MariaBindPolicy.VerifyOwnerCommand(root,ini,Cmd(exe,ini))!=exe)throw new InvalidOperationException("C32_ALIAS_NOT_ADMITTED");
+            var negatives=new[]{Cmd(Path.Combine(temp,"outside","mysqld.exe"),ini),Cmd(mysql,ini+".other"),
+                Cmd("mysqld.exe",ini),Cmd(mysql,"my.ini"),Cmd(mysql,ini)+" --port=3307",
+                Cmd(mysql,ini)+" --defaults-file=\""+ini+"\""};
+            foreach(var cmd in negatives)
+            {
+                bool rejected=false;try{MariaBindPolicy.VerifyOwnerCommand(root,ini,cmd);}catch(InvalidOperationException){rejected=true;}
+                if(!rejected)throw new InvalidOperationException("C32_INVALID_OWNER_ADMITTED");
+            }
+            using var k=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SoknaMariaDB");
+            var actual=MariaBindPolicy.VerifyRegisteredOwner(root,ini);
+            WriteQaReceipt(receipt,new{status="PASS_BOTH_MARIADB_SERVICE_NAMES_AND_INVALID_OWNER_REJECTION",
+                registered_image=k?.GetValue("ImagePath") as string,registered_executable=actual,
+                preferred_executable=File.Exists(maria)?maria:mysql,config=ini,aliases=new[]{mysql,maria},invalid_cases=negatives.Length,
+                source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false});
+            return 0;
+        }
+        catch(Exception e){try{File.WriteAllText(receipt+".error",e.ToString());}catch{}return 97;}
+    }
+
     internal static int RunNativeUpgradeQa(string mode,string[] args)
     {
         string? receipt=null;
@@ -41,7 +72,7 @@ internal sealed partial class MainForm
             var temp=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")??""));
             int expectedArgs=mode switch
             {
-                "rollback-crash" or "crash-before-maria" or "normal"=>6,
+                "rollback-crash" or "crash-before-maria" or "normal" or "partial-stop"=>6,
                 "rollback-resume"=>3,
                 "resume-crash-after-maria" or "resume"=>4,
                 _=>-1
@@ -54,7 +85,7 @@ internal sealed partial class MainForm
             if(!maintenanceRoot.StartsWith(temp+"\\",StringComparison.OrdinalIgnoreCase)||!Directory.Exists(maintenanceRoot))return 96;
 
             string phpZip="",apacheZip="",mariaMsi="";
-            if(mode is "rollback-crash" or "crash-before-maria" or "normal")
+            if(mode is "rollback-crash" or "crash-before-maria" or "normal" or "partial-stop")
             {
                 phpZip=Path.GetFullPath(args[2]);apacheZip=Path.GetFullPath(args[3]);mariaMsi=Path.GetFullPath(args[4]);receipt=args[5];
                 foreach(var path in new[]{phpZip,apacheZip,mariaMsi})
@@ -85,7 +116,7 @@ internal sealed partial class MainForm
 
             InstallObservation? plan=null;
             string? originalPhp=null,originalApache=null,originalMaria=null;
-            if(mode is "rollback-crash" or "crash-before-maria" or "normal")
+            if(mode is "rollback-crash" or "crash-before-maria" or "normal" or "partial-stop")
             {
                 plan=PrerequisiteInspection.Inspect(root);
                 if(!plan.CanRepair||plan.RetainedServiceRecovery||plan.Apache.Status!="registered"||plan.Maria.Status!="registered")
@@ -137,6 +168,7 @@ internal sealed partial class MainForm
             _qaLeaseProbeRequired=true;
             _qaLeaseProbePassed=false;
             form._qaLastError=null;
+            if(mode=="partial-stop")_qaFailAfterApacheStop=true;
             if(mode=="rollback-crash")_qaCrashBeforeDatabaseForwardIntent=true;
             if(mode=="crash-before-maria")_qaCrashAfterDatabaseForwardIntentBeforeMaria=true;
             if(mode=="resume-crash-after-maria")_qaCrashAfterMariaUpgradeBeforeJournalAdvance=true;
@@ -146,6 +178,21 @@ internal sealed partial class MainForm
                 try
                 {
                     await form.RunAsync();
+                    if(mode=="partial-stop")
+                    {
+                        var stopped=PrerequisiteUpgradeTransaction.Read(root);
+                        if(form._qaLastError is null||!form._qaLastError.Contains("QA_FAIL_AFTER_APACHE_STOP_BEFORE_MARIA")||
+                            !form._qaLastError.Contains("PREREQUISITE_UPGRADE_FAILED_BEFORE_SNAPSHOT_SERVICES_RECOVERED")||
+                            stopped is null||stopped.Phase!="rolled_back"||stopped.DatabaseForwardIntent||stopped.BackupManifestSha256 is not null||
+                            form.ServiceStatus("SoknaApache")!="RUNNING"||form.ServiceStatus("SoknaMariaDB")!="RUNNING"||!_qaLeaseProbePassed)
+                            throw new InvalidOperationException("C32_PARTIAL_STOP_COMPENSATION_NOT_PROVEN:"+form._qaLastError);
+                        await form.ValidateHealthAsync(CancellationToken.None);
+                        WriteQaReceipt(receipt,new{status="PASS_NATIVE_PARTIAL_STOP_COMPENSATION_WITHOUT_SNAPSHOT",
+                            phase=stopped.Phase,backup_manifest_sha256=stopped.BackupManifestSha256,
+                            database_forward_intent=stopped.DatabaseForwardIntent,services="RUNNING",
+                            source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false});
+                        exitCode=0;return;
+                    }
                     // If the product failed before a crash point, retain the actual product error.
                     if(form._qaLastError is not null)
                         throw new InvalidOperationException("C30_NATIVE_RUNASYNC_FAILED",new InvalidOperationException(form._qaLastError));
