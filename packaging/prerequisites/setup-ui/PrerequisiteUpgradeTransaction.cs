@@ -84,13 +84,13 @@ internal static class PrerequisiteUpgradeTransaction
             !Regex.IsMatch(value.Identity ?? "", @"\A[0-9A-Fa-f]{64}\z") ||
             !Phases.Contains(value.Phase, StringComparer.Ordinal) ||
             !SamePath(value.Root, root) ||
-            !SamePath(value.BackupPath, Path.Combine(root, "Backups", "PrerequisiteUpgrade", value.Id)) ||
-            !SamePath(value.StagePath, Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", value.Id)) ||
+            !SamePath(value.BackupPath, Path.Combine(root, "Backups", "PrerequisiteUpgrade", value.Id ?? string.Empty)) ||
+            !SamePath(value.StagePath, Path.Combine(root, "Infrastructure", ".prerequisite-upgrade", value.Id ?? string.Empty)) ||
             !ValidVersion(value.PhpTarget) ||
             !ValidVersion(value.ApacheTarget) ||
             !ValidVersion(value.MariaTarget) ||
             (value.DatabaseForwardIntent && value.Phase is not ("database_forward_intent" or "database_upgraded" or "services_start_intent" or "services_started" or "committed")) ||
-            (!value.DatabaseForwardIntent && value.Phase is "database_forward_intent" or "database_upgraded") ||
+            (!value.DatabaseForwardIntent && (value.Phase is "database_forward_intent" or "database_upgraded")) ||
             (value.WebVersionSha256 is not null && !Regex.IsMatch(value.WebVersionSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             (value.BackupManifestSha256 is not null && !Regex.IsMatch(value.BackupManifestSha256, @"\A[0-9A-Fa-f]{64}\z")) ||
             (Array.IndexOf(Phases, value.Phase) >= Array.IndexOf(Phases, "backup_ready") &&
@@ -171,7 +171,7 @@ internal static class PrerequisiteUpgradeTransaction
         };
         if (!allowed)
             throw new InvalidOperationException(
-                IsForwardOnly(current.Phase) && next == "rollback_intent"
+                IsForwardOnly(current) && next == "rollback_intent"
                     ? "PREREQUISITE_DATABASE_FORWARD_ONLY"
                     : "PREREQUISITE_UPGRADE_PHASE_TRANSITION_INVALID");
 
