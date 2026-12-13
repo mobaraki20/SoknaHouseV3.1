@@ -276,6 +276,15 @@ internal static class Program
         if (args.Length == 1 && args[0] == "--self-test-authenticode")
             return AuthenticodePolicy.SelfTest();
 
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-rollback")
+            return MainForm.RunNativeUpgradeQa("rollback",args.Skip(1).ToArray());
+
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-crash-after-maria")
+            return MainForm.RunNativeUpgradeQa("crash",args.Skip(1).ToArray());
+
+        if(args.Length>0&&args[0]=="--self-test-prerequisites-upgrade-resume")
+            return MainForm.RunNativeUpgradeQa("resume",args.Skip(1).ToArray());
+
         if (args.Any(x => string.Equals(x, "--self-test-endpoint-port", StringComparison.OrdinalIgnoreCase)))
             return LocalEndpointPortPolicy.SelfTest();
 
