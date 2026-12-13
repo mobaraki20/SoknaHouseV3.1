@@ -1283,13 +1283,13 @@ internal sealed partial class MainForm : Form
         {
             if(!File.Exists(executable))return;
             var result=RunProcess(executable,args,args,allowFailure:true);
-            var match=Regex.Match(result.Output+"\\n"+result.Error,pattern,RegexOptions.CultureInvariant);
+            var match=Regex.Match(result.Output+"\n"+result.Error,pattern,RegexOptions.CultureInvariant);
             if(result.ExitCode!=0||!match.Success)throw new InvalidOperationException("PREREQUISITE_EXISTING_VERSION_UNVERIFIED:"+dependency);
             PrerequisiteUpgradeVersionPolicy.RequireExactTarget(dependency,match.Groups["v"].Value,Artifact(dependency).Version);
         }
-        Exact("php",Path.Combine(PhpPath(),"php.exe"),"-v",@"(?m)^PHP[ \\t]+(?<v>\\d+\\.\\d+\\.\\d+)(?=[ \\t]|$)");
-        Exact("apache",ApacheExe(),"-v",@"(?m)^Server version: Apache/(?<v>\\d+\\.\\d+\\.\\d+)(?=[ \\(]|$)");
-        Exact("mariadb",FindMariaServer()??string.Empty,"--version",@"(?i)(?<v>\\d+\\.\\d+\\.\\d+)-MariaDB\\b");
+        Exact("php",Path.Combine(PhpPath(),"php.exe"),"-v",@"(?m)^PHP[ \t]+(?<v>\d+\.\d+\.\d+)(?=[ \t]|$)");
+        Exact("apache",ApacheExe(),"-v",@"(?m)^Server version: Apache/(?<v>\d+\.\d+\.\d+)(?=[ \(]|$)");
+        Exact("mariadb",FindMariaServer()??string.Empty,"--version",@"(?i)(?<v>\d+\.\d+\.\d+)-MariaDB\b");
     }
 
     private IEnumerable<string> RequiredReplacementArtifacts()
