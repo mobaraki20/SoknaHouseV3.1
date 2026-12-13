@@ -15,7 +15,9 @@ $oldPhpZip=Join-Path $env:RUNNER_TEMP 'php-8.2.34-Win32-vs16-x64.zip'
 $oldApacheZip=Join-Path $env:RUNNER_TEMP 'httpd-2.4.71-261112-Win64-VS18.zip'
 $maria=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.14-winx64.msi'
 New-Item (Split-Path $maria) -ItemType Directory -Force|Out-Null
-$apache=(Resolve-Path 'apache-input/httpd-2.4.72-261209-Win64-VS18.zip').Path
+$apacheSource=(Resolve-Path 'apache-input/httpd-2.4.72-261209-Win64-VS18.zip').Path
+$apache=Join-Path $env:RUNNER_TEMP 'httpd-2.4.72-261209-Win64-VS18.zip'
+Copy-Item $apacheSource $apache -Force
 Fetch $phpzip 36539776 '792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475' 'https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip'
 Fetch $oldPhpZip 33585038 '6df2a5f59f10f08022bede47a26d61c3c16756c54d86aad58503dc8a9d3c25ad' 'https://downloads.php.net/~windows/releases/php-8.2.34-Win32-vs16-x64.zip'
 Fetch $oldApacheZip 14518924 '44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc' 'https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip'
@@ -24,7 +26,7 @@ Pin $apache 14809387 '12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d84
 if((Get-AuthenticodeSignature $maria).Status-ne'Valid'){throw 'MSI_SIGNATURE'}
 $qa=(Resolve-Path 'cafe-input/LOCAL-231HK-C07-UPDATE-QA-NOT-INSTALL.zip').Path
 if((HashFile $qa)-cne'62dcfce9f79080acfb9fafe4906c211e42fbd38c1f86f477cacf3d89eb699c3b'){throw 'CAFE_OUTER_PIN'}
-$env:C22_HK_ZIP=$qa;$env:C22_ROOT=$r
+$env:C29_HK_ZIP=$qa;$env:C29_ROOT=$r
 @'
 import os,pathlib,zipfile,io,hashlib
 r=pathlib.Path(os.environ['C29_ROOT'])
@@ -76,7 +78,7 @@ ErrorLog "$($r.Replace('\','/'))/Logs/apache-error.log"
 # Install only in this isolated runner. Never initialize retained real data.
 # Reuse the already accepted C21 vendor install sequence for the synthetic baseline.
 $old=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.12-winx64.msi'
-Pin $old 87056384 '4d92fb5f16c0ec8d5a9fc1efdb33a377eaa712d6bce97451e151465c3041ccac'
+Fetch $old 87056384 '4d92fb5f16c0ec8d5a9fc1efdb33a377eaa712d6bce97451e151465c3041ccac' 'https://downloads.mariadb.org/rest-api/mariadb/11.4.12/mariadb-11.4.12-winx64.msi'
 if((Get-AuthenticodeSignature $old).Status-ne'Valid'){throw 'OLD_MSI_SIGNATURE'}
 New-Item $mdb -ItemType Directory -Force|Out-Null
 foreach($inputMsi in @($old)){
@@ -97,9 +99,9 @@ try{
  @'
 <?php
 if(getenv('RUNNER_ENVIRONMENT')!=='github-hosted')exit(2);
-$r=getenv('C22_ROOT'); $web=$r.'/Web';
+$r=getenv('C29_ROOT'); $web=$r.'/Web';
 require $web.'/bootstrap.php';require_once $web.'/src/Setup/BrowserSetupService.php';
-$db=['host'=>'127.0.0.1','port'=>'3306','name'=>'c22_cafe','user'=>'root','pass'=>'C22-Disposable-Only-Database-32'];
+$db=['host'=>'127.0.0.1','port'=>'3306','name'=>'c22_cafe','user'=>'root','pass'=>'C29-Disposable-Only-Database-32'];
 for($n=0;$n<30;$n++){try{$p=new PDO('mysql:host=127.0.0.1;port=3306','root',$db['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);break;}catch(Throwable){sleep(1);}}
 if(!isset($p))throw new RuntimeException('fixture database not ready');
 $actual=$p->query('SELECT @@datadir d,@@port p,VERSION() v')->fetch(PDO::FETCH_ASSOC);
@@ -109,7 +111,7 @@ $schemas=$p->query('SHOW DATABASES')->fetchAll(PDO::FETCH_COLUMN);
 // remains untouched; any user schema or table in test is rejected.
 if(array_diff($schemas,['information_schema','mysql','performance_schema','sys','test'])||(int)$p->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='test'")->fetchColumn()!==0)throw new RuntimeException('unexpected database: '.implode(',',$schemas));
 $s=new \Sokna\Local\Setup\BrowserSetupService($r,$web);
-$result=$s->installNew(['data_dir'=>$r.'/Data/Application','db'=>$db,'create_database'=>true,'admin_user'=>'c22-admin','admin_password'=>'synthetic-qa-admin-only','cafe_name'=>'QA C22','table_count'=>2]);
+$result=$s->installNew(['data_dir'=>$r.'/Data/Application','db'=>$db,'create_database'=>true,'admin_user'=>'c22-admin','admin_password'=>'synthetic-qa-admin-only','cafe_name'=>'QA C29','table_count'=>2]);
 if(!($result['success']??false))throw new RuntimeException('real setup failed');
 echo "PASS actual Cafe setup on target profile\n";
 '@|Set-Content $setup -Encoding utf8NoBOM
