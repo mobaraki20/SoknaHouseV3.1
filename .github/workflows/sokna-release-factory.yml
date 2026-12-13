@@ -1137,8 +1137,14 @@ jobs:
             $test=Start-Process -FilePath $exe -ArgumentList $arg -Wait -PassThru -NoNewWindow
             if($test.ExitCode-ne0){
               foreach($detailName in @('sokna-upgrade-snapshot-selftest-error.txt','c29-authenticode-selftest-error.txt')){
-                $detail=Join-Path $env:TEMP $detailName
-                if(Test-Path $detail){Write-Host "C29_SELF_TEST_DIAGNOSTIC_$detailName";Get-Content $detail -Raw}
+                foreach($detailRoot in @($env:TEMP,(Join-Path $env:RUNNER_TEMP 'prerequisites-c29'))){
+                  $detail=Join-Path $detailRoot $detailName
+                  if(Test-Path $detail){Write-Host "C29_SELF_TEST_DIAGNOSTIC_$detailName";Get-Content $detail -Raw}
+                }
+              }
+              if($arg-eq'--self-test-authenticode'){
+                $candidate=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                if(Test-Path $candidate){Get-AuthenticodeSignature $candidate|Select-Object Status,StatusMessage,@{n='SignerSubject';e={$_.SignerCertificate.Subject}}|Format-List}
               }
               throw "C29_SELF_TEST_FAILED_$($arg)_$($test.ExitCode)"
             }

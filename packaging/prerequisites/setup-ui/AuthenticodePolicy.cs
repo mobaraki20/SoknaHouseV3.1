@@ -113,11 +113,13 @@ internal static class AuthenticodePolicy
             if(Verify(path,"Microsoft"))return 0;
             failures.Add(path+"|"+LastFailure);
         }
-        var detail=string.Join(Environment.NewLine,failures);
+        var detail=failures.Count==0?"NO_SIGNED_WINDOWS_CANDIDATE_FOUND":string.Join(Environment.NewLine,failures);
+        var name="c29-authenticode-selftest-error.txt";
+        try{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,name),detail,new System.Text.UTF8Encoding(false));}catch{}
         try
         {
             var temp=Environment.GetEnvironmentVariable("RUNNER_TEMP")??Path.GetTempPath();
-            File.WriteAllText(Path.Combine(temp,"c29-authenticode-selftest-error.txt"),detail,new System.Text.UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(temp,name),detail,new System.Text.UTF8Encoding(false));
         }
         catch{}
         return 1;
