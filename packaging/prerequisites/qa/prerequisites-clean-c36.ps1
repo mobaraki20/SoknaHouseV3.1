@@ -56,16 +56,50 @@ $env:NO_PROXY='127.0.0.1,localhost'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName WindowsBase
-$refs=@([System.Windows.Automation.AutomationElement].Assembly.Location,[System.Windows.Automation.TreeScope].Assembly.Location,[System.Windows.Rect].Assembly.Location,[System.Uri].Assembly.Location,[System.Linq.Enumerable].Assembly.Location)|Select-Object -Unique
-Add-Type -ReferencedAssemblies $refs -TypeDefinition @'
+# Find and click only normal visible, enabled controls of the exact setup PID.
+# Native window enumeration avoids a blocked UIA provider while a modal is open.
+Add-Type -TypeDefinition @'
 using System;
-using System.Windows.Automation;
-using System.Threading.Tasks;
-public static class C36UiInvoke {
- public static void Begin(AutomationElement e) {
-  var pattern=(InvokePattern)e.GetCurrentPattern(InvokePattern.Pattern);
-  Task.Factory.StartNew(delegate { try { pattern.Invoke(); } catch (Exception) { } });
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class C36VisibleUi {
+ private delegate bool EnumProc(IntPtr h, IntPtr param);
+ [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb,IntPtr p);
+ [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent,EnumProc cb,IntPtr p);
+ [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(IntPtr h,uint msg,IntPtr wp,StringBuilder lp,uint flags,uint timeout,out IntPtr result);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern bool PostMessage(IntPtr h,uint msg,IntPtr wp,IntPtr lp);
+ private static string Text(IntPtr h){
+  var s=new StringBuilder(512);GetWindowText(h,s,s.Capacity);
+  if(s.Length==0){IntPtr result;SendMessageTimeout(h,0x000D,(IntPtr)s.Capacity,s,2,2000,out result);}
+  return s.ToString();
+ }
+ private static bool Own(IntPtr h,int pid){uint id;GetWindowThreadProcessId(h,out id);return id==(uint)pid;}
+ public static string[] Titles(int pid){
+  var rows=new List<string>();
+  EnumWindows(delegate(IntPtr h,IntPtr p){if(Own(h,pid)&&IsWindowVisible(h)) rows.Add(Text(h));return true;},IntPtr.Zero);
+  return rows.ToArray();
+ }
+ public static IntPtr Button(int pid,string title){
+  var matches=new List<IntPtr>();
+  EnumWindows(delegate(IntPtr top,IntPtr p){
+   if(!Own(top,pid)||!IsWindowVisible(top)||!IsWindowEnabled(top))return true;
+   EnumChildWindows(top,delegate(IntPtr h,IntPtr ignored){
+    if(!Own(h,pid)||!IsWindowVisible(h)||!IsWindowEnabled(h))return true;
+    var cls=new StringBuilder(256);GetClassName(h,cls,cls.Capacity);
+    if(cls.ToString().IndexOf("BUTTON",StringComparison.OrdinalIgnoreCase)>=0&&Text(h)==title)matches.Add(h);
+    return true;
+   },IntPtr.Zero);return true;
+  },IntPtr.Zero);
+  return matches.Count==1?matches[0]:IntPtr.Zero;
+ }
+ public static bool Click(int pid,IntPtr button){
+  return button!=IntPtr.Zero&&Own(button,pid)&&IsWindowVisible(button)&&IsWindowEnabled(button)&&PostMessage(button,0x00F5,IntPtr.Zero,IntPtr.Zero);
  }
 }
 '@
@@ -80,7 +114,7 @@ function Elements($property,$value){
  $c=New-Object System.Windows.Automation.PropertyCondition($property,$value)
  foreach($win in Windows){foreach($e in $win.FindAll($tree::Descendants,$c)){ $e }}
 }
-function Button($name){ @((Elements $AE::NameProperty $name)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen -and $_.Current.ControlType-eq[System.Windows.Automation.ControlType]::Button})|Select-Object -First 1 }
+function Button($name){ $h=[C36VisibleUi]::Button($proc.Id,$name); if($h-ne[IntPtr]::Zero){return $h} }
 function WaitFor([scriptblock]$fn,[int]$seconds,[string]$code){
  $end=(Get-Date).AddSeconds($seconds)
  do{
@@ -92,11 +126,8 @@ function WaitFor([scriptblock]$fn,[int]$seconds,[string]$code){
 }
 function Click($name,[int]$seconds=90){
  $e=WaitFor {Button $name} $seconds ('UI_BUTTON_MISSING_'+$name)
- # A modal WinForms dialog may keep Invoke() waiting for its own close.
- # Use standard UI Automation asynchronously; the next expected visible UI
- # state is still required by the caller. Never retry a click on timeout.
  Write-Host ('UI_ACTION '+$name)
- [C36UiInvoke]::Begin($e)
+ Need ([C36VisibleUi]::Click($proc.Id,$e)) 'UI_VISIBLE_CLICK_FAILED'
 }
 try {
  $null=WaitFor {Button 'شروع'} 120 'UI_INITIAL_ANALYSIS_NOT_READY'
@@ -128,7 +159,7 @@ try {
  $end=(Get-Date).AddMinutes(15)
  do{
    if(Test-Path $statePath){break}
-   if(@(Windows|Where-Object {$_.Current.Name-eq'عملیات کامل نشد'}).Count){Need $false 'UI_INSTALL_REPORTED_ERROR'}
+   if(@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'عملیات کامل نشد'}).Count){Need $false 'UI_INSTALL_REPORTED_ERROR'}
    $proc.Refresh();Need (!$proc.HasExited) 'UI_EXIT_DURING_INSTALL'
    Start-Sleep -Seconds 2
  }while((Get-Date)-lt$end)
@@ -166,7 +197,63 @@ try {
  foreach($a in $lock.artifacts|Where-Object dependency -ne'vc_runtime'){Need ($logText.Contains('Manual artifact accepted: '+$a.dependency)) ('LOCAL_IMPORT_WITNESS_'+$a.dependency)}
  Need ($logText-notmatch 'Download source failed:|Download source [0-9]') 'ONLINE_ACQUISITION_ATTEMPT'
  $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
+ Set-Content "$proof/ui-phase.txt" 'CLEAN_VALIDATED'
  [ordered]@{status='PASS_EXACT_1026_CLEAN_LOCAL_INPUTS_SCOPE';installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;offline_application_proxy='unavailable_loopback';physical_network_disconnected=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/clean-receipt.json" -Encoding utf8
+
+ # Exercise standard repair on the same freshly installed owned infrastructure.
+ $env:MYSQL_PWD=$password
+ try{
+  & $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --execute='CREATE DATABASE c36_qa_witness; CREATE TABLE c36_qa_witness.ledger(id INT PRIMARY KEY, amount INT NOT NULL) ENGINE=InnoDB; INSERT INTO c36_qa_witness.ledger VALUES(1,419);'
+  Need ($LASTEXITCODE-eq0) 'REPAIR_FIXTURE_SEED'
+ }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
+ $dbIni=Join-Path $root 'Data/MariaDB/my.ini'
+ $iniPin=Hash $dbIni
+ $owner=Get-CimInstance Win32_Service -Filter "Name='SoknaApache'"
+ Need ($owner.PathName-like "*$root*") 'REPAIR_OWNER_MISMATCH'
+ Stop-Service SoknaApache
+ Click 'بررسی وضعیت'
+ $null=WaitFor {Button 'شروع'} 120 'REPAIR_UI_NOT_READY'
+ $radio=@(Elements $AE::NameProperty 'تعمیر نصب موجود'|Where-Object {$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::RadioButton -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen})
+ Need ($radio.Count-eq1) 'REPAIR_MODE_NOT_AVAILABLE'
+ $radio[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ Click 'شروع'
+ Click 'اجرای عملیات'
+ Set-Content "$proof/ui-phase.txt" 'REPAIR_CLICKED'
+ $end=(Get-Date).AddMinutes(8)
+ do{
+  $st=Get-Content $statePath -Raw|ConvertFrom-Json
+  if($st.last_operation-eq'repair'){break}
+  if(@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'عملیات کامل نشد'}).Count){Need $false 'REPAIR_UI_ERROR'}
+  Start-Sleep -Seconds 2
+ }while((Get-Date)-lt$end)
+ Need ($st.last_operation-eq'repair') 'REPAIR_STATE_MISSING'
+ Click 'بستن'
+ Need ((Get-Service SoknaApache).Status-eq'Running' -and (Get-Service SoknaMariaDB).Status-eq'Running' -and (Hash $dbIni)-ceq$iniPin) 'REPAIR_SERVICE_OR_CONFIG_CHANGED'
+ $env:MYSQL_PWD=$password
+ try{
+  $res=& $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names --execute='SELECT amount FROM c36_qa_witness.ledger WHERE id=1'
+  Need ($LASTEXITCODE-eq0 -and [string]$res-eq'419') 'REPAIR_DATA_NOT_PRESERVED'
+ }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
+ @{status='PASS_EXACT_1026_STANDARD_REPAIR_SCOPE';database_data_and_login_preserved=$true;config_preserved=$true;apache_restarted=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/repair-receipt.json" -Encoding utf8
+ Set-Content "$proof/ui-phase.txt" 'REPAIR_VALIDATED'
+ # Exercise the actual downloader's verified complete-partial promotion
+ # and subsequent cache hits without downloading any vendor byte.
+ $phpArtifact=$lock.artifacts|Where-Object dependency -eq php
+ $phpCache=Join-Path $cache $phpArtifact.filename
+ Move-Item $phpCache ($phpCache+'.partial')
+ $tab=@(Elements $AE::NameProperty 'فایل‌های پیش‌نیاز'|Where-Object {$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::TabItem})
+ Need ($tab.Count-eq1) 'OFFLINE_TAB_NOT_FOUND'
+ $tab[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ Click 'دریافت همه فایل‌ها'
+ Click 'بستن' 180
+ foreach($item in $lock.artifacts){Need ((Hash (Join-Path $cache $item.filename))-ceq$item.sha256) ('FINAL_CACHE_PIN_'+$item.dependency)}
+ Need (!(Test-Path ($phpCache+'.partial'))) 'COMPLETED_PARTIAL_NOT_PROMOTED'
+ $logs=@(Get-ChildItem "$env:ProgramData/SOKNA/Prerequisites/Logs" -File -Filter '*.log' -ErrorAction SilentlyContinue)
+ $logs+=@(Get-ChildItem (Join-Path $root 'Logs') -File -Filter '*.log' -ErrorAction SilentlyContinue|Where-Object Name -notmatch 'msi')
+ $logText=($logs|ForEach-Object {Get-Content $_.FullName -Raw})-join [Environment]::NewLine
+ Need ($logText.Contains('Cache hit verified:') -and $logText-notmatch 'Download source failed:|Download source [0-9]') 'CACHE_REUSE_LOG_SCOPE'
+ @{status='PASS_EXACT_1026_COMPLETE_PARTIAL_PROMOTION_CACHE_REUSE_SCOPE';complete_partial_promoted=$true;all_four_exact_cache=$true;range_resume_tested=$false;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/cache-receipt.json" -Encoding utf8
+ Set-Content "$proof/ui-phase.txt" 'CACHE_VALIDATED'
 }finally{
  if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(10000)}
  foreach($svc in @('SoknaApache','SoknaMariaDB')){
