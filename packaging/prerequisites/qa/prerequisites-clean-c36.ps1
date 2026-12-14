@@ -130,6 +130,34 @@ function Click($name,[int]$seconds=90){
  Need ([C36VisibleUi]::Click($proc.Id,$e)) 'UI_VISIBLE_CLICK_FAILED'
 }
 try {
+ $event=Get-Content $env:GITHUB_EVENT_PATH -Raw|ConvertFrom-Json
+ if($event.head_commit.message.Contains('[c36-cache-only]')){
+  $null=WaitFor {Button 'شروع'} 120 'UI_INITIAL_ANALYSIS_NOT_READY'
+  $tab=@(Elements $AE::NameProperty 'فایل‌های پیش‌نیاز'|Where-Object {$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::TabItem})
+  Need ($tab.Count-eq1) 'OFFLINE_TAB_NOT_FOUND'
+  $tab[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  Click 'دریافت همه فایل‌ها'
+  Click 'بستن' 180
+  foreach($item in $lock.artifacts){Need ((Hash (Join-Path $cache $item.filename))-ceq$item.sha256) ('INITIAL_CACHE_PIN_'+$item.dependency)}
+  Set-Content "$proof/ui-phase.txt" 'ALL_FOUR_IMPORTED'
+  $phpArtifact=$lock.artifacts|Where-Object dependency -eq php
+  $phpCache=Join-Path $cache $phpArtifact.filename
+  Move-Item $phpCache ($phpCache+'.partial')
+  Click 'دریافت همه فایل‌ها'
+  Click 'بستن' 180
+  foreach($item in $lock.artifacts){Need ((Hash (Join-Path $cache $item.filename))-ceq$item.sha256) ('FINAL_CACHE_PIN_'+$item.dependency)}
+  Need (!(Test-Path ($phpCache+'.partial'))) 'COMPLETED_PARTIAL_NOT_PROMOTED'
+  $logs=@(Get-ChildItem "$env:ProgramData/SOKNA/Prerequisites/Logs" -File -Filter '*.log' -ErrorAction SilentlyContinue)
+  $logText=($logs|ForEach-Object {Get-Content $_.FullName -Raw})-join [Environment]::NewLine
+  foreach($item in $lock.artifacts){Need ($logText.Contains('Manual artifact accepted: '+$item.dependency)) ('LOCAL_IMPORT_WITNESS_'+$item.dependency)}
+  foreach($item in $lock.artifacts|Where-Object dependency -ne 'php'){Need ($logText.Contains('Cache hit verified: '+$item.filename)) ('CACHE_HIT_'+$item.dependency)}
+  Need ($logText-notmatch 'Download probe/start:|Download source failed:') 'CACHE_REUSE_LOG_SCOPE'
+  foreach($svc in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){Need (!(Get-Service $svc -ErrorAction SilentlyContinue)) ('SERVICE_CREATED_'+$svc)}
+  Need (!(Test-Path $root)) 'ROOT_CREATED_BY_ACQUISITION'
+  @{status='PASS_EXACT_1026_COMPLETE_PARTIAL_PROMOTION_CACHE_REUSE_SCOPE';installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);complete_partial_promoted=$true;all_four_exact_cache=$true;other_three_cache_hits=$true;no_download_probe=$true;no_services_created=$true;range_resume_tested=$false;physical_network_disconnected=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json|Set-Content "$proof/cache-receipt.json" -Encoding utf8
+  Set-Content "$proof/ui-phase.txt" 'CACHE_VALIDATED'
+  return
+ }
  $null=WaitFor {Button 'شروع'} 120 'UI_INITIAL_ANALYSIS_NOT_READY'
  Set-Content "$proof/ui-phase.txt" 'INITIAL_ANALYSIS_READY'
  $edits=@(Elements $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)|Where-Object {!$_.Current.IsPassword -and !$_.Current.IsOffscreen})
