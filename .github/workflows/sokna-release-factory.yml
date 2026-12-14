@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -1196,4 +1196,57 @@ jobs:
             ${{ runner.temp }}/c29-failpoint-*.txt
             ${{ runner.temp }}/sokna-upgrade-snapshot-selftest-error.txt
             ${{ runner.temp }}/c29-authenticode-selftest-error.txt
+          if-no-files-found: warn
+
+  prerequisites-c33-delivery:
+    name: Prerequisites 1.0.26 exact standalone installer build and shell admission (QA only)
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c33-delivery]')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build exact standalone installer with dedicated target lock
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $lock=Get-Content 'packaging/prerequisites/inputs/release-lock.json' -Raw|ConvertFrom-Json
+          $expected=@{php='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';apache='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';mariadb='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c'}
+          foreach($key in $expected.Keys){$item=@($lock.artifacts|Where-Object dependency -eq $key);if($item.Count-ne1 -or $item[0].sha256-cne$expected[$key]){throw "TARGET_LOCK_MISMATCH:$key"}}
+          if([version]($lock.artifacts|Where-Object dependency -eq php).version -lt [version]'8.3' -or !($lock.artifacts|Where-Object dependency -eq mariadb).authenticode.required){throw 'TARGET_POLICY_MISMATCH'}
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/c33-build"
+      - name: Exact clean and reinstall of installer shell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out="$env:RUNNER_TEMP/c33-build/installer"
+          $index=Get-Content "$out/artifact-index.json" -Raw|ConvertFrom-Json
+          $exe=Join-Path $out 'SOKNA-Prerequisites-Setup-1.0.26.exe'
+          $helper="$env:RUNNER_TEMP/c33-build/publish/SoknaPrerequisitesSetup.exe"
+          $target="$env:RUNNER_TEMP/c33-installed-helper"
+          $lock='packaging/prerequisites/inputs/release-lock.json'
+          if($index.version-cne'1.0.26' -or $index.sha256-cne(Get-FileHash $exe).Hash.ToLowerInvariant() -or (Get-Item $exe).VersionInfo.ProductVersion.Trim()-cne'1.0.26' -or (Get-Item $helper).VersionInfo.ProductVersion-cne'1.0.26'){throw 'INSTALLER_IDENTITY_MISMATCH'}
+          foreach($mode in @('clean','reinstall')){
+            $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$target+'"'),('/LOG="'+$out+'/'+$mode+'.log"'),'/TASKS=""') -Wait -PassThru
+            if($p.ExitCode-ne0){throw "SHELL_INSTALL_FAILED:$mode"}
+            if((Get-FileHash "$target/SoknaPrerequisitesSetup.exe").Hash-cne(Get-FileHash $helper).Hash -or (Get-FileHash "$target/release-lock.json").Hash-cne(Get-FileHash $lock).Hash){throw 'INSTALLED_BYTES_MISMATCH'}
+            if($mode-eq'clean'){Set-Content "$target/operator-preserve.txt" 'C33 disposable sentinel' -Encoding utf8NoBOM}else{if((Get-Content "$target/operator-preserve.txt" -Raw).Trim()-cne'C33 disposable sentinel'){throw 'UNRELATED_FILE_LOST'}}
+          }
+          Copy-Item $lock "$out/release-lock.json"
+          Copy-Item 'packaging/prerequisites/README_FA.md' "$out/README_FA.md"
+          [ordered]@{status='PASS_EXACT_C33_STANDALONE_SHELL_ONLY';source_commit=$env:GITHUB_SHA;installer_sha256=$index.sha256;lock_sha256=(Get-FileHash $lock).Hash.ToLowerInvariant();clean_shell=$true;reinstall_shell=$true;actual_infrastructure_install='NOT_RUN';actual_infrastructure_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json|Set-Content "$out/c33-shell-receipt.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/c33-build/installer/*
           if-no-files-found: warn
