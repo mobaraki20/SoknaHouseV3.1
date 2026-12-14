@@ -47,6 +47,7 @@ Need ($p.ExitCode-eq0) 'ORIGINAL_INNO_SHELL_FAILED'
 $exe=Join-Path $helper 'SoknaPrerequisitesSetup.exe'
 Need ((Hash (Join-Path $helper 'release-lock.json'))-ceq(Hash $lockPath)) 'INSTALLED_LOCK_DRIFT'
 $checks.original_shell_installed=$true
+[ordered]@{status='EXACT_INPUT_AND_SHELL_READY';checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content "$proof/input-receipt.json" -Encoding utf8
 # Local inputs only: unavailable application proxy, not a disconnected host.
 $env:HTTP_PROXY='http://127.0.0.1:1'
 $env:HTTPS_PROXY='http://127.0.0.1:1'
@@ -55,6 +56,17 @@ $env:NO_PROXY='127.0.0.1,localhost'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -ReferencedAssemblies @('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll','System.dll','System.Core.dll') -TypeDefinition @'
+using System;
+using System.Windows.Automation;
+using System.Threading.Tasks;
+public static class C36UiInvoke {
+ public static void Begin(AutomationElement e) {
+  var pattern=(InvokePattern)e.GetCurrentPattern(InvokePattern.Pattern);
+  Task.Factory.StartNew(delegate { try { pattern.Invoke(); } catch (Exception) { } });
+ }
+}
+'@
 $AE=[System.Windows.Automation.AutomationElement]
 $tree=[System.Windows.Automation.TreeScope]
 $proc=Start-Process $exe -ArgumentList @('--source-directory',('"'+$kit+'"')) -PassThru
@@ -78,10 +90,15 @@ function WaitFor([scriptblock]$fn,[int]$seconds,[string]$code){
 }
 function Click($name,[int]$seconds=90){
  $e=WaitFor {Button $name} $seconds ('UI_BUTTON_MISSING_'+$name)
- $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+ # A modal WinForms dialog may keep Invoke() waiting for its own close.
+ # Use standard UI Automation asynchronously; the next expected visible UI
+ # state is still required by the caller. Never retry a click on timeout.
+ Write-Host ('UI_ACTION '+$name)
+ [C36UiInvoke]::Begin($e)
 }
 try {
  $null=WaitFor {Button 'شروع'} 120 'UI_INITIAL_ANALYSIS_NOT_READY'
+ Set-Content "$proof/ui-phase.txt" 'INITIAL_ANALYSIS_READY'
  $edits=@(Elements $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)|Where-Object {!$_.Current.IsPassword -and !$_.Current.IsOffscreen})
  $pathEdit=$null
  foreach($e in $edits){
@@ -90,6 +107,7 @@ try {
  }
  Need ($null-ne$pathEdit) 'UI_ROOT_EDIT_MISSING'
  $pathEdit.SetValue($root)
+ Set-Content "$proof/ui-phase.txt" 'ROOT_SELECTED'
  Click 'بررسی وضعیت'
  $null=WaitFor {Button 'شروع'} 120 'UI_NEW_ROOT_NOT_ADMITTED'
  $pw=@(Elements $AE::IsPasswordProperty $true|Where-Object {!$_.Current.IsOffscreen -and $_.Current.IsEnabled})
@@ -103,6 +121,7 @@ try {
  Click 'شروع'
  Click 'اجرای عملیات'
  $checks.confirmed_real_ui_install=$true
+ Set-Content "$proof/ui-phase.txt" 'INSTALL_CLICKED'
  $statePath=Join-Path $root 'Infrastructure/infrastructure-state.json'
  $end=(Get-Date).AddMinutes(15)
  do{
@@ -112,6 +131,7 @@ try {
    Start-Sleep -Seconds 2
  }while((Get-Date)-lt$end)
  Need (Test-Path $statePath) 'CLEAN_STATE_NOT_CREATED'
+ Set-Content "$proof/ui-phase.txt" 'NATIVE_STATE_PRESENT'
  $state=Get-Content $statePath -Raw|ConvertFrom-Json
  Need ($state.last_operation-eq'install' -and $state.root-eq$root -and !$state.safeguards.local_web_payload_managed -and !$state.safeguards.sokna_database_managed) 'INSTALL_STATE_SCOPE'
  $null=WaitFor {Button 'بستن'} 90 'UI_SUCCESS_NOTICE_MISSING'
