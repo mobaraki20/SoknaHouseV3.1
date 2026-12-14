@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -1452,4 +1452,54 @@ jobs:
         with:
           name: SOKNA-PREREQUISITES-C36-EXACT-CLEAN-RECEIPTS
           path: ${{ runner.temp }}/c36-proof/
+          if-no-files-found: warn
+
+  c36-pdo-readonly:
+    name: Read-only PHP 8.5 exact vendor CLI output contract diagnosis
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[c36-pdo-readonly]')
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Probe only fixed public PHP constants with exact vendor binary and no database
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $p="$env:RUNNER_TEMP/c36-php"
+          New-Item $p -ItemType Directory|Out-Null
+          $zip="$p/php.zip"
+          & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $zip 'https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip'
+          if($LASTEXITCODE-ne0 -or (Get-Item $zip).Length-ne36539776 -or (Get-FileHash $zip).Hash.ToLowerInvariant()-cne'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'){throw 'PHP_EXACT_PIN'}
+          Expand-Archive $zip "$p/runtime"
+          $runtime="$p/runtime"
+          $rows=@()
+          foreach($profile in @('development','production')){
+            $ini="$runtime/php.ini"
+            Copy-Item "$runtime/php.ini-$profile" $ini -Force
+            Add-Content $ini ('extension_dir="'+$runtime.Replace('\','/')+'/ext"')
+            foreach($e in @('pdo_mysql','mbstring','zip','sodium','fileinfo','gd','curl','openssl')){Add-Content $ini ('extension='+$e)}
+            $script="$p/probe.php"
+            @'
+          <?php
+          if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+              $options[(int)constant('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')] = true;
+          }
+          echo 'SOKNA_DATABASE_OK';
+          '@ | Set-Content $script -Encoding utf8NoBOM
+            $stdout="$p/$profile.stdout"
+            $stderr="$p/$profile.stderr"
+            $x=Start-Process "$runtime/php.exe" -WorkingDirectory $runtime -ArgumentList @('-c','php.ini',('"'+$script+'"')) -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
+            $o=Get-Content $stdout -Raw
+            $e=Get-Content $stderr -Raw
+            $rows+=@{profile=$profile;exit_code=$x.ExitCode;stdout_exact_sentinel=($o.Trim()-ceq'SOKNA_DATABASE_OK');stdout_contains_deprecation=($o-match'(?i)deprecated');stderr_contains_deprecation=($e-match'(?i)deprecated');stdout_contains_sentinel=($o-match'SOKNA_DATABASE_OK')}
+          }
+          $dev=$rows|Where-Object profile -eq development
+          $prod=$rows|Where-Object profile -eq production
+          $confirmed=$dev.exit_code-eq0 -and !$dev.stdout_exact_sentinel -and $dev.stdout_contains_deprecation -and $dev.stdout_contains_sentinel -and $prod.exit_code-eq0 -and $prod.stdout_exact_sentinel
+          @{status=if($confirmed){'CONFIRMED_PHP85_DEPRECATION_STDOUT_CONTRACT_MISMATCH'}else{'NOT_REPRODUCED'};profiles=$rows;php_sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';database_used=$false;activation_tested=$false;product_changed=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$p/readonly-receipt.json" -Encoding utf8NoBOM
+          if(!$confirmed){throw 'EXPECTED_OUTPUT_MISMATCH_NOT_REPRODUCED'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-C36-PHP85-READONLY-CLI-DIAGNOSIS
+          path: ${{ runner.temp }}/c36-php/readonly-receipt.json
           if-no-files-found: warn
