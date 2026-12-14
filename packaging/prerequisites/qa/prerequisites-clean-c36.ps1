@@ -56,7 +56,9 @@ $env:NO_PROXY='127.0.0.1,localhost'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -ReferencedAssemblies @('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll','System.dll','System.Core.dll') -TypeDefinition @'
+Add-Type -AssemblyName WindowsBase
+$refs=@([System.Windows.Automation.AutomationElement].Assembly.Location,[System.Windows.Automation.TreeScope].Assembly.Location,[System.Windows.Rect].Assembly.Location,[System.Uri].Assembly.Location,[System.Linq.Enumerable].Assembly.Location)|Select-Object -Unique
+Add-Type -ReferencedAssemblies $refs -TypeDefinition @'
 using System;
 using System.Windows.Automation;
 using System.Threading.Tasks;
