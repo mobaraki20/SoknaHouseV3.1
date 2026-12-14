@@ -190,11 +190,11 @@ try {
   $result=& $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names --execute='SELECT VERSION()'
   Need ($LASTEXITCODE-eq0 -and [string]$result-match'^11\.4\.14') 'NATIVE_SQL_LOGIN'
  }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
- foreach($a in $lock.artifacts|Where-Object dependency -ne'vc_runtime'){Need ((Hash (Join-Path $cache $a.filename))-ceq$a.sha256) ('CACHE_PIN_'+$a.dependency)}
+ foreach($a in $lock.artifacts|Where-Object dependency -ne 'vc_runtime'){Need ((Hash (Join-Path $cache $a.filename))-ceq$a.sha256) ('CACHE_PIN_'+$a.dependency)}
  $logs=@(Get-ChildItem "$env:ProgramData/SOKNA/Prerequisites/Logs" -File -Filter '*.log' -ErrorAction SilentlyContinue)
  $logs+=@(Get-ChildItem (Join-Path $root 'Logs') -File -Filter '*.log' -ErrorAction SilentlyContinue|Where-Object Name -notmatch 'msi')
  $logText=($logs|ForEach-Object {Get-Content $_.FullName -Raw})-join [Environment]::NewLine
- foreach($a in $lock.artifacts|Where-Object dependency -ne'vc_runtime'){Need ($logText.Contains('Manual artifact accepted: '+$a.dependency)) ('LOCAL_IMPORT_WITNESS_'+$a.dependency)}
+ foreach($a in $lock.artifacts|Where-Object dependency -ne 'vc_runtime'){Need ($logText.Contains('Manual artifact accepted: '+$a.dependency)) ('LOCAL_IMPORT_WITNESS_'+$a.dependency)}
  Need ($logText-notmatch 'Download source failed:|Download source [0-9]') 'ONLINE_ACQUISITION_ATTEMPT'
  $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
  Set-Content "$proof/ui-phase.txt" 'CLEAN_VALIDATED'
