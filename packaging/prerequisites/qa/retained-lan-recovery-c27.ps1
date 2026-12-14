@@ -1,3 +1,4 @@
+param([switch]$Exact1026)
 $ErrorActionPreference='Stop'
 if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
 foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){if(Get-Service $s -ErrorAction SilentlyContinue){throw 'EXISTING_SERVICE_REFUSED'}}
@@ -6,8 +7,17 @@ $r=Join-Path $env:RUNNER_TEMP 'c22-retained-app'
 $helper=Join-Path $env:RUNNER_TEMP 'c22-retained-helper'
 New-Item $r -ItemType Directory|Out-Null
 $checks=[ordered]@{}
+if($Exact1026){
+ $exe=Join-Path $PWD 'exact-1026/SOKNA-Prerequisites-Setup-1.0.26.exe'
+ if(!(Test-Path $exe) -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()-cne'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3'){throw 'C35_EXACT_EXE_PIN'}
+ $proc=Start-Process $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
+ if($proc.ExitCode-ne0){throw 'C35_EXACT_SHELL_INSTALL_FAILED'}
+ if((Get-FileHash "$helper/release-lock.json").Hash.ToLowerInvariant()-cne'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754'){throw 'C35_EXACT_LOCK_PIN'}
+ if((Get-Item "$helper/SoknaPrerequisitesSetup.exe").VersionInfo.ProductVersion -notlike '1.0.26*'){throw 'C35_EXACT_HELPER_VERSION'}
+}else{
 dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -o $helper -p:WarningsAsErrors=CS8603
  if($LASTEXITCODE-ne0){throw 'HELPER_COMPILE'}
+}
 function HashFile($path){(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Pin($path,$size,$hash){if(!(Test-Path $path) -or (Get-Item $path).Length-ne$size -or (HashFile $path)-cne$hash){throw "INPUT_PIN_MISMATCH: $path"}}
 function Fetch($path,$size,$hash,$url){if(!(Test-Path $path)){& curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 --output $path $url;if($LASTEXITCODE-ne0){throw 'UPSTREAM_INPUT_FAILED'}};Pin $path $size $hash}
@@ -120,12 +130,14 @@ echo "PASS actual Cafe setup on target profile\n";
  if($LASTEXITCODE-ne0 -or !(Get-Service SoknaApache -ErrorAction SilentlyContinue)){throw 'FIXTURE_APACHE_REGISTER'}
  if((Get-Service SoknaApache).Status-ne'Stopped'){Stop-Service SoknaApache}
 
+ if(!$Exact1026){
  # Only the disposable build output's lock is overlaid, not repository pins.
  $lock=Get-Content "$helper/release-lock.json" -Raw|ConvertFrom-Json
  $a=$lock.artifacts|Where-Object dependency -eq apache;$a.version='2.4.72-261209-vs18-x64';$a.filename='httpd-2.4.72-261209-Win64-VS18.zip';$a.sha256='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';$a.size=14809387
  $a=$lock.artifacts|Where-Object dependency -eq php;$a.version='8.5.13';$a.filename='php-8.5.13-Win32-vs17-x64.zip';$a.sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';$a.size=36539776
  $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
  $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8NoBOM
+ }
  $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/infrastructure-state.json")){$before[$f]=HashFile $f}
  # Prove this is the same engine, not merely a healthy empty database.
  $client=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1).FullName
@@ -207,7 +219,7 @@ echo "PASS actual Cafe setup on target profile\n";
  $checks.maintenance_registered_running_unchanged=$true
  $checks.actual_retained_recovery=$true;$checks.config_and_pointer_preserved=$true
  $checks.forward_resume_after_db_start=$true;$checks.actual_independent_backup_restore_accounts_and_rows=$true;$checks.original_owner_group_dacl_verified_before_restore_start=$true
- [ordered]@{status='PASS_ACTUAL_RETAINED_RECOVERY_QA';checks=$checks;target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=$false;production_authorized=$false;upgrade_mode='NOT_RUN';maintenance_registered_scope='REGISTERED_RUNNING_CUSTOM_ROOT_LEASE_CONTENTION'}|ConvertTo-Json -Depth 4|Set-Content "$env:RUNNER_TEMP/c23-recovery-proof.json"
+ [ordered]@{status='PASS_ACTUAL_RETAINED_RECOVERY_QA';checks=$checks;target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;exact_installer_tested=[bool]$Exact1026;installed_lock_sha256=(HashFile "$helper/release-lock.json");release_lock_changed=$false;production_authorized=$false;upgrade_mode='NOT_RUN';maintenance_registered_scope='REGISTERED_RUNNING_CUSTOM_ROOT_LEASE_CONTENTION'}|ConvertTo-Json -Depth 4|Set-Content "$env:RUNNER_TEMP/c23-recovery-proof.json"
  }finally{
  $svc=Get-CimInstance Win32_Service -Filter "Name='SoknaMaintenanceSupervisor'"
  if($svc -and $svc.PathName-like "*$r*"){Stop-Service SoknaMaintenanceSupervisor -ErrorAction SilentlyContinue;& sc.exe delete SoknaMaintenanceSupervisor|Out-Null}
