@@ -1359,7 +1359,7 @@ jobs:
 
   prerequisites-c35-exact-retained:
     name: Exact 1.0.26 retained LAN recovery and running Maintenance
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c35-exact-retained]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
