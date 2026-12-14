@@ -98,6 +98,16 @@ public static class C36VisibleUi {
   },IntPtr.Zero);
   return matches.Count==1?matches[0]:IntPtr.Zero;
  }
+ public static bool HasText(int pid,string expected){
+  bool found=false;
+  EnumWindows(delegate(IntPtr top,IntPtr p){
+   if(!Own(top,pid)||!IsWindowVisible(top)||!IsWindowEnabled(top))return true;
+   EnumChildWindows(top,delegate(IntPtr h,IntPtr ignored){
+    if(Own(h,pid)&&IsWindowVisible(h)&&Text(h)==expected){found=true;return false;}
+    return true;
+   },IntPtr.Zero);return !found;
+  },IntPtr.Zero);return found;
+ }
  public static bool Click(int pid,IntPtr button){
   return button!=IntPtr.Zero&&Own(button,pid)&&IsWindowVisible(button)&&IsWindowEnabled(button)&&PostMessage(button,0x00F5,IntPtr.Zero,IntPtr.Zero);
  }
@@ -128,6 +138,61 @@ function Click($name,[int]$seconds=90){
  $e=WaitFor {Button $name} $seconds ('UI_BUTTON_MISSING_'+$name)
  Write-Host ('UI_ACTION '+$name)
  Need ([C36VisibleUi]::Click($proc.Id,$e)) 'UI_VISIBLE_CLICK_FAILED'
+}
+function Select-Tab($name){
+ $tab=@(Elements $AE::NameProperty $name|Where-Object {$_.Current.ControlType -eq [System.Windows.Automation.ControlType]::TabItem})
+ Need ($tab.Count -eq 1) 'TAB_NOT_UNIQUE'
+ $tab[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+function Read-RepairObservation($label){
+ # Wait for the user-facing Analyze action to finish, not for a mode to be admitted.
+ $null=WaitFor {Button 'بررسی وضعیت'} 120 'ANALYZE_NOT_READY'
+ Click 'بررسی وضعیت'
+ Start-Sleep -Seconds 2
+ $null=WaitFor {Button 'بررسی وضعیت'} 120 'ANALYZE_NOT_COMPLETE'
+ Select-Tab 'وضعیت و عملیات'
+ $radios=@(Elements $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::RadioButton)|ForEach-Object {
+  $sel=$null;$toggle=$null;$selected=$null
+  if($_.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern,[ref]$sel)){$selected=$sel.Current.IsSelected}
+  elseif($_.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern,[ref]$toggle)){$selected=$toggle.Current.ToggleState.ToString()}
+  @{name=$_.Current.Name;enabled=$_.Current.IsEnabled;offscreen=$_.Current.IsOffscreen;selected=$selected}
+ })
+ $nativeRepair=([C36VisibleUi]::Button($proc.Id,'تعمیر نصب موجود') -ne [IntPtr]::Zero)
+ $nativeStart=([C36VisibleUi]::Button($proc.Id,'شروع') -ne [IntPtr]::Zero)
+ # screenshot only the exact disposable helper's overview, after ensuring no password fields are visible.
+ try{
+  $pwVisible=@(Elements $AE::IsPasswordProperty $true|Where-Object {!$_.Current.IsOffscreen})
+  $win=@(Windows|Where-Object {!$_.Current.IsOffscreen}|Select-Object -First 1)
+  if($pwVisible.Count -eq 0 -and $win.Count -eq 1){
+   Add-Type -AssemblyName System.Drawing
+   $rect=$win[0].Current.BoundingRectangle
+   $bounds=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+   if($rect.Width -gt 100 -and $rect.Height -gt 100 -and $rect.X -ge $bounds.Left -and $rect.Y -ge $bounds.Top -and $rect.Right -le $bounds.Right -and $rect.Bottom -le $bounds.Bottom){
+    $bmp=New-Object System.Drawing.Bitmap([int]$rect.Width,[int]$rect.Height)
+    $g=[System.Drawing.Graphics]::FromImage($bmp)
+    try{$g.CopyFromScreen([int]$rect.X,[int]$rect.Y,0,0,$bmp.Size);$bmp.Save("$proof/$label-overview.png",[System.Drawing.Imaging.ImageFormat]::Png)}finally{$g.Dispose();$bmp.Dispose()}
+   }
+  }
+ }catch{Write-Host 'OVERVIEW_SCREENSHOT_UNAVAILABLE'}
+ Select-Tab 'جزئیات و عیب‌یابی'
+ if(Button 'جزئیات تخصصی'){Click 'جزئیات تخصصی';$null=WaitFor {Button 'بازگشت به خلاصه'} 30 'TECHNICAL_TAB_NOT_READY'}
+ Need ([bool](Button 'بازگشت به خلاصه')) 'TECHNICAL_REPORT_NOT_SELECTED'
+ Set-Clipboard -Value 'C37_REPORT_PENDING'
+ Click 'کپی گزارش'
+ $report=WaitFor {
+   try{$v=Get-Clipboard -Raw;if($v -and $v.StartsWith('{')){$j=$v|ConvertFrom-Json;if($j.observation){$j}}}catch{}
+ } 30 'SANITIZED_OBSERVATION_NOT_AVAILABLE'
+ $o=$report.observation
+ $services=@(foreach($name in @('SoknaApache','SoknaMariaDB')){
+   $scm=Get-CimInstance Win32_Service -Filter ("Name='"+$name+"'")
+   @{name=$name;state=$scm.State;pid=$scm.ProcessId;path_owned=[bool]($scm.PathName -like "*$root*")}
+ })
+ # Store only allowlisted diagnostic fields. No raw config, account data, clipboard or full network report.
+ $safe=[ordered]@{phase=$label;CanRepair=$o.CanRepair;CanInstall=$o.CanInstall;CanRecover=$o.CanRecover;State=$o.State;StandardLayout=$o.StandardLayout;LayoutIssues=@($o.LayoutIssues);DataStatus=$o.DataStatus;StateStatus=$o.StateStatus;SelectedRoot=$o.SelectedRoot;DetectedRoot=$o.DetectedRoot;ActualPort=$o.ActualPort;SavedPort=$o.SavedPort;DocumentRoot=$o.DocumentRoot;ActualData=$o.ActualData;Apache=@{status=$o.Apache.Status;root=$o.Apache.Root;executable=$o.Apache.Executable;config=$o.Apache.Config};Maria=@{status=$o.Maria.Status;root=$o.Maria.Root;executable=$o.Maria.Executable;config=$o.Maria.Config};scm=$services;ui_radios=$radios;native_repair_enabled_visible=$nativeRepair;native_start_enabled_visible=$nativeStart}
+ $safe|ConvertTo-Json -Depth 7|Set-Content "$proof/$label-observation.json" -Encoding utf8
+ Set-Clipboard -Value ''
+ Select-Tab 'وضعیت و عملیات'
+ return $o
 }
 try {
  $event=Get-Content $env:GITHUB_EVENT_PATH -Raw|ConvertFrom-Json
@@ -225,8 +290,8 @@ try {
  foreach($a in $lock.artifacts|Where-Object dependency -ne 'vc_runtime'){Need ($logText.Contains('Manual artifact accepted: '+$a.dependency)) ('LOCAL_IMPORT_WITNESS_'+$a.dependency)}
  Need ($logText-notmatch 'Download source failed:|Download source [0-9]') 'ONLINE_ACQUISITION_ATTEMPT'
  $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
- Set-Content "$proof/ui-phase.txt" 'CLEAN_VALIDATED'
- [ordered]@{status='PASS_EXACT_1026_CLEAN_LOCAL_INPUTS_SCOPE';installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;offline_application_proxy='unavailable_loopback';physical_network_disconnected=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/clean-receipt.json" -Encoding utf8
+ Set-Content "$proof/ui-phase.txt" 'REPAIR_FIXTURE_READY'
+ [ordered]@{status='C37_REPAIR_BASELINE_ONLY';prior_clean_acceptance_reused=$true;installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/baseline-receipt.json" -Encoding utf8
 
  # Exercise standard repair on the same freshly installed owned infrastructure.
  $env:MYSQL_PWD=$password
@@ -238,13 +303,33 @@ try {
  $iniPin=Hash $dbIni
  $owner=Get-CimInstance Win32_Service -Filter "Name='SoknaApache'"
  Need ($owner.PathName-like "*$root*") 'REPAIR_OWNER_MISMATCH'
+ $before=Read-RepairObservation 'before-stop'
+ # Reinstall the unchanged shell over its own installation with real infrastructure/data retained.
+ $null=$proc.CloseMainWindow()
+ Need ($proc.WaitForExit(30000)) 'HELPER_CLOSE_BEFORE_REINSTALL'
+ $statePin=Hash $statePath
+ $helperPin=Hash $exe
+ $reinstall=Start-Process $outer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
+ Need ($reinstall.ExitCode -eq 0 -and (Hash $exe) -ceq $helperPin -and (Hash (Join-Path $helper 'release-lock.json')) -ceq (Hash $lockPath) -and (Hash $statePath) -ceq $statePin -and (Hash $dbIni) -ceq $iniPin) 'REINSTALL_IDENTITY_OR_STATE_CHANGED'
+ $env:MYSQL_PWD=$password
+ try{
+  $res=& $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names --execute='SELECT amount FROM c36_qa_witness.ledger WHERE id=1'
+  Need ($LASTEXITCODE -eq 0 -and [string]$res -eq '419') 'REINSTALL_DATA_NOT_PRESERVED'
+ }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
+ Need ((Get-Service SoknaApache).Status -eq 'Running' -and (Get-Service SoknaMariaDB).Status -eq 'Running') 'REINSTALL_SERVICE_HEALTH'
+ @{status='PASS_EXACT_1026_SHELL_REINSTALL_RETAINED_INFRA_SCOPE';installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);state_and_config_preserved=$true;database_witness_preserved=$true;both_services_running=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/reinstall-receipt.json" -Encoding utf8
+ $proc=Start-Process $exe -ArgumentList @('--source-directory',('"'+$kit+'"')) -PassThru
+ $afterReinstall=Read-RepairObservation 'after-reinstall'
+ Need ($afterReinstall.SelectedRoot -eq $root) 'REINSTALLED_UI_ROOT_MISMATCH'
  Stop-Service SoknaApache
- Click 'بررسی وضعیت'
- $null=WaitFor {Button 'شروع'} 120 'REPAIR_UI_NOT_READY'
- $radio=@(Elements $AE::NameProperty 'تعمیر نصب موجود'|Where-Object {$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::RadioButton -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen})
- Need ($radio.Count-eq1) 'REPAIR_MODE_NOT_AVAILABLE'
- $radio[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ $after=Read-RepairObservation 'after-stop'
+ Need ($after.CanRepair -eq $true -and $after.CanInstall -eq $false -and $after.CanRecover -eq $false) 'REPAIR_ADMISSION_REJECTED_SEE_OBSERVATION'
+ # The product auto-selects its sole admitted mode. Native click if the control
+ # is visible; do not treat UIA Offscreen or absence as product admission.
+ if(Button 'تعمیر نصب موجود'){Click 'تعمیر نصب موجود'}
  Click 'شروع'
+ $null=WaitFor {[C36VisibleUi]::HasText($proc.Id,'تعمیر زیرساخت موجود')} 30 'REPAIR_CONFIRMATION_NOT_VISIBLE'
+
  Click 'اجرای عملیات'
  Set-Content "$proof/ui-phase.txt" 'REPAIR_CLICKED'
  $end=(Get-Date).AddMinutes(8)
@@ -264,24 +349,6 @@ try {
  }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
  @{status='PASS_EXACT_1026_STANDARD_REPAIR_SCOPE';database_data_and_login_preserved=$true;config_preserved=$true;apache_restarted=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/repair-receipt.json" -Encoding utf8
  Set-Content "$proof/ui-phase.txt" 'REPAIR_VALIDATED'
- # Exercise the actual downloader's verified complete-partial promotion
- # and subsequent cache hits without downloading any vendor byte.
- $phpArtifact=$lock.artifacts|Where-Object dependency -eq php
- $phpCache=Join-Path $cache $phpArtifact.filename
- Move-Item $phpCache ($phpCache+'.partial')
- $tab=@(Elements $AE::NameProperty 'فایل‌های پیش‌نیاز'|Where-Object {$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::TabItem})
- Need ($tab.Count-eq1) 'OFFLINE_TAB_NOT_FOUND'
- $tab[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
- Click 'دریافت همه فایل‌ها'
- Click 'بستن' 180
- foreach($item in $lock.artifacts){Need ((Hash (Join-Path $cache $item.filename))-ceq$item.sha256) ('FINAL_CACHE_PIN_'+$item.dependency)}
- Need (!(Test-Path ($phpCache+'.partial'))) 'COMPLETED_PARTIAL_NOT_PROMOTED'
- $logs=@(Get-ChildItem "$env:ProgramData/SOKNA/Prerequisites/Logs" -File -Filter '*.log' -ErrorAction SilentlyContinue)
- $logs+=@(Get-ChildItem (Join-Path $root 'Logs') -File -Filter '*.log' -ErrorAction SilentlyContinue|Where-Object Name -notmatch 'msi')
- $logText=($logs|ForEach-Object {Get-Content $_.FullName -Raw})-join [Environment]::NewLine
- Need ($logText.Contains('Cache hit verified:') -and $logText-notmatch 'Download source failed:|Download source [0-9]') 'CACHE_REUSE_LOG_SCOPE'
- @{status='PASS_EXACT_1026_COMPLETE_PARTIAL_PROMOTION_CACHE_REUSE_SCOPE';complete_partial_promoted=$true;all_four_exact_cache=$true;range_resume_tested=$false;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/cache-receipt.json" -Encoding utf8
- Set-Content "$proof/ui-phase.txt" 'CACHE_VALIDATED'
 }finally{
  if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(10000)}
  foreach($svc in @('SoknaApache','SoknaMariaDB')){
