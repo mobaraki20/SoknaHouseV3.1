@@ -281,7 +281,12 @@ def public_query(sql):
  return wsl('mariadb','--socket=/run/mysqld/mysqld.sock','-N','-B','-e',sql)
 def local_call(mode,stdin=None):
  cp=subprocess.run([str(php),'-c',str(php.parent/'php.ini'),'-d','display_errors=stderr',str(helper),str(root),mode],input=stdin,capture_output=True,text=True,timeout=120)
- assert cp.returncode==0,'PAIR_MODE_'+mode+'_EXIT_'+str(cp.returncode)
+ if cp.returncode:
+  for line in cp.stderr.splitlines():
+   try: d=json.loads(line)
+   except (ValueError,TypeError): continue
+   if isinstance(d,dict) and set(d)=={'stage','type','code','line'} and all(isinstance(d[k],str) and d[k].replace('_','').isalnum() and len(d[k])<=80 for k in ('stage','type','code')) and isinstance(d['line'],int): print('SAFE_PAIR_DIAGNOSTIC',json.dumps(d),flush=True)
+  raise RuntimeError('PAIR_MODE_'+mode+'_EXIT_'+str(cp.returncode))
  return json.loads(cp.stdout)
 lp=local_call('public',pr['pairing_code'])
 del pr,setup
