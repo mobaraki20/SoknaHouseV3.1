@@ -206,47 +206,6 @@ except Exception:
  print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
  raise
 bootstrap_summary()
-,class_name='TWizardForm')
-userlogs=Path(os.environ['LOCALAPPDATA'])/'SOKNA'/'Installer'/'logs'
-def bootstrap_summary():
- for f in sorted(userlogs.glob('*/bootstrap-events.jsonl'),key=lambda p:p.stat().st_mtime)[-1:]:
-  for line in f.read_text(encoding='utf-8-sig').splitlines():
-   try:
-    e=json.loads(line)
-    print('BOOTSTRAP_EVENT',e.get('event_name'),e.get('result'),flush=True)
-   except ValueError: pass
- for f in sorted(userlogs.glob('*/inno-elevated.log'),key=lambda p:p.stat().st_mtime)[-1:]:
-  content=f.read_text(encoding='utf-8-sig',errors='replace')
-  for marker in ('SOKNA_INSTALL_MODE=','Starting the installation process','Installation process succeeded','Setup exit code:'):
-   print('INNO_MARKER',marker,marker in content,flush=True)
-try:
- wizard.wait('exists visible enabled',timeout=90)
- print('INTEGRATION_INNO_WIZARD_VISIBLE',flush=True)
- for i in range(12):
-  if dash.exists(timeout=1):break
-  if not wizard.exists(timeout=1):break
-  w=wizard.wrapper_object()
-  # Inno English default controls; preserve default install choices.
-  buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
-  actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
-  if len(actions)!=1:raise RuntimeError('INNO_WIZARD_ACTION_NOT_UNIQUE:'+str(len(actions)))
-  b=actions[0]
-  caption=b.window_text().replace('&','').strip()
-  print('INNO_ACTION',caption,flush=True)
-  b.click()
-  if caption=='Finish':break
-  if caption=='Install':
-   wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
-  else:time.sleep(1)
- dash.wait('exists ready',timeout=180)
- print('INTEGRATION_DASHBOARD_READY',flush=True)
-except Exception:
- bootstrap_summary()
- print('INTEGRATION_WINDOW_CLASSES',json.dumps([w.class_name() for w in desktop.windows() if w.is_visible()]),flush=True)
- print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
- raise
-bootstrap_summary()
-
 installroot=Path(os.environ['ProgramFiles'])/'SOKNA Windows Services'
 if mode=='source':
  deadline=time.monotonic()+60
