@@ -86,7 +86,7 @@ if($ExportPrintOrigin){
   New-Item $payload -ItemType Directory -Force|Out-Null
   $prefix='_payload/print-worker/'
   $rows=@($m.files|Where-Object{([string]$_.path).StartsWith($prefix,[StringComparison]::Ordinal)})
-  Need ($rows.Count-eq8) 'EXACT_PRINT_ORIGIN_COUNT'
+  Need ($rows.Count-eq9) 'EXACT_PRINT_ORIGIN_COUNT'
   $files=@(foreach($row in $rows){
     $rel=([string]$row.path).Substring($prefix.Length)
     Need ($rel-match'^(component-manifest\.json|(Service|Worker)/[a-zA-Z0-9._/-]+)$' -and $rel-notmatch '(^|/)\.\.?(/|$)|//') 'PRINT_ORIGIN_PATH'
