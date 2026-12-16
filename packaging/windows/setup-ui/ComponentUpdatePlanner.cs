@@ -195,6 +195,18 @@ internal static class ComponentUpdatePlanner
         {
             action = ComponentAction.Blocked; state = "blocked_incompatible"; reason = "ImagePath سرویس خارج از محدوده مالکیت Windows Services سکنا است؛ تغییر خودکار برای جلوگیری از دست‌زدن به سرویس نامطمئن مسدود شد.";
         }
+        // File presence and SCM presence are independent. An old installer must
+        // never interpret a retained executable as permission to install over it.
+        else if (!string.IsNullOrWhiteSpace(serviceName) && !service.Installed && !PathAbsent(installedPath))
+        {
+            action = ComponentAction.Blocked; state = "retained_binary_requires_recovery";
+            reason = "فایل اجرایی باقی مانده اما سرویس ثبت نشده است؛ بازیابی ثبت سرویس با احراز نسخه لازم است، نه نصب مجدد.";
+        }
+        else if (installed && (!TryParseComparableVersion(currentVersion, out _) || installedHash.Length != 64))
+        {
+            action = ComponentAction.Blocked; state = "retained_binary_identity_unknown";
+            reason = "هویت فایل اجرایی موجود قابل تأیید نیست؛ جایگزینی خودکار مجاز نیست.";
+        }
         else if (!installed)
         {
             action = required ? ComponentAction.Install : ComponentAction.NoActionOptional;
