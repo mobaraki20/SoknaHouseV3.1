@@ -166,7 +166,7 @@ dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویند�
 # The shipped Inno core is interactive; complete its normal wizard
 # before waiting for the Dashboard. Never approve unknown dialogs.
 import time
-wizard=desktop.window(title_re=r'^سکنا \| .*
+wizard=desktop.window(title_re=r'^سکنا \| .*$',class_name='TWizardForm')
 userlogs=Path(os.environ['LOCALAPPDATA'])/'SOKNA'/'Installer'/'logs'
 def bootstrap_summary():
  for f in sorted(userlogs.glob('*/bootstrap-events.jsonl'),key=lambda p:p.stat().st_mtime)[-1:]:

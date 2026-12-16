@@ -2335,6 +2335,7 @@ jobs:
         with:
           name: SOKNA-C54-DISPOSABLE-SOURCE-TRANSFER-NOT-INSTALL
           path: ${{ runner.temp }}/c54-disposable-transfer/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
