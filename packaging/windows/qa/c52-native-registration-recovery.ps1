@@ -160,6 +160,38 @@ foreach($q in $paths|Select-Object -Unique){
 $proof=Join-Path $env:RUNNER_TEMP 'c52-native-rebind-proof'
 New-Item $proof -ItemType Directory -Force|Out-Null
 $diagnostic|ConvertTo-Json -Depth 8|Set-Content "$proof/fixture-acls.json" -Encoding utf8
+# Execute only the exact candidate's read-only preflight definitions in the
+# same Windows PowerShell edition as SetupHost; do not enter mutation/rollback.
+$scriptPath=Join-Path $original 'recover-retained-windows-services.ps1'
+$source=Get-Content -LiteralPath $scriptPath -Raw
+$cut=$source.IndexOf('$mutex=[Threading.Mutex]::new')
+Need ($cut-gt0) 'READONLY_PROBE_ANCHOR'
+$probe=Join-Path $original 'c52-lab-readonly-preflight.ps1'
+$probeTx=Join-Path $data 'Installer\logs\c52-readonly'
+New-Item $probeTx -ItemType Directory -Force|Out-Null
+$probePlan=Join-Path $probeTx 'plan.json'
+[ordered]@{format='sokna-windows-install-plan-v3';schema_version=3;mode='rebind';install_root=$original;shell_root=$original;data_root=$data;transaction_id='c52-readonly';correlation_id='c52-readonly';components=@('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console'|ForEach-Object{[ordered]@{component_id=$_;action='KEEP'}})}|ConvertTo-Json -Depth 6|Set-Content $probePlan -Encoding utf8
+$source.Substring(0,$cut)+@'
+
+try {
+ AssertTree
+ AssertState
+ Write-Output 'READONLY_PREFLIGHT_PASS'
+}catch{
+ Write-Output ('READONLY_EXCEPTION_TYPE='+$_.Exception.GetType().FullName)
+ Write-Output ('READONLY_EXCEPTION_MESSAGE='+$_.Exception.Message)
+ Write-Output ('READONLY_LINE='+$_.InvocationInfo.ScriptLineNumber)
+ Write-Output ('READONLY_STACK='+$_.ScriptStackTrace)
+ exit 44
+}
+'@|Set-Content -LiteralPath $probe -Encoding utf8
+try{
+ $output=& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -File $probe -PlanFile $probePlan 2>&1
+ $exit=$LASTEXITCODE
+ $output|Out-String|Set-Content "$proof/read-only-diagnostic.txt" -Encoding utf8
+ $output|Write-Host
+ Need ($exit-eq0) 'READONLY_PREFLIGHT_DIAGNOSTIC_FAILED'
+}finally{Remove-Item -LiteralPath $probe -Force;Remove-Item -LiteralPath $probeTx -Recurse -Force}
 CheckServicesAbsent
 $env:C52_EXACT_INSTALLER_SHA=$ExpectedExe
 $env:C52_FIXTURE_INSTALL=$original
