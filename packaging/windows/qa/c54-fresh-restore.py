@@ -124,7 +124,12 @@ def seed_queue(queue):
 def protect_root(path):
  # Restored synthetic files are made writable only by SYSTEM/admins, no
  # change to Windows ancestor ACLs. The exact product rebind validates them.
- native_ps("$ErrorActionPreference='Stop'; $p='"+str(path).replace("'","''")+"'; & icacls.exe $p /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T|Out-Null; if($LASTEXITCODE-ne0){throw 'ACL'}")
+ # The hosted test identity must retain readback rights as an explicitly
+ # trusted administrator, exactly as the accepted C53 disposable fixture.
+ # Never change system ancestors or the database directory.
+ assert path.resolve().is_relative_to(root.resolve()) or path.resolve().is_relative_to(Path(os.environ['ProgramFiles']).resolve()/'SOKNA Windows Services') or path.resolve()==Path(os.environ['ProgramData']).resolve()/'SOKNA'
+ cmd="$ErrorActionPreference='Stop'; $p='"+str(path).replace("'","''")+"'; $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $flags=if([IO.Directory]::Exists($p)){'(OI)(CI)F'}else{'F'}; $argsList=@($p,'/inheritance:r','/grant:r',('*S-1-5-18:'+$flags),('*S-1-5-32-544:'+$flags),('*'+$sid+':'+$flags)); if([IO.Directory]::Exists($p)){$argsList+='/T'}; & icacls.exe @argsList|Out-Null; if($LASTEXITCODE-ne0){throw 'ACL'}"
+ native_ps(cmd)
 if mode=='target':
  phase('restore_native_local_database_and_files')
  info=json.loads((bundle/'source.json').read_text())
@@ -178,8 +183,14 @@ if mode=='target':
  check(bool(scoped['excluded']) and 'c54-retained-media-witness.dat' in scoped['application'],'scoped_restore_inventory')
  # ACL only on files/trees explicitly restored. Never recursively ACL Data.
  for name in scoped['restored_top_level']:
+  report['acl_scope']=name
   protect_root(data_root/name)
- check(all(sha(data_root/k)==v for k,v in scoped['application'].items()),'local_data_media_exact_before_activation')
+ report.pop('acl_scope',None)
+ for k,v in scoped['application'].items():
+  report['readback_scope']=k.split('/')[0]
+  if sha(data_root/k)!=v:raise RuntimeError('C55_APPLICATION_READBACK_HASH')
+ report.pop('readback_scope',None)
+ check(True,'local_data_media_exact_before_activation')
  check(query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='540017','db_healthy_after_application_restore')
  check(sha(root/'config.php')==sha(bundle/'local/config.php') and sha(root/'install.lock')==sha(bundle/'local/install.lock') and sha(web/'.sokna-installation.json')==sha(bundle/'local/.sokna-installation.json'),'local_identity_files_exact')
 
