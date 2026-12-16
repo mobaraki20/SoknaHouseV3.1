@@ -128,6 +128,38 @@ foreach($n in @('web-adapter.key','recovery-console.key','engine-delegation.key'
 [IO.File]::WriteAllText((Join-Path $data 'print-worker\work\retained.dat'),'synthetic work witness')
 python -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('create table local_jobs(attempt_id integer primary key,state text,local_receipt_id text)'); c.execute('insert into local_jobs values(991,?,?)',('Reserved','synthetic-retained-receipt'));c.commit();c.close()" (Join-Path $data 'print-worker\queue.db')
 Need ($LASTEXITCODE-eq0) 'SYNTHETIC_QUEUE_FIXTURE'
+# Only the disposable fixture's own roots; never change system ancestors.
+$trustedIds=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+foreach($base in @($original,$data)){
+ $acl=Get-Acl -LiteralPath $base
+ $acl.SetAccessRuleProtection($true,$false)
+ foreach($rule in @($acl.Access)){[void]$acl.RemoveAccessRuleSpecific($rule)}
+ foreach($id in $trustedIds){
+  $sid=[Security.Principal.SecurityIdentifier]::new($id)
+  $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+  $acl.AddAccessRule($rule)
+ }
+ Set-Acl -LiteralPath $base -AclObject $acl
+ foreach($item in Get-ChildItem -LiteralPath $base -Recurse -Force){
+  $acl=Get-Acl -LiteralPath $item.FullName
+  $acl.SetAccessRuleProtection($false,$false)
+  foreach($rule in @($acl.Access|Where-Object {!$_.IsInherited})){[void]$acl.RemoveAccessRuleSpecific($rule)}
+  Set-Acl -LiteralPath $item.FullName -AclObject $acl
+ }
+}
+# Read-only diagnostic of every relevant ACL; do not alter ancestors.
+$diagnostic=@()
+$paths=@($original,$data)+@(Get-ChildItem -LiteralPath $original -Recurse -Force|ForEach-Object FullName)+@(Get-ChildItem -LiteralPath $data -Recurse -Force|ForEach-Object FullName)
+foreach($base in @($original,$data)){
+ for($q=Split-Path -Parent $base;$q;){$paths+=@($q);$next=Split-Path -Parent $q;if(!$next-or$next-eq$q){break};$q=$next}
+}
+foreach($q in $paths|Select-Object -Unique){
+ $acl=Get-Acl -LiteralPath $q
+ $diagnostic+=@([ordered]@{path=$q;owner=$acl.Owner;rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|ForEach-Object{[ordered]@{sid=$_.IdentityReference.Value;rights=[string]$_.FileSystemRights;type=[string]$_.AccessControlType;propagation=[string]$_.PropagationFlags;inherited=$_.IsInherited}})})
+}
+$proof=Join-Path $env:RUNNER_TEMP 'c52-native-rebind-proof'
+New-Item $proof -ItemType Directory -Force|Out-Null
+$diagnostic|ConvertTo-Json -Depth 8|Set-Content "$proof/fixture-acls.json" -Encoding utf8
 CheckServicesAbsent
 $env:C52_EXACT_INSTALLER_SHA=$ExpectedExe
 $env:C52_FIXTURE_INSTALL=$original

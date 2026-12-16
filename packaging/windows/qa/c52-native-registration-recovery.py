@@ -6,7 +6,7 @@ assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIR
 root=Path(os.environ['C52_FIXTURE_INSTALL']).resolve()
 data=Path(os.environ['C52_FIXTURE_DATA']).resolve()
 assert root==Path(os.environ['ProgramFiles'])/'SOKNA Windows Services' and data==Path(os.environ['ProgramData'])/'SOKNA'
-out=Path(os.environ['RUNNER_TEMP'])/'c52-native-rebind-proof';out.mkdir()
+out=Path(os.environ['RUNNER_TEMP'])/'c52-native-rebind-proof';out.mkdir(exist_ok=True)
 def sha(p):
  with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 def ps(script):
