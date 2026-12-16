@@ -192,6 +192,30 @@ try{
  $output|Write-Host
  Need ($exit-eq0) 'READONLY_PREFLIGHT_DIAGNOSTIC_FAILED'
 }finally{Remove-Item -LiteralPath $probe -Force;Remove-Item -LiteralPath $probeTx -Recurse -Force}
+# A disposable negative-only diagnostic: exact script with one additional
+# diagnostic write in its catch; all product validation and mutation code
+# remains identical. This is diagnostic only, never acceptance evidence.
+$diag=Join-Path $original 'c52-lab-diagnostic-recovery.ps1'
+$diagSource=$source.Replace('$code=[string]$_.Exception.Message', '$code=[string]$_.Exception.Message;[IO.File]::WriteAllText((Join-Path $tx "diagnostic-error.txt"),($_.Exception.GetType().FullName+"`n"+$_.Exception.Message+"`n"+$_.ScriptStackTrace))')
+Need ($diagSource-cne$source) 'DIAGNOSTIC_CATCH_ANCHOR'
+$diagTx=Join-Path $data 'Installer\logs\c52-negative-diagnostic'
+New-Item $diagTx -ItemType Directory -Force|Out-Null
+$diagPlan=Join-Path $diagTx 'plan.json'
+[ordered]@{format='sokna-windows-install-plan-v3';schema_version=3;mode='rebind';install_root=$original;shell_root=$original;data_root=$data;transaction_id='c52-negative-diagnostic';correlation_id='c52-negative-diagnostic';components=@('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console'|ForEach-Object{[ordered]@{component_id=$_;action='KEEP'}})}|ConvertTo-Json -Depth 6|Set-Content $diagPlan -Encoding utf8
+# The extra file must fail the full tree gate even before the plan is read.
+$extra=Join-Path $original 'PrintAgent\Worker\c52-diagnostic-extra.dat'
+[IO.File]::WriteAllText($extra,'disposable diagnostic only')
+[IO.File]::WriteAllText($diag,$diagSource,[Text.UTF8Encoding]::new($true))
+try{
+ $saved=$ErrorActionPreference;$ErrorActionPreference='Continue'
+ try{& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -File $diag -PlanFile $diagPlan 2>&1|Out-String|Write-Host;$diagExit=$LASTEXITCODE}finally{$ErrorActionPreference=$saved}
+ Need ($diagExit-ne0) 'DIAGNOSTIC_UNEXPECTED_SUCCESS'
+ CheckServicesAbsent
+ if(Test-Path (Join-Path $diagTx 'diagnostic-error.txt')){
+  Copy-Item (Join-Path $diagTx 'diagnostic-error.txt') "$proof/full-negative-diagnostic.txt"
+  Get-Content "$proof/full-negative-diagnostic.txt"|Write-Host
+ }else{throw 'DIAGNOSTIC_ERROR_MISSING'}
+}finally{Remove-Item -LiteralPath $extra,$diag -Force;Remove-Item -LiteralPath $diagTx -Recurse -Force}
 CheckServicesAbsent
 $env:C52_EXACT_INSTALLER_SHA=$ExpectedExe
 $env:C52_FIXTURE_INSTALL=$original

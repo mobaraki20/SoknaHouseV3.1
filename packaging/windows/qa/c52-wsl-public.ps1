@@ -26,6 +26,11 @@ try{
  $r.php=(Wsl @('php','-r','echo PHP_VERSION;'))-join ''
  $linuxZip=(Wsl @('wslpath','-a',($kd[0].FullName.Replace('\','/'))))-join ''
  $script=(Wsl @('wslpath','-a',((Resolve-Path 'packaging/windows/qa/c52-wsl-public.sh').Path.Replace('\','/'))))-join ''
+ # Git checkout on Windows can use CRLF. Normalize only the lab shell script.
+ $tempScript=Join-Path $env:RUNNER_TEMP 'c52-wsl-lf.sh'
+ $raw=Get-Content 'packaging/windows/qa/c52-wsl-public.sh' -Raw
+ [IO.File]::WriteAllText($tempScript,$raw.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))
+ $script=(Wsl @('wslpath','-a',($tempScript.Replace('\','/'))))-join ''
  Wsl @('bash',$script,$linuxZip)|Write-Host
  $s=Invoke-RestMethod 'http://127.0.0.1:18080/setup/api.php?action=status' -TimeoutSec 10
  Need ([bool]$s.success -and [bool]$s.setup.installed) 'WINDOWS_LOOPBACK_KD_STATUS'
