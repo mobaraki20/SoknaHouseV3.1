@@ -36,7 +36,10 @@ def unchanged():
 desk=Desktop(backend='win32')
 logs=data/'Installer/logs'
 dash=desk.window(title='سکنا | مدیریت سرویس‌های ویندوز')
-proc=subprocess.Popen([str(root/'SoknaSetupUi.exe')])
+env=dict(os.environ)
+# Match ordinary Windows desktop launch rather than inheriting pwsh 7 module paths.
+env.pop('PSModulePath',None)
+proc=subprocess.Popen([str(root/'SoknaSetupUi.exe')],env=env)
 dash.wait('exists ready',timeout=120)
 button=dash.child_window(title='بازیابی ثبت سرویس‌ها')
 def execute(expect_success,name):
@@ -60,6 +63,9 @@ def execute(expect_success,name):
  # Store only sanitized result; no raw credential or pairing files.
  (out/(name+'.json')).write_text(json.dumps(rec,ensure_ascii=False,indent=2),encoding='utf-8')
  print(name,rec.get('status'),rec.get('summary'),flush=True)
+ for log in ('powershell-stderr.log','powershell-stdout.log'):
+  if (p.parent/log).exists():
+   (out/(name+'-'+log)).write_text((p.parent/log).read_text(encoding='utf-8-sig',errors='replace')[-10000:],encoding='utf-8')
  assert (rec.get('status')=='completed' and rec.get('exit_code')==0)==expect_success,'UNEXPECTED_RECOVERY_OUTCOME'
  dlg=success if expect_success else failure
  assert dlg.exists(timeout=1) and dlg.is_visible(),'RESULT_DIALOG_MISSING'
