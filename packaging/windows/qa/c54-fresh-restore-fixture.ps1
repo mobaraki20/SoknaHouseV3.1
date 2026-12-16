@@ -241,7 +241,7 @@ try {
  $pw=@(Elements $AE::IsPasswordProperty $true|Where-Object {!$_.Current.IsOffscreen -and $_.Current.IsEnabled})
  Need ($pw.Count-eq2) 'UI_PASSWORD_FIELDS_MISSING'
  $password=if($env:C54_MODE-eq'target'){(Get-Content 'c54-transfer/fixture-password.txt' -Raw).Trim()}else{'QaC36'+[guid]::NewGuid().ToString('N')}
- Need ($password-match'^QaC36[a-f0-9]{32}
+ Need ($password-match'^QaC36[a-f0-9]{32}$') 'C54_SYNTHETIC_PASSWORD'
  foreach($e in $pw){
   $pattern=$null
   if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$pattern)){$pattern.SetValue($password)}
@@ -303,76 +303,6 @@ try {
  try{
   python ./packaging/windows/qa/c54-fresh-restore.py
   Need ($LASTEXITCODE-eq0) 'C54_FRESH_RESTORE_FAILED'
- }finally{Remove-Item Env:SOKNA_C50_FIXTURE_PASSWORD -ErrorAction SilentlyContinue}
-}finally{
- if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(10000)}
- foreach($svc in @('SoknaApache','SoknaMariaDB')){
-  $s=Get-CimInstance Win32_Service -Filter "Name='$svc'"
-  if($s -and $s.PathName-like "*$root*"){Stop-Service $svc -ErrorAction SilentlyContinue}
- }
-}
-) 'C54_SYNTHETIC_PASSWORD'
- foreach($e in $pw){
-  $pattern=$null
-  if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$pattern)){$pattern.SetValue($password)}
-  else{$e.SetFocus();[System.Windows.Forms.SendKeys]::SendWait($password)}
- }
- Click 'شروع'
- Click 'اجرای عملیات'
- $checks.confirmed_real_ui_install=$true
- Set-Content "$proof/ui-phase.txt" 'INSTALL_CLICKED'
- $statePath=Join-Path $root 'Infrastructure/infrastructure-state.json'
- $end=(Get-Date).AddMinutes(15)
- do{
-   if(Test-Path $statePath){break}
-   if(@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'عملیات کامل نشد'}).Count){Need $false 'UI_INSTALL_REPORTED_ERROR'}
-   $proc.Refresh();Need (!$proc.HasExited) 'UI_EXIT_DURING_INSTALL'
-   Start-Sleep -Seconds 2
- }while((Get-Date)-lt$end)
- Need (Test-Path $statePath) 'CLEAN_STATE_NOT_CREATED'
- Set-Content "$proof/ui-phase.txt" 'NATIVE_STATE_PRESENT'
- $state=Get-Content $statePath -Raw|ConvertFrom-Json
- Need ($state.last_operation-eq'install' -and $state.root-eq$root -and !$state.safeguards.local_web_payload_managed -and !$state.safeguards.sokna_database_managed) 'INSTALL_STATE_SCOPE'
- $null=WaitFor {Button 'بستن'} 90 'UI_SUCCESS_NOTICE_MISSING'
- Click 'بستن'
- foreach($svc in @('SoknaApache','SoknaMariaDB')){Need ((Get-Service $svc).Status-eq'Running') ('SERVICE_NOT_RUNNING_'+$svc)}
- $php=Join-Path $root 'Infrastructure/PHP/php.exe'
- $httpd=Join-Path $root 'Infrastructure/Apache/bin/httpd.exe'
- $maria=Get-ChildItem (Join-Path $root 'Infrastructure/MariaDB/bin') -File|Where-Object Name -in @('mariadbd.exe','mysqld.exe')|Select-Object -First 1
- $client=Get-ChildItem (Join-Path $root 'Infrastructure/MariaDB/bin') -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1
- Need ((& $php -v|Out-String)-match'PHP 8\.5\.13\b') 'PHP_VERSION'
- Need ((& $httpd -v|Out-String)-match'Apache/2\.4\.72\b') 'APACHE_VERSION'
- Need ((& $maria.FullName --version|Out-String)-match'11\.4\.14\b') 'MARIADB_VERSION'
- $dbSvc=Get-CimInstance Win32_Service -Filter "Name='SoknaMariaDB'"
- $listen=@(Get-NetTCPConnection -State Listen -LocalPort 3306)
- Need ($listen.Count-gt0 -and @($listen|Where-Object {$_.LocalAddress-ne'127.0.0.1' -or $_.OwningProcess-ne$dbSvc.ProcessId}).Count-eq0) 'DB_LOOPBACK_OWNERSHIP'
- $web=Join-Path $root 'Web/public'
- Need (!(Test-Path (Join-Path $root 'Web/VERSION.txt'))) 'UNEXPECTED_WEB_PAYLOAD'
- $probe=Join-Path $web 'c36-health.php'
- Set-Content $probe '<?php echo PHP_VERSION;' -Encoding ascii
- try{$resp=Invoke-WebRequest 'http://127.0.0.1:18080/c36-health.php' -UseBasicParsing;Need ($resp.StatusCode-eq200 -and $resp.Content-eq'8.5.13') 'HTTP_PHP_HEALTH'}finally{Remove-Item $probe -ErrorAction SilentlyContinue}
- $env:MYSQL_PWD=$password
- try{
-  $result=& $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names --execute='SELECT VERSION()'
-  Need ($LASTEXITCODE-eq0 -and [string]$result-match'^11\.4\.14') 'NATIVE_SQL_LOGIN'
- }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
- foreach($a in $lock.artifacts|Where-Object dependency -ne 'vc_runtime'){Need ((Hash (Join-Path $cache $a.filename))-ceq$a.sha256) ('CACHE_PIN_'+$a.dependency)}
- $logs=@(Get-ChildItem "$env:ProgramData/SOKNA/Prerequisites/Logs" -File -Filter '*.log' -ErrorAction SilentlyContinue)
- $logs+=@(Get-ChildItem (Join-Path $root 'Logs') -File -Filter '*.log' -ErrorAction SilentlyContinue|Where-Object Name -notmatch 'msi')
- $logText=($logs|ForEach-Object {Get-Content $_.FullName -Raw})-join [Environment]::NewLine
- foreach($a in $lock.artifacts|Where-Object dependency -ne 'vc_runtime'){Need ($logText.Contains('Manual artifact accepted: '+$a.dependency)) ('LOCAL_IMPORT_WITNESS_'+$a.dependency)}
- Need ($logText-notmatch 'Download source failed:|Download source [0-9]') 'ONLINE_ACQUISITION_ATTEMPT'
- $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
- Set-Content "$proof/ui-phase.txt" 'REPAIR_FIXTURE_READY'
- [ordered]@{status='C37_REPAIR_BASELINE_ONLY';prior_clean_acceptance_reused=$true;installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/baseline-receipt.json" -Encoding utf8
-
-
- # Start only the new Services lifecycle test on the existing exact fixture.
- $env:SOKNA_C50_FIXTURE_ROOT=$root
- $env:SOKNA_C50_FIXTURE_PASSWORD=$password
- try{
-  python ./packaging/windows/qa/c53-services-1132-paired.py
-  Need ($LASTEXITCODE-eq0) 'C53_PAIRED_FAILED'
  }finally{Remove-Item Env:SOKNA_C50_FIXTURE_PASSWORD -ErrorAction SilentlyContinue}
 }finally{
  if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(10000)}
