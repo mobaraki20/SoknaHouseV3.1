@@ -365,8 +365,12 @@ if mode=='source':
 
 else:
  # Same logical Public host, transferred offline only to this isolated WSL lab.
- wsl('bash','-c','set -e; kill $(pgrep -f "^php -S 127.0.0.1:18081") || true')
- wsl('bash','-c','set -e; tar -xzf "$1" -C /opt/sokna-c52-lab; mariadb --socket=/run/mysqld/mysqld.sock < "$2"; cd /opt/sokna-c52-lab/public; nohup php -S 127.0.0.1:18081 -t . /tmp/c52-router.php >/tmp/c54-php.log 2>&1 </dev/null &','restore',linux_path(bundle/'public-files.tar.gz'),linux_path(bundle/'public.sql'))
+ wsl('pkill','-TERM','-f','^php -S 127.0.0.1:18081')
+ wsl('tar','-xzf',linux_path(bundle/'public-files.tar.gz'),'-C','/opt/sokna-c52-lab')
+ wsl('mariadb','--socket=/run/mysqld/mysqld.sock',stdin=(bundle/'public.sql').read_bytes())
+ restart=temp/'c54-public-restart.sh'
+ restart.write_text('#!/bin/bash\nset -e\ncd /opt/sokna-c52-lab/public\nnohup php -S 127.0.0.1:18081 -t . /tmp/c52-router.php >/tmp/c54-php.log 2>&1 &\n',encoding='utf-8',newline='\n')
+ wsl('bash',linux_path(restart))
  for i in range(60):
   try:
    pubstatus=public_api('status');break
@@ -437,7 +441,18 @@ if mode=='source':
  shutil.copytree(root/'Data',bundle/'local'/'Data')
  for name in ('Runtime','Maintenance','PrintAgent'):shutil.copytree(installroot/name,bundle/'components'/name)
  for name in ('runtime','Maintenance','print-worker','setup'):shutil.copytree(data/name,bundle/'state'/name)
- wsl('bash','-c','set -e; mariadb-dump --socket=/run/mysqld/mysqld.sock --single-transaction --routines --events --triggers --hex-blob --databases sokna_c52_lab > "$1"; tar -czf "$2" -C /opt/sokna-c52-lab public private','backup',linux_path(bundle/'public.sql'),linux_path(bundle/'public-files.tar.gz'))
+ # Separate binary transfers prevent Windows shell quoting and text conversion.
+ wsl('pkill','-TERM','-f','^php -S 127.0.0.1:18081')
+ def export_wsl(args,dest):
+  with dest.open('wb') as stream:
+   r=subprocess.run(['wsl.exe','-d',distro,'-u','root','--',*args],stdout=stream,stderr=subprocess.PIPE,timeout=180)
+  print('PUBLIC_EXPORT',args[0],r.returncode,dest.stat().st_size,flush=True)
+  check(r.returncode==0 and dest.stat().st_size>0,'public_export_'+args[0].replace('-','_'))
+ export_wsl(['mariadb-dump','--socket=/run/mysqld/mysqld.sock','--single-transaction','--routines','--events','--triggers','--hex-blob','--databases','sokna_c52_lab'],bundle/'public.sql')
+ export_wsl(['tar','-czf','-','-C','/opt/sokna-c52-lab','public','private'],bundle/'public-files.tar.gz')
+ import tarfile
+ with tarfile.open(bundle/'public-files.tar.gz','r:gz') as t:
+  check(len(t.getmembers())>0,'public_tar_valid')
  # The cross-run artifact contains only generated disposable fixture data,
  # including ephemeral loopback-only credentials; no customer or production material.
  (bundle/'fixture-password.txt').write_text(password)
