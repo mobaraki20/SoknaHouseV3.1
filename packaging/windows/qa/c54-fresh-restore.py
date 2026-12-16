@@ -319,6 +319,14 @@ else:
  check(rr.get('status')=='completed' and rr.get('registration_only') and not rr.get('service_activation_performed'),'actual_rebind_on_fresh_windows')
  check(all(state(n)=='Stopped' for n in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')),'all_rebound_stopped')
  check(queue_identity(queue_rows(data/'print-worker/queue.db'))==info['queue_identity'],'nonempty_queue_after_rebind')
+ if os.environ.get('C54_LOCAL_ONLY')=='1':
+  # This is deliberately not integrated acceptance. The old WSL preflight
+  # did not qualify Windows 2022 for the Linux fixture. Retain all services stopped.
+  check(sha(root/'Data'/'c54-retained-media-witness.dat')==sha(bundle/'local/Data/c54-retained-media-witness.dat'),'restored_media')
+  report.update(status='PASS_C54_LOCAL_RESTORE_BEFORE_AGENT_ROTATION_AND_PUBLIC',queue_rows=len(queue_rows(data/'print-worker/queue.db')),full_windows_restore=False,agent_activation=False,public_heartbeat_tested=False,production_authorized=False)
+  (out/'receipt.json').write_text(json.dumps(report,indent=2))
+  print(report['status'],flush=True)
+  sys.exit(0)
 env=dict(os.environ);env.pop('PSModulePath',None)
 native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
 sup=installroot/'Maintenance/App/SoknaMaintenanceSupervisor.exe'
