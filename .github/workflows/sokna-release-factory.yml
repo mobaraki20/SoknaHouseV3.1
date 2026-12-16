@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1722,3 +1722,82 @@ jobs:
           name: SOKNA-C51-REGISTRATION-LOSS-RESOLVER-PROOF
           path: ${{ runner.temp }}/c51-guard-proof/
           if-no-files-found: error
+
+
+  c51-services-1130-paired:
+    name: Exact paired HH and KD native Windows Services 1.1.29 to 1.1.30
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c51-paired]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1026
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: apache-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: vc-input
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-WINDOWS-SERVICES-1129-INITIAL-HASH-COMPAT-QA-NOT-INSTALL
+          run-id: 47321358113
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/services
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
+          run-id: 48775145977
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/web-package
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48799014523
+          github-token: ${{ github.token }}
+          name: SOKNA-RECOVERY-CONSOLE-017-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/recovery-017
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48799014523
+          github-token: ${{ github.token }}
+          name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/services-1130
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 49736003382
+          name: SCM-OPS-C50-KD-DIRECT-JX-EXACT-CANDIDATE
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/exact-kd
+      - run: python -m pip install pywinauto
+      - name: Existing exact native transition using C37 infrastructure as fixture
+        shell: powershell
+        run: ./packaging/windows/qa/c51-services-1130-paired-fixture.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-C51-WINDOWS-1130-PAIRED-NATIVE-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/clean-integration/*.json
+            ${{ runner.temp }}/c36-proof/*.json
+            ${{ runner.temp }}/c36-proof/failure.txt
+          if-no-files-found: warn
+          retention-days: 90
