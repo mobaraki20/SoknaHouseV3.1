@@ -243,8 +243,8 @@ def cleanup():
  subprocess.run(['wsl.exe','--terminate',distro],capture_output=True,timeout=30)
  subprocess.run(['wsl.exe','--unregister',distro],capture_output=True,timeout=30)
 atexit.register(cleanup)
-def wsl(*args):
- r=subprocess.run(['wsl.exe','-d',distro,'-u','root','--',*args],capture_output=True,timeout=120)
+def wsl(*args,stdin=None):
+ r=subprocess.run(['wsl.exe','-d',distro,'-u','root','--',*args],input=stdin,capture_output=True,timeout=120)
  if r.returncode:
   print('WSL_FIXTURE_COMMAND_FAILED',args[0],r.returncode,flush=True)
   raise RuntimeError('WSL_FIXTURE_FAILED')
@@ -278,7 +278,7 @@ setup=dict(csrf=pubstatus['csrf'],storage_dir='/opt/sokna-c52-lab/private',db=di
 pr=public_api('install',setup)
 assert pr['success'] and pr['installed'] and not pr['paired']
 def public_query(sql):
- return wsl('mariadb','--socket=/run/mysqld/mysqld.sock','-N','-B','-e',sql)
+ return wsl('mariadb','--socket=/run/mysqld/mysqld.sock','-N','-B',stdin=(sql+';\n').encode('utf-8'))
 def local_call(mode,stdin=None):
  cp=subprocess.run([str(php),'-c',str(php.parent/'php.ini'),'-d','display_errors=stderr',str(helper),str(root),mode],input=stdin,capture_output=True,text=True,timeout=120)
  if cp.returncode:

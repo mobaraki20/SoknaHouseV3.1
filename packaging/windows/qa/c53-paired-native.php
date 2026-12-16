@@ -24,7 +24,11 @@ if($mode==='public'){
  if(!$core->publicEdgeSyncClient()->configured())exit(11);
  $stage='signed_sync';
  $v=$core->publicEdgePublisher()->syncAll(10);
- foreach(['installation','auth','heartbeat'] as $k)if(!($v['channels'][$k]['ok']??false))exit(8);
+ foreach(['installation','auth','heartbeat'] as $k)if(!($v['channels'][$k]['ok']??false)){
+  $safe=$v['channels'][$k]['code']??'channel_failed';
+  if(!is_string($safe)||!preg_match('/^[a-zA-Z0-9_]{1,80}$/D',$safe))$safe='unstructured';
+  fwrite(STDERR,json_encode(['stage'=>'signed_sync_'.$k,'type'=>'ChannelRefusal','code'=>$safe,'line'=>__LINE__]).PHP_EOL);exit(8);
+ }
  echo json_encode(['paired'=>true,'id'=>$core->publicEdgeSyncClient()->installationId()],JSON_THROW_ON_ERROR);
 }elseif($mode==='windows'){
  $t=$core->windowsServicesPairing()->create($actor,'C53 disposable Windows');
