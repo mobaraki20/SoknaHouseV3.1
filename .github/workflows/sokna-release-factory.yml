@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -2437,3 +2437,95 @@ jobs:
           retention-days: 90
 
 
+
+
+  c55-restore-target:
+    name: Distinct Windows 2022 logical restore and scoped application files, actual Public and agent recovery
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c55-target]')
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      C54_MODE: target
+      C54_SOURCE_RUN_ID: '49930364824'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1026
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: apache-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: vc-input
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C46-HN3-DIRECT-HH-STATIC-QA
+          run-id: 49546172920
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/web-package
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49915335573
+          github-token: ${{ github.token }}
+          name: SOKNA-C53-WINDOWS-1132-DIAGNOSTIC-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/services-1132
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 49736003382
+          name: SCM-OPS-C50-KD-DIRECT-JX-EXACT-CANDIDATE
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/exact-kd
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49770462586
+          name: SOKNA-C52-LINUX-PUBLIC-FIXTURE
+          github-token: ${{ github.token }}
+          path: linux-fixture
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49930364824
+          github-token: ${{ github.token }}
+          name: SOKNA-C54-DISPOSABLE-SOURCE-TRANSFER-NOT-INSTALL
+          path: c54-transfer
+      - run: python -m pip install pywinauto
+      - name: Scoped copy regression before native infrastructure
+        run: python packaging/windows/qa/c55_application_restore.py
+      - name: Validate new fixture Python syntax before infrastructure
+        run: python -m py_compile packaging/windows/qa/c54-fresh-restore.py
+      - name: Parse PowerShell fixture before native setup
+        shell: powershell
+        run: |
+          $tokens=$null; $errors=$null
+          $null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'packaging/windows/qa/c54-fresh-restore-fixture.ps1').Path,[ref]$tokens,[ref]$errors)
+          if($errors.Count){$errors|ForEach-Object{Write-Host ('PARSE_LINE='+$_.Extent.StartLineNumber)};throw 'FIXTURE_PARSE_FAILED'}
+      - name: Existing exact native transition using C37 infrastructure as fixture
+        shell: powershell
+        run: ./packaging/windows/qa/c54-fresh-restore-fixture.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-C55-FRESH-RESTORE-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/c54-receipt/*.json
+            ${{ runner.temp }}/clean-integration/*.json
+            ${{ runner.temp }}/c36-proof/*.json
+            ${{ runner.temp }}/c36-proof/failure.txt
+          if-no-files-found: warn
+          retention-days: 90

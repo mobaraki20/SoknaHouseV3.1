@@ -56,6 +56,13 @@ def check(ok,key):
  if not ok:raise RuntimeError('C54_'+key)
 def phase(v):
  report['phase']=v;(out/'receipt.json').write_text(json.dumps(report,indent=2))
+def safe_failure(kind,value,tb):
+ import traceback,re
+ frames=traceback.extract_tb(tb)
+ report['failure']={'type':kind.__name__,'line':frames[-1].lineno if frames else None,'file':Path(frames[-1].filename).name if frames else None,'code':str(value) if re.fullmatch(r'[A-Z0-9_]{1,120}',str(value)) else 'UNCLASSIFIED'}
+ (out/'receipt.json').write_text(json.dumps(report,indent=2))
+ print('SAFE_RESTORE_FAILURE',json.dumps(report['failure']),flush=True)
+sys.excepthook=safe_failure
 def machine():
  return hashlib.sha256(ps("(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography').MachineGuid").encode()).hexdigest()
 def native_ps(cmd,stdin=None):
@@ -124,6 +131,7 @@ if mode=='target':
  check(info['fixture_only'] is True,'fixture_only')
  check(info['run_id']==fixture_run,'exact_source_run')
  report['machine_guid_hash_different']=info['machine_sha256']!=machine()
+ check(report['machine_guid_hash_different'],'distinct_machine_guid')
  check(Path(info['root'])==root,'retained_absolute_root')
  check(all(sha(bundle/k)==h for k,h in info['files'].items()),'source_transfer_hashes')
  # The source decrypted this exact ciphertext to seed the real attempts.
@@ -136,16 +144,45 @@ if mode=='target':
  del source_secret
  check(query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='sokna_ci_integrated_windows'")=='0','fresh_database_empty')
  set_services(['SoknaApache'],False)
+ phase('logical_sql_import_and_independent_integrity')
  dbtool('mariadb',['--binary-mode'],source=bundle/'local.sql')
+ check(query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97','restored_97_migrations')
+ check(query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='540017','restored_business_marker')
+ check(query("SELECT GROUP_CONCAT(state ORDER BY state) FROM sokna_ci_integrated_windows.print_attempts")=='reserved,unknown','restored_server_attempt_states')
+ check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_agents WHERE active=1 AND retired_at IS NULL")=='1','restored_single_active_agent')
+ # Compare a logical re-export before any application writer starts.
+ redump=temp/'c55-restore-verification.sql'
+ dbtool('mariadb-dump',['--single-transaction','--routines','--events','--triggers','--hex-blob','--databases','sokna_ci_integrated_windows'],dest=redump)
+ def canonical_dump(path):
+  return b'\n'.join(line for line in path.read_bytes().splitlines() if not line.startswith(b'-- Dump completed on '))
+ check(canonical_dump(redump)==canonical_dump(bundle/'local.sql'),'logical_sql_roundtrip_exact')
+ redump.unlink()
+ tables=query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA='sokna_ci_integrated_windows' AND TABLE_TYPE='BASE TABLE'").splitlines()
+ check(bool(tables) and all(t.replace('_','').isalnum() for t in tables),'database_table_names_admitted')
+ result=query('CHECK TABLE '+','.join('sokna_ci_integrated_windows.'+t for t in tables))
+ rows=[line.split('\t') for line in result.splitlines()]
+ check(len(rows)==len(tables) and all(len(r)==4 and r[2]=='status' and r[3]=='OK' for r in rows),'all_database_tables_integrity')
+ report['database_table_count']=len(tables)
+ phase('application_data_restore_excluding_physical_datadir')
  for name in ('config.php','install.lock'):
   shutil.copy2(bundle/'local'/name,root/name)
  shutil.copy2(bundle/'local'/'.sokna-installation.json',web/'.sokna-installation.json')
- shutil.copytree(bundle/'local'/'Data',root/'Data',dirs_exist_ok=True)
- protect_root(root/'Data')
- check(query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97','restored_97_migrations')
- check(query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='540017','restored_business_marker')
+ # The active datadir belongs solely to MariaDB. Never copy or chmod it.
+ datadir=Path(query('SELECT @@datadir')).resolve()
+ data_root=(root/'Data').resolve()
+ check(datadir==data_root/'MariaDB' and datadir.is_dir(),'actual_native_datadir_boundary')
+ from c55_application_restore import restore_application_files
+ scoped=restore_application_files(bundle/'local/Data',data_root,datadir,info['files'])
+ report['application_files_restored']=len(scoped['application'])
+ report['physical_db_files_excluded']=len(scoped['excluded'])
+ check(bool(scoped['excluded']) and 'c54-retained-media-witness.dat' in scoped['application'],'scoped_restore_inventory')
+ # ACL only on files/trees explicitly restored. Never recursively ACL Data.
+ for name in scoped['restored_top_level']:
+  protect_root(data_root/name)
+ check(all(sha(data_root/k)==v for k,v in scoped['application'].items()),'local_data_media_exact_before_activation')
+ check(query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='540017','db_healthy_after_application_restore')
  check(sha(root/'config.php')==sha(bundle/'local/config.php') and sha(root/'install.lock')==sha(bundle/'local/install.lock') and sha(web/'.sokna-installation.json')==sha(bundle/'local/.sokna-installation.json'),'local_identity_files_exact')
- check(snapshot_tree(root/'Data')==snapshot_tree(bundle/'local/Data'),'local_data_media_exact_before_activation')
+
  set_services(['SoknaApache'],True)
  status=api('status')
  check(status['setup']['installed'] and status['setup']['binding_current'],'restored_web_binding')
