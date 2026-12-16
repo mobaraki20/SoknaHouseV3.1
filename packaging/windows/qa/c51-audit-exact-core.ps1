@@ -1,5 +1,9 @@
-param([Parameter(Mandatory)][string]$ExactDir,[switch]$ExportPrintOrigin)
-$ExactExe=Join-Path $ExactDir 'SOKNA-Windows-Services-Setup-1.1.30.exe'
+param([Parameter(Mandatory)][string]$ExactDir,[switch]$ExportPrintOrigin,[switch]$Candidate1131)
+$Version=if($Candidate1131){'1.1.31'}else{'1.1.30'}
+$ExpectedExe=if($Candidate1131){'334bca1098c542cf364883afb35c3da84d3ee7b849e76a41846b770109c3bd9d'}else{'1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da'}
+$ExpectedCore=if($Candidate1131){'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}else{'f8d6cbe1c5a72a0eaffa6a31a69d690c0bdbb8d74382fac57280bd4a2e04db2e'}
+if($Candidate1131-and$ExportPrintOrigin){throw 'ORIGIN_EXPORT_1130_ONLY'}
+$ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -11,9 +15,9 @@ function CheckServicesAbsent {
 }
 CheckServicesAbsent
 Need (!(Test-Path (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'))) 'REFUSE_EXISTING_DATA'
-Need ((Get-ExactSha $ExactExe)-ceq'1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da') 'PRIOR_SHELL_EXE_SHA'
+Need ((Get-ExactSha $ExactExe)-ceq$ExpectedExe) 'PRIOR_SHELL_EXE_SHA'
 $idx=Get-Content $ExactIndex -Raw|ConvertFrom-Json
-Need ($idx.package_version-eq'1.1.30' -and $idx.distributable_sha256-ceq(Get-ExactSha $ExactExe)) 'PRIOR_SHELL_INDEX'
+Need ($idx.package_version-eq$Version -and $idx.distributable_sha256-ceq(Get-ExactSha $ExactExe)) 'PRIOR_SHELL_INDEX'
 $lab=Join-Path $env:RUNNER_TEMP ('sokna-clean-shell-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $lab|Out-Null
 $core=Join-Path $lab 'original-core.exe'
@@ -62,12 +66,12 @@ $cp=Join-Path $original 'windows-services-component-manifest-v2.json'
 Need ((Get-ExactSha $mp)-ceq$idx.shell_manifest_sha256 -and (Get-ExactSha $mp)-ceq(Get-ExactSha (Join-Path $ExactDir 'payload-manifest.json')) -and (Get-ExactSha $cp)-ceq(Get-ExactSha (Join-Path $ExactDir 'windows-services-component-manifest-v2.json'))) 'PUBLISHED_SHELL_MANIFEST_DRIFT'
 $m=Get-Content $mp -Raw|ConvertFrom-Json
 $c=Get-Content $cp -Raw|ConvertFrom-Json
-Need ($m.format-eq'sokna-windows-services-shell-v3' -and $m.package_version-eq'1.1.30' -and $c.package_version-eq'1.1.30') 'PUBLISHED_SHELL_CONTRACT'
+Need ($m.format-eq'sokna-windows-services-shell-v3' -and $m.package_version-eq$Version -and $c.package_version-eq$Version) 'PUBLISHED_SHELL_CONTRACT'
 
 $out=Join-Path $env:RUNNER_TEMP 'c51-exact-core-audit';New-Item $out -ItemType Directory|Out-Null
 $corePath=Join-Path $original 'setup-windows-components-core-v5.ps1'
 $row=@($m.files|Where-Object path -eq 'setup-windows-components-core-v5.ps1')
-Need ($row.Count-eq1 -and $row[0].sha256-ceq'f8d6cbe1c5a72a0eaffa6a31a69d690c0bdbb8d74382fac57280bd4a2e04db2e' -and (Get-ExactSha $corePath)-ceq$row[0].sha256) 'EXACT_PRIVILEGED_CORE_PIN'
+Need ($row.Count-eq1 -and $row[0].sha256-ceq$ExpectedCore -and (Get-ExactSha $corePath)-ceq$row[0].sha256) 'EXACT_PRIVILEGED_CORE_PIN'
 Copy-Item $corePath $out
 Copy-Item $mp,$cp $out
 # Validate syntax without executing the mutation script.
@@ -76,7 +80,7 @@ $ast=[System.Management.Automation.Language.Parser]::ParseFile($corePath,[ref]$t
 Need ($errors.Count-eq0) 'EXACT_CORE_PARSE'
 $functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true)|ForEach-Object{$_.Name})
 CheckServicesAbsent
-[ordered]@{status='EXACT_1130_ELEVATED_CORE_ACQUIRED';installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
+[ordered]@{status=('EXACT_'+$Version.Replace('.','')+'_ELEVATED_CORE_ACQUIRED');installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
 
 if($ExportPrintOrigin){
   Need ((Get-ExactSha $mp)-ceq'a5bfe870e2134a909b48c450414c245f5f00c0c1747d3740782de31842ec875a') 'EXACT_1130_MANIFEST_PIN'
