@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'||getenv('RUNNER_ENVIRONMENT')!=='github-hosted'||getenv('GITHUB_ACTIONS')!=='true')exit(2);
+$fixtureRun=getenv('C54_SOURCE_RUN_ID')?:getenv('GITHUB_RUN_ID');
+if($fixtureRun!==getenv('GITHUB_RUN_ID')&&($fixtureRun!=='49930364824'||getenv('C54_MODE')!=='target'))exit(3);
 $r=realpath($argv[1]??'');
-if($r===false||basename($r)!=='Sokna-Infra-QA-'.getenv('GITHUB_RUN_ID')||stripos($r,realpath(getenv('RUNNER_TEMP'))) !== 0)exit(3);
+if($r===false||basename($r)!=='Sokna-Infra-QA-'.$fixtureRun||stripos($r,realpath(getenv('RUNNER_TEMP'))) !== 0)exit(3);
 $cfg=require $r.'/config.php';
 if(($cfg['db']['host']??null)!=='127.0.0.1'||($cfg['db']['name']??null)!=='sokna_ci_integrated_windows')exit(4);
 require $r.'/Web/bootstrap.php';

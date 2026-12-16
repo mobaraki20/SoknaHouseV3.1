@@ -1,8 +1,10 @@
 import os,sys,json,time,secrets,subprocess
 from pathlib import Path
 assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+fixture_run=os.environ.get('C54_SOURCE_RUN_ID',os.environ['GITHUB_RUN_ID'])
+if fixture_run!=os.environ['GITHUB_RUN_ID']:assert fixture_run=='49930364824' and os.environ['C54_MODE']=='target'
 root=Path(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve()
-assert root.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()/'c36-clean') and root.name==('Sokna-Infra-QA-'+os.environ['GITHUB_RUN_ID']) and root==Path(os.environ['SOKNA_QA_INFRA_ROOT']).resolve() and root.drive.casefold()!=os.environ['SystemDrive'].casefold()
+assert root.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()/'c36-clean') and root.name==('Sokna-Infra-QA-'+fixture_run) and root==Path(os.environ['SOKNA_QA_INFRA_ROOT']).resolve() and root.drive.casefold()!=os.environ['SystemDrive'].casefold()
 password=os.environ.pop('SOKNA_C50_FIXTURE_PASSWORD')
 assert password.startswith('QaC36') and len(password)==37
 evidence=Path(os.environ['RUNNER_TEMP'])/'clean-integration'
@@ -119,8 +121,19 @@ def protect_root(path):
 if mode=='target':
  phase('restore_native_local_database_and_files')
  info=json.loads((bundle/'source.json').read_text())
- assert info['fixture_only'] and info['run_id']==os.environ['GITHUB_RUN_ID'] and info['machine_sha256']!=machine() and info['root']==str(root)
+ check(info['fixture_only'] is True,'fixture_only')
+ check(info['run_id']==fixture_run,'exact_source_run')
+ report['machine_guid_hash_different']=info['machine_sha256']!=machine()
+ check(Path(info['root'])==root,'retained_absolute_root')
  check(all(sha(bundle/k)==h for k,h in info['files'].items()),'source_transfer_hashes')
+ # The source decrypted this exact ciphertext to seed the real attempts.
+ # Prove actual distinct machine protection before any restore; cloned GUID
+ # equality alone is not proof of a shared DPAPI machine key.
+ source_secret=base64.b64encode((bundle/'state/print-worker/secret.dat').read_bytes()).decode()
+ try:dpapi('unprotect',source_secret)
+ except RuntimeError:check(True,'fresh_machine_dpapi_boundary_before_restore')
+ else:check(False,'fresh_machine_dpapi_boundary_before_restore')
+ del source_secret
  check(query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='sokna_ci_integrated_windows'")=='0','fresh_database_empty')
  set_services(['SoknaApache'],False)
  dbtool('mariadb',['--binary-mode'],source=bundle/'local.sql')

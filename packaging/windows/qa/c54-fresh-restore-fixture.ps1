@@ -3,7 +3,9 @@ if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'
 foreach($svc in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){if(Get-Service $svc -ErrorAction SilentlyContinue){throw 'EXISTING_SERVICE_REFUSED'}}
 foreach($port in @(3306,18080)){if(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue){throw 'EXISTING_LISTENER_REFUSED'}}
 $work=Join-Path $env:RUNNER_TEMP 'c36-clean'
-$root=Join-Path $work ('Sokna-Infra-QA-'+$env:GITHUB_RUN_ID)
+$fixtureRun=$env:GITHUB_RUN_ID
+if($env:C54_SOURCE_RUN_ID){if($env:C54_MODE-ne'target' -or $env:C54_SOURCE_RUN_ID-ne'49930364824'){throw 'SOURCE_RUN_NOT_ADMITTED'};$fixtureRun=$env:C54_SOURCE_RUN_ID}
+$root=Join-Path $work ('Sokna-Infra-QA-'+$fixtureRun)
 if([IO.Path]::GetPathRoot($root)-eq($env:SystemDrive+'\')){throw 'DISPOSABLE_NON_SYSTEM_DRIVE_REQUIRED'}
 $env:SOKNA_QA_INFRA_ROOT=$root
 $helper=Join-Path $work 'installed-helper'
