@@ -1,0 +1,487 @@
+"""C50 exact real existing services transition, disposable hosted runner only.
+C37 exact 1.0.26 environment is a fixture prerequisite, not requalification."""
+import os,sys,json,time,secrets,subprocess
+from pathlib import Path
+assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+root=Path(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve()
+assert root.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()/'c36-clean') and root.name==('Sokna-Infra-QA-'+os.environ['GITHUB_RUN_ID']) and root==Path(os.environ['SOKNA_QA_INFRA_ROOT']).resolve() and root.drive.casefold()!=os.environ['SystemDrive'].casefold()
+password=os.environ.pop('SOKNA_C50_FIXTURE_PASSWORD')
+assert password.startswith('QaC36') and len(password)==37
+evidence=Path(os.environ['RUNNER_TEMP'])/'clean-integration'
+d=json.loads((root/'Infrastructure'/'infrastructure-state.json').read_text(encoding='utf-8-sig'))
+assert d['last_operation']=='install'
+def ps(script):
+ return subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',script],text=True).strip()
+def query(sql):
+ candidates=list((root/'Infrastructure'/'MariaDB').rglob('mariadb.exe'))
+ assert len(candidates)==1,'MariaDB client ambiguous'
+ env=dict(os.environ,MYSQL_PWD=password)
+ return subprocess.check_output([str(candidates[0]),'--no-defaults','--protocol=tcp','--host=127.0.0.1','--port=3306','--user=root','--batch','--skip-column-names','-e',sql],env=env,text=True).strip()
+import hashlib,zipfile,urllib.request,urllib.error,http.cookiejar
+from pywinauto import Desktop
+def sha(p):
+ with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+temp=Path(os.environ['RUNNER_TEMP'])
+hh=list((temp/'web-package').rglob('LOCAL-231HN3-DIRECT-HH-N08-QA-NOT-INSTALL.zip'))
+assert len(hh)==1 and sha(hh[0])=='a5dfd76a0f6e48a6caa5e04e4201b13cb8b26b8e182d7a539e29b578ea8fcaca'
+web_zip=temp/'c50-hh-exact-web.zip'
+with zipfile.ZipFile(hh[0]) as z:
+ web_zip.write_bytes(z.read('artifacts/local/web.zip'))
+shell=temp/'services'/'SOKNA-Windows-Services-Setup-1.1.29.exe'
+assert sha(web_zip)=='b81af521fb8010fce3f3ff4c34a6946c375f02c9c5c401250bb15b4928827bfd'
+assert sha(shell)=='68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326'
+web=root/'Web'
+with zipfile.ZipFile(web_zip) as z: exact_version=z.read('VERSION.txt').decode().strip()
+assert exact_version=='3.0.0-g6.2-workspace.231hn3-scm-ops-c44-pdo-qa-20261215'
+with zipfile.ZipFile(web_zip) as z:
+ for n in z.namelist():
+  assert (web/n).resolve().is_relative_to(web.resolve())
+ z.extractall(web)
+port=int(d['endpoints']['local_web']['port'])
+origin=f'http://127.0.0.1:{port}'
+session=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def api(action,body=None):
+ data=None if body is None else json.dumps(body).encode()
+ req=urllib.request.Request(origin+'/setup/api.php?action='+action,data=data,headers={'Content-Type':'application/json'})
+ with session.open(req,timeout=360) as r:return json.load(r)
+status=api('status')
+print('INTEGRATION_PREFLIGHT '+json.dumps([(c['id'],c['ok']) for c in status['preflight']['checks']]),flush=True)
+assert status['success'] and status['preflight']['ok'] and status['setup']['state']=='new','INTEGRATION_SETUP_PREFLIGHT'
+ap=list((root/'Infrastructure').rglob('httpd.exe'))
+assert len(ap)==1,'APACHE_PATH_AMBIGUOUS'
+conf=ap[0].parent.parent/'conf'/'httpd.conf'
+modules=subprocess.run([str(ap[0]),'-M','-f',str(conf)],capture_output=True,text=True,cwd=str(ap[0].parent),timeout=30)
+assert modules.returncode==0 and 'rewrite_module' in modules.stdout+modules.stderr,'ACTUAL_REWRITE_MODULE_MISSING'
+assert next(c for c in status['preflight']['checks'] if c['id']=='ext_zip')['ok'],'ACTUAL_PHP_ZIP_MISSING'
+admin=secrets.token_urlsafe(24)
+body=dict(csrf=status['csrf'],data_dir=str(root/'Data'),db=dict(host='127.0.0.1',port='3306',name='sokna_ci_integrated_windows',user='root',password=password,**{'pass':password}),create_database=True,admin_user='ci-admin',admin_password=admin,cafe_name='DISPOSABLE CI',table_count=5)
+res=api('install_new',body)
+assert res['success'] and res['state']=='installed' and res['health']['migrations_applied']==97,'INTEGRATION_WEB_SETUP'
+status=api('status')
+assert status['setup']['installed'] and status['setup']['binding_current']
+print('INTEGRATION_WEB_PASS',flush=True)
+# Exercise the shipped bootstrap -> existing Dashboard -> SetupHost,
+# not a handwritten service installer.
+data=Path(os.environ['ProgramData'])/'SOKNA'
+logs=data/'Installer'/'logs'
+before=set(logs.glob('*/install-result.json'))
+proc=subprocess.Popen([str(shell)])
+desktop=Desktop(backend='win32')
+dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز')
+# The shipped Inno core is interactive; complete its normal wizard
+# before waiting for the Dashboard. Never approve unknown dialogs.
+import time
+wizard=desktop.window(title='سکنا | نصب جدید',class_name='TWizardForm')
+userlogs=Path(os.environ['LOCALAPPDATA'])/'SOKNA'/'Installer'/'logs'
+def bootstrap_summary():
+ for f in sorted(userlogs.glob('*/bootstrap-events.jsonl'),key=lambda p:p.stat().st_mtime)[-1:]:
+  for line in f.read_text(encoding='utf-8-sig').splitlines():
+   try:
+    e=json.loads(line)
+    print('BOOTSTRAP_EVENT',e.get('event_name'),e.get('result'),flush=True)
+   except ValueError: pass
+ for f in sorted(userlogs.glob('*/inno-elevated.log'),key=lambda p:p.stat().st_mtime)[-1:]:
+  content=f.read_text(encoding='utf-8-sig',errors='replace')
+  for marker in ('SOKNA_INSTALL_MODE=','Starting the installation process','Installation process succeeded','Setup exit code:'):
+   print('INNO_MARKER',marker,marker in content,flush=True)
+try:
+ wizard.wait('exists visible enabled',timeout=90)
+ print('INTEGRATION_INNO_WIZARD_VISIBLE',flush=True)
+ for i in range(12):
+  if dash.exists(timeout=1):break
+  if not wizard.exists(timeout=1):break
+  w=wizard.wrapper_object()
+  # Inno English default controls; preserve default install choices.
+  buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
+  actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
+  if len(actions)!=1:raise RuntimeError('INNO_WIZARD_ACTION_NOT_UNIQUE:'+str(len(actions)))
+  b=actions[0]
+  caption=b.window_text().replace('&','').strip()
+  print('INNO_ACTION',caption,flush=True)
+  b.click()
+  if caption=='Finish':break
+  if caption=='Install':
+   wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
+  else:time.sleep(1)
+ dash.wait('exists ready',timeout=180)
+ print('INTEGRATION_DASHBOARD_READY',flush=True)
+except Exception:
+ bootstrap_summary()
+ print('INTEGRATION_WINDOW_CLASSES',json.dumps([w.class_name() for w in desktop.windows() if w.is_visible()]),flush=True)
+ print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
+ raise
+bootstrap_summary()
+deadline=time.monotonic()+60
+ready=False
+while time.monotonic()<deadline:
+ w=dash.wrapper_object()
+ labels=[c.window_text() for c in w.descendants() if c.is_visible()]
+ blocked='ادامه نصب ایمن نیست' in labels
+ ready='برنامه تغییرات آماده است' in labels
+ modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
+ if blocked or ready or modal:break
+ time.sleep(0.5)
+print('INTEGRATION_PLAN_CLASSIFICATION',blocked,ready,modal,flush=True)
+assert ready and not blocked and not modal,'FRESH_INSTALL_PLAN_NOT_READY'
+button=dash.child_window(title='نصب اجزای لازم')
+button.wait('exists visible enabled',timeout=90)
+button.wrapper_object().post_message(0x00F5)
+plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
+plan.wait('exists ready',timeout=60)
+proceed=plan.child_window(title='اجرای برنامه')
+proceed.wait('exists visible enabled',timeout=30)
+print('INTEGRATION_PLAN_READY',flush=True)
+proceed.wrapper_object().post_message(0x00F5)
+result=desktop.window(title='نتیجه عملیات')
+failure=desktop.window(title='عملیات کامل نشد')
+deadline=time.monotonic()+600
+while time.monotonic()<deadline:
+ if result.exists(timeout=1) and result.is_visible():break
+ if failure.exists(timeout=1) and failure.is_visible():break
+ time.sleep(1)
+rows=set(logs.glob('*/install-result.json'))-before
+assert rows,'INSTALL_RESULT_MISSING'
+receipt_path=max(rows,key=lambda x:x.stat().st_mtime)
+receipt=json.loads(receipt_path.read_text(encoding='utf-8-sig'))
+print('INTEGRATION_LIFECYCLE_STATUS',receipt.get('status'),receipt.get('exit_code'),receipt.get('failed_component'),receipt.get('failed_phase'),flush=True)
+events=[json.loads(line) for line in (receipt_path.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+print('INTEGRATION_LIFECYCLE_EVENTS',json.dumps([(e.get('event_name'),e.get('result'),e.get('component'),e.get('phase')) for e in events],ensure_ascii=True),flush=True)
+assert receipt['status']=='completed' and receipt['exit_code']==0,'LIFECYCLE_NOT_COMPLETED'
+assert result.exists(timeout=1) and result.is_visible(),'SUCCESS_RESULT_DIALOG_MISSING'
+actions={x['component_id']:x['action'] for x in receipt['components']}
+assert actions=={x:'INSTALL' for x in ('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console')},'NOT_ALL_FIRST_INSTALL'
+initial=[e for e in events if e.get('event_name')=='recovery_initial_provision_completed' and e.get('result')=='completed']
+assert len(initial)==1 and initial[0]['data']['existing_recovery_mutation'] is False,'FIRST_RECOVERY_PROVISION_UNVERIFIED'
+assert initial[0]['data']['after_sha256']=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
+# Independent readback of registered service paths and installed bytes.
+srv=json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Select-Object Name,State,PathName | ConvertTo-Json -Compress"))
+assert len(srv)==3,'INTEGRATED_SERVICE_COUNT'
+import re
+by={x['Name']:x for x in srv}
+def binary(name):
+ x=by[name]['PathName']
+ if x.startswith('"'):return Path(x.split('"')[1])
+ return Path(re.match(r'^.*?\\.exe',x,re.I).group(0))
+sup=binary('SoknaMaintenanceSupervisor')
+assert sha(sup)=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
+assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
+assert sha(sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe')=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
+assert sha(binary('SoknaRuntime'))=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
+assert sha(binary('SoknaPrintWorker'))=='48b9e78c1d4786843625d9cb1e80e2377b76d7a2c2ae92b3db48809d959bb08e'
+assert by['SoknaMaintenanceSupervisor']['State']=='Running' and by['SoknaPrintWorker']['State']=='Running'
+# Unpaired Runtime is allowed by its shipped policy.
+with session.open(origin+'/login.php',timeout=30) as resp:
+ assert resp.status==200 and resp.headers['X-Sokna-Build']==exact_version
+assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
+assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
+evidence.mkdir(parents=True,exist_ok=True)
+(evidence/'clean-integration.json').write_text(json.dumps(dict(status='PASS',prerequisite_sha256='7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3',rewrite_module_loaded=True,php_zip_loaded=True,shell_sha256=sha(shell),web_sha256=sha(web_zip),actual_bootstrap_dashboard_setuphost=True,initial_recovery_provision_verified=True,all_five_initial_actions_verified=True,service_file_hashes_verified=True,maintenance_running=True,print_running=True,runtime_state=by['SoknaRuntime']['State'],pairing_tested=False,web_http_setup=True,migrations=97,admin_only=True,operator_authorized=False,production_approved=False),indent=2))
+# Real existing installation is the prerequisite, not a second clean
+# acceptance claim. Change only Recovery using the dedicated owner.
+recovery=sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe'
+backup=recovery.with_name(recovery.name+'.before-017')
+proof=recovery.parent/'recovery-transition-013-017.json'
+old_recovery='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
+target_recovery='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
+source=Path.cwd()/'packaging'/'windows'/'scripts'/'invoke-recovery-017-independent.ps1'
+payload=temp/'recovery-017'
+assert sha(payload/'SoknaMaintenanceRecoveryConsole.exe')==target_recovery
+query('CREATE TABLE sokna_ci_integrated_windows.qa_preserve_marker (value INT NOT NULL); INSERT INTO sokna_ci_integrated_windows.qa_preserve_marker VALUES (13017)')
+before_hashes={str(p):sha(p) for p in (sup,sup.with_name('SoknaMaintenanceUpdateEngine.exe'),binary('SoknaRuntime'),binary('SoknaPrintWorker'))}
+identity=data/'Maintenance'/'installed-release-identity.json'
+before_identity=sha(identity) if identity.exists() else None
+def assert_preserved():
+ assert all(sha(Path(p))==h for p,h in before_hashes.items()),'NON_RECOVERY_BINARY_DRIFT'
+ assert (sha(identity) if identity.exists() else None)==before_identity,'IDENTITY_DRIFT'
+ assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+ assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
+def invoke():
+ # Use the native Windows PowerShell module search defaults, not
+ # the inherited PowerShell 7 runner module path.
+ env=dict(os.environ)
+ env.pop('PSModulePath',None)
+ native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+ p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(source),'-PayloadRoot',str(payload)],env=env,capture_output=True,text=True,timeout=120)
+ print('RECOVERY_TRANSITION_EXIT',p.returncode,flush=True)
+ print('RECOVERY_TRANSITION_OUTPUT',p.stdout[-1000:],flush=True)
+ if p.returncode:print('RECOVERY_TRANSITION_FAILURE',p.stderr[-2000:],flush=True)
+ return p
+# Separate, explicitly quiescent ACL migration on the exact CI
+# predecessor. Never run this script on a customer machine.
+env=dict(os.environ)
+env.pop('PSModulePath',None)
+native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+transition_root=Path.cwd()
+acl_script=transition_root/'release-ops'/'tests'/'test-installed-maintenance-state-acl-v1.ps1'
+acl_receipt=evidence/'state-acl-installed-qa.json'
+secured=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(acl_script),'-RepoRoot',str(transition_root),'-FixtureInfraRoot',str(root),'-ExpectedSupervisor',str(sup),'-Output',str(acl_receipt)],env=env,capture_output=True,text=True,timeout=240)
+print('STATE_ACL_MIGRATION_EXIT',secured.returncode,flush=True)
+print(secured.stdout[-1500:],flush=True)
+if secured.returncode:print(secured.stderr[-2500:],flush=True)
+assert secured.returncode==0 and acl_receipt.exists(),'EXACT_PREDECESSOR_ACL_LAB_FAILED'
+acl_result=json.loads(acl_receipt.read_text(encoding='utf-8-sig'))
+assert acl_result['status']=='PASS_EXACT_PREDECESSOR_ACL_LAB' and acl_result['protected_descendants_preserved'] and acl_result['post_restart_state_protected'] and not acl_result['production_approved']
+assert_preserved()
+completed=invoke()
+assert completed.returncode==0 and sha(recovery)==target_recovery and sha(backup)==old_recovery and proof.exists(),'RECOVERY_FIXTURE_TRANSITION_FAILED'
+assert_preserved()
+print('EXACT_EXISTING_PREDECESSOR_READY',flush=True)
+
+# Reuse C52's exact Linux userspace and KD, on loopback only.
+import atexit
+kd=temp/'exact-kd'/'PUBLIC-35KD-PREP-CLEAN-QA-NOT-INSTALL.zip'
+assert sha(kd)=='ba331122eada5935e374ddb878807bf36fdcd850e24f6cd833d3e9f4c0573422'
+fixture=Path.cwd()/'linux-fixture'
+archive=fixture/'rootfs.tar.gz'
+assert sha(archive)==(fixture/'SHA256SUMS').read_text().split()[0],'ROOTFS_DIGEST'
+distro='SoknaC53-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+owned=temp/distro
+assert not owned.exists()
+owned.mkdir()
+subprocess.run(['wsl.exe','--import',distro,str(owned),str(archive),'--version','1'],check=True,capture_output=True,timeout=180)
+def cleanup():
+ subprocess.run(['wsl.exe','--terminate',distro],capture_output=True,timeout=30)
+ subprocess.run(['wsl.exe','--unregister',distro],capture_output=True,timeout=30)
+atexit.register(cleanup)
+def wsl(*args):
+ r=subprocess.run(['wsl.exe','-d',distro,'-u','root','--',*args],capture_output=True,timeout=120)
+ if r.returncode:
+  print('WSL_FIXTURE_COMMAND_FAILED',args[0],r.returncode,flush=True)
+  raise RuntimeError('WSL_FIXTURE_FAILED')
+ return r.stdout.decode('utf-8',errors='replace').strip()
+def linux_path(path):
+ return wsl('wslpath','-a',str(path).replace('\\','/'))
+script=temp/'c53-wsl-kd-fixture.sh'
+script.write_text((Path.cwd()/'packaging/windows/qa/c53-wsl-kd-fixture.sh').read_text(),encoding='utf-8',newline='\n')
+assert wsl('php','-r','echo PHP_VERSION;').startswith('8.3.')
+wsl('bash',linux_path(script),linux_path(kd))
+phps=list((root/'Infrastructure').rglob('php.exe'));assert len(phps)==1
+php=phps[0];helper=Path.cwd()/'packaging/windows/qa/c53-paired-native.php'
+pub=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def public_api(action,body=None):
+ url='http://127.0.0.1:18081/setup/api.php?action='+action
+ try:
+  with pub.open(urllib.request.Request(url,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'}),timeout=120) as resp:return json.load(resp)
+ except urllib.error.HTTPError as ex:
+  try:
+   err=json.load(ex);code=err.get('code','unknown')
+   if not isinstance(code,str) or not code.replace('_','').isalnum():code='unknown'
+   print('PUBLIC_API_REFUSAL',action,ex.code,code,flush=True)
+  except (ValueError,TypeError,AttributeError):print('PUBLIC_API_REFUSAL',action,ex.code,'unstructured',flush=True)
+  raise RuntimeError('PUBLIC_API_'+action+'_REFUSED') from None
+for i in range(60):
+ try:pubstatus=public_api('status');break
+ except OSError:time.sleep(.5)
+else:raise RuntimeError('KD_HTTP_NOT_READY')
+assert pubstatus['success'] and not pubstatus['setup']['installed'],'KD_NOT_FRESH'
+setup=dict(csrf=pubstatus['csrf'],storage_dir='/opt/sokna-c52-lab/private',db=dict(host='127.0.0.1',port=3307,name='sokna_c52_lab',user='c52lab',**{'pass':'disposable-fixture-only-c52'}),create_database=False,routing_probe_ok=True,owner_password='DisposableC53Owner-123',emergency_password='DisposableC53Emergency-123')
+pr=public_api('install',setup)
+assert pr['success'] and pr['installed'] and not pr['paired']
+def public_query(sql):
+ return wsl('mariadb','--socket=/run/mysqld/mysqld.sock','-N','-B','-e',sql)
+def local_call(mode,stdin=None):
+ cp=subprocess.run([str(php),'-c',str(php.parent/'php.ini'),'-d','display_errors=stderr',str(helper),str(root),mode],input=stdin,capture_output=True,text=True,timeout=120)
+ assert cp.returncode==0,'PAIR_MODE_'+mode+'_EXIT_'+str(cp.returncode)
+ return json.loads(cp.stdout)
+lp=local_call('public',pr['pairing_code'])
+del pr,setup
+assert lp['paired'] and lp['id'],'PUBLIC_PAIR_FAILED'
+publicid=lp['id']
+assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
+def heartbeat():
+ return int(public_query('SELECT COALESCE(MAX(UNIX_TIMESTAMP(last_seen_at)),0) FROM sokna_c52_lab.installation_heartbeats'))
+def newer_heartbeat(before):
+ deadline=time.monotonic()+120
+ while time.monotonic()<deadline:
+  if heartbeat()>before:return
+  time.sleep(2)
+ raise RuntimeError('RUNTIME_PUBLIC_HEARTBEAT_NOT_ADVANCED')
+initial_heartbeat=heartbeat();assert initial_heartbeat>0
+ticket=local_call('windows')
+installroot=sup.parent.parent.parent
+pair_script=installroot/'pair-windows-services.ps1'
+assert pair_script.exists()
+pairplan=temp/'c51-disposable-pair-plan.json'
+pairplan.write_text(json.dumps(dict(format='sokna-windows-services-pair-plan-v1',schema_version=1,install_root=str(installroot),data_root=str(data),pairing_base_url=origin+'/',pairing_code=ticket['code'],start_when_paired=True)),encoding='utf-8')
+pair_result=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(pair_script),'-PlanFile',str(pairplan)],capture_output=True,text=True,timeout=180,env=env)
+assert pair_result.returncode==0,'SHIPPED_PAIR_SCRIPT_FAILED'
+assert not pairplan.exists(),'PAIR_PLAN_NOT_REMOVED'
+status=local_call('status')
+assert status['paired'] and status['public'] and status['agent']==ticket['agent_id'] and status['id']==publicid
+del ticket
+assert ps("(Get-Service SoknaRuntime).Status.ToString()")=='Running'
+newer_heartbeat(initial_heartbeat)
+print('ACTUAL_LOCAL_PUBLIC_AND_WINDOWS_PAIRING_READY',flush=True)
+preserved={str(p):sha(p) for p in [root/'config.php',data/'runtime/runtime-config.json',data/'runtime/runtime-token.private',data/'runtime/local-token.private',*(data/'Maintenance/secrets').glob('*.key')] if p.is_file()}
+assert len(preserved)>=7,'EXPECTED_KEYS_NOT_PRESENT'
+media=root/'Data'/'c51-retained-media-witness.dat';media.write_bytes(b'c51-synthetic-media-retained')
+preserved[str(media)]=sha(media)
+paired_before=local_call('status');heartbeat_before=heartbeat()
+
+# A new acceptance test starts here. The prior installation and
+# independent Recovery step are fixture construction, not new release gates.
+result.wrapper_object().close()
+result.wait_not('exists visible',timeout=30)
+dash.wrapper_object().close()
+dash.wait_not('exists visible',timeout=45)
+matches=list((temp/'services-1132').rglob('SOKNA-Windows-Services-Setup-1.1.32.exe'))
+assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
+shell1130=matches[0]
+composition=json.loads((shell1130.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
+assert composition['source']=='6f268a12b33e7895d8af6b37160a3e496cc08989' and composition['status']=='QA_CANDIDATE_NOT_INSTALL' and not composition['production_authorized'] and sha(shell1130)==composition['installer_sha256'],'1132_PIN_MISMATCH'
+printconfig=data/'print-worker/config.json';printsecret=data/'print-worker/secret.dat';queue=data/'print-worker/queue.db'
+assert printconfig.is_file() and printsecret.is_file() and queue.is_file()
+preserved[str(printconfig)]=sha(printconfig);preserved[str(printsecret)]=sha(printsecret)
+import sqlite3
+with sqlite3.connect(queue) as conn:
+ assert conn.execute('PRAGMA quick_check').fetchone()==('ok',)
+ before_queue_count=conn.execute('SELECT COUNT(*) FROM local_jobs').fetchone()[0]
+ before_queue_keys=conn.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall()
+old_identity=json.loads(identity.read_text(encoding='utf-8-sig')) if identity.exists() else None
+runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
+kept={str(p):sha(p) for p in (runtime,recovery)}
+before=set(logs.glob('*/install-result.json'))
+proc=subprocess.Popen([str(shell1130)])
+wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.32.*,class_name='TWizardForm')
+wizard.wait('exists visible enabled',timeout=90)
+for i in range(12):
+ if dash.exists(timeout=1):break
+ if not wizard.exists(timeout=1):break
+ w=wizard.wrapper_object()
+ buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
+ actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
+ assert len(actions)==1,'1130_INNO_ACTION_NOT_UNIQUE'
+ btn=actions[0];caption=btn.window_text().replace('&','').strip()
+ btn.click()
+ if caption=='Finish':break
+ if caption=='Install':wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
+ else:time.sleep(1)
+dash.wait('exists ready',timeout=180)
+deadline=time.monotonic()+60
+ready=False
+while time.monotonic()<deadline:
+ w=dash.wrapper_object()
+ labels=[c.window_text() for c in w.descendants() if c.is_visible()]
+ blocked='ادامه نصب ایمن نیست' in labels
+ ready='برنامه تغییرات آماده است' in labels
+ modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
+ if blocked or ready or modal:break
+ time.sleep(.5)
+print('EXISTING_PLAN',blocked,ready,modal,flush=True)
+assert ready and not blocked and not modal,'1130_EXISTING_PLAN_NOT_READY'
+button=dash.child_window(title='اجرای به‌روزرسانی')
+button.wait('exists visible enabled',timeout=90)
+button.wrapper_object().post_message(0x00F5)
+plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
+plan.wait('exists ready',timeout=60)
+proceed=plan.child_window(title='اجرای برنامه')
+proceed.wait('exists visible enabled',timeout=30)
+proceed.wrapper_object().post_message(0x00F5)
+deadline=time.monotonic()+600
+while time.monotonic()<deadline:
+ if result.exists(timeout=1) and result.is_visible():break
+ if failure.exists(timeout=1) and failure.is_visible():break
+ time.sleep(1)
+rows=set(logs.glob('*/install-result.json'))-before
+assert rows,'1130_EXISTING_RECEIPT_MISSING'
+receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
+actions={x['component_id']:x['action'] for x in receipt['components']}
+print('EXISTING_ACTIONS',json.dumps(actions),receipt.get('status'),receipt.get('exit_code'),flush=True)
+assert receipt['status']=='completed' and receipt['exit_code']==0,'1130_EXISTING_LIFECYCLE_FAILED'
+assert all(actions.get(x)=='KEEP' for x in ('runtime','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
+assert actions.get('print-agent')=='UPDATE' and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
+assert actions.get('maintenance')=='UPDATE' and actions.get('maintenance-update-engine')=='UPDATE','PAIR_NOT_UPDATED'
+assert all(sha(Path(p))==h for p,h in kept.items()),'KEPT_BINARY_DRIFT'
+assert sha(sup)=='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SUPERVISOR_PIN'
+assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04','ENGINE_PIN'
+assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
+assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
+if old_identity is not None:
+ assert identity.exists(),'IDENTITY_LOST'
+ now_identity=json.loads(identity.read_text(encoding='utf-8-sig'))
+ assert now_identity.get('local')==old_identity.get('local'),'LOCAL_IDENTITY_DRIFT'
+with session.open(origin+'/login.php',timeout=30) as resp:
+ assert resp.status==200 and resp.headers['X-Sokna-Build']==exact_version
+current=json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Select-Object Name,State,PathName | ConvertTo-Json -Compress"))
+state={x['Name']:x['State'] for x in current}
+assert state.get('SoknaMaintenanceSupervisor')=='Running' and state.get('SoknaPrintWorker')=='Running' and state.get('SoknaRuntime')=='Running'
+assert all(sha(Path(p))==h for p,h in preserved.items()),'PAIRING_CONFIG_KEY_MEDIA_DRIFT'
+with sqlite3.connect(queue) as conn:
+ assert conn.execute('PRAGMA quick_check').fetchone()==('ok',)
+ after_queue_keys=conn.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall()
+ assert all(row in after_queue_keys for row in before_queue_keys),'QUEUE_ATTEMPT_IDENTITY_LOST'
+assert local_call('status')==paired_before,'PAIRING_ASSOCIATION_DRIFT'
+newer_heartbeat(heartbeat_before)
+assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
+(evidence/'existing-services-1132-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1132',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
+print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1132 HN3 KD LINUX',flush=True)
+,class_name='TWizardForm')
+wizard.wait('exists visible enabled',timeout=90)
+for i in range(12):
+ if dash.exists(timeout=1):break
+ if not wizard.exists(timeout=1):break
+ w=wizard.wrapper_object()
+ buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
+ actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
+ assert len(actions)==1,'1130_INNO_ACTION_NOT_UNIQUE'
+ btn=actions[0];caption=btn.window_text().replace('&','').strip()
+ btn.click()
+ if caption=='Finish':break
+ if caption=='Install':wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
+ else:time.sleep(1)
+dash.wait('exists ready',timeout=180)
+deadline=time.monotonic()+60
+ready=False
+while time.monotonic()<deadline:
+ w=dash.wrapper_object()
+ labels=[c.window_text() for c in w.descendants() if c.is_visible()]
+ blocked='ادامه نصب ایمن نیست' in labels
+ ready='برنامه تغییرات آماده است' in labels
+ modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
+ if blocked or ready or modal:break
+ time.sleep(.5)
+print('EXISTING_PLAN',blocked,ready,modal,flush=True)
+assert ready and not blocked and not modal,'1130_EXISTING_PLAN_NOT_READY'
+button=dash.child_window(title='اجرای به‌روزرسانی')
+button.wait('exists visible enabled',timeout=90)
+button.wrapper_object().post_message(0x00F5)
+plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
+plan.wait('exists ready',timeout=60)
+proceed=plan.child_window(title='اجرای برنامه')
+proceed.wait('exists visible enabled',timeout=30)
+proceed.wrapper_object().post_message(0x00F5)
+deadline=time.monotonic()+600
+while time.monotonic()<deadline:
+ if result.exists(timeout=1) and result.is_visible():break
+ if failure.exists(timeout=1) and failure.is_visible():break
+ time.sleep(1)
+rows=set(logs.glob('*/install-result.json'))-before
+assert rows,'1130_EXISTING_RECEIPT_MISSING'
+receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
+actions={x['component_id']:x['action'] for x in receipt['components']}
+print('EXISTING_ACTIONS',json.dumps(actions),receipt.get('status'),receipt.get('exit_code'),flush=True)
+assert receipt['status']=='completed' and receipt['exit_code']==0,'1130_EXISTING_LIFECYCLE_FAILED'
+assert all(actions.get(x)=='KEEP' for x in ('runtime','print-agent','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
+assert actions.get('maintenance')=='UPDATE' and actions.get('maintenance-update-engine')=='UPDATE','PAIR_NOT_UPDATED'
+assert all(sha(Path(p))==h for p,h in kept.items()),'KEPT_BINARY_DRIFT'
+assert sha(sup)=='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SUPERVISOR_PIN'
+assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04','ENGINE_PIN'
+assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
+assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
+if old_identity is not None:
+ assert identity.exists(),'IDENTITY_LOST'
+ now_identity=json.loads(identity.read_text(encoding='utf-8-sig'))
+ assert now_identity.get('local')==old_identity.get('local'),'LOCAL_IDENTITY_DRIFT'
+with session.open(origin+'/login.php',timeout=30) as resp:
+ assert resp.status==200 and resp.headers['X-Sokna-Build']==exact_version
+current=json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Select-Object Name,State,PathName | ConvertTo-Json -Compress"))
+state={x['Name']:x['State'] for x in current}
+assert state.get('SoknaMaintenanceSupervisor')=='Running' and state.get('SoknaPrintWorker')=='Running' and state.get('SoknaRuntime')=='Running'
+assert all(sha(Path(p))==h for p,h in preserved.items()),'PAIRING_CONFIG_KEY_MEDIA_DRIFT'
+assert local_call('status')==paired_before,'PAIRING_ASSOCIATION_DRIFT'
+newer_heartbeat(heartbeat_before)
+assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
+(evidence/'existing-services-1132-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1132',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
+print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1130',flush=True)
