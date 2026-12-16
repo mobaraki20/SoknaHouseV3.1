@@ -1,0 +1,120 @@
+$Version='1.1.32'
+$ExpectedExe='af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'
+$ExpectedCore='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
+$ExactDir=(Resolve-Path exact1132).Path
+$ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
+$ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+if($env:GITHUB_ACTIONS-ne'true' -or $env:RUNNER_OS-ne'Windows' -or $env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_ONLY'}
+function Get-ExactSha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Need([bool]$b,[string]$why){if(!$b){throw $why}}
+function CheckServicesAbsent {
+  Need (@(Get-Service -ErrorAction Stop|Where-Object{$_.Name-in@('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB')}).Count-eq0) 'REFUSE_EXISTING_SERVICES'
+}
+CheckServicesAbsent
+Need (!(Test-Path (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'))) 'REFUSE_EXISTING_DATA'
+Need ((Get-ExactSha $ExactExe)-ceq$ExpectedExe) 'PRIOR_SHELL_EXE_SHA'
+$idx=Get-Content $ExactIndex -Raw|ConvertFrom-Json
+Need ($idx.package_version-eq$Version -and $idx.distributable_sha256-ceq(Get-ExactSha $ExactExe)) 'PRIOR_SHELL_INDEX'
+$lab=Join-Path $env:RUNNER_TEMP ('sokna-clean-shell-'+[Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $lab|Out-Null
+$core=Join-Path $lab 'original-core.exe'
+$ctx=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SOKNA/Installer/active-context.json'
+$prior=Start-Process -FilePath $ExactExe -PassThru
+try{
+  $ready=$false;$child=$null
+  for($i=0;$i-lt240;$i++){
+    if($prior.HasExited){throw 'PRIOR_BOOTSTRAP_EXITED'}
+    if(Test-Path $ctx){
+      try{
+        $c=Get-Content $ctx -Raw|ConvertFrom-Json
+        $events=Join-Path $c.log_directory 'bootstrap-events.jsonl'
+        if(Test-Path $events){
+          $rows=@(Get-Content $events|ForEach-Object{$_|ConvertFrom-Json})
+          $started=@($rows|Where-Object event_name -eq 'setup_bootstrap_started')
+          $e=@($rows|Where-Object event_name -eq 'elevation_succeeded')
+          if($started.Count-eq1 -and $started[0].data.process_id-eq$prior.Id -and $e.Count-eq1){
+            $child=Get-Process -Id $e[0].data.child_process_id -ErrorAction Stop
+            $path=Join-Path ([IO.Path]::GetTempPath()) ('SOKNA/Installer/'+$c.transaction_id+'/SOKNA-Windows-Services-Core.exe')
+            if((Test-Path $path) -and (Get-Item $path).Length-gt100000000){
+              Copy-Item $path $core
+              Need ((Get-ExactSha $core)-ceq(Get-ExactSha $path)) 'CORE_CAPTURE_CHANGED'
+              $ready=$true;break
+            }
+          }
+        }
+      }catch{if($_.Exception.Message-eq'CORE_CAPTURE_CHANGED'){throw}}
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  Need $ready 'PRIOR_BOOTSTRAP_CORE_UNAVAILABLE'
+}finally{
+  # Stop only the two exact processes of the disposable original installer.
+  # No UI install button has been pressed, and no service action is started.
+  if(!$prior.HasExited){Stop-Process -Id $prior.Id -Force}
+  if($child -and !$child.HasExited){Stop-Process -Id $child.Id -Force}
+}
+CheckServicesAbsent
+$original=Join-Path $lab 'original-shell'
+$p=Start-Process -FilePath $core -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$original+'"'),'/NOICONS') -Wait -PassThru
+Need ($p.ExitCode-eq0) 'PRIOR_CORE_SHELL_COPY_FAILED'
+CheckServicesAbsent
+$mp=Join-Path $original 'payload-manifest.json'
+$cp=Join-Path $original 'windows-services-component-manifest-v2.json'
+Need ((Get-ExactSha $mp)-ceq$idx.shell_manifest_sha256 -and (Get-ExactSha $mp)-ceq(Get-ExactSha (Join-Path $ExactDir 'payload-manifest.json')) -and (Get-ExactSha $cp)-ceq(Get-ExactSha (Join-Path $ExactDir 'windows-services-component-manifest-v2.json'))) 'PUBLISHED_SHELL_MANIFEST_DRIFT'
+$m=Get-Content $mp -Raw|ConvertFrom-Json
+$c=Get-Content $cp -Raw|ConvertFrom-Json
+Need ($m.format-eq'sokna-windows-services-shell-v3' -and $m.package_version-eq$Version -and $c.package_version-eq$Version) 'PUBLISHED_SHELL_CONTRACT'
+
+$out=Join-Path $env:RUNNER_TEMP 'c51-exact-core-audit';New-Item $out -ItemType Directory|Out-Null
+$corePath=Join-Path $original 'setup-windows-components-core-v5.ps1'
+$row=@($m.files|Where-Object path -eq 'setup-windows-components-core-v5.ps1')
+Need ($row.Count-eq1 -and $row[0].sha256-ceq$ExpectedCore -and (Get-ExactSha $corePath)-ceq$row[0].sha256) 'EXACT_PRIVILEGED_CORE_PIN'
+Copy-Item $corePath $out
+Copy-Item $mp,$cp $out
+# Validate syntax without executing the mutation script.
+$tokens=$null;$errors=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseFile($corePath,[ref]$tokens,[ref]$errors)
+Need ($errors.Count-eq0) 'EXACT_CORE_PARSE'
+$functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true)|ForEach-Object{$_.Name})
+CheckServicesAbsent
+[ordered]@{status=('EXACT_'+$Version.Replace('.','')+'_ELEVATED_CORE_ACQUIRED');installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
+
+
+Need ((Get-ExactSha $mp)-ceq'c6b9b8d2ecf4da1dccedd8bef0b7e220d12b2ca684382892c4e880e2e0c7a8b5') 'C52_MANIFEST_PIN'
+$shell=Join-Path $lab 'c53-shell'
+New-Item $shell -ItemType Directory|Out-Null
+foreach($row in $m.files){
+ $rel=[string]$row.path
+ Need ($rel-notmatch '(^/|\\|(^|/)\.\.(/|$)|:)') 'SHELL_MANIFEST_PATH_UNSAFE'
+ $src=Join-Path $original $rel
+ Need ((Get-ExactSha $src)-ceq$row.sha256 -and (Get-Item $src).Length-eq[long]$row.size) 'ORIGINAL_FILE_DRIFT'
+ $dst=Join-Path $shell $rel
+ New-Item -ItemType Directory -Force (Split-Path $dst -Parent)|Out-Null
+ Copy-Item $src $dst
+}
+$rebind=Join-Path $shell 'recover-retained-windows-services.ps1'
+Copy-Item packaging/windows/scripts/recover-retained-windows-services.ps1 $rebind -Force
+$tokens=$null;$errors=$null
+$null=[System.Management.Automation.Language.Parser]::ParseFile($rebind,[ref]$tokens,[ref]$errors)
+Need ($errors.Count-eq0) 'REBIND_SCRIPT_PARSE'
+$changed=@()
+foreach($r in $m.files){
+ $p=Join-Path $shell $r.path;$h=Get-ExactSha $p
+ if($h-cne$r.sha256){$changed+=@([string]$r.path)}
+ $r.sha256=$h;$r.size=(Get-Item $p).Length
+}
+Need ($changed.Count-eq1 -and $changed[0]-eq'recover-retained-windows-services.ps1') 'UNRELATED_PAYLOAD_CHANGED'
+Need (@(Get-ChildItem $shell -File -Recurse).Count-eq$m.files.Count) 'UNEXPECTED_PAYLOAD_FILE'
+$m.source_git_sha=$env:GITHUB_SHA
+$m|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'payload-manifest.json') -Encoding UTF8
+CheckServicesAbsent
+& ./packaging/windows/scripts/build-installer-v4.ps1 -ShellPayloadRoot $shell -RepoRoot $PWD.Path
+$out=Join-Path $PWD 'packaging/windows/installer/out-v4'
+$exe=Join-Path $out "SOKNA-Windows-Services-Setup-$Version.exe"
+Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
+$delivery=Join-Path $env:RUNNER_TEMP 'c53-1132'
+New-Item $delivery -ItemType Directory|Out-Null
+Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
+[ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$Version;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;all_component_binaries_exact=$true;core_unchanged=$true;native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8

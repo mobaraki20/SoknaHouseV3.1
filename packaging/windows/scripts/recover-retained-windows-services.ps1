@@ -57,8 +57,24 @@ Need ($rows.Count-eq5 -and @($rows.component_id|Select-Object -Unique).Count-eq5
 $result=Join-Path $tx 'install-result.json'
 $script:created=[Collections.Generic.List[object]]::new()
 $script:checked=@()
+$script:phase='MUTEX_ACQUIRE'
+$script:componentId='-'
+$script:diagnostic=$null
+function RecoveryDiagnostic([System.Management.Automation.ErrorRecord]$record){
+ # Never serialize ErrorRecord, InvocationInfo, target objects or exception text.
+ $type=$record.Exception.GetType().FullName
+ if($type-notmatch'^[A-Za-z][A-Za-z0-9_.]{0,159}$'){$type='UnknownException'}
+ $id=[string]$record.FullyQualifiedErrorId
+ $parts=$id.Split(',')
+ $safeIds=@('MethodInvocationException','PropertyNotFoundStrict','VariableIsUndefined','ParameterBindingException','ParameterArgumentValidationError','CommandNotFoundException','InvalidOperation','InvalidArgument','UnauthorizedAccessException','AccessDenied','ObjectNotFound','PathNotFound','ItemNotFound','RuntimeException','InvalidCastException','InvalidOperationException','CannotConvertArgumentNoMessage','ArgumentTransformationMetadataException','InvalidOperationException','InvalidOperation','CimException','NoMatchingEventsFound','Win32Exception','ParameterBindingValidationException','NamedParameterNotFound','AmbiguousParameterSet','TypeNotFound')
+ $safeId='UNCLASSIFIED'
+ if($parts[0]-in$safeIds){$safeId=$parts[0]}
+ elseif($parts[0]-match'^RECOVERY_[A-Z0-9_]{1,100}$'){$safeId=$parts[0]}
+ if($parts.Count-eq2 -and $parts[1]-match'^Microsoft\.PowerShell\.Commands\.[A-Za-z]{1,80}$'){$safeId+=','+$parts[1]}
+ return [ordered]@{phase=$script:phase;component_id=$script:componentId;exception_type=$type;error_id=$safeId;script_line=[int]$record.InvocationInfo.ScriptLineNumber;checked_count=$script:checked.Count;created_count=$script:created.Count}
+}
 function Receipt([string]$status,[int]$code,[string]$summary,[bool]$rollback){
- [ordered]@{format='sokna-install-result-v1';transaction_id=$plan.transaction_id;correlation_id=$plan.correlation_id;completed_at_utc=[DateTime]::UtcNow.ToString('o');status=$status;exit_code=$code;summary=$summary;failed_component='-';failed_phase=$(if($code){'Registration recovery'}else{'-'});rollback_complete=$rollback;reboot_required=$false;components=$script:checked;registration_only=$true;service_activation_performed=$false;binary_replacement=$false;state_replacement=$false;field_accepted=$false}|ConvertTo-Json -Depth 10|Set-Content -LiteralPath $result -Encoding UTF8
+ [ordered]@{format='sokna-install-result-v1';transaction_id=$plan.transaction_id;correlation_id=$plan.correlation_id;completed_at_utc=[DateTime]::UtcNow.ToString('o');status=$status;exit_code=$code;summary=$summary;failed_component=$(if($code){$script:componentId}else{'-'});failed_phase=$(if($code){$script:phase}else{'-'});diagnostic=$script:diagnostic;rollback_complete=$rollback;reboot_required=$false;components=$script:checked;registration_only=$true;service_activation_performed=$false;binary_replacement=$false;state_replacement=$false;field_accepted=$false}|ConvertTo-Json -Depth 10|Set-Content -LiteralPath $result -Encoding UTF8
 }
 # Exact accepted C51 component bytes; the recovered files cannot authorize
 # themselves through a copied manifest or a caller-provided version label.
@@ -147,39 +163,54 @@ $mutex=[Threading.Mutex]::new($false,'Global\SOKNA.WindowsServices.RegistrationR
 $locked=$false
 try {
  $locked=$mutex.WaitOne(0);Need $locked 'RECOVERY_ALREADY_RUNNING'
- AssertTree;AssertState
+ $script:phase='INITIAL_TREE';AssertTree
+ $script:phase='INITIAL_STATE';AssertState
+ $script:phase='LEGACY_SERVICE_PROBE'
  Need ($null-eq(Service 'SoknaPrintAgent6')) 'RECOVERY_LEGACY_SERVICE_PRESENT'
  $missing=@()
  foreach($component in $components){
+  $script:componentId=$component.id;$script:phase='COMPONENT_PLAN_ROW'
   $row=@($rows|Where-Object component_id -eq $component.id);Need ($row.Count-eq1) 'RECOVERY_PLAN_COMPONENTS'
+  $script:phase='COMPONENT_IDENTITY'
   $exe=Join-Path $install ($component.relative.Replace('/','\'))
   Need (([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion)-ceq($component.version+'.0') -and $row[0].installed_sha256-ceq$pins[$component.relative] -and $row[0].target_sha256-ceq$pins[$component.relative] -and $row[0].current_version-ceq$component.version -and $row[0].target_version-ceq$component.version) 'RECOVERY_EXACT_VERSION_OR_PLAN_DRIFT'
   $action='KEEP'
   if($component.service){
+   $script:phase='COMPONENT_SCM_PROBE'
    $s=Service $component.service
    $reg='HKLM:\SYSTEM\CurrentControlSet\Services\'+$component.service
    if($null-eq$s){Need (!(Test-Path -LiteralPath $reg)) 'RECOVERY_SCM_REGISTRY_CONFLICT';$action='REBIND';$missing+=@($component)}
    else{Need ($s.PathName-ceq(Command $component)-and$s.StartName-eq'LocalSystem'-and$s.State-eq'Stopped') 'RECOVERY_EXISTING_SERVICE_NOT_QUIESCENT_OR_FOREIGN'}
   }
+  $script:phase='COMPONENT_ACTION'
   Need ($row[0].action-ceq$action) 'RECOVERY_SCM_PLAN_CHANGED'
   $script:checked+=@([ordered]@{component_id=$component.id;action=$action;current_version=$component.version;target_version=$component.version;before_sha256=$pins[$component.relative];target_sha256=$pins[$component.relative]})
  }
+ $script:componentId='-';$script:phase='MISSING_COUNT'
  Need ($missing.Count-gt0) 'RECOVERY_NO_MISSING_REGISTRATION'
  # No in-flight owned process, even if a service registration was lost.
+ $script:phase='OWNED_PROCESS_PROBE'
  $owned=@(Get-CimInstance Win32_Process -ErrorAction Stop|Where-Object{$_.ExecutablePath -and ([string]$_.ExecutablePath).StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase) -and ([string]$_.ExecutablePath).Substring($install.Length+1) -match '^(Runtime|PrintAgent|Maintenance)\\'})
  Need ($owned.Count-eq0) 'RECOVERY_OWNED_PROCESS_RUNNING'
- AssertTree;AssertState
+ $script:phase='PRECOMMIT_TREE';AssertTree
+ $script:phase='PRECOMMIT_STATE';AssertState
  foreach($component in $missing){
+  $script:componentId=$component.id;$script:phase='SCM_PRECREATE'
   Need ($null-eq(Service $component.service)) 'RECOVERY_SERVICE_ARRIVED'
+  $script:phase='SCM_CREATE'
   New-Service -Name $component.service -BinaryPathName (Command $component) -DisplayName $component.display -StartupType Manual -ErrorAction Stop|Out-Null
   $script:created.Add($component)
+  $script:phase='SCM_READBACK'
   $s=Service $component.service
   Need ($s.PathName-ceq(Command $component)-and$s.StartName-eq'LocalSystem'-and$s.State-eq'Stopped'-and$s.StartMode-eq'Manual') 'RECOVERY_REGISTRATION_READBACK'
  }
- AssertTree;AssertState
+ $script:componentId='-';$script:phase='POSTCOMMIT_TREE';AssertTree
+ $script:phase='POSTCOMMIT_STATE';AssertState
+ $script:phase='RECEIPT'
  Receipt 'completed' 0 'Exact retained component registrations restored; all recovered services remain stopped pending activation and recovery checks.' $false
  exit 0
 }catch{
+ $script:diagnostic=RecoveryDiagnostic $_
  $code=[string]$_.Exception.Message
  if($code-notmatch'^RECOVERY_[A-Z0-9_]+$'){$code='RECOVERY_EXECUTION_FAILED'}
  $rollback=$true

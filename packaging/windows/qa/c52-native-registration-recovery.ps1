@@ -4,7 +4,7 @@ $ExpectedCore='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $composition=Get-Content (Join-Path $ExactDir 'COMPOSITION-QA.json') -Raw|ConvertFrom-Json
-if($composition.source-cne'd1e30c20e4c0c171d3dec0254ca8043b0affd269' -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or !$composition.core_unchanged -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
+if($composition.source-cne$env:GITHUB_SHA -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or !$composition.core_unchanged -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
 $ExpectedExe=$composition.installer_sha256
 if($ExpectedExe-notmatch'^[a-f0-9]{64}$'){throw 'EXACT_C52_EXE_PIN'}
 $ErrorActionPreference='Stop'
