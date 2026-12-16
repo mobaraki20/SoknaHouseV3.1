@@ -1899,3 +1899,32 @@ jobs:
           name: SOKNA-C52-WINDOWS-1132-REBIND-QA-NOT-INSTALL
           path: ${{ runner.temp }}/c52-1132/
           if-no-files-found: error
+
+
+  c52-native-registration-recovery:
+    name: Positive real packed UI Host SCM registration recovery on retained exact component trees
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c52-native-rebind]')
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49768713063
+          name: SOKNA-C52-WINDOWS-1132-REBIND-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1132
+      - run: python -m pip install pywinauto
+      - name: Native actual UI and elevated recovery Host, exact positive and fail-closed paths
+        shell: pwsh
+        run: ./packaging/windows/qa/c52-native-registration-recovery.ps1 -ExactDir (Resolve-Path exact1132).Path
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-C52-NATIVE-REGISTRATION-RECOVERY-PROOF
+          path: ${{ runner.temp }}/c52-native-rebind-proof/
+          if-no-files-found: warn

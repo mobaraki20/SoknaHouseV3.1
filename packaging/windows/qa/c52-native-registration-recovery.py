@@ -1,0 +1,101 @@
+"""C52 native real packed UI/Host rebind. Synthetic retained data only."""
+import os,sys,time,json,hashlib,subprocess,sqlite3
+from pathlib import Path
+from pywinauto import Desktop
+assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+root=Path(os.environ['C52_FIXTURE_INSTALL']).resolve()
+data=Path(os.environ['C52_FIXTURE_DATA']).resolve()
+assert root==Path(os.environ['ProgramFiles'])/'SOKNA Windows Services' and data==Path(os.environ['ProgramData'])/'SOKNA'
+out=Path(os.environ['RUNNER_TEMP'])/'c52-native-rebind-proof';out.mkdir()
+def sha(p):
+ with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def ps(script):
+ return subprocess.check_output(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],text=True).strip()
+def services():
+ s=ps("ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaPrintAgent6') } | Select-Object Name,State,PathName,StartName,StartMode)")
+ return {x['Name']:x for x in json.loads(s)}
+assert not services()
+manifest=json.loads((root/'payload-manifest.json').read_text(encoding='utf-8-sig'))
+assert manifest['package_version']=='1.1.32' and len(manifest['components'])==5
+assert next(r['sha256'] for r in manifest['files'] if r['path']=='setup-windows-components-core-v5.ps1')=='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
+files={}
+for p in (root/'Runtime',root/'PrintAgent',root/'Maintenance'):
+ for f in p.rglob('*'):
+  if f.is_file():files[f]=sha(f)
+assert len(files)==16
+for p in (data/'setup/windows-services-state.json',data/'runtime',data/'Maintenance/secrets',data/'print-worker'):
+ if p.is_file():files[p]=sha(p)
+ else:
+  for f in p.rglob('*'):
+   if f.is_file():files[f]=sha(f)
+def unchanged():
+ assert all(p.exists() and sha(p)==h for p,h in files.items()),'RETAINED_FILE_DRIFT'
+ with sqlite3.connect(data/'print-worker/queue.db') as c:
+  assert c.execute('PRAGMA quick_check').fetchone()==('ok',)
+  assert c.execute('select * from local_jobs').fetchall()==[(991,'Reserved','synthetic-retained-receipt')]
+desk=Desktop(backend='win32')
+logs=data/'Installer/logs'
+dash=desk.window(title='سکنا | مدیریت سرویس‌های ویندوز')
+proc=subprocess.Popen([str(root/'SoknaSetupUi.exe')])
+dash.wait('exists ready',timeout=120)
+button=dash.child_window(title='بازیابی ثبت سرویس‌ها')
+def execute(expect_success,name):
+ before=set(logs.glob('*/install-result.json'))
+ button.wait('exists visible enabled',timeout=90)
+ button.wrapper_object().post_message(0x00F5)
+ plan=desk.window(title='بازیابی ثبت سرویس‌ها')
+ plan.wait('exists ready',timeout=60)
+ plan.child_window(title='اجرای برنامه').wait('exists visible enabled',timeout=30)
+ plan.child_window(title='اجرای برنامه').wrapper_object().post_message(0x00F5)
+ success=desk.window(title='نتیجه عملیات');failure=desk.window(title='عملیات کامل نشد')
+ until=time.monotonic()+240
+ while time.monotonic()<until:
+  if success.exists(timeout=1) and success.is_visible():break
+  if failure.exists(timeout=1) and failure.is_visible():break
+  time.sleep(1)
+ resultpaths=set(logs.glob('*/install-result.json'))-before
+ assert resultpaths,'RECEIPT_MISSING'
+ p=max(resultpaths,key=lambda f:f.stat().st_mtime)
+ rec=json.loads(p.read_text(encoding='utf-8-sig'))
+ # Store only sanitized result; no raw credential or pairing files.
+ (out/(name+'.json')).write_text(json.dumps(rec,ensure_ascii=False,indent=2),encoding='utf-8')
+ print(name,rec.get('status'),rec.get('summary'),flush=True)
+ assert (rec.get('status')=='completed' and rec.get('exit_code')==0)==expect_success,'UNEXPECTED_RECOVERY_OUTCOME'
+ dlg=success if expect_success else failure
+ assert dlg.exists(timeout=1) and dlg.is_visible(),'RESULT_DIALOG_MISSING'
+ dlg.child_window(title='بستن').wrapper_object().post_message(0x00F5)
+ dlg.wait_not('exists visible',timeout=20)
+ unchanged()
+ return rec
+# New recovery gate: an unexpected extra file cannot authorize SCM mutation.
+extra=root/'PrintAgent/Worker/c52-unqualified-extra.dat'
+extra.write_bytes(b'not an accepted component file')
+r=execute(False,'unrecognized_tree_refusal')
+assert r.get('summary')=='RECOVERY_UNRECOGNIZED_FILE' and not services()
+extra.unlink()
+r=execute(True,'all_missing_positive')
+assert r['registration_only'] and not r['service_activation_performed'] and not r['binary_replacement'] and not r['state_replacement']
+actions={x['component_id']:x['action'] for x in r['components']}
+assert actions=={'runtime':'REBIND','print-agent':'REBIND','maintenance':'REBIND','maintenance-update-engine':'KEEP','maintenance-recovery-console':'KEEP'}
+srv=services()
+assert set(srv)=={'SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'}
+expected={'SoknaRuntime':'"'+str(root/'Runtime/SoknaRuntimeService.exe')+'" --config "'+str(data/'runtime/runtime-config.json')+'"','SoknaPrintWorker':'"'+str(root/'PrintAgent/Service/Sokna.PrintAgent.Service.exe')+'"','SoknaMaintenanceSupervisor':'"'+str(root/'Maintenance/App/SoknaMaintenanceSupervisor.exe')+'"'}
+# Windows canonicalizes separators; compare actual commands, not path substrings.
+for n,s in srv.items():
+ assert s['PathName'].casefold()==expected[n].casefold() and s['StartName']=='LocalSystem' and s['State']=='Stopped' and s['StartMode']=='Manual'
+# Actual partial loss on the disposable fixture, no real customer services.
+subprocess.run(['sc.exe','delete','SoknaPrintWorker'],check=True,capture_output=True)
+for _ in range(50):
+ if 'SoknaPrintWorker' not in services():break
+ time.sleep(.2)
+assert 'SoknaPrintWorker' not in services()
+dash.child_window(title='تازه‌سازی').wait('exists visible enabled',timeout=60)
+dash.child_window(title='تازه‌سازی').wrapper_object().post_message(0x00F5)
+r=execute(True,'one_missing_positive')
+assert {x['component_id']:x['action'] for x in r['components']}=={'runtime':'KEEP','print-agent':'REBIND','maintenance':'KEEP','maintenance-update-engine':'KEEP','maintenance-recovery-console':'KEEP'}
+assert services()==srv,'PARTIAL_RECOVERY_CHANGED_EXISTING_REGISTRATIONS'
+unchanged()
+# This readback is not a full Windows restore or paired activation.
+rec=dict(status='PASS_C52_EXACT_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY',installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),unrecognized_tree_refused=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
+(out/'receipt.json').write_text(json.dumps(rec,indent=2),encoding='utf-8')
+print(rec['status'],flush=True)
