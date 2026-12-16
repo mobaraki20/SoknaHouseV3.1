@@ -246,13 +246,26 @@ atexit.register(lambda:server.terminate() if server.poll() is None else None)
 pub=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 def public_api(action,body=None):
  url='http://127.0.0.1:18081/setup/api.php?action='+action
- with pub.open(urllib.request.Request(url,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'}),timeout=120) as resp:return json.load(resp)
+ try:
+  with pub.open(urllib.request.Request(url,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'}),timeout=120) as resp:return json.load(resp)
+ except urllib.error.HTTPError as ex:
+  try:
+   err=json.load(ex)
+   code=err.get('code','unknown')
+   if not isinstance(code,str) or not code.replace('_','').isalnum():code='unknown'
+   checks=err.get('details',{}).get('checks',[])
+   print('PUBLIC_API_REFUSAL',action,ex.code,code,[(c.get('id'),c.get('ok')) for c in checks if isinstance(c,dict)],flush=True)
+  except (ValueError,TypeError,AttributeError):print('PUBLIC_API_REFUSAL',action,ex.code,'unstructured',flush=True)
+  raise RuntimeError('PUBLIC_API_'+action+'_REFUSED') from None
 for i in range(60):
  try:pubstatus=public_api('status');break
  except OSError:time.sleep(.5)
 else:raise RuntimeError('KD_HTTP_NOT_READY')
 assert pubstatus['success'] and not pubstatus['setup']['installed'],'KD_NOT_FRESH'
-setup=dict(csrf=pubstatus['csrf'],storage_dir=str(storage),db=dict(host='127.0.0.1',port='3306',name='sokna_c51_public',user='root',password=password,**{'pass':password}),create_database=True,routing_probe_ok=True,owner_password='DisposableC51Owner-123',emergency_password='DisposableC51Emergency-123')
+pre=public_api('preflight',dict(csrf=pubstatus['csrf'],storage_dir=storage.resolve().as_posix()))['preflight']
+print('PUBLIC_PREFLIGHT',[(c['id'],c['ok']) for c in pre['checks']],flush=True)
+assert pre['ok'],'PUBLIC_PREFLIGHT_REFUSED'
+setup=dict(csrf=pubstatus['csrf'],storage_dir=storage.resolve().as_posix(),db=dict(host='127.0.0.1',port='3306',name='sokna_c51_public',user='root',password=password,**{'pass':password}),create_database=True,routing_probe_ok=True,owner_password='DisposableC51Owner-123',emergency_password='DisposableC51Emergency-123')
 pr=public_api('install',setup)
 assert pr['success'] and pr['installed'] and not pr['paired']
 def local_call(mode,stdin=None):
