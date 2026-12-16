@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1928,3 +1928,40 @@ jobs:
           name: SOKNA-C52-NATIVE-REGISTRATION-RECOVERY-PROOF
           path: ${{ runner.temp }}/c52-native-rebind-proof/
           if-no-files-found: warn
+
+
+  c52-linux-pair-host:
+    name: Check existing hosted Windows ability to run isolated Linux Public alongside native Windows
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c52-linux-pair-host]')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    timeout-minutes: 5
+    steps:
+      - name: Read existing OS capabilities only (no install, reboot, tunnel or external endpoint)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=Join-Path $env:RUNNER_TEMP 'c52-linux-pair-capability.json'
+          $f=@{}
+          foreach($n in @('Microsoft-Windows-Subsystem-Linux','VirtualMachinePlatform')){
+            try{$f[$n]=[string](Get-WindowsOptionalFeature -Online -FeatureName $n -ErrorAction Stop).State}catch{$f[$n]='unavailable'}
+          }
+          $w=Get-Command wsl.exe -ErrorAction SilentlyContinue
+          $listExit=$null;$listCount=$null;$statusExit=$null
+          if($w){
+            $lines=@(& wsl.exe --list --quiet 2>&1);$listExit=$LASTEXITCODE
+            if($listExit-eq0){$listCount=@($lines|ForEach-Object{([string]$_).Replace([string][char]0,'').Trim()}|Where-Object{$_}).Count}
+            $null=& wsl.exe --status 2>&1;$statusExit=$LASTEXITCODE
+          }
+          $cpu=@(Get-CimInstance Win32_Processor|Select-Object VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions,VMMonitorModeExtensions)
+          $r=[ordered]@{runner='${{ matrix.os }}';features=$f;wsl_executable_present=[bool]$w;wsl_list_exit=$listExit;existing_distributions=$listCount;wsl_status_exit=$statusExit;cpu=$cpu;installed_or_enabled_anything=$false;paired_test_run=$false}
+          $r|ConvertTo-Json -Depth 6|Set-Content $out -Encoding utf8
+          $r|ConvertTo-Json -Depth 6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-C52-LINUX-PAIR-CAPABILITY-${{ matrix.os }}
+          path: ${{ runner.temp }}/c52-linux-pair-capability.json
+          if-no-files-found: error
