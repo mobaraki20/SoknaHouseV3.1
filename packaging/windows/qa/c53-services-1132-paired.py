@@ -342,7 +342,7 @@ runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
 kept={str(p):sha(p) for p in (runtime,recovery)}
 before=set(logs.glob('*/install-result.json'))
 proc=subprocess.Popen([str(shell1130)])
-wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.32.*,class_name='TWizardForm')
+wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.32.*$',class_name='TWizardForm')
 wizard.wait('exists visible enabled',timeout=90)
 for i in range(12):
  if dash.exists(timeout=1):break
@@ -416,72 +416,3 @@ newer_heartbeat(heartbeat_before)
 assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
 (evidence/'existing-services-1132-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1132',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
 print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1132 HN3 KD LINUX',flush=True)
-,class_name='TWizardForm')
-wizard.wait('exists visible enabled',timeout=90)
-for i in range(12):
- if dash.exists(timeout=1):break
- if not wizard.exists(timeout=1):break
- w=wizard.wrapper_object()
- buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
- actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
- assert len(actions)==1,'1130_INNO_ACTION_NOT_UNIQUE'
- btn=actions[0];caption=btn.window_text().replace('&','').strip()
- btn.click()
- if caption=='Finish':break
- if caption=='Install':wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
- else:time.sleep(1)
-dash.wait('exists ready',timeout=180)
-deadline=time.monotonic()+60
-ready=False
-while time.monotonic()<deadline:
- w=dash.wrapper_object()
- labels=[c.window_text() for c in w.descendants() if c.is_visible()]
- blocked='ادامه نصب ایمن نیست' in labels
- ready='برنامه تغییرات آماده است' in labels
- modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
- if blocked or ready or modal:break
- time.sleep(.5)
-print('EXISTING_PLAN',blocked,ready,modal,flush=True)
-assert ready and not blocked and not modal,'1130_EXISTING_PLAN_NOT_READY'
-button=dash.child_window(title='اجرای به‌روزرسانی')
-button.wait('exists visible enabled',timeout=90)
-button.wrapper_object().post_message(0x00F5)
-plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
-plan.wait('exists ready',timeout=60)
-proceed=plan.child_window(title='اجرای برنامه')
-proceed.wait('exists visible enabled',timeout=30)
-proceed.wrapper_object().post_message(0x00F5)
-deadline=time.monotonic()+600
-while time.monotonic()<deadline:
- if result.exists(timeout=1) and result.is_visible():break
- if failure.exists(timeout=1) and failure.is_visible():break
- time.sleep(1)
-rows=set(logs.glob('*/install-result.json'))-before
-assert rows,'1130_EXISTING_RECEIPT_MISSING'
-receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
-actions={x['component_id']:x['action'] for x in receipt['components']}
-print('EXISTING_ACTIONS',json.dumps(actions),receipt.get('status'),receipt.get('exit_code'),flush=True)
-assert receipt['status']=='completed' and receipt['exit_code']==0,'1130_EXISTING_LIFECYCLE_FAILED'
-assert all(actions.get(x)=='KEEP' for x in ('runtime','print-agent','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
-assert actions.get('maintenance')=='UPDATE' and actions.get('maintenance-update-engine')=='UPDATE','PAIR_NOT_UPDATED'
-assert all(sha(Path(p))==h for p,h in kept.items()),'KEPT_BINARY_DRIFT'
-assert sha(sup)=='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SUPERVISOR_PIN'
-assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04','ENGINE_PIN'
-assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
-assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
-assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
-if old_identity is not None:
- assert identity.exists(),'IDENTITY_LOST'
- now_identity=json.loads(identity.read_text(encoding='utf-8-sig'))
- assert now_identity.get('local')==old_identity.get('local'),'LOCAL_IDENTITY_DRIFT'
-with session.open(origin+'/login.php',timeout=30) as resp:
- assert resp.status==200 and resp.headers['X-Sokna-Build']==exact_version
-current=json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Select-Object Name,State,PathName | ConvertTo-Json -Compress"))
-state={x['Name']:x['State'] for x in current}
-assert state.get('SoknaMaintenanceSupervisor')=='Running' and state.get('SoknaPrintWorker')=='Running' and state.get('SoknaRuntime')=='Running'
-assert all(sha(Path(p))==h for p,h in preserved.items()),'PAIRING_CONFIG_KEY_MEDIA_DRIFT'
-assert local_call('status')==paired_before,'PAIRING_ASSOCIATION_DRIFT'
-newer_heartbeat(heartbeat_before)
-assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
-(evidence/'existing-services-1132-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1132',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
-print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1130',flush=True)
