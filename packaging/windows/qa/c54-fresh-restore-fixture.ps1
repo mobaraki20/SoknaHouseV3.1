@@ -227,14 +227,15 @@ try {
  }
  $null=WaitFor {Button 'شروع'} 120 'UI_INITIAL_ANALYSIS_NOT_READY'
  Set-Content "$proof/ui-phase.txt" 'INITIAL_ANALYSIS_READY'
- $edits=@(Elements $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)|Where-Object {!$_.Current.IsPassword -and !$_.Current.IsOffscreen})
- $pathEdit=$null
- foreach($e in $edits){
-  $pattern=$null
-  if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$pattern) -and !$pattern.Current.IsReadOnly -and $pattern.Current.Value-match'^[A-Za-z]:\\'){ $pathEdit=$pattern;break }
- }
- Need ($null-ne$pathEdit) 'UI_ROOT_EDIT_MISSING'
- $pathEdit.SetValue($root)
+ # UI analysis may temporarily disable the root editor after start is visible.
+ $null=WaitFor {
+  foreach($e in @(Elements $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)|Where-Object {!$_.Current.IsPassword -and !$_.Current.IsOffscreen -and $_.Current.IsEnabled})){
+   $pattern=$null
+   if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$pattern) -and !$pattern.Current.IsReadOnly -and $pattern.Current.Value-match'^[A-Za-z]:\\'){
+    try{$pattern.SetValue($root);if($pattern.Current.Value -eq $root){return $true}}catch{if($_.Exception.ToString() -notmatch 'ElementNotEnabled|nonenabled|ElementNotAvailable'){throw}}
+   }
+  }
+ } 120 'UI_ROOT_EDIT_NOT_READY'
  Set-Content "$proof/ui-phase.txt" 'ROOT_SELECTED'
  Click 'بررسی وضعیت'
  $null=WaitFor {Button 'شروع'} 120 'UI_NEW_ROOT_NOT_ADMITTED'
