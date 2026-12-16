@@ -104,7 +104,7 @@ internal static class ProgramV4
         if (p.format != "sokna-windows-install-plan-v3" || p.schema_version != 3) throw new HostPlanException("نسخه برنامه نصب پشتیبانی نمی‌شود.");
         if (!Regex.IsMatch(p.transaction_id, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$")) throw new HostPlanException("شناسه transaction معتبر نیست.");
         if (!Regex.IsMatch(p.correlation_id, "^corr-[a-f0-9]{32}$") || !Regex.IsMatch(p.setup_session_id, "^ui-[a-f0-9]{32}$")) throw new HostPlanException("شناسه correlation/session معتبر نیست.");
-        p.mode = p.mode.Trim().ToLowerInvariant(); if (p.mode is not ("install" or "repair" or "uninstall")) throw new HostPlanException("حالت lifecycle معتبر نیست.");
+        p.mode = p.mode.Trim().ToLowerInvariant(); if (p.mode is not ("install" or "repair" or "uninstall" or "rebind")) throw new HostPlanException("حالت lifecycle معتبر نیست.");
         p.shell_root = Absolute(p.shell_root, "ShellRoot"); p.install_root = Absolute(p.install_root, "InstallRoot"); p.data_root = Absolute(p.data_root, "DataRoot");
         if (!Regex.IsMatch(p.package_version, "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")) throw new HostPlanException("نسخه package معتبر نیست.");
         if (p.components.Count is < 3 or > 12) throw new HostPlanException("فهرست componentهای برنامه نصب معتبر نیست.");
@@ -114,11 +114,22 @@ internal static class ProgramV4
             var componentId = c.component_id ?? "";
             if (!Regex.IsMatch(componentId, "^[a-z][a-z0-9-]{1,63}$") || !ids.Add(componentId)) throw new HostPlanException("شناسه component تکراری یا نامعتبر است.");
             c.component_id = componentId;
-            if (c.action is not ("KEEP" or "INSTALL" or "UPDATE" or "REPAIR" or "BLOCKED" or "PENDINGRESTART" or "PENDING_RESTART" or "NOACTIONOPTIONAL" or "NO_ACTION_OPTIONAL")) throw new HostPlanException("اقدام component معتبر نیست: " + c.component_id);
+            if (c.action is not ("KEEP" or "INSTALL" or "UPDATE" or "REPAIR" or "BLOCKED" or "PENDINGRESTART" or "PENDING_RESTART" or "NOACTIONOPTIONAL" or "NO_ACTION_OPTIONAL" or "REBIND")) throw new HostPlanException("اقدام component معتبر نیست: " + c.component_id);
             if (c.action == "BLOCKED") throw new HostPlanException("برنامه شامل component مسدود است: " + c.component_id);
             if (!string.IsNullOrEmpty(c.target_sha256) && !Regex.IsMatch(c.target_sha256, "^[a-f0-9]{64}$")) throw new HostPlanException("هش هدف component معتبر نیست: " + c.component_id);
         }
         foreach (var required in new[] { "runtime", "print-agent", "maintenance", "maintenance-update-engine", "maintenance-recovery-console" }) if (!ids.Contains(required)) throw new HostPlanException("component ضروری در plan وجود ندارد: " + required);
+        if (p.mode == "rebind")
+        {
+            var ownedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SOKNA Windows Services");
+            var ownedData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
+            static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+            if (!Same(p.shell_root, ownedRoot) || !Same(p.install_root, ownedRoot) || !Same(p.data_root, ownedData) || !Same(AppContext.BaseDirectory, ownedRoot))
+                throw new HostPlanException("مسیر بازیابی با ریشه معتبر نصب یکسان نیست.");
+            if (p.components.Count != 5 || p.components.Any(x => x.action is not ("KEEP" or "REBIND")) || !p.components.Any(x => x.action == "REBIND"))
+                throw new HostPlanException("بازیابی ثبت فقط برای KEEP و REBIND مجاز است.");
+        }
+        else if (p.components.Any(x => x.action == "REBIND")) throw new HostPlanException("REBIND فقط در حالت بازیابی ثبت مجاز است.");
         return p;
     }
 
@@ -137,13 +148,13 @@ internal static class ProgramV4
             var hash = Hash(full); if (!string.Equals(hash, c.target_sha256, StringComparison.OrdinalIgnoreCase)) throw new HostPlanException("payload هدف بعد از ایجاد plan تغییر کرده است: " + c.component_id);
             if (!string.Equals(t.GetProperty("version").GetString(), c.target_version, StringComparison.Ordinal)) throw new HostPlanException("نسخه هدف component با manifest یکسان نیست: " + c.component_id);
         }
-        var script = Path.Combine(p.shell_root, "setup-windows-components-v4.ps1"); if (!File.Exists(script)) throw new HostPlanException("lifecycle engine جدید داخل بسته وجود ندارد.");
+        var script = Path.Combine(p.shell_root, p.mode == "rebind" ? "recover-retained-windows-services.ps1" : "setup-windows-components-v4.ps1"); if (!File.Exists(script)) throw new HostPlanException("lifecycle engine جدید داخل بسته وجود ندارد.");
     }
 
     private static int RunPowerShell(SetupPlanV3 p)
     {
         var copiedPlan = Path.Combine(systemDir, "update-plan.json");
-        var script = Path.Combine(p.shell_root, "setup-windows-components-v4.ps1");
+        var script = Path.Combine(p.shell_root, p.mode == "rebind" ? "recover-retained-windows-services.ps1" : "setup-windows-components-v4.ps1");
         var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
         Event("preflight_completed", "completed", new { component_count = p.components.Count });
         var psi = new ProcessStartInfo(powershell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = p.shell_root };

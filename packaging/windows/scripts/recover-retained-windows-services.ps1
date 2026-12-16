@@ -1,0 +1,192 @@
+param([Parameter(Mandatory=$true)][string]$PlanFile)
+# Registration-only recovery. No copy, overwrite, downgrade, secret rotation,
+# data mutation or service start. Full activation is a separate verified step.
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+function Need([bool]$ok,[string]$code){if(!$ok){throw $code}}
+function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Full([string]$p){[IO.Path]::GetFullPath($p).TrimEnd('\')}
+function Same([string]$a,[string]$b){(Full $a).Equals((Full $b),[StringComparison]::OrdinalIgnoreCase)}
+function ReadJson([string]$p){Get-Content -LiteralPath $p -Raw|ConvertFrom-Json}
+function Attr([string]$p){[IO.File]::GetAttributes($p)}
+function AssertLocalPath([string]$p){
+ $p=Full $p
+ Need ($p-match'^[A-Za-z]:\\' -and !$p.Substring(3).Contains(':')) 'RECOVERY_LOCAL_PATH_REQUIRED'
+ $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($p))
+ Need ($drive.DriveType-eq'Fixed' -and $drive.DriveFormat-eq'NTFS') 'RECOVERY_NTFS_REQUIRED'
+ for($q=$p;$q;){
+  Need (((Attr $q)-band[IO.FileAttributes]::ReparsePoint)-eq0) 'RECOVERY_REPARSE_REFUSED'
+  $parent=[IO.Path]::GetDirectoryName($q);if(!$parent-or$parent-eq$q){break};$q=$parent
+ }
+}
+$principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+Need ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) 'RECOVERY_ADMIN_REQUIRED'
+$trusted=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+$ancestors=@($trusted)+@('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+$write=[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
+$replace=[Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
+function AssertAcl([string]$p,[bool]$ancestor=$false){
+ $directory=((Attr $p)-band[IO.FileAttributes]::Directory)-ne0
+ $sections=[Security.AccessControl.AccessControlSections]'Owner,Group,Access'
+ $acl=if($directory){[IO.Directory]::GetAccessControl($p,$sections)}else{[IO.File]::GetAccessControl($p,$sections)}
+ $allow=if($ancestor){$ancestors}else{$trusted}
+ $mask=if($ancestor){$replace}else{$write}
+ Need ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-in$allow -and $acl.AreAccessRulesCanonical) 'RECOVERY_ACL_OWNER_UNQUALIFIED'
+ foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+  if($rule.AccessControlType-eq'Allow' -and $rule.IdentityReference.Value-notin$allow -and ($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0){
+   Need (($rule.FileSystemRights-band$mask)-eq0) 'RECOVERY_ACL_UNTRUSTED_WRITER'
+  }
+ }
+}
+function AssertProtected([string]$p){
+ AssertLocalPath $p;AssertAcl $p
+ for($q=[IO.Path]::GetDirectoryName((Full $p));$q;){
+  AssertAcl $q $true
+  $next=[IO.Path]::GetDirectoryName($q);if(!$next-or$next-eq$q){break};$q=$next
+ }
+}
+$plan=ReadJson $PlanFile
+$install=Full (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SOKNA Windows Services')
+$data=Full (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA')
+Need ($plan.format-eq'sokna-windows-install-plan-v3' -and [int]$plan.schema_version-eq3 -and $plan.mode-eq'rebind') 'RECOVERY_PLAN_FORMAT'
+Need ((Same $plan.install_root $install)-and(Same $plan.shell_root $install)-and(Same $plan.data_root $data)-and(Same $PSScriptRoot $install)) 'RECOVERY_OWNED_ROOT_REQUIRED'
+$tx=Split-Path -Parent (Full $PlanFile)
+Need ((Same $tx (Join-Path $data ('Installer\logs\'+$plan.transaction_id)))) 'RECOVERY_TRANSACTION_ROOT'
+$rows=@($plan.components)
+Need ($rows.Count-eq5 -and @($rows.component_id|Select-Object -Unique).Count-eq5 -and @($rows|Where-Object action -notin @('KEEP','REBIND')).Count-eq0) 'RECOVERY_PLAN_SCOPE'
+$result=Join-Path $tx 'install-result.json'
+$script:created=[Collections.Generic.List[object]]::new()
+$script:checked=@()
+function Receipt([string]$status,[int]$code,[string]$summary,[bool]$rollback){
+ [ordered]@{format='sokna-install-result-v1';transaction_id=$plan.transaction_id;correlation_id=$plan.correlation_id;completed_at_utc=[DateTime]::UtcNow.ToString('o');status=$status;exit_code=$code;summary=$summary;failed_component='-';failed_phase=$(if($code){'Registration recovery'}else{'-'});rollback_complete=$rollback;reboot_required=$false;components=$script:checked;registration_only=$true;service_activation_performed=$false;binary_replacement=$false;state_replacement=$false;field_accepted=$false}|ConvertTo-Json -Depth 10|Set-Content -LiteralPath $result -Encoding UTF8
+}
+# Exact accepted C51 component bytes; the recovered files cannot authorize
+# themselves through a copied manifest or a caller-provided version label.
+$pins=[ordered]@{
+ 'Runtime/SoknaRuntimeService.exe'='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
+ 'Maintenance/App/aspnetcorev2_inprocess.dll'='ee34b6502773db17be67b7e30e3692723b811bdcef8c0b357031a7c3392f458a'
+ 'Maintenance/App/SoknaMaintenanceSupervisor.exe'='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'
+ 'Maintenance/App/SoknaMaintenanceSupervisor.staticwebassets.endpoints.json'='c1686417e8d5c31bba969f12b6f3d2b35e6609adb5ca42f212261a3a02771aac'
+ 'Maintenance/App/SoknaMaintenanceUpdateEngine.exe'='e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04'
+ 'Maintenance/App/web.config'='36250b9d006f6374eb1d0993211bb54603b6d38a14ea0437f10705bc86f24d75'
+ 'Maintenance/Recovery/SoknaMaintenanceRecoveryConsole.exe'='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
+ 'PrintAgent/component-manifest.json'='18e6c8c3d9127885f0c40348eccdac644fc7da44d3fb6293762f3926258faf4c'
+ 'PrintAgent/Service/e_sqlite3.dll'='b7385d722c83fb52142a00477a726723745916d22a555711ee89834c1111fb2e'
+ 'PrintAgent/Service/packages.lock.json'='c79f29ff36fca1b1597fc64df6fd3796b71b69d96a9b5f91f8cc453a57955894'
+ 'PrintAgent/Service/Sokna.PrintAgent.Service.exe'='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995'
+ 'PrintAgent/Worker/e_sqlite3.dll'='b7385d722c83fb52142a00477a726723745916d22a555711ee89834c1111fb2e'
+ 'PrintAgent/Worker/Fonts/OFL.txt'='e6f4ce7b6c830d5a25a4f8ac777c267cd7d3c180bc2a7150ca57cbb9b280c4b7'
+ 'PrintAgent/Worker/Fonts/Vazirmatn-Bold.ttf'='f635fdbea28f265de395ba83b4b1570dcf2f58d13c65469e61903b1c2d2ae723'
+ 'PrintAgent/Worker/Fonts/Vazirmatn-Regular.ttf'='b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56'
+ 'PrintAgent/Worker/Sokna.PrintAgent.Worker.exe'='6363bd24aeee396efeda150954e17f496024451e256bfa850002386dc1e7c419'
+}
+$cfg=Join-Path $data 'runtime\runtime-config.json'
+$components=@(
+ @{id='runtime';relative='Runtime/SoknaRuntimeService.exe';version='1.0.7';service='SoknaRuntime';display='SOKNA Runtime'}
+ @{id='print-agent';relative='PrintAgent/Service/Sokna.PrintAgent.Service.exe';version='6.2.13';service='SoknaPrintWorker';display='SOKNA Print Worker'}
+ @{id='maintenance';relative='Maintenance/App/SoknaMaintenanceSupervisor.exe';version='0.3.31';service='SoknaMaintenanceSupervisor';display='SOKNA Maintenance Supervisor'}
+ @{id='maintenance-update-engine';relative='Maintenance/App/SoknaMaintenanceUpdateEngine.exe';version='0.3.31';service='';display=''}
+ @{id='maintenance-recovery-console';relative='Maintenance/Recovery/SoknaMaintenanceRecoveryConsole.exe';version='0.1.7';service='';display=''}
+)
+function Command($component){
+ $exe=Join-Path $install ($component.relative.Replace('/','\'))
+ $cmd='"'+$exe+'"'
+ if($component.id-eq'runtime'){$cmd+=' --config "'+$cfg+'"'}
+ return $cmd
+}
+function Service([string]$name){Get-CimInstance Win32_Service -Filter ("Name='"+$name+"'") -ErrorAction Stop}
+function AssertTree {
+ AssertProtected $install
+ $seen=@{}
+ foreach($top in @('Runtime','PrintAgent','Maintenance\App','Maintenance\Recovery')){
+  $stack=[Collections.Generic.Stack[string]]::new();$stack.Push((Join-Path $install $top))
+  while($stack.Count){
+   $p=$stack.Pop();Need (((Attr $p)-band[IO.FileAttributes]::ReparsePoint)-eq0) 'RECOVERY_COMPONENT_REPARSE'
+   AssertAcl $p
+   if((Attr $p)-band[IO.FileAttributes]::Directory){foreach($child in [IO.Directory]::EnumerateFileSystemEntries($p)){$stack.Push($child)};continue}
+   $rel=$p.Substring($install.Length+1).Replace('\','/')
+   Need ($pins.Contains($rel)-and!$seen.ContainsKey($rel)) 'RECOVERY_UNRECOGNIZED_FILE'
+   Need ((Sha $p)-ceq$pins[$rel]) 'RECOVERY_COMPONENT_HASH_MISMATCH'
+   $seen[$rel]=$true
+  }
+ }
+ Need ($seen.Count-eq$pins.Count) 'RECOVERY_COMPONENT_TREE_INCOMPLETE'
+}
+$statePath=Join-Path $data 'setup\windows-services-state.json'
+$stateFiles=@{}
+function AssertState {
+ AssertProtected $statePath
+ $s=ReadJson $statePath
+ Need ($s.format-in@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2') -and $s.package_owner-eq'windows-services-packaging' -and $s.package_version-in@('1.1.30','1.1.31','1.1.32') -and (Same $s.install_root $install) -and(Same $s.data_root $data)) 'RECOVERY_RETAINED_STATE_IDENTITY'
+ $check=@($statePath)
+ if([bool]$s.paired){
+  $check+=@($cfg,(Join-Path $data 'runtime\runtime-token.private'),(Join-Path $data 'runtime\local-token.private'),(Join-Path $data 'print-worker\config.json'),(Join-Path $data 'print-worker\secret.dat'),(Join-Path $data 'print-worker\queue.db'))
+  $runtime=ReadJson $cfg
+  $url=$null
+  Need ([Uri]::TryCreate([string]$runtime.localBaseUrl,[UriKind]::Absolute,[ref]$url)-and$url.IsLoopback-and$url.AbsolutePath-eq'/'-and$url.Scheme-in@('http','https')-and!$url.UserInfo-and!$url.Query-and!$url.Fragment) 'RECOVERY_RUNTIME_ORIGIN'
+  Need ((Same $runtime.runtimeTokenFile (Join-Path $data 'runtime\runtime-token.private'))-and(Same $runtime.localTokenFile (Join-Path $data 'runtime\local-token.private'))-and(Same $runtime.dataRoot (Join-Path $data 'runtime\state'))-and$runtime.printAgentServiceName-eq'SoknaPrintWorker') 'RECOVERY_RUNTIME_PATH_IDENTITY'
+ }
+ foreach($p in $check){AssertProtected $p;$hash=Sha $p;if($stateFiles.ContainsKey($p)){Need ($stateFiles[$p]-ceq$hash) 'RECOVERY_STATE_CHANGED'}else{$stateFiles[$p]=$hash}}
+ # Reject conflicting machine-level data-root overrides; missing registry is
+ # fine because the accepted Print Agent defaults to this same owned path.
+ foreach($k in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){
+  if(Test-Path -LiteralPath $k){$v=(Get-Item -LiteralPath $k).GetValue('DataRoot');if($v){Need (Same ([string]$v) (Join-Path $data 'print-worker')) 'RECOVERY_PRINT_DATA_ROOT_CONFLICT'}}
+ }
+ foreach($n in @('SOKNA_PRINT_WORKER_DATA_ROOT','SOKNA_PRINT_AGENT_DATA_ROOT')){
+  $v=[Environment]::GetEnvironmentVariable($n,'Machine');if($v){Need (Same $v (Join-Path $data 'print-worker')) 'RECOVERY_PRINT_DATA_ROOT_CONFLICT'}
+ }
+}
+$mutex=[Threading.Mutex]::new($false,'Global\SOKNA.WindowsServices.RegistrationRecovery')
+$locked=$false
+try {
+ $locked=$mutex.WaitOne(0);Need $locked 'RECOVERY_ALREADY_RUNNING'
+ AssertTree;AssertState
+ Need ($null-eq(Service 'SoknaPrintAgent6')) 'RECOVERY_LEGACY_SERVICE_PRESENT'
+ $missing=@()
+ foreach($component in $components){
+  $row=@($rows|Where-Object component_id -eq $component.id);Need ($row.Count-eq1) 'RECOVERY_PLAN_COMPONENTS'
+  $exe=Join-Path $install ($component.relative.Replace('/','\'))
+  Need (([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion)-ceq($component.version+'.0') -and $row[0].installed_sha256-ceq$pins[$component.relative] -and $row[0].target_sha256-ceq$pins[$component.relative] -and $row[0].current_version-ceq$component.version -and $row[0].target_version-ceq$component.version) 'RECOVERY_EXACT_VERSION_OR_PLAN_DRIFT'
+  $action='KEEP'
+  if($component.service){
+   $s=Service $component.service
+   $reg='HKLM:\SYSTEM\CurrentControlSet\Services\'+$component.service
+   if($null-eq$s){Need (!(Test-Path -LiteralPath $reg)) 'RECOVERY_SCM_REGISTRY_CONFLICT';$action='REBIND';$missing+=@($component)}
+   else{Need ($s.PathName-ceq(Command $component)-and$s.StartName-eq'LocalSystem'-and$s.State-eq'Stopped') 'RECOVERY_EXISTING_SERVICE_NOT_QUIESCENT_OR_FOREIGN'}
+  }
+  Need ($row[0].action-ceq$action) 'RECOVERY_SCM_PLAN_CHANGED'
+  $script:checked+=@([ordered]@{component_id=$component.id;action=$action;current_version=$component.version;target_version=$component.version;before_sha256=$pins[$component.relative];target_sha256=$pins[$component.relative]})
+ }
+ Need ($missing.Count-gt0) 'RECOVERY_NO_MISSING_REGISTRATION'
+ # No in-flight owned process, even if a service registration was lost.
+ $owned=@(Get-CimInstance Win32_Process -ErrorAction Stop|Where-Object{$_.ExecutablePath -and ([string]$_.ExecutablePath).StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase) -and ([string]$_.ExecutablePath).Substring($install.Length+1) -match '^(Runtime|PrintAgent|Maintenance)\\'})
+ Need ($owned.Count-eq0) 'RECOVERY_OWNED_PROCESS_RUNNING'
+ AssertTree;AssertState
+ foreach($component in $missing){
+  Need ($null-eq(Service $component.service)) 'RECOVERY_SERVICE_ARRIVED'
+  New-Service -Name $component.service -BinaryPathName (Command $component) -DisplayName $component.display -StartupType Manual -ErrorAction Stop|Out-Null
+  $script:created.Add($component)
+  $s=Service $component.service
+  Need ($s.PathName-ceq(Command $component)-and$s.StartName-eq'LocalSystem'-and$s.State-eq'Stopped'-and$s.StartMode-eq'Manual') 'RECOVERY_REGISTRATION_READBACK'
+ }
+ AssertTree;AssertState
+ Receipt 'completed' 0 'Exact retained component registrations restored; all recovered services remain stopped pending activation and recovery checks.' $false
+ exit 0
+}catch{
+ $code=[string]$_.Exception.Message
+ if($code-notmatch'^RECOVERY_[A-Z0-9_]+$'){$code='RECOVERY_EXECUTION_FAILED'}
+ $rollback=$true
+ for($i=$script:created.Count-1;$i-ge0;$i--){
+  $component=$script:created[$i]
+  try{
+   $s=Service $component.service
+   Need ($null-ne$s-and$s.PathName-ceq(Command $component)-and$s.State-eq'Stopped') 'RECOVERY_ROLLBACK_OWNERSHIP'
+   & "$env:SystemRoot\System32\sc.exe" delete $component.service|Out-Null
+   Need ($LASTEXITCODE-eq0) 'RECOVERY_ROLLBACK_DELETE'
+   for($k=0;$k-lt50-and$null-ne(Service $component.service);$k++){Start-Sleep -Milliseconds 100}
+   Need ($null-eq(Service $component.service)) 'RECOVERY_ROLLBACK_READBACK'
+  }catch{$rollback=$false}
+ }
+ Receipt 'failed' 2 $code $rollback
+ Write-Error $code;exit 2
+}finally{if($locked){$mutex.ReleaseMutex()};$mutex.Dispose()}

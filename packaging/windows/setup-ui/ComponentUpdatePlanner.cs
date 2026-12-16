@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Sokna.SetupUi;
 
-internal enum ComponentAction { Keep, Install, Update, Repair, Blocked, PendingRestart, NoActionOptional }
+internal enum ComponentAction { Keep, Install, Update, Repair, Blocked, PendingRestart, NoActionOptional, Rebind }
 internal enum ComponentHealth { Healthy, Starting, Degraded, Failed, Stopped, Unknown }
 
 internal sealed record ComponentPlanRow(
@@ -38,7 +38,7 @@ internal sealed record ComponentPlanSnapshot(
     IReadOnlyList<ComponentPlanRow> Rows)
 {
     internal bool IsBlocked => Rows.Any(x => x.Action == ComponentAction.Blocked);
-    internal bool HasMutation => Rows.Any(x => x.Action is ComponentAction.Install or ComponentAction.Update or ComponentAction.Repair);
+    internal bool HasMutation => Rows.Any(x => x.Action is ComponentAction.Install or ComponentAction.Update or ComponentAction.Repair or ComponentAction.Rebind);
     internal IReadOnlyList<ComponentPlanRow> PrimaryRows => Rows.Where(x => x.Primary).ToArray();
 }
 
@@ -95,6 +95,26 @@ internal static class ComponentUpdatePlanner
         }
         PromoteDependentActions(rows);
         return new ComponentPlanSnapshot(packageVersion, DateTimeOffset.UtcNow, rows);
+    }
+
+    // A separate registration-only plan. No normal INSTALL or REPAIR row is
+    // converted into authority to copy files. The elevated recovery engine
+    // independently verifies the full retained trees, state and ACLs.
+    internal static ComponentPlanSnapshot BuildRegistrationRecovery(string shellRoot, string installRoot, string dataRoot)
+    {
+        var p = Build(shellRoot, installRoot, dataRoot, false);
+        var rows = p.Rows.Select(r =>
+        {
+            if (r.InstalledSha256.Length != 64 || !string.Equals(r.InstalledSha256, r.TargetSha256, StringComparison.OrdinalIgnoreCase) ||
+                !TryParseComparableVersion(r.CurrentVersion, out _) || CompareVersions(r.CurrentVersion, r.TargetVersion) != 0)
+                return r with { Action = ComponentAction.Blocked, ActionText = "مسدود", UpdateState = "rebind_exact_identity_required", Reason = "هویت دقیق فایل باقی‌مانده با بسته معتبر برابر نیست." };
+            if (r.Action == ComponentAction.Blocked && r.UpdateState == "retained_binary_requires_recovery" && r.ServiceName.Length > 0)
+                return r with { Action = ComponentAction.Rebind, ActionText = "بازثبت (بدون اجرا)", UpdateState = "registration_recovery_only", Reason = "فقط ثبت SCM؛ فایل، داده و نسخه دست‌نخورده، سرویس متوقف تا احراز سلامت." };
+            if (r.Action == ComponentAction.Keep && r.RegistrationHealthy)
+                return r;
+            return r with { Action = ComponentAction.Blocked, ActionText = "مسدود", UpdateState = "rebind_unsafe_state", Reason = "بازیابی ثبت برای این وضعیت مجاز نیست." };
+        }).ToArray();
+        return p with { Rows = rows };
     }
 
     private static bool IsPristineRecoveryProvision(string shellRoot, string installRoot, string dataRoot, IReadOnlyList<ComponentPlanRow> rows)

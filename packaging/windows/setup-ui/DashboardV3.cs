@@ -204,7 +204,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private void Wire()
     {
-        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => await RunLifecycleAsync("repair", true); uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
+        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
         logs.Click += (_, _) => OpenFolder(Path.Combine(dataRoot, "Installer", "logs")); diagnostics.Click += async (_, _) => await BuildDiagnosticsAsync();
     }
 
@@ -230,9 +230,12 @@ internal sealed class WindowsServicesDashboardV3 : Form
         {
             componentRows.Controls.Add(GridCell(c.DisplayName, SetupPalette.Text, true), 0, r); componentRows.Controls.Add(GridCell(c.CurrentVersion == "—" ? "نصب نشده" : c.CurrentVersion, SetupPalette.Text, false, false), 1, r); componentRows.Controls.Add(GridCell(c.HealthText, HealthColor(c.Health)), 2, r); componentRows.Controls.Add(GridCell(UpdateText(c), ActionColor(c.Action), c.Action != ComponentAction.Keep), 3, r); r++;
         }
-        primary.Visible = p.HasMutation && !p.IsBlocked; repair.Visible = prim.Any(x => x.CurrentVersion != "—"); uninstall.Visible = repair.Visible;
+        var needsRegistrationRecovery = p.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery");
+        primary.Visible = p.HasMutation && !p.IsBlocked; repair.Visible = prim.Any(x => x.CurrentVersion != "—"); uninstall.Visible = repair.Visible && !needsRegistrationRecovery;
+        repair.Text = needsRegistrationRecovery ? "بازیابی ثبت سرویس‌ها" : "تعمیر نصب";
         primary.Text = prim.Any(x => x.Action == ComponentAction.Install) ? "نصب اجزای لازم" : "اجرای به‌روزرسانی";
-        if (p.IsBlocked) { actionTitle.Text = "ادامه نصب ایمن نیست"; actionText.Text = "حداقل یک component ناسازگار یا جدیدتر از release هدف تشخیص داده شد. هیچ mutation انجام نمی‌شود."; }
+        if (needsRegistrationRecovery) { actionTitle.Text = "ثبت سرویس‌ها نیاز به بازیابی دارد"; actionText.Text = "بازیابی فقط با هویت دقیق فایل‌های موجود و دادهٔ حفاظت‌شده انجام می‌شود. هیچ فایل اجرایی جایگزین یا سرویسی خودکار فعال نمی‌شود."; }
+        else if (p.IsBlocked) { actionTitle.Text = "ادامه نصب ایمن نیست"; actionText.Text = "حداقل یک component ناسازگار یا جدیدتر از release هدف تشخیص داده شد. هیچ mutation انجام نمی‌شود."; }
         else if (p.HasMutation) { actionTitle.Text = "برنامه تغییرات آماده است"; actionText.Text = "قبل از اجرا، برنامه دقیق هر component نمایش داده می‌شود. اجزای سالم بدون توقف و جایگزینی باقی می‌مانند."; }
         else if (p.Rows.Any(x => x.UpdateState == "independent_compatible_keep"))
         {
@@ -249,9 +252,9 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private async Task RunLifecycleAsync(string mode, bool forceRepair)
     {
         ComponentPlanSnapshot current;
-        try { current = ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
+        try { current = mode == "rebind" ? ComponentUpdatePlanner.BuildRegistrationRecovery(shellRoot, installRoot, dataRoot) : ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
         catch (Exception e) { ShowError(e.Message); return; }
-        using (var dlg = new ComponentPlanDialog(current)) if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        using (var dlg = new ComponentPlanDialog(current, mode == "rebind" ? "بازیابی ثبت سرویس‌ها" : "برنامه نصب و به‌روزرسانی")) if (dlg.ShowDialog(this) != DialogResult.OK) return;
         var telemetry = InstallerTelemetry.Start("setup_lifecycle_requested");
         var planPath = telemetry.WritePlan(current, mode, shellRoot, installRoot, dataRoot);
         telemetry.Event("elevation_requested", "started", new { mode }); SetBusy(true, "در حال اجرای برنامه componentها…");
@@ -269,7 +272,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
             else
             {
                 telemetry.WriteUiResult("completed", code, "برنامه componentها با موفقیت اجرا شد.");
-                using var rd = new InstallerResultDialog(true, "عملیات با موفقیت کامل شد", "componentهای موردنیاز اعمال و دوباره بررسی شدند.", telemetry.TransactionId); rd.ShowDialog(this);
+                using var rd = new InstallerResultDialog(true, "عملیات با موفقیت کامل شد", mode == "rebind" ? "ثبت سرویس‌ها بدون جایگزینی فایل بازیابی شد. این نتیجه مجوز راه‌اندازی خودکار یا پذیرش بازیابی داده و اتصال نیست؛ ابتدا سلامت و اتصال را بررسی کنید." : "componentهای موردنیاز اعمال و دوباره بررسی شدند.", telemetry.TransactionId); rd.ShowDialog(this);
             }
             await RefreshAsync();
         }
