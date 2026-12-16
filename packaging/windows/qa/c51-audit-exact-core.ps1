@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$ExactDir)
+param([Parameter(Mandatory)][string]$ExactDir,[switch]$ExportPrintOrigin)
 $ExactExe=Join-Path $ExactDir 'SOKNA-Windows-Services-Setup-1.1.30.exe'
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $ErrorActionPreference='Stop'
@@ -77,3 +77,25 @@ Need ($errors.Count-eq0) 'EXACT_CORE_PARSE'
 $functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true)|ForEach-Object{$_.Name})
 CheckServicesAbsent
 [ordered]@{status='EXACT_1130_ELEVATED_CORE_ACQUIRED';installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
+
+if($ExportPrintOrigin){
+  Need ((Get-ExactSha $mp)-ceq'a5bfe870e2134a909b48c450414c245f5f00c0c1747d3740782de31842ec875a') 'EXACT_1130_MANIFEST_PIN'
+  $origin=Join-Path $PWD 'origin'
+  Need (!(Test-Path $origin)) 'ORIGIN_ALREADY_EXISTS'
+  $payload=Join-Path $origin 'payload'
+  New-Item $payload -ItemType Directory -Force|Out-Null
+  $prefix='_payload/print-worker/'
+  $rows=@($m.files|Where-Object{([string]$_.path).StartsWith($prefix,[StringComparison]::Ordinal)})
+  Need ($rows.Count-eq8) 'EXACT_PRINT_ORIGIN_COUNT'
+  $files=@(foreach($row in $rows){
+    $rel=([string]$row.path).Substring($prefix.Length)
+    Need ($rel-match'^(component-manifest\.json|(Service|Worker)/[a-zA-Z0-9._/-]+)$' -and $rel-notmatch '(^|/)\.\.?(/|$)|//') 'PRINT_ORIGIN_PATH'
+    $src=Join-Path $original $row.path
+    Need ((Get-ExactSha $src)-ceq$row.sha256 -and (Get-Item $src).Length-eq[long]$row.size) 'PRINT_ORIGIN_PIN'
+    $dst=Join-Path $payload $rel
+    New-Item -ItemType Directory -Force (Split-Path $dst -Parent)|Out-Null
+    Copy-Item $src $dst
+    [ordered]@{path=$rel;sha256=$row.sha256;size=[long]$row.size}
+  })
+  [ordered]@{status='EXACT_1130_CONTROLLED_BASELINE';version='6.2.11';source=$m.source_git_sha;installer_sha256=(Get-ExactSha $ExactExe);shell_manifest_sha256=(Get-ExactSha $mp);field_host_verified=$false;files=$files}|ConvertTo-Json -Depth 8|Set-Content "$origin/origin.json" -Encoding utf8NoBOM
+}

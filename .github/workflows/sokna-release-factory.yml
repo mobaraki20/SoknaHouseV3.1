@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1638,4 +1638,47 @@ jobs:
         with:
           name: SOKNA-C51-EXACT-1130-CORE-AUDIT
           path: ${{ runner.temp }}/c51-exact-core-audit/
+          if-no-files-found: error
+
+
+  c51-agent-1130-origin:
+    name: Exact 1.1.30 Print 6.2.11 to accepted 6.2.13, new origin only
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c51-agent-1130]')
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: b9e4824aec9d025a22904ea387e8d0af15bec9bb
+          path: cafe-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48799014523
+          name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1130
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48954214945
+          name: SCM-OPS-C05-PRINT-6213-CONTROLLED-INDEPENDENT-UPDATE
+          github-token: ${{ github.token }}
+          path: accepted-agent
+      - name: Recover only exact alternate source bytes
+        shell: pwsh
+        run: ./packaging/windows/qa/c51-audit-exact-core.ps1 -ExactDir (Resolve-Path exact1130).Path -ExportPrintOrigin
+      - name: Exact independent updater on different known source, preserve queue and rollback
+        shell: pwsh
+        run: ./packaging/windows/qa/c51-agent-1130-origin.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-C51-PRINT-6213-1130-ORIGIN-CONTROLLED
+          path: delivery/
           if-no-files-found: error
