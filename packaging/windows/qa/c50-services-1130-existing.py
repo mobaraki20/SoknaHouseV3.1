@@ -4,7 +4,7 @@ import os,sys,json,time,secrets,subprocess
 from pathlib import Path
 assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
 root=Path(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve()
-assert root.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()/'c36-clean') and root.name=='empty-root'
+assert root.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()/'c36-clean') and root.name==('Sokna-Infra-QA-'+os.environ['GITHUB_RUN_ID']) and root==Path(os.environ['SOKNA_QA_INFRA_ROOT']).resolve() and root.drive.casefold()!=os.environ['SystemDrive'].casefold()
 password=os.environ.pop('SOKNA_C50_FIXTURE_PASSWORD')
 assert password.startswith('QaC36') and len(password)==37
 evidence=Path(os.environ['RUNNER_TEMP'])/'clean-integration'
