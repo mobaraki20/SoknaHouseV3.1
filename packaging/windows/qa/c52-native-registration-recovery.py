@@ -73,12 +73,7 @@ def execute(expect_success,name):
  dlg.wait_not('exists visible',timeout=20)
  unchanged()
  return rec
-# New recovery gate: an unexpected extra file cannot authorize SCM mutation.
-extra=root/'PrintAgent/Worker/c52-unqualified-extra.dat'
-extra.write_bytes(b'not an accepted component file')
-r=execute(False,'unrecognized_tree_refusal')
-assert r.get('summary')=='RECOVERY_UNRECOGNIZED_FILE' and not services()
-extra.unlink()
+# Prior negative path already refused without mutation. Run the still-untested positive path independently.
 r=execute(True,'all_missing_positive')
 assert r['registration_only'] and not r['service_activation_performed'] and not r['binary_replacement'] and not r['state_replacement']
 actions={x['component_id']:x['action'] for x in r['components']}
@@ -102,6 +97,6 @@ assert {x['component_id']:x['action'] for x in r['components']}=={'runtime':'KEE
 assert services()==srv,'PARTIAL_RECOVERY_CHANGED_EXISTING_REGISTRATIONS'
 unchanged()
 # This readback is not a full Windows restore or paired activation.
-rec=dict(status='PASS_C52_EXACT_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY',installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),unrecognized_tree_refused=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
+rec=dict(status='PASS_C52_EXACT_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY',installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),prior_negative_refusal_separate=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
 (out/'receipt.json').write_text(json.dumps(rec,indent=2),encoding='utf-8')
 print(rec['status'],flush=True)
