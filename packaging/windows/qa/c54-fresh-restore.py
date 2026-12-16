@@ -59,7 +59,7 @@ def phase(v):
 def safe_failure(kind,value,tb):
  import traceback,re
  frames=traceback.extract_tb(tb)
- report['failure']={'type':kind.__name__,'line':frames[-1].lineno if frames else None,'file':Path(frames[-1].filename).name if frames else None,'code':str(value) if re.fullmatch(r'[A-Z0-9_]{1,120}',str(value)) else 'UNCLASSIFIED'}
+ report['failure']={'type':kind.__name__,'line':frames[-1].lineno if frames else None,'file':Path(frames[-1].filename).name if frames else None,'winerror':getattr(value,'winerror',None),'errno':getattr(value,'errno',None),'caller_line':frames[-2].lineno if len(frames)>1 else None,'code':str(value) if re.fullmatch(r'[A-Z0-9_]{1,120}',str(value)) else 'UNCLASSIFIED'}
  (out/'receipt.json').write_text(json.dumps(report,indent=2))
  print('SAFE_RESTORE_FAILURE',json.dumps(report['failure']),flush=True)
 sys.excepthook=safe_failure
@@ -122,14 +122,34 @@ def seed_queue(queue):
  check({x[3] for x in queue_rows(queue)}=={'Reserved','Unknown'},'source_nonempty_actual_schema_queue')
  check(query("SELECT GROUP_CONCAT(state ORDER BY state) FROM sokna_ci_integrated_windows.print_attempts")=='reserved,unknown','source_server_attempt_states')
 def protect_root(path):
- # Restored synthetic files are made writable only by SYSTEM/admins, no
- # change to Windows ancestor ACLs. The exact product rebind validates them.
- # The hosted test identity must retain readback rights as an explicitly
- # trusted administrator, exactly as the accepted C53 disposable fixture.
- # Never change system ancestors or the database directory.
+ # Reuse the C53 fixture ACL technique. This is lab-only, never an owner
+ # recovery script. Protect the exact scoped roots, not their ancestors.
  assert path.resolve().is_relative_to(root.resolve()) or path.resolve().is_relative_to(Path(os.environ['ProgramFiles']).resolve()/'SOKNA Windows Services') or path.resolve()==Path(os.environ['ProgramData']).resolve()/'SOKNA'
- cmd="$ErrorActionPreference='Stop'; $p='"+str(path).replace("'","''")+"'; $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $flags=if([IO.Directory]::Exists($p)){'(OI)(CI)F'}else{'F'}; $argsList=@($p,'/inheritance:r','/grant:r',('*S-1-5-18:'+$flags),('*S-1-5-32-544:'+$flags),('*'+$sid+':'+$flags)); if([IO.Directory]::Exists($p)){$argsList+='/T'}; & icacls.exe @argsList|Out-Null; if($LASTEXITCODE-ne0){throw 'ACL'}"
+ assert not path.resolve().is_relative_to((root/'Data/MariaDB').resolve())
+ cmd=r"""$ErrorActionPreference='Stop'
+ $base='__FIXTURE_PATH__'
+ $trustedIds=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)|Select-Object -Unique
+ $acl=Get-Acl -LiteralPath $base
+ $acl.SetAccessRuleProtection($true,$false)
+ foreach($rule in @($acl.Access)){[void]$acl.RemoveAccessRuleSpecific($rule)}
+ $inherit=if([IO.Directory]::Exists($base)){'ContainerInherit,ObjectInherit'}else{'None'}
+ foreach($id in $trustedIds){
+  $sid=[Security.Principal.SecurityIdentifier]::new($id)
+  $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl',$inherit,'None','Allow')
+  $acl.AddAccessRule($rule)
+ }
+ Set-Acl -LiteralPath $base -AclObject $acl
+ if([IO.Directory]::Exists($base)){
+  foreach($item in Get-ChildItem -LiteralPath $base -Recurse -Force){
+   $acl=Get-Acl -LiteralPath $item.FullName
+   $acl.SetAccessRuleProtection($false,$false)
+   foreach($rule in @($acl.Access|Where-Object {!$_.IsInherited})){[void]$acl.RemoveAccessRuleSpecific($rule)}
+   Set-Acl -LiteralPath $item.FullName -AclObject $acl
+  }
+ }
+ """.replace('__FIXTURE_PATH__',str(path).replace("'","''"))
  native_ps(cmd)
+
 if mode=='target':
  phase('restore_native_local_database_and_files')
  info=json.loads((bundle/'source.json').read_text())
@@ -188,7 +208,11 @@ if mode=='target':
  report.pop('acl_scope',None)
  for k,v in scoped['application'].items():
   report['readback_scope']=k.split('/')[0]
-  if sha(data_root/k)!=v:raise RuntimeError('C55_APPLICATION_READBACK_HASH')
+  try:
+   if sha(data_root/k)!=v:raise RuntimeError('C55_APPLICATION_READBACK_HASH')
+  except OSError:
+   report['readback_acl']=json.loads(native_ps("$a=Get-Acl -LiteralPath '"+str(data_root/k).replace("'","''")+"'; @($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|ForEach-Object{@{trusted=($_.IdentityReference.Value-in@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value));rights=[string]$_.FileSystemRights;type=[string]$_.AccessControlType}})|ConvertTo-Json -Compress"))
+   raise
  report.pop('readback_scope',None)
  check(True,'local_data_media_exact_before_activation')
  check(query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='540017','db_healthy_after_application_restore')
