@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -2005,6 +2005,38 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SOKNA-C52-LINUX-PUBLIC-FIXTURE
+          path: linux-fixture
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 49736003382
+          name: SCM-OPS-C50-KD-DIRECT-JX-EXACT-CANDIDATE
+          github-token: ${{ github.token }}
+          path: exact-kd
+      - name: Actual WSL1 Linux Public setup on loopback only
+        shell: pwsh
+        run: ./packaging/windows/qa/c52-wsl-public.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-C52-WSL-PUBLIC-RECEIPT-ONLY
+          path: ${{ runner.temp }}/c52-wsl-proof/
+          if-no-files-found: warn
+
+  c52-wsl-public-retry:
+    name: Native Windows 2025 isolated Linux Public KD actual clean setup viability
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c52-wsl-public-retry]')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-C52-LINUX-PUBLIC-FIXTURE
+          run-id: 49770462586
+          github-token: ${{ github.token }}
           path: linux-fixture
       - uses: actions/download-artifact@v4
         with:

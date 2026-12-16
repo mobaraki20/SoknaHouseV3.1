@@ -24,8 +24,8 @@ try{
  Need ($LASTEXITCODE-eq0) 'WSL1_IMPORT_FAILED'
  $r.wsl_imported=$true
  $r.php=(Wsl @('php','-r','echo PHP_VERSION;'))-join ''
- $linuxZip=(Wsl @('wslpath','-a',$kd[0].FullName))-join ''
- $script=(Wsl @('wslpath','-a',(Resolve-Path 'packaging/windows/qa/c52-wsl-public.sh').Path))-join ''
+ $linuxZip=(Wsl @('wslpath','-a',($kd[0].FullName.Replace('\','/'))))-join ''
+ $script=(Wsl @('wslpath','-a',((Resolve-Path 'packaging/windows/qa/c52-wsl-public.sh').Path.Replace('\','/'))))-join ''
  Wsl @('bash',$script,$linuxZip)|Write-Host
  $s=Invoke-RestMethod 'http://127.0.0.1:18080/setup/api.php?action=status' -TimeoutSec 10
  Need ([bool]$s.success -and [bool]$s.setup.installed) 'WINDOWS_LOOPBACK_KD_STATUS'
