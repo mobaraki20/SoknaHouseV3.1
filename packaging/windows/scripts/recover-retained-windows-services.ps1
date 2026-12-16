@@ -99,6 +99,7 @@ function AssertTree {
  AssertProtected $install
  $seen=@{}
  foreach($top in @('Runtime','PrintAgent','Maintenance\App','Maintenance\Recovery')){
+  AssertProtected (Join-Path $install $top)
   $stack=[Collections.Generic.Stack[string]]::new();$stack.Push((Join-Path $install $top))
   while($stack.Count){
    $p=$stack.Pop();Need (((Attr $p)-band[IO.FileAttributes]::ReparsePoint)-eq0) 'RECOVERY_COMPONENT_REPARSE'
@@ -119,6 +120,12 @@ function AssertState {
  $s=ReadJson $statePath
  Need ($s.format-in@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2') -and $s.package_owner-eq'windows-services-packaging' -and $s.package_version-in@('1.1.30','1.1.31','1.1.32') -and (Same $s.install_root $install) -and(Same $s.data_root $data)) 'RECOVERY_RETAINED_STATE_IDENTITY'
  $check=@($statePath)
+ foreach($name in @('web-adapter.key','recovery-console.key','engine-delegation.key')){
+  $key=Join-Path $data ('Maintenance\secrets\'+$name)
+  AssertProtected $key
+  Need ([Convert]::FromBase64String([IO.File]::ReadAllText($key).Trim()).Length-eq32) 'RECOVERY_MAINTENANCE_KEY_INVALID'
+  $check+=@($key)
+ }
  if([bool]$s.paired){
   $check+=@($cfg,(Join-Path $data 'runtime\runtime-token.private'),(Join-Path $data 'runtime\local-token.private'),(Join-Path $data 'print-worker\config.json'),(Join-Path $data 'print-worker\secret.dat'),(Join-Path $data 'print-worker\queue.db'))
   $runtime=ReadJson $cfg

@@ -149,6 +149,20 @@ internal static class ProgramV4
             if (!string.Equals(t.GetProperty("version").GetString(), c.target_version, StringComparison.Ordinal)) throw new HostPlanException("نسخه هدف component با manifest یکسان نیست: " + c.component_id);
         }
         var script = Path.Combine(p.shell_root, p.mode == "rebind" ? "recover-retained-windows-services.ps1" : "setup-windows-components-v4.ps1"); if (!File.Exists(script)) throw new HostPlanException("lifecycle engine جدید داخل بسته وجود ندارد.");
+        if (p.mode == "rebind")
+        {
+            var proofPath = Path.Combine(p.shell_root, "payload-manifest.json");
+            foreach (var path in new[] { script, proofPath, manifestPath })
+                for (var item = path; !string.IsNullOrEmpty(item); item = Path.GetDirectoryName(item))
+                    if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0)
+                        throw new HostPlanException("مسیر بازیابی دارای reparse point است.");
+            using var proof = JsonDocument.Parse(File.ReadAllText(proofPath));
+            if (proof.RootElement.GetProperty("format").GetString() != "sokna-windows-services-shell-v3" || proof.RootElement.GetProperty("package_version").GetString() != p.package_version)
+                throw new HostPlanException("مانیفست بسته بازیابی معتبر نیست.");
+            var row = proof.RootElement.GetProperty("files").EnumerateArray().Single(x => x.GetProperty("path").GetString() == "recover-retained-windows-services.ps1");
+            if (row.GetProperty("sha256").GetString() != Hash(script) || row.GetProperty("size").GetInt64() != new FileInfo(script).Length)
+                throw new HostPlanException("هویت اسکریپت بازیابی تغییر کرده است.");
+        }
     }
 
     private static int RunPowerShell(SetupPlanV3 p)

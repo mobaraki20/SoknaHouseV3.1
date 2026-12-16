@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1865,4 +1865,37 @@ jobs:
         with:
           name: SOKNA-C51-1131-PACKED-CORE-REFUSAL-PROOF
           path: ${{ runner.temp }}/c51-1131-native-refusal/
+          if-no-files-found: error
+
+
+  c52-rebind-candidate:
+    name: Existing factory compose explicit registration-only recovery without changing any component
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c52-rebind-candidate]')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49745596017
+          name: SOKNA-C51-WINDOWS-1131-GUARD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1131
+      - name: Compose changed shell with exact existing builder
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          ./packaging/windows/scripts/prepare-shell-1132-c52.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-C52-WINDOWS-1132-REBIND-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/c52-1132/
           if-no-files-found: error
