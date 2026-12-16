@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -2194,3 +2194,61 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+
+  c53-dpapi-old-machine:
+    name: Exact 6.2.13 source machine synthetic DPAPI fixture only
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c53-fresh-machine]')
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48954214945
+          name: SCM-OPS-C05-PRINT-6213-CONTROLLED-INDEPENDENT-UPDATE
+          github-token: ${{ github.token }}
+          path: agent-input
+      - name: Generate only synthetic old-machine ciphertext
+        shell: pwsh
+        run: ./packaging/windows/qa/c53-fresh-machine-dpapi.ps1 -Mode source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-C53-SYNTHETIC-DPAPI-ORIGIN-NOT-INSTALL
+          path: ${{ runner.temp }}/c53-dpapi-source/
+          if-no-files-found: error
+          retention-days: 7
+
+  c53-dpapi-fresh-machine:
+    name: Fresh Windows machine exact Agent DPAPI refusal and reprovision preservation
+    needs: c53-dpapi-old-machine
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48954214945
+          name: SCM-OPS-C05-PRINT-6213-CONTROLLED-INDEPENDENT-UPDATE
+          github-token: ${{ github.token }}
+          path: agent-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-C53-SYNTHETIC-DPAPI-ORIGIN-NOT-INSTALL
+          path: old-machine
+      - name: Fresh machine no activation, no plaintext credential export
+        shell: pwsh
+        run: ./packaging/windows/qa/c53-fresh-machine-dpapi.ps1 -Mode target
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-C53-FRESH-WINDOWS-DPAPI-RECEIPT-ONLY
+          path: ${{ runner.temp }}/c53-dpapi-target/
+          if-no-files-found: warn
