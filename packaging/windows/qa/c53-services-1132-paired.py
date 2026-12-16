@@ -317,6 +317,7 @@ del ticket
 assert ps("(Get-Service SoknaRuntime).Status.ToString()")=='Running'
 newer_heartbeat(initial_heartbeat)
 print('ACTUAL_LOCAL_PUBLIC_AND_WINDOWS_PAIRING_READY',flush=True)
+(evidence/'paired-predecessor-ready.json').write_text(json.dumps(dict(status='PASS_ACTUAL_HN3_KD_AND_WINDOWS_INITIAL_PAIRING_SCOPE',web_sha256=sha(web_zip),public_sha256=sha(kd),predecessor_sha256=sha(shell),actual_public_installation_count=1,signed_sync=True,actual_windows_pairing=True,runtime_running=True,heartbeat_advanced=True,production_authorized=False),indent=2))
 preserved={str(p):sha(p) for p in [root/'config.php',data/'runtime/runtime-config.json',data/'runtime/runtime-token.private',data/'runtime/local-token.private',*(data/'Maintenance/secrets').glob('*.key')] if p.is_file()}
 assert len(preserved)>=7,'EXPECTED_KEYS_NOT_PRESENT'
 media=root/'Data'/'c51-retained-media-witness.dat';media.write_bytes(b'c51-synthetic-media-retained')
@@ -392,6 +393,25 @@ assert rows,'1130_EXISTING_RECEIPT_MISSING'
 receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
 actions={x['component_id']:x['action'] for x in receipt['components']}
 print('EXISTING_ACTIONS',json.dumps(actions),receipt.get('status'),receipt.get('exit_code'),flush=True)
+# Read the exact Host receipt before any assertion, export only structured allowlisted
+# codes and stage identities, never messages, paths, credentials or raw event data.
+def safe_tag(v):
+ if v is None:return None
+ return v if isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9_ .:-]{1,100}',v) and not re.search(r'(?i)secret|token|password|credential|private',v) else 'REDACTED'
+def safe_codes(v):
+ if not isinstance(v,str):return []
+ return sorted(set(re.findall(r'(?<![A-Z0-9_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){1,12}(?![A-Z0-9_])',v)))[:30]
+latest=max(rows,key=lambda x:x.stat().st_mtime)
+safe_events=[]
+for line in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+ if not line.strip():continue
+ e=json.loads(line);d=e.get('data') or {}
+ tags={k:safe_tag(e.get(k)) for k in ('event_name','result','component','phase')}
+ tags['codes']=safe_codes(str(d.get('code','')))+safe_codes(str(d.get('error_code','')))+safe_codes(str(d.get('summary','')))+safe_codes(str(d.get('message','')))
+ safe_events.append(tags)
+diag=dict(status=receipt.get('status'),exit_code=receipt.get('exit_code'),failed_component=safe_tag(receipt.get('failed_component')),failed_phase=safe_tag(receipt.get('failed_phase')),rollback_complete=receipt.get('rollback_complete'),summary_codes=safe_codes(receipt.get('summary')),actions=actions,events=safe_events,production_authorized=False)
+(evidence/'paired-upgrade-safe-diagnostic.json').write_text(json.dumps(diag,indent=2))
+print('PAIRED_UPGRADE_SAFE_DIAGNOSTIC',json.dumps(diag),flush=True)
 assert receipt['status']=='completed' and receipt['exit_code']==0,'1130_EXISTING_LIFECYCLE_FAILED'
 assert all(actions.get(x)=='KEEP' for x in ('runtime','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
 assert actions.get('print-agent')=='UPDATE' and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
