@@ -4,7 +4,16 @@ param([Parameter(Mandatory=$true)][string]$PlanFile)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 function Need([bool]$ok,[string]$code){if(!$ok){throw $code}}
-function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Sha([string]$p){
+ # Use the same SHA256 algorithm without relying on discovery of the
+ # Get-FileHash script command in the elevated Host's PowerShell environment.
+ $stream=[IO.File]::Open($p,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ try{
+  $sha256=[Security.Cryptography.SHA256]::Create()
+  try{return [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
+  finally{$sha256.Dispose()}
+ }finally{$stream.Dispose()}
+}
 function Full([string]$p){[IO.Path]::GetFullPath($p).TrimEnd('\')}
 function Same([string]$a,[string]$b){(Full $a).Equals((Full $b),[StringComparison]::OrdinalIgnoreCase)}
 function ReadJson([string]$p){Get-Content -LiteralPath $p -Raw|ConvertFrom-Json}
@@ -165,6 +174,12 @@ try {
  $locked=$mutex.WaitOne(0);Need $locked 'RECOVERY_ALREADY_RUNNING'
  $script:phase='INITIAL_TREE';AssertTree
  $script:phase='INITIAL_STATE';AssertState
+ $script:phase='INBOX_CIM_MODULE'
+ # This module is part of Windows PowerShell; resolve only the installed
+ # inbox manifest, never a caller-controlled PSModulePath entry.
+ $cimManifest=Join-Path $PSHOME 'Modules\CimCmdlets\CimCmdlets.psd1'
+ Need ([IO.File]::Exists($cimManifest)) 'RECOVERY_INBOX_CIM_MODULE_MISSING'
+ Import-Module -Name $cimManifest -ErrorAction Stop
  $script:phase='LEGACY_SERVICE_PROBE'
  Need ($null-eq(Service 'SoknaPrintAgent6')) 'RECOVERY_LEGACY_SERVICE_PRESENT'
  $missing=@()
