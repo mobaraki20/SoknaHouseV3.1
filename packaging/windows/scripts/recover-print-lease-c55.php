@@ -153,7 +153,7 @@ try{
    $q->execute([(string)$row['server_job_id'],(int)$t['resolved_by_user_id']]);$audit=json_decode((string)$q->fetchColumn(),true,512,JSON_THROW_ON_ERROR);
    need(($audit['action']??null)==='cancel'&&($audit['from_status']??null)==='pending'&&($audit['reason']??null)===$t['resolution_note'],'OFFICIAL_CANCELLATION_AUDIT');
    need($row['spooler_job_id']===null&&$row['worker_launching_at']===null,'NO_LOCAL_WORKER_EVIDENCE');
-   foreach(['report_outbox','attempt_outcomes'] as $table){$q=$sqlite->prepare('SELECT COUNT(*) FROM '.$table.' WHERE attempt_id=?');$q->execute([$target]);need((int)$q->fetchColumn()===0,'NO_LOCAL_OUTCOME_OR_REPORT');}
+   foreach(['report_outbox','attempt_outcomes'] as $table){$q=$sqlite->prepare('SELECT COUNT(*) FROM '.$table.' WHERE attempt_id=?');$q->execute([$target]);$count=(int)$q->fetchColumn();$q->closeCursor();$q=null;need($count===0,'NO_LOCAL_OUTCOME_OR_REPORT');}
    foreach(['start_request:','start_request_v2:','renew_request_v2:'] as $key)need(!isset($meta[$key.$target]),'NO_DURABLE_START_OR_RENEW');
    // Accept request metadata (if present) stays as audit evidence; an
    // authenticated server attempt proves it was never accepted.
@@ -217,6 +217,6 @@ try{
  if($tx&&$sqlite!==null){try{$sqlite->exec('ROLLBACK');}catch(Throwable){}}
  if($serverTx&&$pdo!==null){try{$pdo->rollBack();}catch(Throwable){}}
  $safe=$e instanceof RuntimeException&&preg_match('/^[A-Z0-9_]{1,100}$/D',$e->getMessage())?$e->getMessage():'UNCLASSIFIED';
- fwrite(STDERR,json_encode(['status'=>'REFUSED','phase'=>$phase,'code'=>$safe,'type'=>(new ReflectionClass($e))->getShortName(),'line'=>$e->getLine()]).PHP_EOL);
+ fwrite(STDERR,json_encode(['status'=>'REFUSED','phase'=>$phase,'code'=>$safe,'type'=>(new ReflectionClass($e))->getShortName(),'line'=>$e->getLine(),'sqlstate'=>$e instanceof PDOException&&preg_match('/^[A-Z0-9]{5}$/D',(string)$e->getCode())?(string)$e->getCode():null,'driver_code'=>$e instanceof PDOException&&is_numeric($e->errorInfo[1]??null)?(int)$e->errorInfo[1]:null]).PHP_EOL);
  exit(2);
 }
