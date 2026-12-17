@@ -100,6 +100,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private readonly Button refresh = new() { Text = "تازه‌سازی", AutoSize = true };
     private readonly Button diagnostics = new() { Text = "بسته عیب‌یابی", AutoSize = true };
     private readonly Button logs = new() { Text = "لاگ نصب", AutoSize = true };
+    private readonly Button recoveryBackup = new() { Text = "بررسی پشتیبان", AutoSize = true };
     private readonly Label footer = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight };
     private readonly ProgressBar progress = new() { Dock = DockStyle.Fill, Visible = false, Style = ProgressBarStyle.Marquee };
 
@@ -111,6 +112,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         BackColor = SetupPalette.Canvas; ForeColor = SetupPalette.Text; RightToLeft = RightToLeft.Yes; RightToLeftLayout = false;
         AutoScaleMode = AutoScaleMode.Dpi; AutoScroll = false; MinimumSize = new Size(940, 580); ClientSize = new Size(1120, 690); Font = SetupPalette.Font(9.5f);
         Controls.Add(BuildRoot()); StyleButtons(); Wire();
+        recoveryBackup.Click += (_, _) => { using var dialog = new RecoveryBackupPreflightDialog(); DashboardUiPolish.Apply(dialog); dialog.ShowDialog(this); };
         Shown += async (_, _) => await RefreshAsync();
     }
 
@@ -178,7 +180,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private Control Footer()
     {
         var g = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Padding = new Padding(2, 6, 2, 0) };
-        g.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); g.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120)); g.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footer.ForeColor = SetupPalette.Muted; g.Controls.Add(footer, 0, 0); g.Controls.Add(progress, 1, 0); g.Controls.Add(Flow(refresh, diagnostics, logs), 2, 0); return g;
+        g.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); g.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120)); g.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footer.ForeColor = SetupPalette.Muted; g.Controls.Add(footer, 0, 0); g.Controls.Add(progress, 1, 0); g.Controls.Add(Flow(refresh, diagnostics, logs, recoveryBackup), 2, 0); return g;
     }
 
     private static Label ValueLabel() => new() { AutoSize = true, Text = "در حال بررسی…", ForeColor = SetupPalette.Muted };
@@ -195,7 +197,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
     }
     private void StyleButtons()
     {
-        Primary(primary); Primary(pair); Secondary(repair); Danger(uninstall); Secondary(refresh); Secondary(diagnostics); Secondary(logs);
+        Primary(primary); Primary(pair); Secondary(repair); Danger(uninstall); Secondary(refresh); Secondary(diagnostics); Secondary(logs); Secondary(recoveryBackup);
         foreach (var b in Descendants<Button>(this)) { b.MinimumSize = new Size(b == primary || b == pair ? 118 : 88, 34); b.Cursor = Cursors.Hand; b.Font = SetupPalette.Font(8.9f, FontStyle.Bold); }
     }
     private static void Primary(Button b) { b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.BackColor = SetupPalette.Brand; b.ForeColor = Color.White; b.Padding = new Padding(10, 3, 10, 3); }

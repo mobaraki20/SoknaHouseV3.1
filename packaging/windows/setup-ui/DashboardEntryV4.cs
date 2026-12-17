@@ -21,6 +21,8 @@ internal static class DashboardEntryV4
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Length == 2 && args[0].Equals("--c56-backup-preflight-self-test", StringComparison.OrdinalIgnoreCase))
+            return RecoveryBackupPreflightSelfTest.Run(Path.GetFullPath(args[1]));
         if (args.Length == 2 && args[0].Equals("--layout-self-test", StringComparison.OrdinalIgnoreCase))
             return RunLayoutSelfTest(Path.GetFullPath(args[1]));
         if (args.Length == 2 && args[0].Equals("--fingerprint-self-test", StringComparison.OrdinalIgnoreCase))
