@@ -675,7 +675,42 @@ else:
  check(queue_identity(rows)==info['queue_identity'],'original_queue_identity_after_disposition')
  check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_attempts")=='2','no_duplicate_after_disposition')
  check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_jobs WHERE status='submitted'")=='0','no_false_submission_after_disposition')
- report['local_queue_terminal']=all(x[3]=='Resolved' for x in rows)
+ check([x[3] for x in rows]==['Resolved','Reserved'] or [x[3] for x in rows]==['Resolved','RecoveryHold'],'native_reserved_receipt_gap_reproduced')
+ phase('offline_cancelled_expired_reservation_settlement')
+ set_services(['SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'],False)
+ # Independent negative: Unknown's already-resolved attempt cannot enter
+ # the narrowly scoped never-accepted reservation settlement path.
+ current_status=local_call('status')
+ command=args+[str(helper_recovery),str(root),info['files']['local/.sokna-installation.json'],info['files']['local/config.php'],str(current_status['agent']),str(current_status['id']),'--settle-cancelled-expired-reservation']
+ before_settlement=queue_rows(queue)
+ refusal=subprocess.run(command+[str(before_settlement[0][0])],capture_output=True,text=True,timeout=180)
+ check(refusal.returncode!=0 and queue_rows(queue)==before_settlement,'settlement_refuses_non_reserved_attempt')
+ cp=subprocess.run(command+[str(before_settlement[1][0])],capture_output=True,text=True,timeout=180)
+ if cp.returncode:
+  try:report['settlement_diagnostic']=json.loads(cp.stderr)
+  except ValueError:pass
+  check(False,'expired_reservation_local_settlement')
+ settlement=json.loads(cp.stdout)
+ report['settlement_receipt']=settlement
+ check(settlement.get('status')=='PASS_CANCELLED_EXPIRED_RESERVATION_LOCAL_SETTLEMENT' and settlement.get('server_mutated') is False and settlement.get('print_or_retry') is False,'expired_reservation_local_settlement')
+ rows=queue_rows(queue)
+ check(queue_identity(rows)==info['queue_identity'] and [x[3] for x in rows]==['Resolved','Resolved'],'both_original_attempts_terminal')
+ phase('restart_after_terminal_queue_settlement')
+ set_services(['SoknaMaintenanceSupervisor','SoknaPrintWorker','SoknaRuntime'],True)
+ deadline=time.monotonic()+120
+ while time.monotonic()<deadline:
+  h2=int(public_query('SELECT COALESCE(MAX(UNIX_TIMESTAMP(last_seen_at)),0) FROM sokna_c52_lab.installation_heartbeats'))
+  if h2>h:break
+  time.sleep(2)
+ check(h2>h and local_call('status')==st,'same_public_and_agent_after_terminal_restart')
+ check(all(state(n)=='Running' for n in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')),'all_services_running_after_terminal_restart')
+ rows=queue_rows(queue)
+ check(queue_identity(rows)==info['queue_identity'] and [x[3] for x in rows]==['Resolved','Resolved'],'terminal_queue_persists_after_restart')
+ check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_attempts")=='2','no_duplicate_after_terminal_restart')
+ check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_jobs WHERE status='submitted'")=='0','no_false_submission_after_terminal_restart')
+ check(query("SELECT GROUP_CONCAT(status ORDER BY id) FROM sokna_ci_integrated_windows.print_jobs")=='cancelled,cancelled','server_disposition_unchanged_after_terminal_restart')
+ report['local_queue_terminal']=True
+ report['queue_states_final']=[x[3] for x in rows]
  # Full acceptance requires resolving old-machine lease protection for both
  # Reserved and Unknown; a running service alone is insufficient.
  report['status']='PASS_C55_INTEGRATED_RESTORE_AND_QUEUE_DISPOSITION' if report['local_queue_terminal'] else 'PARTIAL_C55_SERVER_DISPOSITION_LOCAL_QUEUE_NOT_TERMINAL'
