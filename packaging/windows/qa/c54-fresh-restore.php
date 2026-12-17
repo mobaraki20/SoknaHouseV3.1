@@ -64,6 +64,27 @@ if($mode==='public'){
   }
  }unset($item);
  echo json_encode($items,JSON_THROW_ON_ERROR);
+}elseif($mode==='resolve-fixture-queue'){
+ // Only the two synthetic source attempts created by seed-queue, with
+ // deliberate no-spool destination and explicit test-owner cancellation.
+ $stage='fixture_terminal_decisions';
+ if(getenv('C54_MODE')!=='target'||$fixtureRun!=='49930364824')exit(21);
+ $print=$core->printing();
+ $agent=$print->authenticate(trim(stream_get_contents(STDIN)));
+ $rows=$pdo->query("SELECT a.id,a.agent_id,a.job_id,a.state,a.local_receipt_id,a.accepted_at,a.started_at,a.spooler_job_id,j.status job_status,j.destination_key FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id ORDER BY a.id")->fetchAll(PDO::FETCH_ASSOC);
+ if(count($rows)!==2||$rows[0]['destination_key']!=='prep_shared'||$rows[1]['destination_key']!=='prep_shared'||(int)$rows[0]['agent_id']!==(int)$agent['id']||(int)$rows[1]['agent_id']!==(int)$agent['id'])throw new RuntimeException('fixture_scope');
+ if($rows[0]['state']!=='unknown'||$rows[0]['job_status']!=='unknown'||$rows[0]['local_receipt_id']!=='c54-retained-receipt-0'||$rows[0]['spooler_job_id']!==null)throw new RuntimeException('fixture_unknown_identity');
+ if($rows[1]['state']!=='reserved'||$rows[1]['job_status']!=='reserved'||$rows[1]['local_receipt_id']!==null||$rows[1]['accepted_at']!==null||$rows[1]['started_at']!==null||$rows[1]['spooler_job_id']!==null)throw new RuntimeException('fixture_reserved_identity');
+ $stage='release_expired_reservation_no_claim';
+ $claim=$print->claim($agent,['request_id'=>'c55-disposable-empty-claim','agent_version'=>'6.2.13','protocol_version'=>4,'limit'=>1,'ready_destination_keys'=>[]]);
+ if(!($claim['success']??false)||count($claim['jobs'])!==0)throw new RuntimeException('empty_claim_not_empty');
+ $a=$pdo->query("SELECT a.state,j.status FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id=".(int)$rows[1]['id'])->fetch(PDO::FETCH_NUM);
+ if($a!==['expired','pending'])throw new RuntimeException('reserved_expiry_not_proven');
+ $stage='official_cancel_pending_never_accepted';
+ $print->controlJob((int)$rows[1]['job_id'],'cancel','Disposable C55 fixture: verified expired before Accept; no physical print', $actor);
+ $stage='official_unknown_cancel';
+ $print->resolveAmbiguous((int)$rows[0]['job_id'],'cancelled','Disposable C55 fixture: no physical printer or submission; explicit test cancellation', $actor);
+ echo json_encode(['status'=>'PASS_OFFICIAL_SYNTHETIC_QUEUE_CANCELLATION','empty_claim'=>true,'expired_before_accept'=>true,'unknown_admin_resolution'=>true,'no_retry'=>true],JSON_THROW_ON_ERROR);
 }elseif($mode==='status'){
  $s=$core->windowsServicesPairing()->status();
  echo json_encode(['paired'=>$s['association_active'],'agent'=>$s['confirmed_agent_id'],'public'=>$core->publicEdgeSyncClient()->configured(),'id'=>$core->publicEdgeSyncClient()->installationId()],JSON_THROW_ON_ERROR);

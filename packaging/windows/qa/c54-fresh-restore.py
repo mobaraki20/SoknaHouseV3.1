@@ -196,8 +196,22 @@ if mode=='target':
  datadir=Path(query('SELECT @@datadir')).resolve()
  data_root=(root/'Data').resolve()
  check(datadir==data_root/'MariaDB' and datadir.is_dir(),'actual_native_datadir_boundary')
- from c55_application_restore import restore_application_files
- scoped=restore_application_files(bundle/'local/Data',data_root,datadir,info['files'])
+ tool=Path.cwd()/'packaging/windows/scripts/restore-application-data-c55.ps1'
+ proc=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-File',str(tool),'-BackupRoot',str(bundle.resolve()),'-ManifestSha256',sha(bundle/'source.json'),'-LocalRoot',str(root),'-Apply'],capture_output=True,text=True,timeout=240)
+ try:receipt=json.loads(proc.stdout)
+ except ValueError:receipt={'status':'NO_JSON'}
+ report['application_tool_receipt']=receipt
+ check(proc.returncode==0 and receipt.get('status')=='PASS_SCOPED_APPLICATION_FILE_RESTORE' and receipt.get('physical_db_written') is False,'operator_application_restore')
+ scoped={'application':{},'excluded':{},'restored_top_level':set()}
+ for k,v in info['files'].items():
+  if not k.startswith('local/Data/'):continue
+  rel=k.removeprefix('local/Data/')
+  top=rel.split('/')[0]
+  if top.casefold()=='mariadb':scoped['excluded'][rel]=v
+  else:
+   scoped['application'][rel]=v
+   scoped['restored_top_level'].add(top)
+ check(receipt['application_files']==len(scoped['application']) and receipt['physical_database_files_excluded']==len(scoped['excluded']),'operator_inventory_matches_source')
  report['application_files_restored']=len(scoped['application'])
  report['physical_db_files_excluded']=len(scoped['excluded'])
  check(bool(scoped['excluded']) and 'c54-retained-media-witness.dat' in scoped['application'],'scoped_restore_inventory')
@@ -641,8 +655,29 @@ else:
  check(report['runtime_instance_preserved'],'same_runtime_instance_after_rotation')
  check(all(sha(installroot/n/rel)==h for n in ('Runtime','Maintenance','PrintAgent') for rel,h in snapshot_tree(bundle/'components'/n).items()),'component_binaries_after_activation')
  report['old_lease_ciphertexts_retained']=all(x[5]==y[5] for x,y in zip(oldrows,rows))
+ phase('official_fixture_queue_disposition')
+ # Only the synthetic source jobs have a proven no-printer witness.
+ # Real Unknown jobs require an actual human decision; never auto-cancel.
+ token=dpapi('unprotect',base64.b64encode((queue.parent/'secret.dat').read_bytes()).decode())
+ decision=local_call('resolve-fixture-queue',token);del token
+ report['official_disposition']=decision
+ check(decision.get('status')=='PASS_OFFICIAL_SYNTHETIC_QUEUE_CANCELLATION','server_queue_disposition')
+ check(query("SELECT GROUP_CONCAT(status ORDER BY id) FROM sokna_ci_integrated_windows.print_jobs")=='cancelled,cancelled','both_server_jobs_cancelled')
+ check(query("SELECT GROUP_CONCAT(state ORDER BY id) FROM sokna_ci_integrated_windows.print_attempts")=='unknown,expired','attempt_outcome_history_preserved')
+ deadline=time.monotonic()+70
+ while time.monotonic()<deadline:
+  rows=queue_rows(queue)
+  if all(x[3]=='Resolved' for x in rows):break
+  time.sleep(2)
+ report['queue_states_after_official_disposition']=[x[3] for x in rows]
+ report['server_attempt_states_after_disposition']=query('SELECT GROUP_CONCAT(state ORDER BY id) FROM sokna_ci_integrated_windows.print_attempts').split(',')
+ report['server_job_states_after_disposition']=query('SELECT GROUP_CONCAT(status ORDER BY id) FROM sokna_ci_integrated_windows.print_jobs').split(',')
+ check(queue_identity(rows)==info['queue_identity'],'original_queue_identity_after_disposition')
+ check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_attempts")=='2','no_duplicate_after_disposition')
+ check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_jobs WHERE status='submitted'")=='0','no_false_submission_after_disposition')
+ report['local_queue_terminal']=all(x[3]=='Resolved' for x in rows)
  # Full acceptance requires resolving old-machine lease protection for both
  # Reserved and Unknown; a running service alone is insufficient.
- report['status']='PARTIAL_C54_RESTORED_SYSTEM_QUEUE_RECOVERY_NOT_QUALIFIED'
+ report['status']='PASS_C55_INTEGRATED_RESTORE_AND_QUEUE_DISPOSITION' if report['local_queue_terminal'] else 'PARTIAL_C55_SERVER_DISPOSITION_LOCAL_QUEUE_NOT_TERMINAL'
  (out/'receipt.json').write_text(json.dumps(report,indent=2))
  print(report['status'],flush=True)
