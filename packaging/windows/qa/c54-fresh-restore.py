@@ -419,6 +419,9 @@ def cleanup():
  subprocess.run(['wsl.exe','--terminate',distro],capture_output=True,timeout=30)
  subprocess.run(['wsl.exe','--unregister',distro],capture_output=True,timeout=30)
 atexit.register(cleanup)
+# Keep the isolated WSL1 instance alive across short commands on Server 2022.
+# The same exact accepted Linux rootfs is used; no Windows/Public product change.
+anchorproc=subprocess.Popen(['wsl.exe','-d',distro,'-u','root','--','sleep','1800'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def wsl(*args,stdin=None):
  r=subprocess.run(['wsl.exe','-d',distro,'-u','root','--',*args],input=stdin,capture_output=True,timeout=120)
  if r.returncode:
@@ -428,7 +431,14 @@ def wsl(*args,stdin=None):
 def linux_path(path):
  return wsl('wslpath','-a',str(path).replace('\\','/'))
 script=temp/'c53-wsl-kd-fixture.sh'
-script.write_text((Path.cwd()/'packaging/windows/qa/c53-wsl-kd-fixture.sh').read_text(),encoding='utf-8',newline='\n')
+linux_script=(Path.cwd()/'packaging/windows/qa/c53-wsl-kd-fixture.sh').read_text()
+if mode=='target':
+ # Do not start Public before restoring its state. Keep the existing database
+ # initialization and exact KD extraction; omit only the final PHP launch.
+ line='nohup php -S 127.0.0.1:18081 -t . /tmp/c52-router.php >/tmp/c52-php.log 2>&1 </dev/null &'
+ assert linux_script.count(line)==1
+ linux_script=linux_script.replace(line,'# Public starts only after offline logical restore.')
+script.write_text(linux_script,encoding='utf-8',newline='\n')
 assert wsl('php','-r','echo PHP_VERSION;').startswith('8.3.')
 wsl('bash',linux_path(script),linux_path(kd))
 phps=list((root/'Infrastructure').rglob('php.exe'));assert len(phps)==1
@@ -458,12 +468,25 @@ if mode=='source':
 
 else:
  # Same logical Public host, transferred offline only to this isolated WSL lab.
- wsl('pkill','-TERM','-f','^php -S 127.0.0.1:18081')
+ phase('linux_public_offline_files_and_sql')
+ # A new isolated distro has no Public writer yet. Refuse an unexpected PHP
+ # process rather than killing an unrelated process or ignoring its presence.
+ probe=subprocess.run(['wsl.exe','-d',distro,'-u','root','--','pgrep','-f','^php -S 127.0.0.1:18081'],capture_output=True,timeout=30)
+ check(probe.returncode==1,'public_php_stopped_before_restore')
+ check('alive' in wsl('mariadb-admin','--socket=/run/mysqld/mysqld.sock','ping'),'linux_db_alive_before_restore')
+ import tarfile
+ with tarfile.open(bundle/'public-files.tar.gz','r:gz') as arc:
+  check(all(m.name.split('/')[0] in ('public','private') and '..' not in m.name.split('/') and not m.name.startswith('/') and (m.isfile() or m.isdir()) for m in arc.getmembers()),'public_archive_scope')
  wsl('tar','-xzf',linux_path(bundle/'public-files.tar.gz'),'-C','/opt/sokna-c52-lab')
  wsl('mariadb','--socket=/run/mysqld/mysqld.sock',stdin=(bundle/'public.sql').read_bytes())
- restart=temp/'c54-public-restart.sh'
- restart.write_text('#!/bin/bash\nset -e\ncd /opt/sokna-c52-lab/public\nnohup php -S 127.0.0.1:18081 -t . /tmp/c52-router.php >/tmp/c54-php.log 2>&1 &\n',encoding='utf-8',newline='\n')
- wsl('bash',linux_path(restart))
+ public_dump=temp/'c55-public-restored.sql'
+ with public_dump.open('wb') as stream:
+  dump=subprocess.run(['wsl.exe','-d',distro,'-u','root','--','mariadb-dump','--socket=/run/mysqld/mysqld.sock','--single-transaction','--routines','--events','--triggers','--hex-blob','--databases','sokna_c52_lab'],stdout=stream,stderr=subprocess.PIPE,timeout=180)
+ check(dump.returncode==0 and canonical_dump(public_dump)==canonical_dump(bundle/'public.sql'),'public_logical_sql_roundtrip_exact')
+ public_dump.unlink()
+ phase('linux_public_start_restored')
+ publiclog=(temp/'c55-linux-public-http.log').open('wb')
+ publicproc=subprocess.Popen(['wsl.exe','-d',distro,'-u','root','--','php','-S','127.0.0.1:18081','-t','/opt/sokna-c52-lab/public','/tmp/c52-router.php'],stdout=publiclog,stderr=publiclog)
  for i in range(60):
   try:
    pubstatus=public_api('status');break
@@ -570,6 +593,8 @@ else:
  check(drv.returncode==0,'native_php_pdo_drivers')
  if 'sqlite' not in drv.stdout.split(','):args+=['-d','extension=pdo_sqlite']
  helper_recovery=Path.cwd()/'packaging/windows/scripts/recover-print-lease-c55.php'
+ lint=subprocess.run(args+['-l',str(helper_recovery)],capture_output=True,text=True,timeout=30)
+ check(lint.returncode==0,'lease_recovery_php_syntax')
  cp=subprocess.run(args+[str(helper_recovery),str(root),info['files']['local/.sokna-installation.json'],info['files']['local/config.php'],str(st['agent']),str(st['id'])],capture_output=True,text=True,timeout=180)
  if cp.returncode:
   try:
