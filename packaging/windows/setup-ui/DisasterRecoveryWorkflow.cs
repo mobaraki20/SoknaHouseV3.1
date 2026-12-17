@@ -16,6 +16,10 @@ internal static class DisasterRecoveryWorkflow
 {
     internal const string Version = "3.0.0-g6.2-workspace.231hn4-disaster-recovery-20261217";
     const string Tree = "f1ae4ad75b52ed7e82bc8e82d1f0b90a0f8dab5cce83ae0b01267f5a2bd21bfa";
+    // New engine source identity; not an installation authorization. HN4 stays exact.
+    internal const string BoundVersion = "3.0.0-g6.2-workspace.231hn5-bound-recovery-20261218";
+    const string BoundTree = "a7be200e1d4c31ab683294b45a1540c8995b3c20ffe84dadf2e02c1ceac9635c";
+    const string BoundProtocol = "sokna-bound-disaster-commit-v1";
     static readonly string[] Writers = ["SoknaMaintenanceSupervisor","SoknaRuntime","SoknaPrintWorker","SoknaPrintAgent6","SoknaApache"];
     static readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
     static string JournalDir => Path.Combine(ProgramData,"SOKNA","Installer","disaster-v1");
@@ -23,9 +27,9 @@ internal static class DisasterRecoveryWorkflow
     static string Queue => Path.Combine(ProgramData,"SOKNA","print-worker");
     static string ServicesRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
     record Service(string Name,string Image,int Start,uint State);
-    internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId);
+    internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId,bool BoundCommit);
     internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null);
-    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup);
+    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null);
     static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
     static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static bool Under(string path,string root)=>Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
@@ -86,13 +90,14 @@ internal static class DisasterRecoveryWorkflow
         var files=Inventory(web);Need(files.Remove(".sokna-installation.json"),"INSTALLATION_BINDING_MISSING");
         Need(files.Count==638,"HN4_INVENTORY_MISMATCH");
         var digest=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(files.OrderBy(x=>x.Key,StringComparer.Ordinal).Select(x=>x.Key+"\0"+x.Value+"\n"))))).ToLowerInvariant();
-        Need(digest==Tree,"EXACT_HN4_WEB_REQUIRED");
-        Need(File.ReadAllText(Path.Combine(web,"VERSION.txt")).Trim()==Version,"HN4_VERSION_MISMATCH");
+        var actualVersion=File.ReadAllText(Path.Combine(web,"VERSION.txt")).Trim();
+        var boundCommit=digest==BoundTree&&actualVersion==BoundVersion;
+        Need(boundCommit||(digest==Tree&&actualVersion==Version),"EXACT_SUPPORTED_RECOVERY_WEB_REQUIRED");
         var l=Json(Path.Combine(root,"install.lock"));var b=Json(Path.Combine(web,".sokna-installation.json"));var target=S(l,"installation_id");
-        Need(S(l,"format")=="sokna-install-lock-v3"&&S(b,"format")=="sokna-local-installation-binding-v1"&&S(b,"installation_id")==target&&S(b,"web_version")==Version&&target.Length>0,"TARGET_IDENTITY_MISMATCH");
+        Need(S(l,"format")=="sokna-install-lock-v3"&&S(b,"format")=="sokna-local-installation-binding-v1"&&S(b,"installation_id")==target&&S(b,"web_version")==actualVersion&&target.Length>0,"TARGET_IDENTITY_MISMATCH");
         var db=Probe("SoknaMariaDB",root);
         Need(db!=null&&db.State==4,"OWNED_MARIADB_NOT_RUNNING");
-        var result=new Bound(root,web,php,ini,target);
+        var result=new Bound(root,web,php,ini,target,boundCommit);
         // Check the configured DB endpoint BEFORE connecting, and prove that the
         // physical datadir and identity belong to this root. Never connect to Public.
         var raw=RunPhp(result,null,"-r",DbProof,Path.Combine(root,"config.php"),Path.Combine(root,"Data"),target);
@@ -121,7 +126,7 @@ internal static class DisasterRecoveryWorkflow
         if(p.ExitCode!=0)
         {
             // Expose only a stable stage and numeric exit, never process output or secrets.
-            string stage=args.Contains("inspect")?"INSPECT":args[0]=="-r"?"BIND":args.Contains("restore-disaster")?"RESTORE":"EXPORT";
+            string stage=args.Contains("verify-disaster-commit")?"VERIFY_COMMIT":args.Contains("inspect")?"INSPECT":args[0]=="-r"?"BIND":args.Contains("restore-disaster")?"RESTORE":"EXPORT";
             string code="";
             foreach(var line in stderr.Result.Split('\n').Reverse())
             {
@@ -233,8 +238,28 @@ internal static class DisasterRecoveryWorkflow
              (!Directory.Exists(j.ArchivePath)&&j.QueueFiles.Count==0),"QUEUE_ARCHIVE_UNVERIFIED");
     }
 
+    static bool ProtocolMatches(Bound b,Journal j)=>j.CommitProtocol==(b.BoundCommit?BoundProtocol:null);
+    // The bound CLI authenticates the exact ciphertext, DB witness, rows,
+    // media and used/completed seed. A positive proof never starts Restore.
+    static Journal VerifyBoundCommit(Bound b,Journal j,string manifest,string pass)
+    {
+        Need(b.BoundCommit&&ProtocolMatches(b,j)&&j.Phase=="restore_started","BOUND_COMMIT_PROTOCOL_REQUIRED");
+        FenceWriters(b);VerifyArchivedQueue(j);
+        var proof=RunPhp(b,pass,Path.Combine(b.Web,"tools","restore-business-backup.php"),
+            "verify-disaster-commit","--confirm-services-stopped","--target-installation="+b.TargetId,
+            "--input="+SourcePath(manifest),"--sha256="+j.SourceSha,"--restore-transaction="+j.Transaction,"--passphrase-stdin");
+        Need(B(proof,"success")&&B(proof,"commit_proven")&&B(proof,"media_verified")&&B(proof,"rows_verified")&&
+             B(proof,"pairing_pending")&&!B(proof,"operational_ready")&&S(proof,"transaction_id")==j.Transaction&&
+             S(proof,"source_sha256")==j.SourceSha&&S(proof,"target_installation_id")==b.TargetId,"BOUND_COMMIT_RECEIPT_UNVERIFIED");
+        var operation=S(proof,"restore_operation");
+        Need(System.Text.RegularExpressions.Regex.IsMatch(operation,"^[a-f0-9]{16}$"),"BOUND_COMMIT_OPERATION_UNVERIFIED");
+        FenceWriters(b);VerifyArchivedQueue(j);
+        return j with{Phase="local_restore_committed_pairing_pending",RestoreOperation=operation};
+    }
+
     // Existing PHP engine owns the proof of rollback. This action never
-    // starts a restore or clears a committed/ambiguous operation.
+    // starts a restore. A bound committed operation can advance only to
+    // pairing-pending, never directly to operational readiness.
     internal static Result ReconcileInterrupted(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
@@ -242,9 +267,34 @@ internal static class DisasterRecoveryWorkflow
         using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         Need(File.Exists(JournalPath),"RECOVERY_JOURNAL_MISSING");SafePath(JournalPath);
         var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
-        Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase=="restore_started","RECONCILIATION_NOT_ADMITTED");
-        var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
+        Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase=="restore_started"&&ProtocolMatches(b,j),"RECONCILIATION_NOT_ADMITTED");
         FenceWriters(b);VerifyArchivedQueue(j);
+        var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
+        if(b.BoundCommit)
+        {
+            try
+            {
+                var committed=VerifyBoundCommit(b,j,manifest,pass);
+                WriteJournal(committed);
+                return new("LOCAL_COMMIT_PROVEN_WRITERS_FENCED_PAIRING_PENDING",true,false,true,false,manifest);
+            }
+            catch(InvalidOperationException ex) when(ex.Message=="BACKUP_ENGINE_VERIFY_COMMIT_EXIT_1_RESTORE_COMMIT_NOT_PROVEN")
+            {
+                // A missing/mismatched commit witness is NOT proof of rollback.
+                // If the original seed is already verified intact (e.g. killed
+                // before invoking PHP), only then may a new confirmation rearm.
+                // Otherwise the existing offline reconciliation must prove the
+                // original seed/empty target and restore media, below.
+                if(B(first.authenticated,"target_ready"))
+                {
+                    var original=Authenticate(b,manifest,pass);
+                    Need(original.check.Sha256==j.SourceSha&&B(original.authenticated,"target_ready"),"TARGET_NOT_PRISTINE_AFTER_RECONCILIATION");
+                    FenceWriters(b);VerifyArchivedQueue(j);
+                    WriteJournal(j with{Phase="queue_archived"});
+                    return new("ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED",true,true,false,false,manifest);
+                }
+            }
+        }
         // The exact existing CLI uses the immutable used receipt, recovery
         // lock, media lock, and exact original seed/empty proof. In particular
         // a committed or indeterminate operation cannot rearm the journal.
@@ -278,7 +328,7 @@ internal static class DisasterRecoveryWorkflow
         if(File.Exists(JournalPath))
         {
             j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
-            Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.SourceSha==check.Sha256,"OTHER_RECOVERY_PENDING");
+            Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.SourceSha==check.Sha256&&ProtocolMatches(b,j),"OTHER_RECOVERY_PENDING");
             Need(j.Phase is "prepared" or "writers_fenced" or "archive_planned" or "queue_archived","COMMIT_UNKNOWN_OR_RESTORE_ALREADY_DONE");
             Need(Eq(j.ArchivePath,Path.Combine(JournalDir,j.Transaction,"print-worker")),"JOURNAL_ARCHIVE_INVALID");
         }
@@ -286,7 +336,7 @@ internal static class DisasterRecoveryWorkflow
         {
             var tx=Guid.NewGuid().ToString("N");var dir=Path.Combine(JournalDir,tx);PrivateDirectory(dir);
             var original=Writers.Select(n=>Probe(n,b.Root)).Where(s=>s!=null).ToDictionary(s=>s!.Name,s=>s!.Start);
-            j=new(tx,b.Root,b.TargetId,check.Sha256,"prepared",Path.Combine(dir,"print-worker"),new(),original);WriteJournal(j);
+            j=new(tx,b.Root,b.TargetId,check.Sha256,"prepared",Path.Combine(dir,"print-worker"),new(),original,b.BoundCommit?BoundProtocol:null);WriteJournal(j);
         }
         FenceWriters(b);
         var fresh=Authenticate(b,manifest,pass);Need(fresh.check.Sha256==j.SourceSha&&B(fresh.authenticated,"target_ready"),"TARGET_CHANGED_AFTER_FENCE");
@@ -308,7 +358,25 @@ internal static class DisasterRecoveryWorkflow
             j=j with{Phase="queue_archived"};WriteJournal(j);
         }
         VerifyArchivedQueue(j);
-        // The existing restore CLI requires a passphrase file. Private directory
+        if(b.BoundCommit)
+        {
+            // Use the journal transaction as the authenticated engine binding;
+            // the passphrase never becomes a file, command argument or receipt.
+            j=j with{Phase="restore_started"};WriteJournal(j);
+            var outcome=RunPhp(b,pass,Path.Combine(b.Web,"tools","restore-business-backup.php"),
+                "restore-disaster","--confirm-services-stopped","--target-installation="+b.TargetId,
+                "--input="+SourcePath(manifest),"--sha256="+j.SourceSha,"--restore-transaction="+j.Transaction,"--passphrase-stdin");
+            Need(B(outcome,"success")&&B(outcome,"restored")&&!B(outcome,"operational_ready")&&
+                 S(outcome,"target_installation_id")==b.TargetId&&S(outcome,"source_sha256")==j.SourceSha&&
+                 B(outcome.GetProperty("recovery"),"disaster_print_archive"),"RESTORE_RECEIPT_UNVERIFIED");
+            // Even a returned success requires independent positive proof
+            // while writers are still fenced. An interruption leaves
+            // restore_started and can be resolved without executing Restore.
+            var committed=VerifyBoundCommit(b,j,manifest,pass);
+            WriteJournal(committed);
+            return new("LOCAL_COMMIT_PROVEN_WRITERS_FENCED_PAIRING_PENDING",true,false,true,false,manifest);
+        }
+        // The existing HN4 restore CLI requires a passphrase file. Private directory
         // has explicit non-inherited ACL. Never record the passphrase in the journal.
         var privateDir=Path.GetDirectoryName(j.ArchivePath)!;PrivateDirectory(privateDir);
         var passFile=Path.Combine(privateDir,"pass-"+Guid.NewGuid().ToString("N")+".tmp");
@@ -340,7 +408,7 @@ internal sealed class DisasterRecoveryDialog : Form
     {
         Text="سکنا | پشتیبان و بازیابی حادثه";ClientSize=new Size(810,420);MinimumSize=new Size(790,390);StartPosition=FormStartPosition.CenterParent;RightToLeft=RightToLeft.Yes;Font=SetupPalette.Font(10);BackColor=SetupPalette.Canvas;
         var g=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=2,RowCount=7};g.ColumnStyles.Add(new(SizeType.Percent,100));g.ColumnStyles.Add(new(SizeType.AutoSize));
-        var intro=new Label{AutoSize=true,MaximumSize=new Size(730,0),Text="بازیابی schema3 فقط روی Local دقیق HN4 و مقصد خالیِ احرازشده انجام می‌شود. در بازیابی، سرویس‌های نویسنده متوقف و صف فیزیکی قبلی بایگانی می‌شود. اتصال مجدد و آمادگی بهره‌برداری جداگانه است."};g.Controls.Add(intro,0,0);g.SetColumnSpan(intro,2);
+        var intro=new Label{AutoSize=true,MaximumSize=new Size(730,0),Text="بازیابی schema3 فقط روی نسخه دقیق پشتیبانی‌شده Local و مقصد خالیِ احرازشده انجام می‌شود. در بازیابی، سرویس‌های نویسنده متوقف و صف فیزیکی قبلی بایگانی می‌شود. اتصال مجدد و آمادگی بهره‌برداری جداگانه است."};g.Controls.Add(intro,0,0);g.SetColumnSpan(intro,2);
         g.Controls.Add(root,0,1);g.Controls.Add(pickRoot,1,1);g.Controls.Add(manifest,0,2);g.Controls.Add(pickBackup,1,2);
         g.Controls.Add(secret,0,3);g.Controls.Add(new Label{Text="عبارت رمز پشتیبان",AutoSize=true},1,3);
         var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};buttons.Controls.AddRange([export,inspect,restore,reconcile,close]);g.Controls.Add(buttons,0,4);g.SetColumnSpan(buttons,2);
