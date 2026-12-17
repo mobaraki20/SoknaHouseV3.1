@@ -40,7 +40,9 @@ def gui(phase,manifest=''):
 cross=os.environ.get('SOKNA_C59_CROSS_MACHINE','')
 if cross:
  assert cross in ('source','target') and os.environ['GITHUB_RUN_ID'].isdigit()
- passphrase='C59-synthetic-cross-machine-only-'+os.environ['GITHUB_RUN_ID']
+ source_run=os.environ.get('SOKNA_C59_CROSS_SOURCE_RUN_ID',os.environ['GITHUB_RUN_ID'])
+ assert source_run.isdigit() and (cross=='target' or source_run==os.environ['GITHUB_RUN_ID'])
+ passphrase='C59-synthetic-cross-machine-only-'+source_run
  source='sokna_ci_c58_source';target='sokna_ci_c58_target'
  machine=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography').MachineGuid"],text=True).strip()
  assert len(machine)>15
@@ -100,6 +102,8 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY' and proof['source_machine_sha256']!=machine_pin and proof['source_web_sha256']==sha(candidate[0]) and proof['source_unchanged']
  manifest=transfer/proof['manifest'];stream=manifest.with_name(manifest.name.removesuffix('.recovery.json')+'.skbf')
  assert sha(manifest)==proof['manifest_sha256'] and sha(stream)==proof['stream_sha256']
+ if source_run=='50055281555':
+  assert sha(manifest)=='09d452930ac426edafdbea6f002036cbb4e99c79c938410e5b5261580183b0f1' and sha(stream)=='2f2c5d0563e689faf3689549081cb845e7dd6b3c21fdc575440423fe3ddfc988'
  target_id=setup(target);assert target_id!=proof['source_id']
  data=P(os.environ['ProgramData'])/'SOKNA';q=data/'print-worker';assert not q.exists()
  # A bit-flipped authenticated ciphertext with a corrected outer hash MUST fail
@@ -122,7 +126,10 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert query(f"SELECT COUNT(*) FROM print_agents WHERE id={agent} AND active=1 AND retired_at IS NULL AND last_error='disaster_reenrollment_required' AND token_hash<>'{proof['agent']['old_token_hash']}'",target)=='1'
  assert query(f"SELECT COUNT(*) FROM print_destinations WHERE destination_key='prep_shared' AND agent_id={agent} AND windows_queue_name='C59-NO-SPOOL'",target)=='1'
  assert query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL AND destination_key='prep_shared'",target)=='2'
- assert query("SELECT COUNT(*) FROM print_attempts WHERE recovery_archived_at IS NOT NULL",target)=='1'
+ # Migration 0098 archives the parent jobs and claim requests, not attempt rows.
+ old_attempt=int(proof['agent']['old_attempt_id']);assert old_attempt>0
+ assert query(f"SELECT COUNT(*) FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id={old_attempt} AND a.agent_id={agent} AND j.recovery_archived_at IS NOT NULL AND a.state='reserved'",target)=='1'
+ assert query("SELECT COUNT(*) FROM print_claim_requests WHERE recovery_archived_at IS NOT NULL AND response_snapshot_json IS NULL",target)=='1'
  assert not q.exists()
  j=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
  (out/'cross-machine-receipt.json').write_text(json.dumps({'status':'PASS_DISTINCT_WINDOWS_SCHEMA3_GUI_FINANCE_MEDIA','source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'distinct_machine':True,'exact_web_sha256':sha(candidate[0]),'encrypted_transfer_sha256':sha(stream),'corrupt_stream_refused':True,'source_unchanged':True,'business_fingerprints_preserved':after,'media_preserved':True,'settings_preserved':True,'target_identity_preserved':True,'agent_identity_destination_preserved':True,'old_token_invalidated':True,'old_jobs_attempts_archived':True,'old_local_queue_absent':True,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
