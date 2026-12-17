@@ -113,7 +113,7 @@ internal static class DisasterRecoveryWorkflow
         if(p.ExitCode!=0)
         {
             // Expose only a stable stage and numeric exit, never process output or secrets.
-            string stage=args[0]=="-r"?"BIND":args.Contains("inspect")?"INSPECT":args.Contains("restore-disaster")?"RESTORE":"EXPORT";
+            string stage=args.Contains("inspect")?"INSPECT":args[0]=="-r"?"BIND":args.Contains("restore-disaster")?"RESTORE":"EXPORT";
             string code="";try{using var error=JsonDocument.Parse(stderr.Result);var c=error.RootElement.GetProperty("code").GetString()??"";if(System.Text.RegularExpressions.Regex.IsMatch(c,"^[a-z0-9_]{1,80}$"))code="_"+c.ToUpperInvariant();}catch{}
             throw new InvalidOperationException("BACKUP_ENGINE_"+stage+"_EXIT_"+p.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)+code);
         }
@@ -125,7 +125,9 @@ internal static class DisasterRecoveryWorkflow
     {
         Password(pass);
         var check=RecoveryBackupPreflight.Check(manifest);var src=SourcePath(manifest);
-        var x=RunPhp(b,pass,Path.Combine(b.Web,"tools","business-backup.php"),"inspect","--passphrase-stdin","--input="+src);
+        // Preserve the exact existing CLI, but catch its uncaught exceptions without leaking paths or data.
+        const string inspectWrapper=@"set_exception_handler(function(Throwable $e){$c=$e instanceof \Sokna\Local\Domain\Recovery\RecoveryException?$e->errorCode:'inspect_uncaught';if(!is_string($c)||!preg_match('/^[a-z0-9_]{1,80}$/D',$c))$c='inspect_uncaught';fwrite(STDERR,json_encode(['success'=>false,'code'=>$c]).PHP_EOL);exit(1);});$argv=array_slice($argv,1);$argc=count($argv);$_SERVER['argv']=$argv;$_SERVER['argc']=$argc;require $argv[0];";
+        var x=RunPhp(b,pass,"-r",inspectWrapper,Path.Combine(b.Web,"tools","business-backup.php"),"inspect","--passphrase-stdin","--input="+src);
         Need(B(x,"stream_verified")&&x.GetProperty("schema_version").GetInt32()==3&&S(x,"recovery_profile")=="disaster-no-print-replay-v1","SCHEMA3_AUTHENTICATION_REQUIRED");
         Need(S(x,"source_installation_id")==S(Json(manifest),"source_installation_id")&&Hash(src)==check.Sha256,"BACKUP_IDENTITY_OR_HASH_CHANGED");
         return(check,x);
