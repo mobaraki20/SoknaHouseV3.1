@@ -287,7 +287,7 @@ internal sealed class DisasterRecoveryDialog : Form
     readonly TextBox secret=new(){Dock=DockStyle.Fill,UseSystemPasswordChar=true};
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopRight};
     readonly Button pickRoot=new(){Text="انتخاب ریشه Local",AutoSize=true},pickBackup=new(){Text="انتخاب پشتیبان",AutoSize=true},export=new(){Text="ساخت پشتیبان",AutoSize=true},inspect=new(){Text="احراز پشتیبان",AutoSize=true},restore=new(){Text="بازیابی مقصد آماده",AutoSize=true},close=new(){Text="بستن",AutoSize=true};
-    bool busy;internal bool Busy=>busy;internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;} internal string LastCode{get;private set;}="";
+    bool busy;internal bool Busy=>busy;internal int StartedCount{get;private set;} internal int CompletedCount{get;private set;}internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;} internal string LastCode{get;private set;}="";
     internal DisasterRecoveryDialog(Func<bool>? confirm = null, Func<string?>? outputPicker = null)
     {
         Text="سکنا | پشتیبان و بازیابی حادثه";ClientSize=new Size(810,420);MinimumSize=new Size(790,390);StartPosition=FormStartPosition.CenterParent;RightToLeft=RightToLeft.Yes;Font=SetupPalette.Font(10);BackColor=SetupPalette.Canvas;
@@ -307,11 +307,11 @@ internal sealed class DisasterRecoveryDialog : Form
     }
     async Task Execute(Func<string,string,string,DisasterRecoveryWorkflow.Result> action)
     {
-        if(busy)return;busy=true;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=false;
+        if(busy)return;busy=true;StartedCount++;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=false;
         var r=root.Text;var m=manifest.Text;var p=secret.Text;status.Text="در حال اجرای موتور واقعی پشتیبان و بازیابی…";
         try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
         catch(Exception ex){LastCode=ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED";status.Text="عملیات تأیید نشد: "+LastCode+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
-        finally{secret.Clear();busy=false;foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=true;}
+        finally{secret.Clear();foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=true;CompletedCount++;busy=false;}
     }
     // Real button handlers for disposable native acceptance, no backend mock.
     internal void FillTest(string r,string m,string p){root.Text=r;manifest.Text=m;secret.Text=p;if(!string.Equals(secret.Text,p,StringComparison.Ordinal))throw new InvalidOperationException("NATIVE_PASSWORD_CONTROL_CHANGED_INPUT");}
@@ -336,44 +336,58 @@ internal static class DisasterRecoveryNativeSelfTest
         Directory.CreateDirectory(output);Directory.CreateDirectory(destination);
         try
         {
-            using var f=new DisasterRecoveryDialog(()=>true,()=>destination);
-            f.Show();Application.DoEvents();
-            void Await()
+            // Each action gets its own visible dialog and an independently
+            // witnessed start/completion, so a no-op click or stale result
+            // can never be counted as a valid or invalid passphrase.
+            DisasterRecoveryWorkflow.Result? InvokeAction(string label,string m,string password,Action<DisasterRecoveryDialog> click)
             {
+                using var f=new DisasterRecoveryDialog(()=>true,()=>destination);
+                f.Show();f.Activate();Application.DoEvents();
+                f.FillTest(root,m,password);Application.DoEvents();
                 var until=DateTime.UtcNow.AddMinutes(15);
-                while(f.Busy&&DateTime.UtcNow<until){Application.DoEvents();Thread.Sleep(30);}
-                if(f.Busy)throw new InvalidOperationException("GUI_OPERATION_TIMEOUT");
+                f.BeginInvoke(new Action(()=>click(f)));
+                while((f.StartedCount!=1||f.CompletedCount!=1||f.Busy)&&DateTime.UtcNow<until)
+                {
+                    Application.DoEvents();Thread.Sleep(30);
+                    if(f.StartedCount>1||f.CompletedCount>1)throw new InvalidOperationException("GUI_ACTION_DUPLICATE");
+                }
+                checks[label+"_executed_once"]=f.StartedCount==1&&f.CompletedCount==1&&!f.Busy;
+                if(!checks[label+"_executed_once"])throw new InvalidOperationException("GUI_ACTION_NOT_COMPLETED");
+                codes[label]=f.LastCode;
+                using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height))
+                {f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.ClientSize));bmp.Save(Path.Combine(output,label+".png"));}
+                var result=f.LastResult;f.Close();Application.DoEvents();return result;
             }
             if(phase=="export")
             {
-                f.FillTest(root,"",pass);f.ClickExportForTest();Await();
-                checks["real_gui_export_authenticated_schema3"]=f.LastResult is {StreamVerified:true,Restored:false,OperationalReady:false,Manifest:not null};
-                if(f.LastResult?.Manifest!=null)File.WriteAllText(Path.Combine(output,"manifest-path.txt"),f.LastResult.Manifest);
+                var result=InvokeAction("export","",pass,f=>f.ClickExportForTest());
+                checks["real_gui_export_authenticated_schema3"]=result is {StreamVerified:true,Restored:false,OperationalReady:false,Manifest:not null};
+                if(result?.Manifest!=null)File.WriteAllText(Path.Combine(output,"manifest-path.txt"),result.Manifest);
             }
             else if(phase=="restore")
             {
                 var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
-                // The first valid inspection proves the actual password transport before
-                // exercising rejection and repeat inspection on this same destination.
-                f.FillTest(root,manifest,pass);f.ClickInspectForTest();Await();
-                codes["first_valid_passphrase"]=f.LastCode;
-                checks["first_valid_inspection"]=f.LastResult is {StreamVerified:true,TargetReady:true,OperationalReady:false};
-                f.FillTest(root,manifest,"wrong-fixture-passphrase");f.ClickInspectForTest();Await();
-                codes["wrong_passphrase"]=f.LastCode;checks["wrong_passphrase_refused"]=f.LastResult==null&&!DisasterRecoveryWorkflow.JournalExists();
-                f.FillTest(root,manifest,pass);f.ClickInspectForTest();Await();
-                codes["correct_passphrase"]=f.LastCode;checks["authenticated_pristine_target"]=f.LastResult is {StreamVerified:true,TargetReady:true,OperationalReady:false};
-                f.FillTest(root,manifest,pass);f.ClickRestoreForTest();Await();
-                codes["restore"]=f.LastCode;checks["actual_gui_schema3_restore"]=f.LastResult is {StreamVerified:true,Restored:true,OperationalReady:false};
+                var good=InvokeAction("first_valid_passphrase",manifest,pass,f=>f.ClickInspectForTest());
+                checks["first_valid_inspection"]=good is {StreamVerified:true,TargetReady:true,OperationalReady:false};
+                var wrong=InvokeAction("wrong_passphrase",manifest,"wrong-fixture-passphrase",f=>f.ClickInspectForTest());
+                checks["wrong_passphrase_refused"]=wrong==null&&codes["wrong_passphrase"].Contains("BACKUP_AUTH_FAILED",StringComparison.Ordinal)&&!DisasterRecoveryWorkflow.JournalExists();
+                if(!checks["first_valid_inspection"]||!checks["wrong_passphrase_refused"])
+                {
+                    File.WriteAllText(Path.Combine(output,"gui-receipt.json"),JsonSerializer.Serialize(new{status="FAIL",phase,checks,codes,fixture_only=true,operational_ready=false,production_authorized=false},new JsonSerializerOptions{WriteIndented=true}));
+                    return 94;
+                }
+                var again=InvokeAction("correct_passphrase",manifest,pass,f=>f.ClickInspectForTest());
+                checks["authenticated_pristine_target"]=again is {StreamVerified:true,TargetReady:true,OperationalReady:false};
+                var restored=InvokeAction("restore",manifest,pass,f=>f.ClickRestoreForTest());
+                checks["actual_gui_schema3_restore"]=restored is {StreamVerified:true,Restored:true,OperationalReady:false};
                 checks["durable_journal_after_commit"]=DisasterRecoveryWorkflow.JournalExists();
-                f.FillTest(root,manifest,pass);f.ClickRestoreForTest();Await();
-                codes["duplicate"]=f.LastCode;checks["duplicate_restore_refused"]=f.LastResult==null&&DisasterRecoveryWorkflow.JournalExists();
+                var duplicate=InvokeAction("duplicate",manifest,pass,f=>f.ClickRestoreForTest());
+                checks["duplicate_restore_refused"]=duplicate==null&&DisasterRecoveryWorkflow.JournalExists();
             }
             else return 93;
-            using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.ClientSize));bmp.Save(Path.Combine(output,"native-gui.png"));}
-            f.Close();
             var passAll=checks.Count>0&&checks.Values.All(x=>x);
             File.WriteAllText(Path.Combine(output,"gui-receipt.json"),JsonSerializer.Serialize(new{status=passAll?"PASS":"FAIL",phase,checks,codes,fixture_only=true,operational_ready=false,production_authorized=false},new JsonSerializerOptions{WriteIndented=true}));
             return passAll?0:94;
-        }catch(Exception ex){File.WriteAllText(Path.Combine(output,"safe-error.txt"),ex.GetType().Name);return 95;}
+        }catch(Exception ex){File.WriteAllText(Path.Combine(output,"safe-error.txt"),ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:ex.GetType().Name);File.WriteAllText(Path.Combine(output,"gui-receipt.json"),JsonSerializer.Serialize(new{status="FAIL",phase,checks,codes,fixture_only=true,operational_ready=false,production_authorized=false}));return 95;}
     }
 }
