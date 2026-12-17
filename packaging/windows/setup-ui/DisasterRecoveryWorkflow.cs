@@ -415,6 +415,24 @@ internal static class DisasterRecoveryNativeSelfTest
                 checks["real_gui_export_authenticated_schema3"]=result is {StreamVerified:true,Restored:false,OperationalReady:false,Manifest:not null};
                 if(result?.Manifest!=null)File.WriteAllText(Path.Combine(output,"manifest-path.txt"),result.Manifest);
             }
+            else if(phase=="corrupt-cross")
+            {
+                var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
+                var corrupt=InvokeAction("corrupt_authenticated_stream",manifest,pass,f=>f.ClickInspectForTest());
+                checks["corrupt_stream_refused"]=corrupt==null&&codes["corrupt_authenticated_stream"].Contains("BACKUP_ENGINE_INSPECT_EXIT_",StringComparison.Ordinal)&&!DisasterRecoveryWorkflow.JournalExists();
+            }
+            else if(phase=="restore-cross")
+            {
+                var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
+                var good=InvokeAction("cross_machine_inspect",manifest,pass,f=>f.ClickInspectForTest());
+                checks["authenticated_pristine_cross_machine_target"]=good is {StreamVerified:true,TargetReady:true,OperationalReady:false};
+                if(checks["authenticated_pristine_cross_machine_target"])
+                {
+                    var restored=InvokeAction("cross_machine_restore",manifest,pass,f=>f.ClickRestoreForTest());
+                    checks["cross_machine_schema3_restored"]=restored is {StreamVerified:true,Restored:true,OperationalReady:false};
+                    checks["durable_journal_after_commit"]=DisasterRecoveryWorkflow.JournalExists();
+                }
+            }
             else if(phase=="archive-blocked")
             {
                 var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";

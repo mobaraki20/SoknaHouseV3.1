@@ -35,6 +35,99 @@ def gui(phase,manifest=''):
  if p.returncode:raise RuntimeError('C58_NATIVE_GUI_EXIT_'+str(p.returncode))
  j=json.loads((d/'gui-receipt.json').read_text(encoding='utf-8-sig'));assert j['status']=='PASS' and all(j['checks'].values()) and not j['operational_ready']
  return d
+# Reuse this exact native fixture for a two-runner schema3 transfer. The
+# transfer contains ONLY encrypted synthetic test data and redacted fingerprints.
+cross=os.environ.get('SOKNA_C59_CROSS_MACHINE','')
+if cross:
+ assert cross in ('source','target') and os.environ['GITHUB_RUN_ID'].isdigit()
+ passphrase='C59-synthetic-cross-machine-only-'+os.environ['GITHUB_RUN_ID']
+ source='sokna_ci_c58_source';target='sokna_ci_c58_target'
+ machine=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography').MachineGuid"],text=True).strip()
+ assert len(machine)>15
+ machine_pin=hashlib.sha256(machine.encode()).hexdigest()
+ media=root/'Data/guest-media/qa-c59-proof.txt'
+ # Use the actual C58 financial fixture contract and product settlement service,
+ # adding a historical agent and destination through the existing DB schema.
+ common=r'''$root=$argv[1];$cfg=require $root.'/config.php';require $root.'/Web/bootstrap.php';$core=sokna_local_bootstrap($cfg);$pdo=$core->database();if(!in_array($cfg['db']['name'],['sokna_ci_c58_source','sokna_ci_c58_target'],true))exit(4);'''
+ seed=common+r'''
+$actor=$pdo->query("SELECT id,role FROM users WHERE username='ci-c58-admin'")->fetch(PDO::FETCH_ASSOC);
+$clock=$core->businessClock()->assignment();
+$table=(int)$pdo->query('SELECT id FROM cafe_tables ORDER BY id LIMIT 1')->fetchColumn();
+$pdo->prepare("INSERT INTO table_sessions(public_token,table_id,status,live_table_guard,business_date,business_shift_key,business_shift_label,business_cutoff_snapshot) VALUES(?,?,'active',?,?,?,?,?)")->execute(['qa-c59-session',$table,$table,$clock['business_date'],$clock['shift_key'],$clock['shift_label'],$clock['cutoff']]);
+$sid=(int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO categories(category_key,name) VALUES('qa-c59-cat','QA C59 category')");
+$cat=(int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO items(item_code,category_id,name,price) VALUES('QA-C59-ITEM',?,'QA C59 item',100000)")->execute([$cat]);$item=(int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO orders(public_code,client_token,table_id,session_id,order_source,status,total_amount,business_order_number,business_date,business_shift_key,business_shift_label,business_cutoff_snapshot) VALUES('qa-c59-order','qa-c59-token',?,?,'staff','accounted',200000,70001,?,?,?,?)")->execute([$table,$sid,$clock['business_date'],$clock['shift_key'],$clock['shift_label'],$clock['cutoff']]);$oid=(int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO order_items(order_id,item_id,item_name,unit_price,quantity,ordered_quantity,preparation_station,line_total) VALUES(?,?,'QA C59 item',100000,2,2,'hot_bar',200000)")->execute([$oid,$item]);$line=(int)$pdo->lastInsertId();
+$core->tax()->setEnabled(false,$actor);
+$a=$core->settlements()->account($sid);
+$args=['session_id'=>$sid,'expected_session_id'=>$sid,'expected_remaining_total'=>$a['remaining_total'],'expected_signature'=>$a['signature'],'mode'=>'itemized','destination'=>'direct','selection'=>[['order_item_id'=>$line,'quantity'=>1]],'request_id'=>'qa-c59-settle','print_receipt'=>false];
+$r=$core->settlements()->review($args,$actor);$args['tenders']=[['type'=>'cash','amount'=>$r['total']]];$r=$core->settlements()->settle($args,$actor);
+if((int)($r['settlement_id']??0)<1)throw new RuntimeException('C59_REAL_FINANCE_FIXTURE');
+$t=$core->windowsServicesPairing()->create($actor,'C59 synthetic historical agent');
+$pair=$core->windowsServicesPairing()->exchange($t['pairing_code'],'127.0.0.1');
+$token=$pair['bundle']['print_agent_token'];$core->windowsServicesPairing()->confirm($t['pairing_code'],'127.0.0.1');
+$print=$core->printing();$agent=$print->authenticate($token);
+$print->heartbeat($agent,['agent_version'=>'6.2.13','sqlite_health'=>'ok','printers'=>[['name'=>'C59-NO-SPOOL','automation_capable'=>true,'driver'=>'C59 synthetic','port'=>'DISPOSABLE_NO_SPOOL']]]);
+$print->configureDestination('prep_shared',['agent_id'=>(int)$agent['id'],'windows_queue_name'=>'C59-NO-SPOOL','active'=>true],$actor);
+$print->enqueueTest('prep_shared','c59-old-01',$actor);
+$print->enqueueTest('prep_shared','c59-old-02',$actor);
+$claim=$print->claim($agent,['request_id'=>'c59-old-claim','agent_version'=>'6.2.13','protocol_version'=>4,'limit'=>1,'ready_destination_keys'=>['prep_shared']]);
+if(count($claim['jobs'])!==1)throw new RuntimeException('C59_OLD_ATTEMPT');
+$pdo->exec("INSERT INTO settings(setting_key,setting_value) VALUES('qa.c59.cross.marker','preserve-5917')");
+echo json_encode(['agent_id'=>(int)$agent['id'],'old_token_hash'=>hash('sha256',$token),'old_attempt_id'=>(int)$claim['jobs'][0]['attempt']['id']],JSON_THROW_ON_ERROR);
+'''
+ fingerprint=common+r'''
+$tables=['users','table_sessions','orders','order_items','settlement_records','settlement_record_lines','settlement_tender_allocations','subscriber_ledger','categories','items','print_destinations'];
+$out=[];foreach($tables as $t){$rows=$pdo->query('SELECT * FROM '.chr(96).$t.chr(96))->fetchAll(PDO::FETCH_NUM);$lines=[];foreach($rows as $row)$lines[]=json_encode($row,JSON_THROW_ON_ERROR);sort($lines,SORT_STRING);$out[$t]=['count'=>count($lines),'sha256'=>hash('sha256',implode("\n",$lines))];}
+echo json_encode($out,JSON_THROW_ON_ERROR);
+'''
+ transfer=tmp/'c59-transfer'
+ if cross=='source':
+  source_id=setup(source)
+  seeded=json.loads(php_run(seed,(root,)))
+  media.parent.mkdir(parents=True,exist_ok=True);media.write_bytes(b'C59 synthetic private media witness 20261217')
+  before=json.loads(php_run(fingerprint,(root,)))
+  assert before['orders']['count']>0 and before['settlement_records']['count']>0 and before['settlement_tender_allocations']['count']>0
+  d=gui('export');manifest=P((d/'manifest-path.txt').read_text(encoding='utf-8-sig').strip());(d/'manifest-path.txt').unlink()
+  stream=manifest.with_name(manifest.name.removesuffix('.recovery.json')+'.skbf')
+  transfer.mkdir(exist_ok=False);shutil.copy2(manifest,transfer/manifest.name);shutil.copy2(stream,transfer/stream.name)
+  proof={'status':'SOURCE_SYNTHETIC_EXPORT_ONLY','source_machine_sha256':machine_pin,'source_id':source_id,'source_web_sha256':sha(candidate[0]),'manifest':manifest.name,'manifest_sha256':sha(manifest),'stream_sha256':sha(stream),'fingerprints':before,'media_sha256':sha(media),'agent':seeded,'source_unchanged':json.loads(php_run(fingerprint,(root,)))==before}
+  assert proof['source_unchanged'];(transfer/'source-receipt.json').write_text(json.dumps(proof,indent=2));(out/'cross-source-receipt.json').write_text(json.dumps(proof,indent=2))
+  raise SystemExit(0)
+ transfer=P.cwd()/'cross-transfer';proof=json.loads((transfer/'source-receipt.json').read_text(encoding='utf-8-sig'))
+ assert proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY' and proof['source_machine_sha256']!=machine_pin and proof['source_web_sha256']==sha(candidate[0]) and proof['source_unchanged']
+ manifest=transfer/proof['manifest'];stream=manifest.with_name(manifest.name.removesuffix('.recovery.json')+'.skbf')
+ assert sha(manifest)==proof['manifest_sha256'] and sha(stream)==proof['stream_sha256']
+ target_id=setup(target);assert target_id!=proof['source_id']
+ data=P(os.environ['ProgramData'])/'SOKNA';q=data/'print-worker';assert not q.exists()
+ # A bit-flipped authenticated ciphertext with a corrected outer hash MUST fail
+ # cryptographic inspection, not just the preflight checksum.
+ bad=tmp/'c59-corrupt';bad.mkdir();shutil.copy2(stream,bad/stream.name)
+ bs=bad/stream.name
+ with bs.open('r+b') as f:
+  f.seek(-1,2);v=f.read(1);f.seek(-1,2);f.write(bytes([v[0]^1]))
+ bm=json.loads(manifest.read_text(encoding='utf-8-sig'));bm['business_backup']['sha256']=sha(bs);(bad/manifest.name).write_text(json.dumps(bm))
+ # Native backup preflight also requires the declared size to agree (unchanged).
+ gui('corrupt-cross',str(bad/manifest.name))
+ assert query("SELECT COUNT(*) FROM settings WHERE setting_key='qa.c59.cross.marker'",target)=='0'
+ gui('restore-cross',str(manifest))
+ after=json.loads(php_run(fingerprint,(root,)))
+ assert after==proof['fingerprints'],'BUSINESS_FINGERPRINT_MISMATCH'
+ assert sha(media)==proof['media_sha256']
+ assert query("SELECT setting_value FROM settings WHERE setting_key='installation.id'",target)==target_id
+ assert query("SELECT setting_value FROM settings WHERE setting_key='qa.c59.cross.marker'",target)=='preserve-5917'
+ agent=int(proof['agent']['agent_id']);assert agent>0
+ assert query(f"SELECT COUNT(*) FROM print_agents WHERE id={agent} AND active=1 AND retired_at IS NULL AND last_error='disaster_reenrollment_required' AND token_hash<>'{proof['agent']['old_token_hash']}'",target)=='1'
+ assert query(f"SELECT COUNT(*) FROM print_destinations WHERE destination_key='prep_shared' AND agent_id={agent} AND windows_queue_name='C59-NO-SPOOL'",target)=='1'
+ assert query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL AND destination_key='prep_shared'",target)=='2'
+ assert query("SELECT COUNT(*) FROM print_attempts WHERE recovery_archived_at IS NOT NULL",target)=='1'
+ assert not q.exists()
+ j=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
+ (out/'cross-machine-receipt.json').write_text(json.dumps({'status':'PASS_DISTINCT_WINDOWS_SCHEMA3_GUI_FINANCE_MEDIA','source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'distinct_machine':True,'exact_web_sha256':sha(candidate[0]),'encrypted_transfer_sha256':sha(stream),'corrupt_stream_refused':True,'source_unchanged':True,'business_fingerprints_preserved':after,'media_preserved':True,'settings_preserved':True,'target_identity_preserved':True,'agent_identity_destination_preserved':True,'old_token_invalidated':True,'old_jobs_attempts_archived':True,'old_local_queue_absent':True,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
+ raise SystemExit(0)
+
 passphrase='fixture-'+secrets.token_urlsafe(24)
 source='sokna_ci_c58_source';target='sokna_ci_c58_target'
 source_id=setup(source)
