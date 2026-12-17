@@ -298,7 +298,12 @@ internal static class DisasterRecoveryWorkflow
         {
             SafePath(j.ArchivePath);SafePath(Queue);
             if(Directory.Exists(Queue))
-            {Need(!Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(Queue)),"QUEUE_CHANGED_BEFORE_ARCHIVE");Directory.Move(Queue,j.ArchivePath);}
+            {
+                Need(!Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(Queue)),"QUEUE_CHANGED_BEFORE_ARCHIVE");
+                try{Directory.Move(Queue,j.ArchivePath);}
+                catch(IOException ex){throw new InvalidOperationException("QUEUE_ARCHIVE_IO_"+(ex.HResult&0xffff));}
+                catch(UnauthorizedAccessException){throw new InvalidOperationException("QUEUE_ARCHIVE_ACCESS_REFUSED");}
+            }
             Need(!Directory.Exists(Queue)&&((Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(j.ArchivePath)))||(!Directory.Exists(j.ArchivePath)&&j.QueueFiles.Count==0)),"QUEUE_ARCHIVE_UNVERIFIED");
             j=j with{Phase="queue_archived"};WriteJournal(j);
         }

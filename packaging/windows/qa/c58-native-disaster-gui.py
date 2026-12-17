@@ -56,10 +56,22 @@ assert not q.exists()
 queue_pin=None
 if mode=='retained-queue':
  q.mkdir(parents=True)
- with sqlite3.connect(q/'queue.db') as c:
-  c.execute('CREATE TABLE local_jobs(attempt_id INTEGER PRIMARY KEY,state TEXT,local_receipt_id TEXT)')
-  c.execute("INSERT INTO local_jobs VALUES(5817,'Unknown','disposable-old-receipt')");c.commit();c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+ # sqlite3.Connection.__exit__ commits/rolls back, but does NOT close.
+ # Match the real quiesced print-worker boundary before attempting Directory.Move.
+ from contextlib import closing
+ with closing(sqlite3.connect(q/'queue.db')) as c:
+  with c:
+   c.execute('CREATE TABLE local_jobs(attempt_id INTEGER PRIMARY KEY,state TEXT,local_receipt_id TEXT)')
+   c.execute("INSERT INTO local_jobs VALUES(5817,'Unknown','disposable-old-receipt')")
+  c.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchall()
+  assert c.execute('PRAGMA quick_check').fetchone()==('ok',)
  queue_pin=sha(q/'queue.db')
+ # Exercise the actual Windows rename boundary before the product action.
+ # No byte changes and no old queue is dropped.
+ probe=q.with_name('print-worker-c59-preflight')
+ assert not probe.exists()
+ q.rename(probe);probe.rename(q)
+ assert sha(q/'queue.db')==queue_pin
 gui('restore',manifest)
 assert query("SELECT setting_value FROM settings WHERE setting_key='qa.c58.restore.marker'",target)=='preserve-5817'
 assert query("SELECT COUNT(*) FROM print_jobs WHERE idempotency_key='qa-c58-old-print' AND recovery_archived_at IS NOT NULL AND status='pending'",target)=='1'

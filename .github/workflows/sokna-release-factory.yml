@@ -2603,14 +2603,14 @@ jobs:
           retention-days: 90
 
   c58-native-disaster-gui:
-    name: C59 exact HN4 recovery fresh action witness (${{ matrix.fixture }})
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[c59-recovery-witness]')
+    name: C59 retained SQLite archive and exact GUI recovery (${{ matrix.fixture }})
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[c59-recovery-resume]')
     runs-on: windows-2022
     timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
-        fixture: [fresh, retained-queue]
+        fixture: [retained-queue]
     env:
       SOKNA_C58_FIXTURE: ${{ matrix.fixture }}
     steps:
@@ -2659,7 +2659,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-C59-RECOVERY-WITNESS-${{ matrix.fixture }}-RECEIPT-ONLY
+          name: SCM-OPS-C59-RETAINED-ARCHIVE-${{ matrix.fixture }}-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/c58-native-receipt
             ${{ runner.temp }}/c36-proof/failure.txt
