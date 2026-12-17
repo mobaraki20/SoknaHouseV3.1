@@ -107,7 +107,15 @@ internal static class DisasterRecoveryWorkflow
         foreach(var a in args)psi.ArgumentList.Add(a);
         using var p=Process.Start(psi)??throw new InvalidOperationException("PHP_START_FAILED");
         var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
-        if(pass!=null)p.StandardInput.Write(pass);p.StandardInput.Close();
+        // Write the exact UTF-8 bytes, not through the text writer or console encoding.
+        // No newline, BOM, shell argument or persistent secret is introduced.
+        if(pass!=null)
+        {
+            var bytes=new UTF8Encoding(false,true).GetBytes(pass);
+            try{p.StandardInput.BaseStream.Write(bytes,0,bytes.Length);p.StandardInput.BaseStream.Flush();}
+            finally{CryptographicOperations.ZeroMemory(bytes);}
+        }
+        p.StandardInput.Close();
         p.WaitForExit();Task.WaitAll(stdout,stderr);
         // No raw stdout/stderr is persisted or displayed (may contain credentials).
         if(p.ExitCode!=0)
@@ -138,8 +146,8 @@ internal static class DisasterRecoveryWorkflow
         Password(pass);
         var check=RecoveryBackupPreflight.Check(manifest);var src=SourcePath(manifest);
         // Preserve the exact existing CLI, but catch its uncaught exceptions without leaking paths or data.
-        const string inspectWrapper=@"register_shutdown_function(function(){$e=error_get_last();if($e!==null&&in_array($e['type'],[E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR],true))fwrite(STDERR,'SOKNA_DIAG '.json_encode(['kind'=>'fatal','file'=>basename($e['file']),'line'=>$e['line']]).PHP_EOL);});$argv=array_slice($argv,1);$argc=count($argv);$_SERVER['argv']=$argv;$_SERVER['argc']=$argc;try{require $argv[0];}catch(Throwable $e){$c=$e instanceof \Sokna\Local\Domain\Recovery\RecoveryException?$e->errorCode:'inspect_uncaught';fwrite(STDERR,'SOKNA_DIAG '.json_encode(['code'=>$c,'kind'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]).PHP_EOL);exit(1);}";
-        var x=RunPhp(b,pass,"-r",inspectWrapper,"--",Path.Combine(b.Web,"tools","business-backup.php"),"inspect","--passphrase-stdin","--input="+src);
+        const string inspectWrapper=@"register_shutdown_function(function(){$e=error_get_last();if($e!==null&&in_array($e['type'],[E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR],true))fwrite(STDERR,'SOKNA_DIAG '.json_encode(['kind'=>'fatal','file'=>basename($e['file']),'line'=>$e['line']]).PHP_EOL);});try{if($argc!==4||$argv[3]!=='inspect')throw new RuntimeException('invalid inspect arguments');$pass=stream_get_contents(STDIN,1027);if(!is_string($pass)||strlen($pass)<12||strlen($pass)>1024)throw new RuntimeException('invalid passphrase');$cfg=require dirname($argv[1],1).'/config.php';require $argv[1].'/bootstrap.php';if(!is_array($cfg))throw new RuntimeException('invalid configuration');$result=sokna_local_bootstrap($cfg)->businessBackup()->inspectEncrypted($argv[2],$pass);unset($pass);echo json_encode($result,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL;}catch(Throwable $e){$c=$e instanceof \Sokna\Local\Domain\Recovery\RecoveryException?$e->errorCode:'inspect_uncaught';fwrite(STDERR,'SOKNA_DIAG '.json_encode(['code'=>$c,'kind'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]).PHP_EOL);exit(1);}";
+        var x=RunPhp(b,pass,"-r",inspectWrapper,"--",b.Web,src,"inspect");
         Need(B(x,"stream_verified")&&x.GetProperty("schema_version").GetInt32()==3&&S(x,"recovery_profile")=="disaster-no-print-replay-v1","SCHEMA3_AUTHENTICATION_REQUIRED");
         Need(S(x,"source_installation_id")==S(Json(manifest),"source_installation_id")&&Hash(src)==check.Sha256,"BACKUP_IDENTITY_OR_HASH_CHANGED");
         return(check,x);
@@ -306,7 +314,7 @@ internal sealed class DisasterRecoveryDialog : Form
         finally{secret.Clear();busy=false;foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=true;}
     }
     // Real button handlers for disposable native acceptance, no backend mock.
-    internal void FillTest(string r,string m,string p){root.Text=r;manifest.Text=m;secret.Text=p;}
+    internal void FillTest(string r,string m,string p){root.Text=r;manifest.Text=m;secret.Text=p;if(!string.Equals(secret.Text,p,StringComparison.Ordinal))throw new InvalidOperationException("NATIVE_PASSWORD_CONTROL_CHANGED_INPUT");}
     internal void ClickInspectForTest()=>inspect.PerformClick();
     internal void ClickRestoreForTest()=>restore.PerformClick();
     internal void ClickExportForTest()=>export.PerformClick();
@@ -345,6 +353,11 @@ internal static class DisasterRecoveryNativeSelfTest
             else if(phase=="restore")
             {
                 var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
+                // The first valid inspection proves the actual password transport before
+                // exercising rejection and repeat inspection on this same destination.
+                f.FillTest(root,manifest,pass);f.ClickInspectForTest();Await();
+                codes["first_valid_passphrase"]=f.LastCode;
+                checks["first_valid_inspection"]=f.LastResult is {StreamVerified:true,TargetReady:true,OperationalReady:false};
                 f.FillTest(root,manifest,"wrong-fixture-passphrase");f.ClickInspectForTest();Await();
                 codes["wrong_passphrase"]=f.LastCode;checks["wrong_passphrase_refused"]=f.LastResult==null&&!DisasterRecoveryWorkflow.JournalExists();
                 f.FillTest(root,manifest,pass);f.ClickInspectForTest();Await();
