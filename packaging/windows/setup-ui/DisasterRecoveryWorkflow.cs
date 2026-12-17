@@ -223,6 +223,49 @@ internal static class DisasterRecoveryWorkflow
         File.Move(tmp,JournalPath,true);
     }
     internal static bool JournalExists()=>File.Exists(JournalPath);
+    static void VerifyArchivedQueue(Journal j)
+    {
+        Need(System.Text.RegularExpressions.Regex.IsMatch(j.Transaction,"^[a-f0-9]{32}$"),"JOURNAL_TRANSACTION_INVALID");
+        Need(Eq(j.ArchivePath,Path.Combine(JournalDir,j.Transaction,"print-worker")),"JOURNAL_ARCHIVE_INVALID");
+        SafePath(j.ArchivePath);SafePath(Queue);
+        Need(!Directory.Exists(Queue)&&!File.Exists(Queue),"ACTIVE_QUEUE_REAPPEARED");
+        Need((Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(j.ArchivePath)))||
+             (!Directory.Exists(j.ArchivePath)&&j.QueueFiles.Count==0),"QUEUE_ARCHIVE_UNVERIFIED");
+    }
+
+    // Existing PHP engine owns the proof of rollback. This action never
+    // starts a restore or clears a committed/ambiguous operation.
+    internal static Result ReconcileInterrupted(string root,string manifest,string pass,bool confirmed)
+    {
+        Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
+        var b=Bind(root);PrivateDirectory(JournalDir);
+        using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        Need(File.Exists(JournalPath),"RECOVERY_JOURNAL_MISSING");SafePath(JournalPath);
+        var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+        Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase=="restore_started","RECONCILIATION_NOT_ADMITTED");
+        var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
+        FenceWriters(b);VerifyArchivedQueue(j);
+        // The exact existing CLI uses the immutable used receipt, recovery
+        // lock, media lock, and exact original seed/empty proof. In particular
+        // a committed or indeterminate operation cannot rearm the journal.
+        var outcome=RunPhp(b,null,Path.Combine(b.Web,"tools","reconcile-interrupted-backup.php"),"--confirm-services-stopped");
+        var proof=outcome.GetProperty("reconciliation");
+        Need(B(outcome,"success")&&B(proof,"reconciled")&&B(proof,"retry_requires_new_confirmation")&&
+             (B(proof,"target_matches_original_seed")||B(proof,"target_matches_original_empty")),"ROLLBACK_NOT_PROVEN");
+        var second=Authenticate(b,manifest,pass);
+        Need(second.check.Sha256==j.SourceSha&&B(second.authenticated,"target_ready"),"TARGET_NOT_PRISTINE_AFTER_RECONCILIATION");
+        FenceWriters(b);VerifyArchivedQueue(j);
+        // Delete only stale plaintext inputs bound to this proven rolled-back
+        // transaction, never backups or archived queue files.
+        var txDir=Path.GetDirectoryName(j.ArchivePath)!;PrivateDirectory(txDir);
+        foreach(var file in Directory.EnumerateFiles(txDir,"pass-*.tmp"))
+        {
+            Need(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file),"^pass-[a-f0-9]{32}\\.tmp$"),"UNEXPECTED_PASSPHRASE_FILE");
+            SafePath(file);File.Delete(file);
+        }
+        WriteJournal(j with{Phase="queue_archived"});
+        return new("ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED",true,true,false,false,manifest);
+    }
     // Continue only before restore invocation. Unknown commit is never replayed.
     internal static Result RestorePrepared(string root,string manifest,string pass,bool confirmed)
     {
@@ -259,7 +302,7 @@ internal static class DisasterRecoveryWorkflow
             Need(!Directory.Exists(Queue)&&((Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(j.ArchivePath)))||(!Directory.Exists(j.ArchivePath)&&j.QueueFiles.Count==0)),"QUEUE_ARCHIVE_UNVERIFIED");
             j=j with{Phase="queue_archived"};WriteJournal(j);
         }
-        Need(!Directory.Exists(Queue),"ACTIVE_QUEUE_REAPPEARED");
+        VerifyArchivedQueue(j);
         // The existing restore CLI requires a passphrase file. Private directory
         // has explicit non-inherited ACL. Never record the passphrase in the journal.
         var privateDir=Path.GetDirectoryName(j.ArchivePath)!;PrivateDirectory(privateDir);
@@ -286,7 +329,7 @@ internal sealed class DisasterRecoveryDialog : Form
     readonly TextBox manifest=new(){Dock=DockStyle.Fill};
     readonly TextBox secret=new(){Dock=DockStyle.Fill,UseSystemPasswordChar=true};
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopRight};
-    readonly Button pickRoot=new(){Text="انتخاب ریشه Local",AutoSize=true},pickBackup=new(){Text="انتخاب پشتیبان",AutoSize=true},export=new(){Text="ساخت پشتیبان",AutoSize=true},inspect=new(){Text="احراز پشتیبان",AutoSize=true},restore=new(){Text="بازیابی مقصد آماده",AutoSize=true},close=new(){Text="بستن",AutoSize=true};
+    readonly Button pickRoot=new(){Text="انتخاب ریشه Local",AutoSize=true},pickBackup=new(){Text="انتخاب پشتیبان",AutoSize=true},export=new(){Text="ساخت پشتیبان",AutoSize=true},inspect=new(){Text="احراز پشتیبان",AutoSize=true},restore=new(){Text="بازیابی مقصد آماده",AutoSize=true},reconcile=new(){Text="بررسی عملیات ناتمام",AutoSize=true},close=new(){Text="بستن",AutoSize=true};
     bool busy;internal bool Busy=>busy;internal int StartedCount{get;private set;} internal int CompletedCount{get;private set;}internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;} internal string LastCode{get;private set;}="";
     internal DisasterRecoveryDialog(Func<bool>? confirm = null, Func<string?>? outputPicker = null)
     {
@@ -295,7 +338,7 @@ internal sealed class DisasterRecoveryDialog : Form
         var intro=new Label{AutoSize=true,MaximumSize=new Size(730,0),Text="بازیابی schema3 فقط روی Local دقیق HN4 و مقصد خالیِ احرازشده انجام می‌شود. در بازیابی، سرویس‌های نویسنده متوقف و صف فیزیکی قبلی بایگانی می‌شود. اتصال مجدد و آمادگی بهره‌برداری جداگانه است."};g.Controls.Add(intro,0,0);g.SetColumnSpan(intro,2);
         g.Controls.Add(root,0,1);g.Controls.Add(pickRoot,1,1);g.Controls.Add(manifest,0,2);g.Controls.Add(pickBackup,1,2);
         g.Controls.Add(secret,0,3);g.Controls.Add(new Label{Text="عبارت رمز پشتیبان",AutoSize=true},1,3);
-        var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=false};buttons.Controls.AddRange([export,inspect,restore,close]);g.Controls.Add(buttons,0,4);g.SetColumnSpan(buttons,2);
+        var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};buttons.Controls.AddRange([export,inspect,restore,reconcile,close]);g.Controls.Add(buttons,0,4);g.SetColumnSpan(buttons,2);
         g.RowStyles.Add(new(SizeType.AutoSize));for(int i=1;i<=4;i++)g.RowStyles.Add(new(SizeType.AutoSize));g.RowStyles.Add(new(SizeType.Percent,100));g.Controls.Add(status,0,5);g.SetColumnSpan(status,2);
         Controls.Add(g);status.Text="هنوز هیچ بازیابی یا احراز محتوا انجام نشده است.";
         pickRoot.Click+=(_,_)=>{using var f=new FolderBrowserDialog();if(f.ShowDialog(this)==DialogResult.OK)root.Text=f.SelectedPath;};
@@ -303,15 +346,16 @@ internal sealed class DisasterRecoveryDialog : Form
         inspect.Click+=async(_,_)=>await Execute((r,m,p)=>DisasterRecoveryWorkflow.Inspect(r,m,p));
         export.Click+=async(_,_)=>{string? dest;if(outputPicker!=null)dest=outputPicker();else{using var f=new FolderBrowserDialog();dest=f.ShowDialog(this)==DialogResult.OK?f.SelectedPath:null;}if(dest!=null)await Execute((r,m,p)=>DisasterRecoveryWorkflow.Export(r,dest,p));};
         restore.Click+=async(_,_)=>{if(!(confirm?.Invoke()??(MessageBox.Show(this,"بازیابی فقط مقصد آماده و خالی را می‌پذیرد. سرویس‌های نویسنده غیرفعال می‌شوند و صف قبلی بایگانی خواهد شد. ادامه؟","تأیید بازیابی حادثه",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)))return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.RestorePrepared(r,m,p,true));};
+        reconcile.Click+=async(_,_)=>{if(MessageBox.Show(this,"فقط تطبیق ایمن عملیات ناتمام انجام می‌شود. بازیابی مجدد خودکار نیست. ادامه؟","تطبیق بازیابی",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.ReconcileInterrupted(r,m,p,true));};
         close.Click+=(_,_)=>Close();FormClosing+=(_,a)=>{if(busy)a.Cancel=true;};
     }
     async Task Execute(Func<string,string,string,DisasterRecoveryWorkflow.Result> action)
     {
-        if(busy)return;busy=true;StartedCount++;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=false;
+        if(busy)return;busy=true;StartedCount++;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,reconcile,close})c.Enabled=false;
         var r=root.Text;var m=manifest.Text;var p=secret.Text;status.Text="در حال اجرای موتور واقعی پشتیبان و بازیابی…";
-        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
+        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Code=="ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED"?"بازگشت مقصد با شاهد معتبر احراز شد. برای بازیابی جدید، تأیید جداگانه لازم است.":LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
         catch(Exception ex){LastCode=ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED";status.Text="عملیات تأیید نشد: "+LastCode+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
-        finally{secret.Clear();foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=true;CompletedCount++;busy=false;}
+        finally{secret.Clear();foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,reconcile,close})c.Enabled=true;CompletedCount++;busy=false;}
     }
     // Real button handlers for disposable native acceptance, no backend mock.
     internal void FillTest(string r,string m,string p){root.Text=r;manifest.Text=m;secret.Text=p;if(!string.Equals(secret.Text,p,StringComparison.Ordinal))throw new InvalidOperationException("NATIVE_PASSWORD_CONTROL_CHANGED_INPUT");}
@@ -344,11 +388,13 @@ internal static class DisasterRecoveryNativeSelfTest
                 using var f=new DisasterRecoveryDialog(()=>true,()=>destination);
                 f.Show();f.Activate();Application.DoEvents();
                 f.FillTest(root,m,password);Application.DoEvents();
+                var startDeadline=DateTime.UtcNow.AddSeconds(15);
                 var until=DateTime.UtcNow.AddMinutes(15);
                 f.BeginInvoke(new Action(()=>click(f)));
                 while((f.StartedCount!=1||f.CompletedCount!=1||f.Busy)&&DateTime.UtcNow<until)
                 {
                     Application.DoEvents();Thread.Sleep(30);
+                    if(f.StartedCount==0&&DateTime.UtcNow>startDeadline)throw new InvalidOperationException("GUI_ACTION_NOT_STARTED");
                     if(f.StartedCount>1||f.CompletedCount>1)throw new InvalidOperationException("GUI_ACTION_DUPLICATE");
                 }
                 checks[label+"_executed_once"]=f.StartedCount==1&&f.CompletedCount==1&&!f.Busy;

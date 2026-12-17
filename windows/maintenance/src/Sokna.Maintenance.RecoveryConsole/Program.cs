@@ -31,6 +31,32 @@ for (var i = 0; i < args.Length; i++)
             break;
     }
 }
+if(command == "open-disaster-recovery")
+{
+    if(args.Length!=1)throw new InvalidDataException("DISASTER_RECOVERY_ARGUMENT_OVERRIDE_FORBIDDEN");
+    // Use the existing installed Setup UI, not a second restore implementation.
+    // The operator's UAC confirmation is mandatory; no Web dependency.
+    var shell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
+    var exe=Path.Combine(shell,"SoknaSetupUi.exe");var manifest=Path.Combine(shell,"payload-manifest.json");
+    foreach(var item in new[]{shell,exe,manifest})
+    {
+        if(!Directory.Exists(item)&&!File.Exists(item))throw new InvalidDataException("DISASTER_RECOVERY_SETUP_UNAVAILABLE");
+        if((File.GetAttributes(item)&(FileAttributes.ReparsePoint|FileAttributes.Device))!=0)throw new InvalidDataException("DISASTER_RECOVERY_SETUP_PATH_UNSAFE");
+    }
+    using var doc=JsonDocument.Parse(File.ReadAllBytes(manifest));var root=doc.RootElement;
+    if(root.GetProperty("format").GetString()!="sokna-windows-services-shell-v3")throw new InvalidDataException("DISASTER_RECOVERY_SETUP_MANIFEST_INVALID");
+    var rows=root.GetProperty("files").EnumerateArray().Where(x=>x.GetProperty("path").GetString()=="SoknaSetupUi.exe").ToArray();
+    if(rows.Length!=1)throw new InvalidDataException("DISASTER_RECOVERY_SETUP_MANIFEST_INVALID");
+    using(var file=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read))
+    {
+        if(file.Length!=rows[0].GetProperty("size").GetInt64()||
+            !string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)),rows[0].GetProperty("sha256").GetString(),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("DISASTER_RECOVERY_SETUP_HASH_MISMATCH");
+    }
+    using var child=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,"--disaster-recovery"){UseShellExecute=true,Verb="runas",WorkingDirectory=shell});
+    if(child is null)throw new InvalidOperationException("DISASTER_RECOVERY_SETUP_START_FAILED");
+    await child.WaitForExitAsync();Environment.ExitCode=child.ExitCode;return;
+}
 if(command == "finish-r125-recovery")
 {
     if(operatorId is not null || expectedBuild is not null || expectedSha is not null || idempotencyKey is not null)

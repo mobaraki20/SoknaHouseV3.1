@@ -112,7 +112,18 @@ internal sealed class WindowsServicesDashboardV3 : Form
         BackColor = SetupPalette.Canvas; ForeColor = SetupPalette.Text; RightToLeft = RightToLeft.Yes; RightToLeftLayout = false;
         AutoScaleMode = AutoScaleMode.Dpi; AutoScroll = false; MinimumSize = new Size(940, 580); ClientSize = new Size(1120, 690); Font = SetupPalette.Font(9.5f);
         Controls.Add(BuildRoot()); StyleButtons(); Wire();
-        recoveryBackup.Click += (_, _) => { using var dialog = new DisasterRecoveryDialog(); dialog.ShowDialog(this); };
+        recoveryBackup.Click += async (_, _) =>
+        {
+            try
+            {
+                SetBusy(true,"در حال باز کردن بازیابی مستقل…");
+                var exit=await RunElevatedAsync(Path.Combine(shellRoot,"SoknaSetupUi.exe"),"--disaster-recovery");
+                if(exit!=0)ShowError("باز کردن بازیابی مستقل کامل نشد.");
+            }
+            catch(Win32Exception ex) when(ex.NativeErrorCode==1223){footer.Text="درخواست Administrator لغو شد.";}
+            catch(Exception){ShowError("باز کردن بازیابی مستقل کامل نشد.");}
+            finally{SetBusy(false);}
+        };
         Shown += async (_, _) => await RefreshAsync();
     }
 
