@@ -564,6 +564,24 @@ else:
  try:dpapi('unprotect',oldcipher)
  except RuntimeError:check(True,'actual_old_machine_agent_secret_refused')
  else:check(False,'actual_old_machine_agent_secret_refused')
+ phase('exact_original_lease_reprotection_before_agent_activation')
+ args=[str(php),'-c',str(php.parent/'php.ini')]
+ drv=subprocess.run(args+['-r','echo implode(",",PDO::getAvailableDrivers());'],capture_output=True,text=True,timeout=30)
+ check(drv.returncode==0,'native_php_pdo_drivers')
+ if 'sqlite' not in drv.stdout.split(','):args+=['-d','extension=pdo_sqlite']
+ helper_recovery=Path.cwd()/'packaging/windows/scripts/recover-print-lease-c55.php'
+ cp=subprocess.run(args+[str(helper_recovery),str(root),info['files']['local/.sokna-installation.json'],info['files']['local/config.php'],str(st['agent']),str(st['id'])],capture_output=True,text=True,timeout=180)
+ if cp.returncode:
+  try:
+   diag=json.loads(cp.stderr)
+   if set(diag)=={'status','phase','code','type','line'}:report['lease_recovery_diagnostic']=diag
+  except ValueError:pass
+  check(False,'authoritative_lease_recovery')
+ lease_receipt=json.loads(cp.stdout)
+ report['lease_recovery']=lease_receipt
+ check(lease_receipt['status']=='PASS_EXACT_EXISTING_LEASE_REPROTECTION_SCOPE' and lease_receipt['rows_verified']==2 and lease_receipt['rows_reprotected']==2 and lease_receipt['no_state_or_other_table_change'],'authoritative_lease_recovery')
+ newrows=queue_rows(queue)
+ check(queue_identity(newrows)==info['queue_identity'] and [x[3] for x in newrows]==[x[3] for x in oldrows] and all(x[5]!=y[5] for x,y in zip(oldrows,newrows)),'original_attempts_and_states_preserved_new_dpapi')
  ticket=local_call('rotate',str(st['agent']))
  check(ticket['agent_id']==st['agent'],'rotation_same_agent_id')
  pairplan=temp/'c54-pair-plan.json'
