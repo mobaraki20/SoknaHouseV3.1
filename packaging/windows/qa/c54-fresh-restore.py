@@ -635,6 +635,11 @@ else:
  check(query("SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_agents WHERE active=1 AND retired_at IS NULL")=='1','same_agent_only')
  check(sha(root/'Data'/'c54-retained-media-witness.dat')==sha(bundle/'local/Data/c54-retained-media-witness.dat'),'media_after_activation')
  report['queue_states']=[x[3] for x in rows]
+ report['server_attempt_states']=query('SELECT GROUP_CONCAT(state ORDER BY id) FROM sokna_ci_integrated_windows.print_attempts').split(',')
+ report['server_job_states']=query('SELECT GROUP_CONCAT(status ORDER BY id) FROM sokna_ci_integrated_windows.print_jobs').split(',')
+ report['runtime_instance_preserved']=json.loads((data/'runtime/runtime-config.json').read_text(encoding='utf-8-sig'))['instanceId']==json.loads((bundle/'state/runtime/runtime-config.json').read_text(encoding='utf-8-sig'))['instanceId']
+ check(report['runtime_instance_preserved'],'same_runtime_instance_after_rotation')
+ check(all(sha(installroot/n/rel)==h for n in ('Runtime','Maintenance','PrintAgent') for rel,h in snapshot_tree(bundle/'components'/n).items()),'component_binaries_after_activation')
  report['old_lease_ciphertexts_retained']=all(x[5]==y[5] for x,y in zip(oldrows,rows))
  # Full acceptance requires resolving old-machine lease protection for both
  # Reserved and Unknown; a running service alone is insufficient.

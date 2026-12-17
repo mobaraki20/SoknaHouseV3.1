@@ -11,7 +11,13 @@ ini_set('display_errors','0');
 ini_set('log_errors','0');
 error_reporting(E_ALL);
 function need(bool $ok,string $code):void{if(!$ok)throw new RuntimeException($code);}
-function obj(string $p):array{$v=json_decode(file_get_contents($p),true,512,JSON_THROW_ON_ERROR);need(is_array($v),'JSON_OBJECT');return $v;}
+function obj(string $p):array{
+ $raw=file_get_contents($p);need(is_string($raw),'JSON_READ');
+ // The accepted Windows PowerShell lifecycle emits UTF-8 BOM state.
+ if(str_starts_with($raw,"\xEF\xBB\xBF"))$raw=substr($raw,3);
+ $v=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+ need(is_array($v),'JSON_OBJECT');return $v;
+}
 function hex64(string $s):bool{return preg_match('/^[a-f0-9]{64}$/D',$s)===1;}
 function same(mixed $a,mixed $b):bool{return (string)$a===(string)$b;}
 function native(string $script,array $input):array{
@@ -98,8 +104,13 @@ try{
  need(($cfg['db']['host']??null)==='127.0.0.1','LOCAL_DB_ONLY');
  $queueRoot=getenv('ProgramData').'/SOKNA/print-worker';
  $phase='protected_quiesced_queue';need((native($guard,['queue_root'=>$queueRoot])['ok']??false)===true,'QUEUE_SCOPE');
+ $phase='read_retained_state';
  $state=obj(getenv('ProgramData').'/SOKNA/setup/windows-services-state.json');
  $agentConfig=obj($queueRoot.'/config.json');
+ $phase='exact_component_and_origin';
+ $install=getenv('ProgramFiles').'/SOKNA Windows Services';
+ need(($state['package_version']??'')==='1.1.32'&&strcasecmp(str_replace('\\','/',$state['install_root']),str_replace('\\','/',$install))===0,'EXACT_INSTALL_ROOT');
+ need(hash_file('sha256',$install.'/PrintAgent/Service/Sokna.PrintAgent.Service.exe')==='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995'&&hash_file('sha256',$install.'/PrintAgent/Worker/Sokna.PrintAgent.Worker.exe')==='6363bd24aeee396efeda150954e17f496024451e256bfa850002386dc1e7c419','EXACT_PRINT_6213');
  $base=rtrim((string)($agentConfig['server_base_url']??''),'/');
  need(preg_match('~^https?://(?:127\\.0\\.0\\.1|localhost):[0-9]{4,5}$~Di',$base)===1&&rtrim((string)($state['local_base_url']??''),'/')===$base&&($state['paired']??false)===true,'LOCAL_ORIGIN_SCOPE');
  $scope='url:'.substr(hash('sha256',strtolower($base)),0,24);
@@ -156,8 +167,8 @@ try{
  $sqlite->exec('VACUUM INTO '.$sqlite->quote($backup));
  $verify=new PDO('sqlite:'.$backup,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
  need($verify->query('PRAGMA quick_check')->fetchColumn()==='ok'&&$verify->query('SELECT * FROM local_jobs ORDER BY attempt_id')->fetchAll()===$all,'INDEPENDENT_QUEUE_BACKUP');
+ $beforeOther=[];foreach(['agent_meta','report_outbox','attempt_outcomes','sqlite_sequence'] as $t){$beforeOther[$t]=$sqlite->query('SELECT * FROM '.$t.' ORDER BY rowid')->fetchAll();need($verify->query('SELECT * FROM '.$t.' ORDER BY rowid')->fetchAll()===$beforeOther[$t],'INDEPENDENT_QUEUE_BACKUP_TABLES');}
  $verify=null;
- $beforeOther=[];foreach(['agent_meta','report_outbox','attempt_outcomes','sqlite_sequence'] as $t)$beforeOther[$t]=$sqlite->query('SELECT * FROM '.$t.' ORDER BY rowid')->fetchAll();
  $sqlite->exec('BEGIN IMMEDIATE');$tx=true;
  need($sqlite->query('SELECT * FROM local_jobs ORDER BY attempt_id')->fetchAll()===$all,'QUEUE_CHANGED_BEFORE_COMMIT');
  $stmt=$sqlite->prepare('UPDATE local_jobs SET protected_lease_token=? WHERE attempt_id=? AND protected_lease_token=?');
