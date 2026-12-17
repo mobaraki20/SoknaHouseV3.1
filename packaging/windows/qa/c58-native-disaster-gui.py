@@ -72,7 +72,31 @@ if mode=='retained-queue':
  assert not probe.exists()
  q.rename(probe);probe.rename(q)
  assert sha(q/'queue.db')==queue_pin
-gui('restore',manifest)
+# Deliberate native lock only in the disposable retained-queue test.
+# Hold a file handle without FILE_SHARE_DELETE so the actual archive move fails.
+import ctypes
+from ctypes import wintypes
+k=ctypes.WinDLL('kernel32',use_last_error=True)
+k.CreateFileW.argtypes=[wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,wintypes.DWORD,wintypes.DWORD,wintypes.HANDLE]
+k.CreateFileW.restype=wintypes.HANDLE
+k.CloseHandle.argtypes=[wintypes.HANDLE]
+k.CloseHandle.restype=wintypes.BOOL
+h=k.CreateFileW(str(q/'queue.db'),0x80000000,3,None,3,0x80,None)
+assert h not in (None,ctypes.c_void_p(-1).value)
+try:
+ gui('archive-blocked',manifest)
+finally:
+ assert k.CloseHandle(h)
+jd=data/'Installer/disaster-v1/current.json'
+blocked=json.loads(jd.read_text(encoding='utf-8-sig'))
+assert blocked['Phase']=='archive_planned' and sha(q/'queue.db')==queue_pin
+assert not P(blocked['ArchivePath']).exists()
+assert query("SELECT COUNT(*) FROM settings WHERE setting_key='qa.c58.restore.marker'",target)=='0'
+assert subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"(Get-Service SoknaApache).Status.ToString()"],text=True).strip()=='Stopped'
+gui('resume',manifest)
+resumed=json.loads(jd.read_text(encoding='utf-8-sig'))
+assert resumed['Transaction']==blocked['Transaction'] and resumed['ArchivePath']==blocked['ArchivePath']
+(out/'resume-receipt.json').write_text(json.dumps({'status':'PASS_NATIVE_ARCHIVE_FAILURE_AND_EXPLICIT_RESUME','actual_windows_sharing_violation':True,'old_queue_unchanged_before_resume':True,'target_not_mutated_before_resume':True,'writers_fenced':True,'same_transaction':True,'new_gui_confirmation':True,'operational_ready':False},indent=2))
 assert query("SELECT setting_value FROM settings WHERE setting_key='qa.c58.restore.marker'",target)=='preserve-5817'
 assert query("SELECT COUNT(*) FROM print_jobs WHERE idempotency_key='qa-c58-old-print' AND recovery_archived_at IS NOT NULL AND status='pending'",target)=='1'
 assert query("SELECT COUNT(*) FROM print_jobs WHERE idempotency_key='qa-c58-old-print' AND recovery_archived_at IS NULL",source)=='1'

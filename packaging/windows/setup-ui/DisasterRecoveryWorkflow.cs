@@ -415,13 +415,19 @@ internal static class DisasterRecoveryNativeSelfTest
                 checks["real_gui_export_authenticated_schema3"]=result is {StreamVerified:true,Restored:false,OperationalReady:false,Manifest:not null};
                 if(result?.Manifest!=null)File.WriteAllText(Path.Combine(output,"manifest-path.txt"),result.Manifest);
             }
-            else if(phase=="restore")
+            else if(phase=="archive-blocked")
+            {
+                var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
+                var blocked=InvokeAction("archive_blocked",manifest,pass,f=>f.ClickRestoreForTest());
+                checks["real_sharing_violation_refused"]=blocked==null&&(codes["archive_blocked"]=="QUEUE_ARCHIVE_IO_32"||codes["archive_blocked"]=="QUEUE_ARCHIVE_IO_5"||codes["archive_blocked"]=="QUEUE_ARCHIVE_ACCESS_REFUSED")&&DisasterRecoveryWorkflow.JournalExists();
+            }
+            else if(phase=="restore"||phase=="resume")
             {
                 var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
                 var good=InvokeAction("first_valid_passphrase",manifest,pass,f=>f.ClickInspectForTest());
                 checks["first_valid_inspection"]=good is {StreamVerified:true,TargetReady:true,OperationalReady:false};
                 var wrong=InvokeAction("wrong_passphrase",manifest,"wrong-fixture-passphrase",f=>f.ClickInspectForTest());
-                checks["wrong_passphrase_refused"]=wrong==null&&codes["wrong_passphrase"].Contains("BACKUP_AUTH_FAILED",StringComparison.Ordinal)&&!DisasterRecoveryWorkflow.JournalExists();
+                checks["wrong_passphrase_refused"]=wrong==null&&codes["wrong_passphrase"].Contains("BACKUP_AUTH_FAILED",StringComparison.Ordinal)&&(DisasterRecoveryWorkflow.JournalExists()==(phase=="resume"));
                 if(!checks["first_valid_inspection"]||!checks["wrong_passphrase_refused"])
                 {
                     File.WriteAllText(Path.Combine(output,"gui-receipt.json"),JsonSerializer.Serialize(new{status="FAIL",phase,checks,codes,fixture_only=true,operational_ready=false,production_authorized=false},new JsonSerializerOptions{WriteIndented=true}));
