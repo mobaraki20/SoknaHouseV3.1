@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -2528,4 +2528,46 @@ jobs:
             ${{ runner.temp }}/c36-proof/*.json
             ${{ runner.temp }}/c36-proof/failure.txt
           if-no-files-found: warn
+          retention-days: 90
+
+  c55-delivery-tools:
+    name: Package exact accepted C55 recovery utilities only; no component rebuild
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c55-delivery-tools]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 59961a1f9231b7fa1edf4f2dd2c8ba5fbc20b4f7
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49941706024
+          github-token: ${{ github.token }}
+          name: SOKNA-C55-FRESH-RESTORE-RECEIPT-ONLY
+          path: acceptance
+      - name: Gate exact accepted receipt and copy unchanged tested utilities
+        run: |
+          set -euo pipefail
+          test "$(git hash-object packaging/windows/scripts/restore-application-data-c55.ps1)" = 58e8cd6063bd33fc9c3aa12559609c2a0d574303
+          test "$(git hash-object packaging/windows/scripts/recover-print-lease-c55.php)" = 2dee3093d55da5859f87bf50a2834b2ed1739ee3
+          echo 'dfb8448ff017d7a75fdb2406038d1839e93a0ad2a88c1a98c0238926391885cb  acceptance/c54-receipt/receipt.json' | sha256sum -c
+          python - <<'PY'
+          import json
+          r=json.load(open('acceptance/c54-receipt/receipt.json'))
+          assert r['status']=='PASS_C55_INTEGRATED_RESTORE_AND_QUEUE_DISPOSITION'
+          assert len(r['checks'])==74 and all(v is True for v in r['checks'].values())
+          assert r['installer_sha256']=='4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'
+          assert r['queue_states_final']==['Resolved','Resolved']
+          assert r['production_authorized'] is False
+          PY
+          mkdir delivery
+          cp packaging/windows/scripts/restore-application-data-c55.ps1 packaging/windows/scripts/recover-print-lease-c55.php delivery/
+          cp acceptance/c54-receipt/receipt.json delivery/C55-NATIVE-ACCEPTANCE.json
+          (cd delivery && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-C55-EXACT-RECOVERY-TOOLS-CONTROLLED
+          path: delivery/
+          if-no-files-found: error
           retention-days: 90
