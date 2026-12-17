@@ -1,0 +1,292 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Sokna.SetupUi;
+
+// C58: exact HN4 schema3 integration with the existing backup/restore CLIs.
+// No automatic elevation, no alternate DB implementation, no overwrite of
+// a retained non-pristine DB. Local data restore is NOT operational readiness.
+internal static class DisasterRecoveryWorkflow
+{
+    internal const string Version = "3.0.0-g6.2-workspace.231hn4-disaster-recovery-20261217";
+    const string Tree = "f1ae4ad75b52ed7e82bc8e82d1f0b90a0f8dab5cce83ae0b01267f5a2bd21bfa";
+    static readonly string[] Writers = ["SoknaMaintenanceSupervisor","SoknaRuntime","SoknaPrintWorker","SoknaPrintAgent6","SoknaApache"];
+    static readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+    static string JournalDir => Path.Combine(ProgramData,"SOKNA","Installer","disaster-v1");
+    static string JournalPath => Path.Combine(JournalDir,"current.json");
+    static string Queue => Path.Combine(ProgramData,"SOKNA","print-worker");
+    static string ServicesRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
+    record Service(string Name,string Image,int Start,uint State);
+    internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId);
+    internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null);
+    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup);
+    static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
+    static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+    static bool Under(string path,string root)=>Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
+    static string Hash(string path){using var f=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);return Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant();}
+    static string S(JsonElement x,string name)=>x.GetProperty(name).GetString()??"";
+    static bool B(JsonElement x,string name)=>x.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.True;
+    static JsonElement Json(string path){SafePath(path);using var d=JsonDocument.Parse(File.ReadAllBytes(path));return d.RootElement.Clone();}
+    static void SafePath(string path)
+    {
+        var full=Path.GetFullPath(path);
+        Need(Path.IsPathFullyQualified(full)&&!full.StartsWith(@"\\",StringComparison.Ordinal),"LOCAL_PATH_REQUIRED");
+        for(string? p=full;p!=null;p=Path.GetDirectoryName(p))
+        {
+            if(File.Exists(p)||Directory.Exists(p))
+                Need((File.GetAttributes(p)&(FileAttributes.ReparsePoint|FileAttributes.Device))==0,"REPARSE_OR_DEVICE_REFUSED");
+        }
+    }
+    static void Admin()
+    {
+        using var id=WindowsIdentity.GetCurrent();
+        Need(new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator),"ADMINISTRATOR_SESSION_REQUIRED");
+    }
+    static DirectorySecurity PrivateAcl()
+    {
+        var acl=new DirectorySecurity();acl.SetAccessRuleProtection(true,false);
+        using var id=WindowsIdentity.GetCurrent();
+        foreach(var sid in new[]{id.User!,new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null),new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null)}.Distinct())
+            acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+        return acl;
+    }
+    static void PrivateDirectory(string path)
+    {
+        SafePath(path);
+        if(!Directory.Exists(path))new DirectoryInfo(path).Create(PrivateAcl());
+        SafePath(path);
+        var acl=new DirectoryInfo(path).GetAccessControl();
+        Need(acl.AreAccessRulesProtected,"PRIVATE_ACL_REQUIRED");
+        using var id=WindowsIdentity.GetCurrent();
+        var trusted=new[]{id.User!.Value,"S-1-5-18","S-1-5-32-544"};
+        foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier)))
+            Need(rule.AccessControlType!=AccessControlType.Allow||trusted.Contains(rule.IdentityReference.Value),"PRIVATE_ACL_UNTRUSTED");
+    }
+    static IEnumerable<string> Files(string dir)
+    {
+        SafePath(dir);
+        foreach(var p in Directory.EnumerateFiles(dir)){SafePath(p);yield return p;}
+        foreach(var d in Directory.EnumerateDirectories(dir))foreach(var p in Files(d))yield return p;
+    }
+    static Dictionary<string,string> Inventory(string dir)=>Files(dir).ToDictionary(p=>Path.GetRelativePath(dir,p).Replace('\\','/'),Hash,StringComparer.Ordinal);
+    static bool Same(Dictionary<string,string>a,Dictionary<string,string>b)=>a.Count==b.Count&&a.All(x=>b.TryGetValue(x.Key,out var h)&&h==x.Value);
+    static Bound Bind(string root)
+    {
+        root=Path.GetFullPath(root).TrimEnd('\\');SafePath(root);
+        var web=Path.Combine(root,"Web");var php=Path.Combine(root,"Infrastructure","PHP","php.exe");var ini=Path.Combine(root,"Infrastructure","PHP","php.ini");
+        foreach(var p in new[]{web,php,ini,Path.Combine(root,"Data"),Path.Combine(root,"config.php"),Path.Combine(root,"install.lock")})SafePath(p);
+        var infra=Json(Path.Combine(root,"Infrastructure","infrastructure-state.json"));
+        Need(Eq(S(infra,"root"),root),"INFRASTRUCTURE_ROOT_MISMATCH");
+        var files=Inventory(web);Need(files.Remove(".sokna-installation.json"),"INSTALLATION_BINDING_MISSING");
+        Need(files.Count==638,"HN4_INVENTORY_MISMATCH");
+        var digest=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(files.OrderBy(x=>x.Key,StringComparer.Ordinal).Select(x=>x.Key+"\0"+x.Value+"\n"))))).ToLowerInvariant();
+        Need(digest==Tree,"EXACT_HN4_WEB_REQUIRED");
+        Need(File.ReadAllText(Path.Combine(web,"VERSION.txt")).Trim()==Version,"HN4_VERSION_MISMATCH");
+        var l=Json(Path.Combine(root,"install.lock"));var b=Json(Path.Combine(web,".sokna-installation.json"));var target=S(l,"installation_id");
+        Need(S(l,"format")=="sokna-install-lock-v3"&&S(b,"format")=="sokna-local-installation-binding-v1"&&S(b,"installation_id")==target&&S(b,"web_version")==Version&&target.Length>0,"TARGET_IDENTITY_MISMATCH");
+        var db=Probe("SoknaMariaDB",root);
+        Need(db!=null&&db.State==4,"OWNED_MARIADB_NOT_RUNNING");
+        var result=new Bound(root,web,php,ini,target);
+        // Check the configured DB endpoint BEFORE connecting, and prove that the
+        // physical datadir and identity belong to this root. Never connect to Public.
+        var raw=RunPhp(result,null,"-r",DbProof,Path.Combine(root,"config.php"),Path.Combine(root,"Data"),target);
+        Need(B(raw,"success"),"DATABASE_BINDING_UNVERIFIED");
+        return result;
+    }
+    const string DbProof=@"$c=require $argv[1];$d=$c['db']??[];if(!is_array($c)||!in_array($d['host']??'', ['127.0.0.1','localhost'],true)||(string)($d['port']??'')!=='3306'||!preg_match('/^[A-Za-z0-9_]+$/D',(string)($d['name']??''))||($c['installation']['id']??'')!==$argv[3]||strcasecmp((string)realpath($c['app']['data_dir']??''),(string)realpath($argv[2]))!==0)exit(21);$p=new PDO('mysql:host=127.0.0.1;port=3306;dbname='.$d['name'].';charset=utf8mb4',$d['user'],$d['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$dir=$p->query('SELECT @@datadir')->fetchColumn();if(strcasecmp((string)realpath($dir),(string)realpath($argv[2].DIRECTORY_SEPARATOR.'MariaDB'))!==0||$p->query(""SELECT setting_value FROM settings WHERE setting_key='installation.id'"")->fetchColumn()!==$argv[3]||(int)$p->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()!==98)exit(22);echo json_encode(['success'=>true]);";
+    static JsonElement RunPhp(Bound b,string? pass,params string[] args)
+    {
+        var psi=new ProcessStartInfo(b.Php){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=b.Web,StandardInputEncoding=new UTF8Encoding(false),StandardOutputEncoding=Encoding.UTF8};
+        psi.ArgumentList.Add("-c");psi.ArgumentList.Add(b.Ini);
+        foreach(var a in args)psi.ArgumentList.Add(a);
+        using var p=Process.Start(psi)??throw new InvalidOperationException("PHP_START_FAILED");
+        var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
+        if(pass!=null)p.StandardInput.Write(pass);p.StandardInput.Close();
+        p.WaitForExit();Task.WaitAll(stdout,stderr);
+        // No raw stdout/stderr is persisted or displayed (may contain credentials).
+        Need(p.ExitCode==0,"BACKUP_ENGINE_REFUSED_OR_FAILED");
+        using var doc=JsonDocument.Parse(stdout.Result);return doc.RootElement.Clone();
+    }
+    static string SourcePath(string manifest)=>manifest[..^".recovery.json".Length]+".skbf";
+    static void Password(string pass)=>Need(Encoding.UTF8.GetByteCount(pass) is >=12 and <=1024&&!pass.Contains('\r')&&!pass.Contains('\n'),"PASSPHRASE_LENGTH_OR_FORMAT");
+    static (RecoveryBackupFileCheck check,JsonElement authenticated) Authenticate(Bound b,string manifest,string pass)
+    {
+        Password(pass);
+        var check=RecoveryBackupPreflight.Check(manifest);var src=SourcePath(manifest);
+        var x=RunPhp(b,pass,Path.Combine(b.Web,"tools","business-backup.php"),"inspect","--passphrase-stdin","--input="+src);
+        Need(B(x,"stream_verified")&&x.GetProperty("schema_version").GetInt32()==3&&S(x,"recovery_profile")=="disaster-no-print-replay-v1","SCHEMA3_AUTHENTICATION_REQUIRED");
+        Need(S(x,"source_installation_id")==S(Json(manifest),"source_installation_id")&&Hash(src)==check.Sha256,"BACKUP_IDENTITY_OR_HASH_CHANGED");
+        return(check,x);
+    }
+    internal static Result Inspect(string root,string manifest,string pass)
+    {
+        Admin();var b=Bind(root);var (_,x)=Authenticate(b,manifest,pass);
+        return new("AUTHENTICATED_SCHEMA3",true,B(x,"target_ready"),false,false,manifest);
+    }
+    internal static Result Export(string root,string destination,string pass)
+    {
+        Admin();Password(pass);var b=Bind(root);destination=Path.GetFullPath(destination);SafePath(destination);
+        Need(Directory.Exists(destination)&&!Under(destination,b.Root)&&!Eq(destination,b.Root),"BACKUP_DESTINATION_MUST_BE_OUTSIDE_INSTALLATION");
+        Need(!File.Exists(JournalPath),"UNRESOLVED_RECOVERY_JOURNAL");
+        var id="business-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)+"-"+Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant();
+        var src=Path.Combine(destination,id+".skbf");var meta=Path.Combine(destination,id+".recovery.json");
+        Need(!File.Exists(src)&&!File.Exists(meta),"BACKUP_OUTPUT_ALREADY_EXISTS");
+        var x=RunPhp(b,pass,Path.Combine(b.Web,"tools","business-backup.php"),"create-disaster","--passphrase-stdin","--output="+src,"--recovery-set="+meta);
+        Need(B(x,"stream_verified")&&!B(x,"operational_ready")&&x.GetProperty("schema_version").GetInt32()==3,"EXPORT_NOT_VERIFIED");
+        var (check,auth)=Authenticate(b,meta,pass);Need(S(x,"sha256")==check.Sha256,"EXPORT_HASH_MISMATCH");
+        return new("EXPORT_AUTHENTICATED_SCHEMA3",true,B(auth,"target_ready"),false,false,meta);
+    }
+    [StructLayout(LayoutKind.Sequential)]struct ServiceStatus{public uint Type,State,Controls,Win32Exit,ServiceExit,Checkpoint,WaitHint;}
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr OpenSCManager(string? machine,string? database,uint access);
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr OpenService(IntPtr scm,string name,uint access);
+    [DllImport("advapi32.dll",SetLastError=true)]static extern bool QueryServiceStatus(IntPtr service,out ServiceStatus status);
+    [DllImport("advapi32.dll")]static extern bool CloseServiceHandle(IntPtr handle);
+    static uint State(string name)
+    {
+        var scm=OpenSCManager(null,null,1);Need(scm!=IntPtr.Zero,"SCM_UNAVAILABLE");
+        try{var s=OpenService(scm,name,4);Need(s!=IntPtr.Zero,"SERVICE_QUERY_FAILED");try{Need(QueryServiceStatus(s,out var st),"SERVICE_STATUS_FAILED");return st.State;}finally{CloseServiceHandle(s);}}finally{CloseServiceHandle(scm);}
+    }
+    static Service? Probe(string name,string root)
+    {
+        using var k=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+name);if(k==null)return null;
+        var image=Environment.ExpandEnvironmentVariables(Convert.ToString(k.GetValue("ImagePath"))??"").Trim();
+        var exe=image.StartsWith('"')?image.Split('"')[1]:image.Split(' ')[0];
+        Need(Path.IsPathFullyQualified(exe)&&File.Exists(exe),"SERVICE_IMAGE_UNVERIFIED");SafePath(exe);
+        var file=Path.GetFileName(exe);
+        bool owned=name switch{
+            "SoknaApache"=>Eq(exe,Path.Combine(root,"Infrastructure","Apache","bin","httpd.exe")),
+            "SoknaMariaDB"=>Under(exe,Path.Combine(root,"Infrastructure","MariaDB"))&&(Eq(file,"mariadbd.exe")||Eq(file,"mysqld.exe")),
+            _=>Under(exe,ServicesRoot)
+        };
+        Need(owned,"SERVICE_OWNERSHIP_MISMATCH");
+        return new(name,exe,Convert.ToInt32(k.GetValue("Start")),State(name));
+    }
+    static void Sc(params string[] args)
+    {
+        var psi=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"sc.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var a in args)psi.ArgumentList.Add(a);
+        using var p=Process.Start(psi)??throw new InvalidOperationException("SCM_COMMAND_START_FAILED");
+        var o=p.StandardOutput.ReadToEndAsync();var e=p.StandardError.ReadToEndAsync();p.WaitForExit();Task.WaitAll(o,e);
+        Need(p.ExitCode==0,"SCM_COMMAND_FAILED");
+    }
+    static void FenceWriters(Bound b)
+    {
+        foreach(var name in Writers)
+        {
+            var s=Probe(name,b.Root);if(s==null)continue;
+            if(s.Start!=4)Sc("config",name,"start=","disabled");
+            if(State(name)!=1&&State(name)!=3)Sc("stop",name);
+            var until=DateTime.UtcNow.AddSeconds(90);while(State(name)!=1&&DateTime.UtcNow<until)Thread.Sleep(250);
+            var now=Probe(name,b.Root);Need(now!=null&&now.State==1&&now.Start==4,"WRITER_NOT_DURABLY_FENCED");
+        }
+        Need(Probe("SoknaMariaDB",b.Root)?.State==4,"DATABASE_NOT_RUNNING_AFTER_FENCE");
+    }
+    static void WriteJournal(Journal j)
+    {
+        var tmp=JournalPath+"."+Guid.NewGuid().ToString("N")+".tmp";
+        using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))
+        {JsonSerializer.Serialize(f,j);f.Flush(true);}
+        File.Move(tmp,JournalPath,true);
+    }
+    internal static bool JournalExists()=>File.Exists(JournalPath);
+    // Continue only before restore invocation. Unknown commit is never replayed.
+    internal static Result RestorePrepared(string root,string manifest,string pass,bool confirmed)
+    {
+        Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
+        var b=Bind(root);var (check,auth)=Authenticate(b,manifest,pass);
+        Need(B(auth,"target_ready"),"TARGET_NOT_PRISTINE_NO_OVERWRITE");
+        PrivateDirectory(JournalDir);
+        using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        Journal j;
+        if(File.Exists(JournalPath))
+        {
+            j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+            Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.SourceSha==check.Sha256,"OTHER_RECOVERY_PENDING");
+            Need(j.Phase is "prepared" or "writers_fenced" or "archive_planned" or "queue_archived","COMMIT_UNKNOWN_OR_RESTORE_ALREADY_DONE");
+            Need(Eq(j.ArchivePath,Path.Combine(JournalDir,j.Transaction,"print-worker")),"JOURNAL_ARCHIVE_INVALID");
+        }
+        else
+        {
+            var tx=Guid.NewGuid().ToString("N");var dir=Path.Combine(JournalDir,tx);PrivateDirectory(dir);
+            var original=Writers.Select(n=>Probe(n,b.Root)).Where(s=>s!=null).ToDictionary(s=>s!.Name,s=>s!.Start);
+            j=new(tx,b.Root,b.TargetId,check.Sha256,"prepared",Path.Combine(dir,"print-worker"),new(),original);WriteJournal(j);
+        }
+        FenceWriters(b);
+        var fresh=Authenticate(b,manifest,pass);Need(fresh.check.Sha256==j.SourceSha&&B(fresh.authenticated,"target_ready"),"TARGET_CHANGED_AFTER_FENCE");
+        if(j.Phase is "prepared" or "writers_fenced")
+        {j=j with{Phase="writers_fenced"};WriteJournal(j);
+         var files=Directory.Exists(Queue)?Inventory(Queue):new Dictionary<string,string>();
+         j=j with{QueueFiles=files,Phase="archive_planned"};WriteJournal(j);}
+        if(j.Phase=="archive_planned")
+        {
+            SafePath(j.ArchivePath);SafePath(Queue);
+            if(Directory.Exists(Queue))
+            {Need(!Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(Queue)),"QUEUE_CHANGED_BEFORE_ARCHIVE");Directory.Move(Queue,j.ArchivePath);}
+            Need(!Directory.Exists(Queue)&&((Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(j.ArchivePath)))||(!Directory.Exists(j.ArchivePath)&&j.QueueFiles.Count==0)),"QUEUE_ARCHIVE_UNVERIFIED");
+            j=j with{Phase="queue_archived"};WriteJournal(j);
+        }
+        Need(!Directory.Exists(Queue),"ACTIVE_QUEUE_REAPPEARED");
+        // The existing restore CLI requires a passphrase file. Private directory
+        // has explicit non-inherited ACL. Never record the passphrase in the journal.
+        var privateDir=Path.GetDirectoryName(j.ArchivePath)!;PrivateDirectory(privateDir);
+        var passFile=Path.Combine(privateDir,"pass-"+Guid.NewGuid().ToString("N")+".tmp");
+        using(var f=new FileStream(passFile,FileMode.CreateNew,FileAccess.Write,FileShare.None)){f.Write(Encoding.UTF8.GetBytes(pass));f.Flush(true);}
+        try
+        {
+            j=j with{Phase="restore_started"};WriteJournal(j);
+            var result=RunPhp(b,null,Path.Combine(b.Web,"tools","restore-business-backup.php"),"restore-disaster","--confirm-services-stopped","--target-installation="+b.TargetId,"--input="+SourcePath(manifest),"--sha256="+j.SourceSha,"--passphrase-file="+passFile);
+            Need(B(result,"success")&&B(result,"restored")&&!B(result,"operational_ready")&&S(result,"target_installation_id")==b.TargetId&&S(result,"source_sha256")==j.SourceSha&&B(result.GetProperty("recovery"),"disaster_print_archive"),"RESTORE_RECEIPT_UNVERIFIED");
+            var receipt=result.GetProperty("recovery");
+            Need(!B(receipt,"recovery_receipt_finalization_pending"),"RESTORE_RECEIPT_FINALIZATION_PENDING");
+            FenceWriters(b);Need(!Directory.Exists(Queue),"ACTIVE_QUEUE_REAPPEARED");
+            j=j with{Phase="local_restore_committed_pairing_pending"};WriteJournal(j);
+            return new("LOCAL_RESTORED_WRITERS_FENCED_PAIRING_PENDING",true,false,true,false,manifest);
+        }
+        finally{File.Delete(passFile);}
+    }
+}
+
+internal sealed class DisasterRecoveryDialog : Form
+{
+    readonly TextBox root=new(){Dock=DockStyle.Fill};
+    readonly TextBox manifest=new(){Dock=DockStyle.Fill};
+    readonly TextBox secret=new(){Dock=DockStyle.Fill,UseSystemPasswordChar=true};
+    readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopRight};
+    readonly Button pickRoot=new(){Text="انتخاب ریشه Local",AutoSize=true},pickBackup=new(){Text="انتخاب پشتیبان",AutoSize=true},export=new(){Text="ساخت پشتیبان",AutoSize=true},inspect=new(){Text="احراز پشتیبان",AutoSize=true},restore=new(){Text="بازیابی مقصد آماده",AutoSize=true},close=new(){Text="بستن",AutoSize=true};
+    bool busy;internal bool Busy=>busy;internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;}
+    internal DisasterRecoveryDialog()
+    {
+        Text="سکنا | پشتیبان و بازیابی حادثه";ClientSize=new Size(810,420);MinimumSize=new Size(790,390);StartPosition=FormStartPosition.CenterParent;RightToLeft=RightToLeft.Yes;Font=SetupPalette.Font(10);BackColor=SetupPalette.Canvas;
+        var g=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=2,RowCount=7};g.ColumnStyles.Add(new(SizeType.Percent,100));g.ColumnStyles.Add(new(SizeType.AutoSize));
+        var intro=new Label{AutoSize=true,MaximumSize=new Size(730,0),Text="بازیابی schema3 فقط روی Local دقیق HN4 و مقصد خالیِ احرازشده انجام می‌شود. در بازیابی، سرویس‌های نویسنده متوقف و صف فیزیکی قبلی بایگانی می‌شود. اتصال مجدد و آمادگی بهره‌برداری جداگانه است."};g.Controls.Add(intro,0,0);g.SetColumnSpan(intro,2);
+        g.Controls.Add(root,0,1);g.Controls.Add(pickRoot,1,1);g.Controls.Add(manifest,0,2);g.Controls.Add(pickBackup,1,2);
+        g.Controls.Add(secret,0,3);g.Controls.Add(new Label{Text="عبارت رمز پشتیبان",AutoSize=true},1,3);
+        var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=false};buttons.Controls.AddRange([export,inspect,restore,close]);g.Controls.Add(buttons,0,4);g.SetColumnSpan(buttons,2);
+        g.RowStyles.Add(new(SizeType.AutoSize));for(int i=1;i<=4;i++)g.RowStyles.Add(new(SizeType.AutoSize));g.RowStyles.Add(new(SizeType.Percent,100));g.Controls.Add(status,0,5);g.SetColumnSpan(status,2);
+        Controls.Add(g);status.Text="هنوز هیچ بازیابی یا احراز محتوا انجام نشده است.";
+        pickRoot.Click+=(_,_)=>{using var f=new FolderBrowserDialog();if(f.ShowDialog(this)==DialogResult.OK)root.Text=f.SelectedPath;};
+        pickBackup.Click+=(_,_)=>{using var f=new OpenFileDialog{Filter="مشخصات پشتیبان (*.recovery.json)|*.recovery.json",CheckFileExists=true,Multiselect=false};if(f.ShowDialog(this)==DialogResult.OK)manifest.Text=f.FileName;};
+        inspect.Click+=async(_,_)=>await Execute((r,m,p)=>DisasterRecoveryWorkflow.Inspect(r,m,p));
+        export.Click+=async(_,_)=>{using var f=new FolderBrowserDialog();if(f.ShowDialog(this)==DialogResult.OK)await Execute((r,m,p)=>DisasterRecoveryWorkflow.Export(r,f.SelectedPath,p));};
+        restore.Click+=async(_,_)=>{if(MessageBox.Show(this,"بازیابی فقط مقصد آماده و خالی را می‌پذیرد. سرویس‌های نویسنده غیرفعال می‌شوند و صف قبلی بایگانی خواهد شد. ادامه؟","تأیید بازیابی حادثه",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.RestorePrepared(r,m,p,true));};
+        close.Click+=(_,_)=>Close();FormClosing+=(_,a)=>{if(busy)a.Cancel=true;};
+    }
+    async Task Execute(Func<string,string,string,DisasterRecoveryWorkflow.Result> action)
+    {
+        if(busy)return;busy=true;LastResult=null;foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=false;
+        var r=root.Text;var m=manifest.Text;var p=secret.Text;status.Text="در حال اجرای موتور واقعی پشتیبان و بازیابی…";
+        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
+        catch(Exception ex){status.Text="عملیات تأیید نشد: "+(ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED")+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
+        finally{secret.Clear();busy=false;foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=true;}
+    }
+    // Real button handlers for disposable native acceptance, no backend mock.
+    internal void FillTest(string r,string m,string p){root.Text=r;manifest.Text=m;secret.Text=p;}
+    internal void ClickInspectForTest()=>inspect.PerformClick();
+    internal Task RestoreConfirmedForTest()=>Execute((r,m,p)=>DisasterRecoveryWorkflow.RestorePrepared(r,m,p,true));
+}

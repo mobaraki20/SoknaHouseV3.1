@@ -100,7 +100,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private readonly Button refresh = new() { Text = "تازه‌سازی", AutoSize = true };
     private readonly Button diagnostics = new() { Text = "بسته عیب‌یابی", AutoSize = true };
     private readonly Button logs = new() { Text = "لاگ نصب", AutoSize = true };
-    private readonly Button recoveryBackup = new() { Text = "بررسی پشتیبان", AutoSize = true };
+    private readonly Button recoveryBackup = new() { Text = "پشتیبان و بازیابی", AutoSize = true };
     private readonly Label footer = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight };
     private readonly ProgressBar progress = new() { Dock = DockStyle.Fill, Visible = false, Style = ProgressBarStyle.Marquee };
 
@@ -112,7 +112,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         BackColor = SetupPalette.Canvas; ForeColor = SetupPalette.Text; RightToLeft = RightToLeft.Yes; RightToLeftLayout = false;
         AutoScaleMode = AutoScaleMode.Dpi; AutoScroll = false; MinimumSize = new Size(940, 580); ClientSize = new Size(1120, 690); Font = SetupPalette.Font(9.5f);
         Controls.Add(BuildRoot()); StyleButtons(); Wire();
-        recoveryBackup.Click += (_, _) => { using var dialog = new RecoveryBackupPreflightDialog(); dialog.ShowDialog(this); };
+        recoveryBackup.Click += (_, _) => { using var dialog = new DisasterRecoveryDialog(); dialog.ShowDialog(this); };
         Shown += async (_, _) => await RefreshAsync();
     }
 
@@ -253,6 +253,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunLifecycleAsync(string mode, bool forceRepair)
     {
+        if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         ComponentPlanSnapshot current;
         try { current = mode == "rebind" ? ComponentUpdatePlanner.BuildRegistrationRecovery(shellRoot, installRoot, dataRoot) : ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
         catch (Exception e) { ShowError(e.Message); return; }
@@ -285,6 +286,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunUninstallAsync()
     {
+        if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         if (MessageBox.Show(this, "Runtime، Print و Maintenance حذف می‌شوند؛ داده‌ها و Local Web باقی می‌مانند. ادامه می‌دهید؟", "حذف سرویس‌ها", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
         var telemetry = InstallerTelemetry.Start("setup_uninstall_requested");
         ComponentPlanSnapshot current; try { current = ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot); } catch { current = TestFixtures.EmptyPlan(); }
@@ -295,6 +297,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunPairingAsync()
     {
+        if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         var code = pairingCode.Text.Trim(); if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^ws1_[a-f0-9]{24}_[a-f0-9]{48}$")) { ShowError("کد اتصال معتبر نیست."); return; }
         if (!Uri.TryCreate(localUrl.Text.Trim(), UriKind.Absolute, out var uri) || !uri.IsLoopback || (uri.Scheme != "http" && uri.Scheme != "https")) { ShowError("آدرس Local Web باید یک origin محلی معتبر باشد."); return; }
         var tmp = Path.Combine(Path.GetTempPath(), "sokna-pair-" + Guid.NewGuid().ToString("N") + ".json");
