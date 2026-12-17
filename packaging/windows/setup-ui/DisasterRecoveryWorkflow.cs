@@ -110,7 +110,13 @@ internal static class DisasterRecoveryWorkflow
         if(pass!=null)p.StandardInput.Write(pass);p.StandardInput.Close();
         p.WaitForExit();Task.WaitAll(stdout,stderr);
         // No raw stdout/stderr is persisted or displayed (may contain credentials).
-        Need(p.ExitCode==0,"BACKUP_ENGINE_REFUSED_OR_FAILED");
+        if(p.ExitCode!=0)
+        {
+            // Expose only a stable stage and numeric exit, never process output or secrets.
+            string stage=args[0]=="-r"?"BIND":args.Contains("inspect")?"INSPECT":args.Contains("restore-disaster")?"RESTORE":"EXPORT";
+            string code="";try{using var error=JsonDocument.Parse(stderr.Result);var c=error.RootElement.GetProperty("code").GetString()??"";if(System.Text.RegularExpressions.Regex.IsMatch(c,"^[a-z0-9_]{1,80}$"))code="_"+c.ToUpperInvariant();}catch{}
+            throw new InvalidOperationException("BACKUP_ENGINE_"+stage+"_EXIT_"+p.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)+code);
+        }
         using var doc=JsonDocument.Parse(stdout.Result);return doc.RootElement.Clone();
     }
     static string SourcePath(string manifest)=>manifest[..^".recovery.json".Length]+".skbf";
@@ -259,7 +265,7 @@ internal sealed class DisasterRecoveryDialog : Form
     readonly TextBox secret=new(){Dock=DockStyle.Fill,UseSystemPasswordChar=true};
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopRight};
     readonly Button pickRoot=new(){Text="انتخاب ریشه Local",AutoSize=true},pickBackup=new(){Text="انتخاب پشتیبان",AutoSize=true},export=new(){Text="ساخت پشتیبان",AutoSize=true},inspect=new(){Text="احراز پشتیبان",AutoSize=true},restore=new(){Text="بازیابی مقصد آماده",AutoSize=true},close=new(){Text="بستن",AutoSize=true};
-    bool busy;internal bool Busy=>busy;internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;}
+    bool busy;internal bool Busy=>busy;internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;} internal string LastCode{get;private set;}="";
     internal DisasterRecoveryDialog(Func<bool>? confirm = null, Func<string?>? outputPicker = null)
     {
         Text="سکنا | پشتیبان و بازیابی حادثه";ClientSize=new Size(810,420);MinimumSize=new Size(790,390);StartPosition=FormStartPosition.CenterParent;RightToLeft=RightToLeft.Yes;Font=SetupPalette.Font(10);BackColor=SetupPalette.Canvas;
@@ -279,10 +285,10 @@ internal sealed class DisasterRecoveryDialog : Form
     }
     async Task Execute(Func<string,string,string,DisasterRecoveryWorkflow.Result> action)
     {
-        if(busy)return;busy=true;LastResult=null;foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=false;
+        if(busy)return;busy=true;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=false;
         var r=root.Text;var m=manifest.Text;var p=secret.Text;status.Text="در حال اجرای موتور واقعی پشتیبان و بازیابی…";
         try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
-        catch(Exception ex){status.Text="عملیات تأیید نشد: "+(ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED")+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
+        catch(Exception ex){LastCode=ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED";status.Text="عملیات تأیید نشد: "+LastCode+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
         finally{secret.Clear();busy=false;foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,close})c.Enabled=true;}
     }
     // Real button handlers for disposable native acceptance, no backend mock.
@@ -304,7 +310,7 @@ internal static class DisasterRecoveryNativeSelfTest
         var pass=Environment.GetEnvironmentVariable("SOKNA_C58_QA_BACKUP_PASSWORD")??"";
         var phase=Environment.GetEnvironmentVariable("SOKNA_C58_PHASE")??"";
         var destination=Path.Combine(temp,"c58-backup");
-        var checks=new Dictionary<string,bool>();
+        var checks=new Dictionary<string,bool>();var codes=new Dictionary<string,string>();
         Directory.CreateDirectory(output);Directory.CreateDirectory(destination);
         try
         {
@@ -326,20 +332,20 @@ internal static class DisasterRecoveryNativeSelfTest
             {
                 var manifest=Environment.GetEnvironmentVariable("SOKNA_C58_QA_MANIFEST")??"";
                 f.FillTest(root,manifest,"wrong-fixture-passphrase");f.ClickInspectForTest();Await();
-                checks["wrong_passphrase_refused"]=f.LastResult==null&&!DisasterRecoveryWorkflow.JournalExists();
+                codes["wrong_passphrase"]=f.LastCode;checks["wrong_passphrase_refused"]=f.LastResult==null&&!DisasterRecoveryWorkflow.JournalExists();
                 f.FillTest(root,manifest,pass);f.ClickInspectForTest();Await();
-                checks["authenticated_pristine_target"]=f.LastResult is {StreamVerified:true,TargetReady:true,OperationalReady:false};
+                codes["correct_passphrase"]=f.LastCode;checks["authenticated_pristine_target"]=f.LastResult is {StreamVerified:true,TargetReady:true,OperationalReady:false};
                 f.FillTest(root,manifest,pass);f.ClickRestoreForTest();Await();
-                checks["actual_gui_schema3_restore"]=f.LastResult is {StreamVerified:true,Restored:true,OperationalReady:false};
+                codes["restore"]=f.LastCode;checks["actual_gui_schema3_restore"]=f.LastResult is {StreamVerified:true,Restored:true,OperationalReady:false};
                 checks["durable_journal_after_commit"]=DisasterRecoveryWorkflow.JournalExists();
                 f.FillTest(root,manifest,pass);f.ClickRestoreForTest();Await();
-                checks["duplicate_restore_refused"]=f.LastResult==null&&DisasterRecoveryWorkflow.JournalExists();
+                codes["duplicate"]=f.LastCode;checks["duplicate_restore_refused"]=f.LastResult==null&&DisasterRecoveryWorkflow.JournalExists();
             }
             else return 93;
             using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.ClientSize));bmp.Save(Path.Combine(output,"native-gui.png"));}
             f.Close();
             var passAll=checks.Count>0&&checks.Values.All(x=>x);
-            File.WriteAllText(Path.Combine(output,"gui-receipt.json"),JsonSerializer.Serialize(new{status=passAll?"PASS":"FAIL",phase,checks,fixture_only=true,operational_ready=false,production_authorized=false},new JsonSerializerOptions{WriteIndented=true}));
+            File.WriteAllText(Path.Combine(output,"gui-receipt.json"),JsonSerializer.Serialize(new{status=passAll?"PASS":"FAIL",phase,checks,codes,fixture_only=true,operational_ready=false,production_authorized=false},new JsonSerializerOptions{WriteIndented=true}));
             return passAll?0:94;
         }catch(Exception ex){File.WriteAllText(Path.Combine(output,"safe-error.txt"),ex.GetType().Name);return 95;}
     }
