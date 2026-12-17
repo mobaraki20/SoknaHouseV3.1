@@ -145,7 +145,7 @@ internal sealed class RecoveryBackupPreflightDialog : Form
             FileIntegrityMatches = true;
             status.Text = $"هش فایل با مشخصات ثبت‌شده مطابق است.\nزمان ثبت‌شده در مشخصات: {result.RecordedCreatedAt:yyyy-MM-dd HH:mm zzz}\nحجم: {result.Bytes:N0} بایت.\nآمادگی کامل احراز نشده: رمز، محتوای داخلی، سازگاری مقصد و هویت ماشین هنوز باید بررسی شوند.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or ArgumentException or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or FormatException or ArgumentException or NotSupportedException)
         {
             FileIntegrityMatches = false;
             status.Text = "فایل یا مشخصات پشتیبان ناقص، غیرقابل‌خواندن یا ناسازگار است. هیچ عملیاتی انجام نشد.\nآمادگی کامل بازیابی: احراز نشده.";
@@ -200,7 +200,7 @@ internal static class RecoveryBackupPreflightSelfTest
             bool Reject()
             {
                 try { _ = RecoveryBackupPreflight.Check(manifest); return false; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return true; }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return true; }
             }
             result["hash_mismatch_rejected"] = Reject();
             File.Delete(backup); result["missing_backup_rejected"] = Reject();
