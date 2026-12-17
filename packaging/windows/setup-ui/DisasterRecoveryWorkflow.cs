@@ -114,7 +114,19 @@ internal static class DisasterRecoveryWorkflow
         {
             // Expose only a stable stage and numeric exit, never process output or secrets.
             string stage=args.Contains("inspect")?"INSPECT":args[0]=="-r"?"BIND":args.Contains("restore-disaster")?"RESTORE":"EXPORT";
-            string code="";try{using var error=JsonDocument.Parse(stderr.Result);var c=error.RootElement.GetProperty("code").GetString()??"";if(System.Text.RegularExpressions.Regex.IsMatch(c,"^[a-z0-9_]{1,80}$"))code="_"+c.ToUpperInvariant();}catch{}
+            string code="";
+            foreach(var line in stderr.Result.Split('\n').Reverse())
+            {
+                try
+                {
+                    var json=line.Trim();if(json.StartsWith("SOKNA_DIAG ",StringComparison.Ordinal))json=json[11..];
+                    using var error=JsonDocument.Parse(json);var el=error.RootElement;
+                    if(el.TryGetProperty("code",out var cv)&&cv.ValueKind==JsonValueKind.String&&System.Text.RegularExpressions.Regex.IsMatch(cv.GetString()??"","^[a-z0-9_]{1,80}$"))code="_"+cv.GetString()!.ToUpperInvariant();
+                    if(el.TryGetProperty("file",out var fv)&&fv.ValueKind==JsonValueKind.String&&System.Text.RegularExpressions.Regex.IsMatch(fv.GetString()??"","^[A-Za-z0-9_.-]{1,80}$")&&el.TryGetProperty("line",out var lv)&&lv.TryGetInt32(out var ln))
+                        code+="_"+fv.GetString()!.ToUpperInvariant().Replace('.','_').Replace('-','_')+"_"+ln;
+                    if(code!="")break;
+                }catch(JsonException){}
+            }
             throw new InvalidOperationException("BACKUP_ENGINE_"+stage+"_EXIT_"+p.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)+code);
         }
         using var doc=JsonDocument.Parse(stdout.Result);return doc.RootElement.Clone();
@@ -126,8 +138,8 @@ internal static class DisasterRecoveryWorkflow
         Password(pass);
         var check=RecoveryBackupPreflight.Check(manifest);var src=SourcePath(manifest);
         // Preserve the exact existing CLI, but catch its uncaught exceptions without leaking paths or data.
-        const string inspectWrapper=@"set_exception_handler(function(Throwable $e){$c=$e instanceof \Sokna\Local\Domain\Recovery\RecoveryException?$e->errorCode:'inspect_uncaught';if(!is_string($c)||!preg_match('/^[a-z0-9_]{1,80}$/D',$c))$c='inspect_uncaught';fwrite(STDERR,json_encode(['success'=>false,'code'=>$c]).PHP_EOL);exit(1);});$argv=array_slice($argv,1);$argc=count($argv);$_SERVER['argv']=$argv;$_SERVER['argc']=$argc;require $argv[0];";
-        var x=RunPhp(b,pass,"-r",inspectWrapper,Path.Combine(b.Web,"tools","business-backup.php"),"inspect","--passphrase-stdin","--input="+src);
+        const string inspectWrapper=@"register_shutdown_function(function(){$e=error_get_last();if($e!==null&&in_array($e['type'],[E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR],true))fwrite(STDERR,'SOKNA_DIAG '.json_encode(['kind'=>'fatal','file'=>basename($e['file']),'line'=>$e['line']]).PHP_EOL);});$argv=array_slice($argv,1);$argc=count($argv);$_SERVER['argv']=$argv;$_SERVER['argc']=$argc;try{require $argv[0];}catch(Throwable $e){$c=$e instanceof \Sokna\Local\Domain\Recovery\RecoveryException?$e->errorCode:'inspect_uncaught';fwrite(STDERR,'SOKNA_DIAG '.json_encode(['code'=>$c,'kind'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]).PHP_EOL);exit(1);}";
+        var x=RunPhp(b,pass,"-r",inspectWrapper,"--",Path.Combine(b.Web,"tools","business-backup.php"),"inspect","--passphrase-stdin","--input="+src);
         Need(B(x,"stream_verified")&&x.GetProperty("schema_version").GetInt32()==3&&S(x,"recovery_profile")=="disaster-no-print-replay-v1","SCHEMA3_AUTHENTICATION_REQUIRED");
         Need(S(x,"source_installation_id")==S(Json(manifest),"source_installation_id")&&Hash(src)==check.Sha256,"BACKUP_IDENTITY_OR_HASH_CHANGED");
         return(check,x);

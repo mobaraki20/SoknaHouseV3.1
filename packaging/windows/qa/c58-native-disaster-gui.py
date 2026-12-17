@@ -37,7 +37,25 @@ def gui(phase,manifest=''):
  return d
 passphrase='fixture-'+secrets.token_urlsafe(24)
 source='sokna_ci_c58_source';target='sokna_ci_c58_target'
-source_id=setup(source)
+# Establish the exact clean Web using the existing HTTP setup contract on
+# the already running native prerequisite services. Independent clean receipt.
+import urllib.request,http.cookiejar
+infra=json.loads((root/'Infrastructure/infrastructure-state.json').read_text(encoding='utf-8-sig'))
+origin=infra['endpoints']['local_web']['origin']
+session=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def api(action,body=None):
+ req=urllib.request.Request(origin+'/setup/api.php?action='+action,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+ with session.open(req,timeout=420) as response:return json.load(response)
+s=api('status');assert s['success'] and s['preflight']['ok'] and s['setup']['state']=='new'
+config=dict(csrf=s['csrf'],data_dir=str(root/'Data'),db=dict(host='127.0.0.1',port='3306',name=source,user='root',password=password,**{'pass':password}),create_database=True,admin_user='ci-c59-admin',admin_password=secrets.token_urlsafe(24),cafe_name='C59 disposable',table_count=3)
+res=api('install_new',config);assert res['success'] and res['state']=='installed' and res['health']['migrations_applied']==98
+source_id=json.loads((root/'install.lock').read_text(encoding='utf-8-sig'))['installation_id']
+s=api('status');assert s['setup']['installed'] and s['setup']['binding_current']
+with session.open(origin+'/login.php',timeout=30) as resp:
+ assert resp.status==200 and resp.headers.get('X-Sokna-Build')=='3.0.0-g6.2-workspace.231hn4-disaster-recovery-20261217'
+assert query('SELECT COUNT(*) FROM schema_migrations',source)=='98'
+assert query("SELECT COUNT(*) FROM users WHERE username='ci-c59-admin' AND role='admin'",source)=='1'
+(out/'clean-web-receipt.json').write_text(json.dumps({'status':'PASS_EXACT_HN4_CLEAN_WEB_HTTP_SETUP','web_sha256':sha(candidate[0]),'native_windows':True,'actual_http_setup':True,'actual_mariadb':True,'actual_apache':True,'migration_count':98,'binding_current':True,'login_readback':True,'synthetic_fixture':True,'full_services_composition_tested':False,'production_authorized':False},indent=2))
 query("INSERT INTO settings(setting_key,setting_value) VALUES('qa.c58.restore.marker','preserve-5817'); INSERT INTO print_jobs(public_token,idempotency_key,job_type,destination_key,status,payload_json,content_sha256,entity_type) VALUES(REPEAT('8',32),'qa-c58-old-print','test','prep_shared','pending','{}',SHA2('{}',256),'test');",source)
 d=gui('export');manifest=(d/'manifest-path.txt').read_text(encoding='utf-8-sig').strip();assert P(manifest).is_file()
 (d/'manifest-path.txt').unlink()
@@ -60,6 +78,23 @@ if mode=='retained-queue':
   c.execute('CREATE TABLE local_jobs(attempt_id INTEGER PRIMARY KEY,state TEXT,local_receipt_id TEXT)')
   c.execute("INSERT INTO local_jobs VALUES(5817,'Unknown','disposable-old-receipt')");c.commit();c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
  queue_pin=sha(q/'queue.db')
+# Compare the direct exact CLI call with the GUI transport using the same
+# fixture. Never output a passphrase or decrypted backup content.
+diag=r'''$argv=array_slice($argv,1);$argc=count($argv);$_SERVER['argv']=$argv;$_SERVER['argc']=$argc;try{require $argv[0];}catch(Throwable $e){$c=$e instanceof \Sokna\Local\Domain\Recovery\RecoveryException?$e->errorCode:'inspect_uncaught';fwrite(STDERR,'SOKNA_DIAG '.json_encode(['code'=>$c,'kind'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]).PHP_EOL);exit(1);}'''
+import re
+sourcefile=manifest.removesuffix('.recovery.json')+'.skbf'
+p=subprocess.run([str(php),'-c',str(ini),'-d','display_errors=stderr','-r',diag,'--',str(web/'tools/business-backup.php'),'inspect','--passphrase-stdin','--input='+sourcefile],input=passphrase,text=True,capture_output=True,timeout=240)
+report={'exit':p.returncode}
+for line in p.stderr.splitlines():
+ if line.startswith('SOKNA_DIAG '):
+  try:
+   obj=json.loads(line[11:]);report['diagnostic']={k:v for k,v in obj.items() if k in ('code','kind','file','line') and (isinstance(v,int) or re.fullmatch(r'[A-Za-z0-9_.\\-]{1,100}',str(v)))}
+  except ValueError:pass
+if p.returncode==0:
+ try:
+  obj=json.loads(p.stdout);report.update(stream_verified=obj.get('stream_verified'),target_ready=obj.get('target_ready'),target_issue=(obj.get('target_issue') or {}).get('code'))
+ except ValueError:report['json_valid']=False
+(out/'direct-inspect-receipt.json').write_text(json.dumps(report,indent=2))
 gui('restore',manifest)
 assert query("SELECT setting_value FROM settings WHERE setting_key='qa.c58.restore.marker'",target)=='preserve-5817'
 assert query("SELECT COUNT(*) FROM print_jobs WHERE idempotency_key='qa-c58-old-print' AND recovery_archived_at IS NOT NULL AND status='pending'",target)=='1'
