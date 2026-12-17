@@ -112,7 +112,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         BackColor = SetupPalette.Canvas; ForeColor = SetupPalette.Text; RightToLeft = RightToLeft.Yes; RightToLeftLayout = false;
         AutoScaleMode = AutoScaleMode.Dpi; AutoScroll = false; MinimumSize = new Size(940, 580); ClientSize = new Size(1120, 690); Font = SetupPalette.Font(9.5f);
         Controls.Add(BuildRoot()); StyleButtons(); Wire();
-        recoveryBackup.Click += (_, _) => { using var dialog = new RecoveryBackupPreflightDialog(); DashboardUiPolish.Apply(dialog); dialog.ShowDialog(this); };
+        recoveryBackup.Click += (_, _) => { using var dialog = new RecoveryBackupPreflightDialog(); dialog.ShowDialog(this); };
         Shown += async (_, _) => await RefreshAsync();
     }
 

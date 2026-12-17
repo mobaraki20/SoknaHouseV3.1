@@ -118,6 +118,9 @@ internal sealed class RecoveryBackupPreflightDialog : Form
         status.Text = "آمادگی کامل بازیابی: احراز نشده.";
         root.Controls.Add(status, 0, 2);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        choose.BackColor = SetupPalette.Brand; choose.ForeColor = Color.White;
+        choose.FlatStyle = FlatStyle.Flat; choose.Padding = new Padding(12, 4, 12, 4);
+        close.FlatStyle = FlatStyle.Flat; close.Padding = new Padding(12, 4, 12, 4);
         buttons.Controls.Add(choose); buttons.Controls.Add(close);
         root.Controls.Add(buttons, 0, 3);
         Controls.Add(root);
@@ -180,7 +183,6 @@ internal static class RecoveryBackupPreflightSelfTest
             result["valid_manifest_bytes_match"] = RecoveryBackupPreflight.Check(manifest).Sha256 == sha;
             using (var form = new RecoveryBackupPreflightDialog(() => manifest))
             {
-                DashboardUiPolish.Apply(form);
                 form.Show(); Application.DoEvents(); form.ClickCheckForNativeTest();
                 var until = DateTime.UtcNow.AddSeconds(15);
                 while (form.IsChecking && DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
