@@ -109,6 +109,39 @@ function Post-Pairing([Uri]$endpoint,[string]$action,[string]$code){
     try{return Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 12}
     catch{throw "Local Web pairing request failed ($action): $($_.Exception.Message)"}
 }
+# Confirm is idempotent on Local Web. A missing response does not imply
+# that the server left the old Print Agent token in force.
+function Confirm-Pairing([Uri]$endpoint,[string]$code,[string]$pairingId){
+    for($attempt=1;$attempt -le 3;$attempt++){
+        try{
+            $response=Post-Pairing $endpoint 'confirm' $code
+            if($response.success -eq $true -and $response.confirmed -eq $true -and [string]$response.pairing_id -ceq $pairingId){return $response}
+        }catch{}
+        if($attempt -lt 3){Start-Sleep -Seconds 1}
+    }
+    throw 'PAIRING_CONFIRM_NOT_VERIFIED: services remain stopped; reconnect to the same agent.'
+}
+function Get-StartupSnapshot([string]$name){
+    $p=Get-ItemProperty -LiteralPath ("HKLM:\SYSTEM\CurrentControlSet\Services\"+$name) -ErrorAction Stop
+    if([int]$p.Start -notin @(2,3,4)){throw "Unsupported startup type: $name"}
+    return @{Start=[int]$p.Start;Delayed=[int]$p.DelayedAutoStart}
+}
+function Restore-Startup([string]$name,$snapshot){
+    $mode=switch($snapshot.Start){2{'Automatic'} 3{'Manual'} 4{'Disabled'} default{throw 'Invalid startup snapshot.'}}
+    Set-Service -Name $name -StartupType $mode -ErrorAction Stop
+    if($snapshot.Start -eq 2){
+        Set-ItemProperty -LiteralPath ("HKLM:\SYSTEM\CurrentControlSet\Services\"+$name) -Name DelayedAutoStart -Type DWord -Value $snapshot.Delayed -Force -ErrorAction Stop
+    }
+}
+function Save-PairingState($state){
+    # Atomic replacement on the same volume; never publish partial JSON.
+    $tmp=$statePath+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    try{
+        [IO.File]::WriteAllText($tmp,($state|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
+        if(Test-Path -LiteralPath $statePath -PathType Leaf){[IO.File]::Replace($tmp,$statePath,$null)}
+        else{[IO.File]::Move($tmp,$statePath)}
+    }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}}
+}
 function Validate-Bundle($bundle,[Uri]$baseUri){
     if($null-eq$bundle){throw 'Local Web did not return a pairing bundle.'}
     if([string]$bundle.format-ne'sokna-windows-services-pairing-v1'-or[int]$bundle.schema_version-ne1){throw 'Pairing bundle format is unsupported.'}
@@ -172,16 +205,41 @@ try{$printWasRunning=$printServiceProbe.Status-eq'Running'}finally{$printService
 $baseUri=[Uri]$baseUrl
 $endpoint=New-Object Uri($baseUri,'internal/windows-services/v1/pairing.php')
 $exchanged=$false
+$quiescing=$false
+$credentialsChanged=$false
+$confirmAttempted=$false
+$confirmed=$false
+$state=$null
+$pairingId=''
+$runtimeStartup=Get-StartupSnapshot $RuntimeService
+$printStartup=Get-StartupSnapshot $PrintService
 $private=''
 try{
     $exchange=Post-Pairing $endpoint 'exchange' $code
     if(-not[bool]$exchange.success){throw 'Local Web did not accept the pairing code.'}
+    $exchanged=$true
     $bundle=$exchange.bundle
     Validate-Bundle $bundle $baseUri
-    $exchanged=$true
+    $pairingId=[string]$exchange.pairing_id
+    if($pairingId -cne ('wsp-'+$code.Substring(4,24))){throw 'Pairing response identity mismatch.'}
 
+    # Fence both writers across process failure and reboot before any credential
+    # replacement. Runtime must not supervise an unconfirmed Print Agent.
+    $quiescing=$true
+    Set-Service -Name $RuntimeService -StartupType Disabled -ErrorAction Stop
+    Set-Service -Name $PrintService -StartupType Disabled -ErrorAction Stop
     Stop-ServiceSafe $RuntimeService
     Stop-ServiceSafe $PrintService
+
+    $state=[ordered]@{}
+    if(Test-Path -LiteralPath $statePath -PathType Leaf){
+        (Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json).PSObject.Properties|ForEach-Object{$state[$_.Name]=$_.Value}
+    }
+    $state['paired']=$false
+    $state['pairing_phase']='credentials_pending'
+    $state['pending_pairing_id']=$pairingId
+    Save-PairingState $state
+    $credentialsChanged=$true
 
     Write-Secret $runtimeToken ([string]$bundle.runtime_token)
     Write-Secret $localToken ([string]$bundle.local_token)
@@ -215,9 +273,13 @@ try{
     & $printExe --provision-file $private|Out-Null
     if($LASTEXITCODE-ne0){throw 'Print Agent pairing failed.'}
 
-    Set-DelayedAuto $PrintService
-    Start-ServiceSafe $PrintService
-    if($startWhenPaired){Set-DelayedAuto $RuntimeService;Start-ServiceSafe $RuntimeService}
+    $state['pairing_phase']='confirm_pending'
+    Save-PairingState $state
+    $confirmAttempted=$true
+    $confirm=Confirm-Pairing $endpoint $code $pairingId
+    $confirmed=$true
+    $state['pairing_phase']='confirmed_start_pending'
+    Save-PairingState $state
 
     $packageVersion=''
     $manifestPath=Join-Path $InstallRoot 'payload-manifest.json'
@@ -228,17 +290,13 @@ try{
         $versionPath=Join-Path $InstallRoot 'WINDOWS_SERVICES_VERSION.txt'
         if(Test-Path -LiteralPath $versionPath -PathType Leaf){$packageVersion=(Get-Content -LiteralPath $versionPath -Raw).Trim()}
     }
-    $state=[ordered]@{}
-    if(Test-Path -LiteralPath $statePath -PathType Leaf){
-        try{(Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json).PSObject.Properties|ForEach-Object{$state[$_.Name]=$_.Value}}catch{}
-    }
     $state['format']='sokna-windows-services-install-state-v1'
     $state['package_owner']='windows-services-packaging'
     if($packageVersion){$state['package_version']=$packageVersion}
     $state['install_root']=$InstallRoot
     $state['data_root']=$DataRoot
     $state['print_data_root']=$printDataRoot
-    $state['paired']=$true
+    $state['paired']=$false
     $state['paired_at_utc']=[DateTime]::UtcNow.ToString('o')
     $state['local_base_url']=[string]$bundle.local_base_url
     $state['runtime_service']=$RuntimeService
@@ -246,20 +304,51 @@ try{
     $state['pairing_lifecycle']='independent-v1'
     $state['external_infrastructure_mutated']=$false
     $state['business_data_mutated']=$false
-    $state|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $statePath -Encoding UTF8
+    Save-PairingState $state
 
-    $confirm=Post-Pairing $endpoint 'confirm' $code
-    if(-not[bool]$confirm.success){throw 'Local Web did not confirm the pairing.'}
+    # Only a verified confirm for this exact ticket authorizes writers to start.
+    Set-DelayedAuto $PrintService
+    Start-ServiceSafe $PrintService
+    if($startWhenPaired){Set-DelayedAuto $RuntimeService;Start-ServiceSafe $RuntimeService}
+    else{Restore-Startup $RuntimeService $runtimeStartup}
+    $state['paired']=$true
+    $state['pairing_phase']='confirmed'
+    $state.Remove('pending_pairing_id')
+    Save-PairingState $state
 
     [ordered]@{success=$true;mode='pair';paired=$true;pairing_lifecycle='independent-v1';service_reinstall=$false;payload_replacement=$false;runtime_started=$startWhenPaired;print_agent_started=$true}|ConvertTo-Json -Compress
 }
 catch{
-    try{Stop-ServiceSafe $RuntimeService}catch{}
-    try{Stop-ServiceSafe $PrintService}catch{}
-    try{Restore-Bytes $runtimeConfig $backupConfig;Restore-Bytes $runtimeToken $backupRuntimeToken;Restore-Bytes $localToken $backupLocalToken;Restore-Bytes $statePath $backupState}catch{}
-    if($exchanged){try{Post-Pairing $endpoint 'cancel' $code|Out-Null}catch{}}
-    try{if($printWasRunning){Start-ServiceSafe $PrintService}}catch{}
-    try{if($runtimeWasRunning){Start-ServiceSafe $RuntimeService}}catch{}
+    # Once any credential could have changed, a rollback of only the Runtime
+    # files cannot restore the DPAPI Print Agent secret. After an attempted
+    # confirm it can also resurrect a server-revoked token. Fail closed instead.
+    if($credentialsChanged -or $confirmAttempted){
+        try{Set-Service -Name $RuntimeService -StartupType Disabled -ErrorAction Stop}catch{}
+        try{Set-Service -Name $PrintService -StartupType Disabled -ErrorAction Stop}catch{}
+        try{Stop-ServiceSafe $RuntimeService}catch{}
+        try{Stop-ServiceSafe $PrintService}catch{}
+        if($null-ne$state){
+            $state['paired']=$false
+            $state['pairing_phase']=if($confirmed){'confirmed_start_pending'}elseif($confirmAttempted){'confirm_unknown'}else{'credentials_pending'}
+            $state['pending_pairing_id']=$pairingId
+            try{Save-PairingState $state}catch{}
+        }
+        # Do not cancel a possibly committed server-side token rotation.
+        if($exchanged -and -not $confirmAttempted){try{Post-Pairing $endpoint 'cancel' $code|Out-Null}catch{}}
+    }else{
+        if($exchanged){try{Post-Pairing $endpoint 'cancel' $code|Out-Null}catch{}}
+        if($quiescing){
+            # No credentials were changed. Restore the exact previous startup
+            # policy and the state marker; only restart previously running services.
+            try{
+                Restore-Bytes $statePath $backupState
+                Restore-Startup $PrintService $printStartup
+                Restore-Startup $RuntimeService $runtimeStartup
+                if($printWasRunning){Start-ServiceSafe $PrintService}
+                if($runtimeWasRunning){Start-ServiceSafe $RuntimeService}
+            }catch{}
+        }
+    }
     throw
 }
 finally{
