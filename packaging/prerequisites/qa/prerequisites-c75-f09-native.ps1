@@ -48,27 +48,6 @@ $newHelperBytes=[IO.File]::ReadAllBytes($helper)
 $checks.exact_1028_upgrade_and_custom_root_preserved=$true
 $checks.current_installer_built_from_modified_source=$true
 
-# Conflicting or partial SCM ownership must fail closed without touching either root.
-$serviceKey='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaMariaDB'
-$originalMariaImage=(Get-ItemProperty $serviceKey).ImagePath
-$otherRoot=Join-Path $env:RUNNER_TEMP 'f09 conflicting maria root'
-$otherBin=Join-Path $otherRoot 'Infrastructure\MariaDB\bin'
-$otherData=Join-Path $otherRoot 'Data\MariaDB'
-New-Item $otherBin,$otherData -ItemType Directory -Force|Out-Null
-$otherExe=Join-Path $otherBin 'mysqld.exe';$otherIni=Join-Path $otherData 'my.ini'
-Copy-Item $env:ComSpec $otherExe;Set-Content $otherIni '[mysqld]' -Encoding ascii
-$conflictingImage='"'+$otherExe+'" --defaults-file="'+$otherIni+'" SoknaMariaDB'
-Set-ItemProperty $serviceKey ImagePath $conflictingImage
-Invoke-Setup $new 'conflicting-scm-roots' $false
-Need ((HashFile $helper)-ceq$newHelperHash -and (Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and !(Test-Path $default)) 'SCM_ROOT_CONFLICT_MUTATED'
-$checks.conflicting_scm_roots_refused_without_mutation=$true
-Set-ItemProperty $serviceKey ImagePath $originalMariaImage
-Remove-ItemProperty $serviceKey ImagePath
-Invoke-Setup $new 'partial-scm-identity' $false
-Need ((HashFile $helper)-ceq$newHelperHash -and (Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and !(Test-Path $default)) 'SCM_PARTIAL_IDENTITY_MUTATED'
-$checks.partial_scm_identity_refused_without_mutation=$true
-Set-ItemProperty $serviceKey ImagePath $originalMariaImage
-
 # A missing DisplayVersion is recoverable only from exact current helper + lock.
 Remove-ItemProperty $key DisplayVersion
 Invoke-Setup $new 'missing-version-marker' $true
@@ -118,6 +97,28 @@ $defaultHelper=Join-Path $default 'SoknaPrerequisitesSetup.exe'
 $defaultCreated=Test-Path $defaultHelper
 $customUnchanged=(HashFile $helper)-ceq$newHelperHash
 $customIdentityStillValid=(Test-Path $helper) -and (Test-Path $installedLock) -and $customUnchanged
+
+# Conflicting or partial SCM ownership must fail closed without touching either root.
+$serviceKey='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaMariaDB'
+$originalMariaImage=(Get-ItemProperty $serviceKey).ImagePath
+$otherRoot=Join-Path $env:RUNNER_TEMP 'f09 conflicting maria root'
+$otherBin=Join-Path $otherRoot 'Infrastructure\MariaDB\bin'
+$otherData=Join-Path $otherRoot 'Data\MariaDB'
+New-Item $otherBin,$otherData -ItemType Directory -Force|Out-Null
+$otherExe=Join-Path $otherBin 'mysqld.exe';$otherIni=Join-Path $otherData 'my.ini'
+Copy-Item $env:ComSpec $otherExe;Set-Content $otherIni '[mysqld]' -Encoding ascii
+$conflictingImage='"'+$otherExe+'" --defaults-file="'+$otherIni+'" SoknaMariaDB'
+Set-ItemProperty $serviceKey ImagePath $conflictingImage
+Invoke-Setup $new 'conflicting-scm-roots' $false
+Need ((HashFile $helper)-ceq$newHelperHash -and (Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and !(Test-Path $default)) 'SCM_ROOT_CONFLICT_MUTATED'
+$checks.conflicting_scm_roots_refused_without_mutation=$true
+Set-ItemProperty $serviceKey ImagePath $originalMariaImage
+Remove-ItemProperty $serviceKey ImagePath
+Invoke-Setup $new 'partial-scm-identity' $false
+Need ((HashFile $helper)-ceq$newHelperHash -and (Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and !(Test-Path $default)) 'SCM_PARTIAL_IDENTITY_MUTATED'
+$checks.partial_scm_identity_refused_without_mutation=$true
+Set-ItemProperty $serviceKey ImagePath $originalMariaImage
+
 $receipt=[ordered]@{
  format='scm-ops-prerequisites-c75-f09-v1'
  source_commit=$env:GITHUB_SHA
