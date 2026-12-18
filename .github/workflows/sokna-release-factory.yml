@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -2880,6 +2880,75 @@ jobs:
         if: always()
         with:
           name: SCM-OPS-C59-CROSS-TARGET-EXACT-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/c58-native-receipt
+            ${{ runner.temp }}/c36-proof/failure.txt
+          if-no-files-found: warn
+
+
+  c65-hn5-cross-target:
+    name: C65 exact HN5 clean and bound recovery from C59 encrypted source
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[c65-hn5-native]')
+    runs-on: windows-2025
+    timeout-minutes: 55
+    env:
+      SOKNA_C58_FIXTURE: fresh
+      SOKNA_C65_HN5: 'YES'
+      SOKNA_C59_CROSS_MACHINE: target
+      SOKNA_C59_CROSS_SOURCE_RUN_ID: '50055281555'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          path: exact1026
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          github-token: ${{ github.token }}
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          path: apache-input
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          path: vc-input
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          github-token: ${{ github.token }}
+          run-id: 50233892935
+          name: SCM-OPS-C58-HN4-EXACT-CANDIDATE
+          path: hn4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50055281555
+          github-token: ${{ github.token }}
+          name: SCM-OPS-C59-SYNTHETIC-ENCRYPTED-TRANSFER-NOT-OPERATOR-DATA
+          path: cross-transfer
+      - name: Build existing Setup UI with schema3 recovery integration
+        shell: pwsh
+        run: dotnet build packaging/windows/setup-ui/Sokna.SetupUi.csproj -c Release -p:SelfContained=false -p:PublishSingleFile=false -o "$env:RUNNER_TEMP/c58-ui"
+      - name: Prepare disposable owned infrastructure and exercise actual recovery GUI
+        shell: pwsh
+        run: |
+          python -m py_compile packaging/windows/qa/c58-native-disaster-gui.py
+          if($LASTEXITCODE-ne0){throw 'C58_PYTHON_INVALID'}
+          & ./packaging/windows/qa/c58-native-disaster-fixture.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-C65-HN5-CROSS-TARGET-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/c58-native-receipt
             ${{ runner.temp }}/c36-proof/failure.txt

@@ -8,7 +8,10 @@ root=P(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve();tmp=P(os.environ['RUNNER_
 assert root.is_relative_to(tmp/'c36-clean') and root==P(os.environ['SOKNA_QA_INFRA_ROOT']).resolve()
 password=os.environ['SOKNA_C50_FIXTURE_PASSWORD'];assert password.startswith('QaC36') and len(password)==37
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-candidate=list((P.cwd()/'hn4').rglob('LOCAL-231HN4-CLEAN-WEB-QA-NOT-INSTALL.zip'));assert len(candidate)==1 and sha(candidate[0])=='acba62b4b326fb59e95a03df87ea442efd0e154072a857d8489241897b0a0d74'
+hn5=os.environ.get('SOKNA_C65_HN5')=='YES'
+source_web_sha='acba62b4b326fb59e95a03df87ea442efd0e154072a857d8489241897b0a0d74'
+target_web_sha='612c8de0a9f928b1e759019035090773bf33fa21c6c1668086889e32db644475' if hn5 else source_web_sha
+candidate=list((P.cwd()/'hn4').rglob('LOCAL-231HN5-CLEAN-WEB-QA-NOT-INSTALL.zip' if hn5 else 'LOCAL-231HN4-CLEAN-WEB-QA-NOT-INSTALL.zip'));assert len(candidate)==1 and sha(candidate[0])==target_web_sha
 web=root/'Web';php=root/'Infrastructure/PHP/php.exe';ini=root/'Infrastructure/PHP/php.ini';out=tmp/'c58-native-receipt';out.mkdir()
 with zipfile.ZipFile(candidate[0]) as z:
  assert z.testzip() is None
@@ -99,12 +102,34 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   assert proof['source_unchanged'];(transfer/'source-receipt.json').write_text(json.dumps(proof,indent=2));(out/'cross-source-receipt.json').write_text(json.dumps(proof,indent=2))
   raise SystemExit(0)
  transfer=P.cwd()/'cross-transfer';proof=json.loads((transfer/'source-receipt.json').read_text(encoding='utf-8-sig'))
- assert proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY' and proof['source_machine_sha256']!=machine_pin and proof['source_web_sha256']==sha(candidate[0]) and proof['source_unchanged']
+ checks={'source_receipt_status':proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY','distinct_machine_guid_sha256':proof['source_machine_sha256']!=machine_pin,'exact_source_web_sha256':proof['source_web_sha256']==source_web_sha,'exact_target_web_sha256':sha(candidate[0])==target_web_sha,'source_preserved':proof['source_unchanged'] is True}
+ if hn5:
+  checks['exact_source_receipt_sha256']=sha(transfer/'source-receipt.json')=='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
+ (out/'cross-admission-receipt.json').write_text(json.dumps({'checks':checks,'source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'target_web_sha256':sha(candidate[0]),'source_web_sha256':proof['source_web_sha256'],'production_authorized':False},indent=2))
+ for k,v in checks.items():
+  if not v:raise RuntimeError('C65_ADMISSION_'+k.upper())
  manifest=transfer/proof['manifest'];stream=manifest.with_name(manifest.name.removesuffix('.recovery.json')+'.skbf')
  assert sha(manifest)==proof['manifest_sha256'] and sha(stream)==proof['stream_sha256']
  if source_run=='50055281555':
   assert sha(manifest)=='09d452930ac426edafdbea6f002036cbb4e99c79c938410e5b5261580183b0f1' and sha(stream)=='2f2c5d0563e689faf3689549081cb845e7dd6b3c21fdc575440423fe3ddfc988'
- target_id=setup(target);assert target_id!=proof['source_id']
+ if hn5:
+  import urllib.request,http.cookiejar
+  infra=json.loads((root/'Infrastructure/infrastructure-state.json').read_text(encoding='utf-8-sig'))
+  base='http://127.0.0.1:'+str(infra['endpoints']['local_web']['port'])
+  session=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+  def api(action,body=None):
+   req=urllib.request.Request(base+'/setup/api.php?action='+action,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+   with session.open(req,timeout=420) as response:return json.load(response)
+  st=api('status');assert st['success'] and st['preflight']['ok'] and st['setup']['state']=='new'
+  config=dict(csrf=st['csrf'],data_dir=str(root/'Data'),db=dict(host='127.0.0.1',port='3306',name=target,user='root',password=password,**{'pass':password}),create_database=True,admin_user='ci-c65-admin',admin_password=secrets.token_urlsafe(24),cafe_name='C65 disposable',table_count=3)
+  res=api('install_new',config);assert res['success'] and res['state']=='installed' and res['health']['migrations_applied']==98
+  target_id=json.loads((root/'install.lock').read_text(encoding='utf-8-sig'))['installation_id']
+  st=api('status');assert st['setup']['installed'] and st['setup']['binding_current']
+  with session.open(base+'/login.php',timeout=30) as resp:
+   assert resp.status==200 and resp.headers.get('X-Sokna-Build')=='3.0.0-g6.2-workspace.231hn5-bound-recovery-20261218'
+  (out/'hn5-clean-receipt.json').write_text(json.dumps({'status':'PASS_EXACT_HN5_CLEAN_WEB_HTTP_SETUP','web_sha256':target_web_sha,'native_windows':True,'actual_http_setup':True,'migration_count':98,'binding_current':True,'login_readback':True,'production_authorized':False},indent=2))
+ else:target_id=setup(target)
+ assert target_id!=proof['source_id']
  data=P(os.environ['ProgramData'])/'SOKNA';q=data/'print-worker';assert not q.exists()
  # A bit-flipped authenticated ciphertext with a corrected outer hash MUST fail
  # cryptographic inspection, not just the preflight checksum.
@@ -130,6 +155,9 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  old_attempt=int(proof['agent']['old_attempt_id']);assert old_attempt>0
  assert query(f"SELECT COUNT(*) FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id={old_attempt} AND a.agent_id={agent} AND j.recovery_archived_at IS NOT NULL AND a.state='reserved'",target)=='1'
  assert query("SELECT COUNT(*) FROM print_claim_requests WHERE recovery_archived_at IS NOT NULL AND response_snapshot_json IS NULL",target)=='1'
+ if hn5:
+  jr=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert jr['CommitProtocol']=='sokna-bound-disaster-commit-v1' and len(jr['RestoreOperation'])==16 and jr['SourceSha']==sha(stream)
+  (out/'hn5-bound-commit-receipt.json').write_text(json.dumps({'status':'PASS_HN5_NATIVE_GUI_BOUND_COMMIT','target_web_sha256':target_web_sha,'source_web_sha256':source_web_sha,'source_sha256':sha(stream),'transaction_id':jr['Transaction'],'restore_operation':jr['RestoreOperation'],'operational_ready':False,'production_authorized':False},indent=2))
  assert not q.exists()
  j=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
  (out/'cross-machine-receipt.json').write_text(json.dumps({'status':'PASS_DISTINCT_WINDOWS_SCHEMA3_GUI_FINANCE_MEDIA','source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'distinct_machine':True,'exact_web_sha256':sha(candidate[0]),'encrypted_transfer_sha256':sha(stream),'corrupt_stream_refused':True,'source_unchanged':True,'business_fingerprints_preserved':after,'media_preserved':True,'settings_preserved':True,'target_identity_preserved':True,'agent_identity_destination_preserved':True,'old_token_invalidated':True,'old_jobs_attempts_archived':True,'old_local_queue_absent':True,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
