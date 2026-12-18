@@ -29,7 +29,7 @@ foreach($m in @('wrong_identity','not_confirmed','timeout')){
 $main=$ast.EndBlock.Statements|Where-Object {$_ -is [System.Management.Automation.Language.TryStatementAst] -and $_.Body.Extent.Text -match '\$exchange=Post-Pairing'}|Select-Object -Last 1
 Need ($null-ne$main) 'MAIN_PAIRING_TRY_MISSING'
 $b=$main.Body.Extent.Text
-$anchors=@('Set-Service -Name $RuntimeService -StartupType Disabled','Set-Service -Name $PrintService -StartupType Disabled','Stop-ServiceSafe $RuntimeService','Stop-ServiceSafe $PrintService',"$"+"state['pairing_phase']='credentials_pending'","$"+'credentialsChanged=$true','Write-Secret $runtimeToken','--provision-file',"$"+'confirmAttempted=$true','Confirm-Pairing $endpoint $code $pairingId',"$"+'confirmed=$true','Set-DelayedAuto $PrintService','Start-ServiceSafe $PrintService',"$"+"state['paired']=$"+'true')
+$anchors=@('Set-Service -Name $RuntimeService -StartupType Disabled','Set-Service -Name $PrintService -StartupType Disabled','Stop-ServiceSafe $RuntimeService','Stop-ServiceSafe $PrintService','$state[''pairing_phase'']=''credentials_pending''','$credentialsChanged=$true','Write-Secret $runtimeToken','--provision-file','$confirmAttempted=$true','Confirm-Pairing $endpoint $code $pairingId','$confirmed=$true','Set-DelayedAuto $PrintService','Start-ServiceSafe $PrintService','$state[''paired'']=$true')
 $previous=-1
 foreach($anchor in $anchors){$pos=$b.IndexOf($anchor,[StringComparison]::Ordinal);Need ($pos-gt$previous) "ORDER_VIOLATION: $anchor";$previous=$pos}
 $catch=$main.CatchClauses[0].Body.Extent.Text
