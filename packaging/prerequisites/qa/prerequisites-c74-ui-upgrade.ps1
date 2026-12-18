@@ -1,4 +1,4 @@
-param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028)
+﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028)
 if($Exact1026 -and $Exact1028){throw 'EXACT_TARGET_CONFLICT'}
 $ErrorActionPreference='Stop'
 if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
@@ -99,7 +99,7 @@ ErrorLog "$log"
  & "$apacheRoot/bin/httpd.exe" -t -f $cfg
  if($LASTEXITCODE-ne0){throw 'C31_BASELINE_PHP_APACHE_ABI_INCOMPATIBLE'}
  $pins=@($oldPhpZip,$phpzip,$apache,$old,$maria,$qa,$maintenanceInput.FullName)|ForEach-Object{[ordered]@{file=(Split-Path $_ -Leaf);size=(Get-Item $_).Length;sha256=(HashFile $_)}}
- [ordered]@{status='PASS_EXACT_INPUTS_AND_BASELINE_APACHE_PHP_MODULE_LOAD';source_commit=$env:GITHUB_SHA;baseline='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';historical_apache_upgrade='OPEN';pins=@($pins);old_msi_publisher=(Get-AuthenticodeSignature $old).SignerCertificate.Subject;target_msi_publisher=(Get-AuthenticodeSignature $maria).SignerCertificate.Subject;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c31-fixture-admission.json" -Encoding utf8NoBOM
+ [ordered]@{status='PASS_EXACT_INPUTS_AND_BASELINE_APACHE_PHP_MODULE_LOAD';source_commit=$env:GITHUB_SHA;baseline='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';historical_apache_upgrade='OPEN';pins=@($pins);old_msi_publisher=(Get-AuthenticodeSignature $old).SignerCertificate.Subject;target_msi_publisher=(Get-AuthenticodeSignature $maria).SignerCertificate.Subject;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c31-fixture-admission.json" -Encoding utf8
  Remove-Item $probeRoot -Recurse -Force
  return
 }
@@ -140,8 +140,8 @@ DocumentRoot "$web"
 </FilesMatch>
 ErrorLog "$($r.Replace('\','/'))/Logs/apache-error.log"
 "@|Set-Content $conf -Encoding ascii
-[ordered]@{format='sokna-infrastructure-state-v1';root=$r;paths=@{apache=$ap;mariadb=$mdb;local_web_root="$r/Web";mariadb_data=$db};endpoints=@{local_web=@{host='127.0.0.1';port=$port;origin="http://127.0.0.1:$port/";base_url="http://127.0.0.1:$port/"}}}|ConvertTo-Json -Depth 7|Set-Content "$infra/infrastructure-state.json" -Encoding utf8NoBOM
-[ordered]@{Enabled=$false;Network='';Profile='Private'}|ConvertTo-Json -Depth 3|Set-Content "$infra/lan-access-v1.json" -Encoding utf8NoBOM
+[ordered]@{format='sokna-infrastructure-state-v1';root=$r;paths=@{apache=$ap;mariadb=$mdb;local_web_root="$r/Web";mariadb_data=$db};endpoints=@{local_web=@{host='127.0.0.1';port=$port;origin="http://127.0.0.1:$port/";base_url="http://127.0.0.1:$port/"}}}|ConvertTo-Json -Depth 7|Set-Content "$infra/infrastructure-state.json" -Encoding utf8
+[ordered]@{Enabled=$false;Network='';Profile='Private'}|ConvertTo-Json -Depth 3|Set-Content "$infra/lan-access-v1.json" -Encoding utf8
 # Install only in this isolated runner. Never initialize retained real data.
 # Reuse the already accepted C21 vendor install sequence for the synthetic baseline.
 
@@ -183,7 +183,7 @@ $s=new \Sokna\Local\Setup\BrowserSetupService($r,$web);
 $result=$s->installNew(['data_dir'=>$r.'/Data/Application','db'=>$db,'create_database'=>true,'admin_user'=>'c22-admin','admin_password'=>'synthetic-qa-admin-only','cafe_name'=>'QA C29','table_count'=>2]);
 if(!($result['success']??false))throw new RuntimeException('real setup failed');
 echo "PASS actual Cafe setup on target profile\n";
-'@|Set-Content $setup -Encoding utf8NoBOM
+'@|Set-Content $setup -Encoding utf8
  & "$php/php.exe" $setup
  if($LASTEXITCODE-ne0){throw 'ACTUAL_CAFE_SETUP'}
  $checks.actual_cafe_setup_on_old_profile=$true
@@ -205,7 +205,7 @@ if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).S
  $a=$lock.artifacts|Where-Object dependency -eq apache;$a.id='apache-2.4.72-vs18-x64';$a.source_url='https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip';$a.fallback_urls=@();$a.version='2.4.72-261209-vs18-x64';$a.filename='httpd-2.4.72-261209-Win64-VS18.zip';$a.sha256='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2';$a.size=14809387
  $a=$lock.artifacts|Where-Object dependency -eq php;$a.id='php-8.5.13-ts-x64';$a.source_url='https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip';$a.fallback_urls=@();$a.version='8.5.13';$a.filename='php-8.5.13-Win32-vs17-x64.zip';$a.sha256='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475';$a.size=36539776
  $a=$lock.artifacts|Where-Object dependency -eq mariadb;$a.id='mariadb-11.4.14-x64';$a.source_url='https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi';$a.fallback_urls=@();$a.authenticode.required=$true;$a.authenticode.publisher_contains="MariaDB";$a.version='11.4.14';$a.filename='mariadb-11.4.14-winx64.msi';$a.sha256='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c';$a.size=88903680
- $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8NoBOM
+ $lock|ConvertTo-Json -Depth 12|Set-Content "$helper/release-lock.json" -Encoding utf8
  }
  # Add a disposable database user, grant and row so the full transaction proves they survive.
  $client=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mariadb.exe','mysql.exe')|Select-Object -First 1).FullName
@@ -486,7 +486,7 @@ function Read-RepairObservation($label){
   release_lock_changed=(-not ($Exact1026 -or $Exact1028));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028));exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028
   production_authorized=$false
  }
- $proof|ConvertTo-Json -Depth 8|Set-Content "$helper/c29-native-transaction-receipt.json" -Encoding utf8NoBOM
+ $proof|ConvertTo-Json -Depth 8|Set-Content "$helper/c29-native-transaction-receipt.json" -Encoding utf8
  $journalReceipt=Join-Path $helper 'c29-journal-receipt.json'
  if(Test-Path $journalReceipt){
   $jr=Get-Content $journalReceipt -Raw|ConvertFrom-Json
@@ -497,9 +497,9 @@ function Read-RepairObservation($label){
    $jr.native_forward_resume_after_post_msi_crash=($Scenario-eq'interruptions')
    $jr.shared_maintenance_lease_conflict_verified=$true
    $jr.lan_policy_preserved=$true
-  $jr|ConvertTo-Json -Depth 8|Set-Content $journalReceipt -Encoding utf8NoBOM
+  $jr|ConvertTo-Json -Depth 8|Set-Content $journalReceipt -Encoding utf8
  }
- [ordered]@{status='PASS_C74_EXACT_1028_UI_UPGRADE_SUMMARY';checks=$checks;old_profile='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=(-not ($Exact1026 -or $Exact1028));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028));exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8NoBOM
+ [ordered]@{status='PASS_C74_EXACT_1028_UI_UPGRADE_SUMMARY';checks=$checks;old_profile='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=(-not ($Exact1026 -or $Exact1028));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028));exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8
 }finally{
  foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){
   $svc=Get-CimInstance Win32_Service -Filter "Name='$s'"
