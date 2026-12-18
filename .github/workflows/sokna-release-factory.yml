@@ -3158,9 +3158,8 @@ jobs:
           path: hn4
       - uses: actions/download-artifact@v4
         with:
-          run-id: 50055281555
           github-token: ${{ github.token }}
-          name: SCM-OPS-C59-SYNTHETIC-ENCRYPTED-TRANSFER-NOT-OPERATOR-DATA
+          name: SCM-OPS-C70-SYNTHETIC-TRANSFER-NOT-OPERATOR-DATA
           path: cross-transfer
       - name: Build existing Setup UI with schema3 recovery integration
         shell: pwsh
