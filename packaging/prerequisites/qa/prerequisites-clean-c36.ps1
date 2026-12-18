@@ -22,7 +22,7 @@ foreach($a in $lock.artifacts){
  if($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  elseif($a.dependency-eq'vc_runtime'){Copy-Item (Get-ChildItem vc-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  else{
-  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $(if($env:SOKNA_QA_F09_RETAINED-eq'1' -and $a.dependency-eq'php' -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'){'https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'}else{$a.source_url})
+  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $(if(($env:SOKNA_QA_F09_RETAINED-eq'1' -or $env:SOKNA_QA_F09_CLEAN-eq'1') -and $a.dependency-eq'php' -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'){'https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'}else{$a.source_url})
   Need ($LASTEXITCODE-eq0) ('ORIGINAL_INPUT_ACQUISITION_'+$a.dependency)
  }
  Need ((Get-Item $dst).Length-eq$a.size -and (Hash $dst)-ceq$a.sha256) ('C34_INPUT_PIN_'+$a.dependency)
@@ -30,10 +30,12 @@ foreach($a in $lock.artifacts){
  Need (!(Test-Path (Join-Path $cache $a.filename)) -and !(Test-Path (Join-Path $cache ($a.filename+'.partial')))) 'CACHE_NOT_EMPTY'
 }
 $f09Retained=$env:SOKNA_QA_F09_RETAINED -eq '1'
-if($f09Retained){
+$f09Clean=$env:SOKNA_QA_F09_CLEAN -eq '1'
+if($f09Retained -or $f09Clean){
  $nextOuter=(Get-ChildItem exact1027 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.27.exe'|Select-Object -First 1).FullName
  Need ((Hash $nextOuter)-ceq'b1314bfe294fa2d1c55e62182cc9dab67411c61519e4f030867ba195205d2b75') 'F09_EXACT_INSTALLER_PIN'
 }
+if($f09Clean){$outer=$nextOuter}
 $checks=[ordered]@{exact_c34_input_bytes=$true;vc_original_bytes=$true;vendor_signatures_valid=$true;initial_cache_empty=$true}
 $reg='HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'
 $prior=Get-ItemProperty $reg -ErrorAction SilentlyContinue
@@ -297,6 +299,16 @@ try {
  $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
  Set-Content "$proof/ui-phase.txt" 'REPAIR_FIXTURE_READY'
  [ordered]@{status='C37_REPAIR_BASELINE_ONLY';prior_clean_acceptance_reused=$true;installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/baseline-receipt.json" -Encoding utf8
+
+ if($f09Clean){
+  Need ((Hash $exe)-ceq'ec4fde9714ec6844a85c2d84a340e2f77c58839851090c78e2429688ff733f24') 'F09_CLEAN_HELPER_PIN'
+  $checks.exact_1027_helper=$true
+  $observation=Read-RepairObservation 'f09-clean'
+  Need ($observation.SelectedRoot-eq$root) 'F09_CLEAN_OBSERVATION_ROOT'
+  [ordered]@{status='PASS_EXACT_1027_F09_NATIVE_CLEAN_SCOPE';installer_sha256=(Hash $outer);helper_sha256=(Hash $exe);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;physical_network_disconnected=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/f09-clean-receipt.json" -Encoding utf8
+  Set-Content "$proof/ui-phase.txt" 'F09_CLEAN_VALIDATED'
+  return
+ }
 
  # Exercise standard repair on the same freshly installed owned infrastructure.
  $env:MYSQL_PWD=$password
