@@ -161,6 +161,48 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert not q.exists()
  j=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
  (out/'cross-machine-receipt.json').write_text(json.dumps({'status':'PASS_DISTINCT_WINDOWS_SCHEMA3_GUI_FINANCE_MEDIA','source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'distinct_machine':True,'exact_web_sha256':sha(candidate[0]),'encrypted_transfer_sha256':sha(stream),'corrupt_stream_refused':True,'source_unchanged':True,'business_fingerprints_preserved':after,'media_preserved':True,'settings_preserved':True,'target_identity_preserved':True,'agent_identity_destination_preserved':True,'old_token_invalidated':True,'old_jobs_attempts_archived':True,'old_local_queue_absent':True,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
+ if os.environ.get('SOKNA_C69_ACTIVATION')=='YES':
+  assert hn5 and cross=='target' and j['Phase']=='local_restore_committed_pairing_pending'
+  # Native PHP/MariaDB boundary only. No writer activation and no spool assertion.
+  rotation=common+r'''
+$agentId=(int)$argv[2];$pairing=$core->windowsServicesPairing();$printing=$core->printing();
+$actor=$pdo->query("SELECT id,role FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+if(!$actor)throw new RuntimeException('C69_NO_RESTORED_ADMIN');
+$before=$pdo->query("SELECT token_hash FROM print_agents WHERE id=".$agentId)->fetchColumn();
+$count=(int)$pdo->query("SELECT COUNT(*) FROM print_agents")->fetchColumn();
+$ticket=$pairing->createRotation($actor,$agentId,'C69 recovery reconnect');
+$code=$ticket['pairing_code'];
+$first=$pairing->exchange($code,'127.0.0.1');
+$again=$pairing->exchange($code,'127.0.0.1');
+$token=$first['bundle']['print_agent_token'];
+if($again['pairing_id']!==$first['pairing_id']||$again['bundle']['print_agent_token']!==$token)throw new RuntimeException('C69_EXCHANGE_RETRY');
+if($pdo->query("SELECT token_hash FROM print_agents WHERE id=".$agentId)->fetchColumn()!==$before)throw new RuntimeException('C69_PRECONFIRM_MUTATION');
+try{$printing->authenticate($token);throw new RuntimeException('C69_PRECONFIRM_AUTH_ALLOWED');}catch(\Sokna\Local\Domain\Printing\PrintException $e){}
+$confirm=$pairing->confirm($code,'127.0.0.1');
+$retry=$pairing->confirm($code,'127.0.0.1');
+if(!$confirm['confirmed']||$confirm['idempotent']||!$retry['confirmed']||!$retry['idempotent']||$retry['pairing_id']!==$confirm['pairing_id'])throw new RuntimeException('C69_CONFIRM_RETRY');
+$agent=$printing->authenticate($token);
+if((int)$agent['id']!==$agentId||(int)$pdo->query("SELECT COUNT(*) FROM print_agents")->fetchColumn()!==$count)throw new RuntimeException('C69_AGENT_IDENTITY');
+if($pdo->query("SELECT token_hash FROM print_agents WHERE id=".$agentId)->fetchColumn()!==hash('sha256',$token))throw new RuntimeException('C69_TOKEN_BINDING');
+$args=['request_id'=>'c59-old-claim','agent_version'=>'6.2.13','protocol_version'=>4,'limit'=>1,'ready_destination_keys'=>['prep_shared']];
+try{$printing->claim($agent,$args);throw new RuntimeException('C69_ARCHIVED_CLAIM_REPLAYED');}catch(\Sokna\Local\Domain\Printing\PrintException $e){if($e->errorCode!=='disaster_print_archived')throw $e;}
+$args['request_id']='c69-empty-after-restore';$empty=$printing->claim($agent,$args);
+if(count($empty['jobs'])!==0)throw new RuntimeException('C69_OLD_JOBS_VISIBLE');
+$printing->heartbeat($agent,['agent_version'=>'6.2.13','sqlite_health'=>'ok','printers'=>[['name'=>'C59-NO-SPOOL','automation_capable'=>true,'driver'=>'C69 synthetic','port'=>'DISPOSABLE_NO_SPOOL']]]);
+$job=$printing->enqueueTest('prep_shared','c69-new-test',$actor);
+$args['request_id']='c69-new-claim';$new=$printing->claim($agent,$args);
+if(count($new['jobs'])!==1||!isset($new['jobs'][0]['attempt']['id']))throw new RuntimeException('C69_NEW_CLAIM');
+$attempt=(int)$new['jobs'][0]['attempt']['id'];$st=$pdo->prepare("SELECT COUNT(*) FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id=? AND j.id=? AND j.recovery_archived_at IS NULL AND a.agent_id=?");$st->execute([$attempt,(int)$job['job_id'],$agentId]);if((int)$st->fetchColumn()!==1)throw new RuntimeException('C69_NEW_JOB_IDENTITY');
+$again=$printing->claim($agent,$args);
+if(!$again['idempotent']||(int)$again['jobs'][0]['attempt']['id']!==$attempt)throw new RuntimeException('C69_NEW_CLAIM_RETRY');
+echo json_encode(['status'=>'PASS_NATIVE_RESTORED_DB_PAIRING_AND_CLAIM_BOUNDARY','same_agent'=>true,'preconfirm_token_rejected'=>true,'exchange_retry'=>true,'confirm_retry'=>true,'old_claim_rejected'=>true,'old_jobs_invisible'=>true,'new_test_claim_idempotent'=>true,'actual_spool'=>false,'scm_activation'=>false,'operational_ready'=>false,'production_authorized'=>false],JSON_THROW_ON_ERROR);
+'''
+  result=json.loads(php_run(rotation,(root,str(agent))))
+  assert result['status']=='PASS_NATIVE_RESTORED_DB_PAIRING_AND_CLAIM_BOUNDARY'
+  assert json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'))==j
+  assert subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"(Get-Service SoknaApache).Status.ToString()"],text=True).strip()=='Stopped'
+  result.update(native_windows=True,real_mariadb=True,target_web_sha256=target_web_sha,restore_transaction=j['Transaction'],writer_fence_preserved=True)
+  (out/'c69-pairing-claim-receipt.json').write_text(json.dumps(result,indent=2))
  raise SystemExit(0)
 
 passphrase='fixture-'+secrets.token_urlsafe(24)
