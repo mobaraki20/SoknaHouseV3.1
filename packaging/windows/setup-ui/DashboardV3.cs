@@ -308,7 +308,14 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunPairingAsync()
     {
-        if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
+        if (DisasterRecoveryWorkflow.JournalExists())
+        {
+            // Keep the ordinary pairing guard. Navigate to the recovery owner,
+            // where the exact committed journal can be re-proven without writers.
+            try { SetBusy(true,"در حال بازکردن مسیر بازیابی…"); await RunElevatedAsync(Path.Combine(shellRoot,"SoknaSetupUi.exe"),"--disaster-recovery"); }
+            catch(Exception e){ShowError(e.Message);} finally{SetBusy(false);}
+            return;
+        }
         var code = pairingCode.Text.Trim(); if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^ws1_[a-f0-9]{24}_[a-f0-9]{48}$")) { ShowError("کد اتصال معتبر نیست."); return; }
         if (!Uri.TryCreate(localUrl.Text.Trim(), UriKind.Absolute, out var uri) || !uri.IsLoopback || (uri.Scheme != "http" && uri.Scheme != "https")) { ShowError("آدرس Local Web باید یک origin محلی معتبر باشد."); return; }
         var tmp = Path.Combine(Path.GetTempPath(), "sokna-pair-" + Guid.NewGuid().ToString("N") + ".json");

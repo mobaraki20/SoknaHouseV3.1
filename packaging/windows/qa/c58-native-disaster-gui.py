@@ -161,6 +161,14 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert not q.exists()
  j=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
  (out/'cross-machine-receipt.json').write_text(json.dumps({'status':'PASS_DISTINCT_WINDOWS_SCHEMA3_GUI_FINANCE_MEDIA','source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'distinct_machine':True,'exact_web_sha256':sha(candidate[0]),'encrypted_transfer_sha256':sha(stream),'corrupt_stream_refused':True,'source_unchanged':True,'business_fingerprints_preserved':after,'media_preserved':True,'settings_preserved':True,'target_identity_preserved':True,'agent_identity_destination_preserved':True,'old_token_invalidated':True,'old_jobs_attempts_archived':True,'old_local_queue_absent':True,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
+ if os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES':
+  assert hn5 and cross=='target'
+  journal=data/'Installer/disaster-v1/current.json';before_journal=sha(journal)
+  gui('pairing-pending-proof',str(manifest))
+  assert sha(journal)==before_journal and not q.exists()
+  assert query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL AND destination_key='prep_shared'",target)=='2'
+  assert after==json.loads(php_run(fingerprint,(root,)))
+  (out/'c70-pairing-admission-receipt.json').write_text(json.dumps({'status':'PASS_NATIVE_RECOVERY_PAIRING_ADMISSION_ONLY','journal_sha256':before_journal,'journal_preserved':True,'business_fingerprints_preserved':True,'active_queue_absent':True,'old_jobs_archived':True,'scm_activation_tested':False,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
  if os.environ.get('SOKNA_C69_ACTIVATION')=='YES':
   assert hn5 and cross=='target' and j['Phase']=='local_restore_committed_pairing_pending'
   # Native PHP/MariaDB boundary only. No writer activation and no spool assertion.
