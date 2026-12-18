@@ -417,11 +417,11 @@ function Read-RepairObservation($label){
     $deadline=(Get-Date).AddMinutes(14)
     do{
       if(@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'عملیات کامل نشد'}).Count){Need $false 'UI_UPGRADE_REPORTED_ERROR'}
-      if(@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'ارتقای پیش‌نیازها تکمیل شد'}).Count){break}
+      if(@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'نتیجه عملیات'}).Count -and [C36VisibleUi]::HasText($proc.Id,'ارتقای پیش‌نیازها تکمیل شد')){break}
       $proc.Refresh();Need (!$proc.HasExited) 'UI_EXIT_DURING_UPGRADE'
       Start-Sleep -Seconds 2
     }while((Get-Date)-lt$deadline)
-    Need (@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'ارتقای پیش‌نیازها تکمیل شد'}).Count-eq1) 'UI_UPGRADE_SUCCESS_NOTICE_MISSING'
+    Need ((@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'نتیجه عملیات'}).Count-eq1) -and [C36VisibleUi]::HasText($proc.Id,'ارتقای پیش‌نیازها تکمیل شد')) 'UI_UPGRADE_SUCCESS_NOTICE_MISSING'
     Click 'بستن'
     $null=WaitFor {Button 'بررسی وضعیت'} 120 'UI_UPGRADE_NOT_READY'
     $after=Read-RepairObservation 'after-upgrade'
