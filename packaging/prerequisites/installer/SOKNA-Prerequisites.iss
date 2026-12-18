@@ -7,6 +7,9 @@
 #ifndef Known1026HelperSha256
   #error Known1026HelperSha256 is required
 #endif
+#ifndef CurrentLockSha256
+  #error CurrentLockSha256 is required
+#endif
 #ifndef CurrentHelperSha256
   #error CurrentHelperSha256 is required
 #endif
@@ -118,7 +121,7 @@ begin
 end;
 
 function ReadExactVersion(const Location: String; var Actual: String): Boolean;
-var Helper, Lock, Digest, Fv: String; Packed, Expected: Int64;
+var Helper, Lock, Digest, LockDigest, Fv: String; Packed, Expected: Int64;
 begin
   Result := False;
   if not LocalShellPath(Location) then Exit;
@@ -127,10 +130,11 @@ begin
   if not FileExists(Helper) or not FileExists(Lock) then Exit;
   if not LocalShellPath(Helper) or not LocalShellPath(Lock) then Exit;
   try
-    if CompareText(GetSHA256OfFile(Lock), OriginalLockHash) <> 0 then Exit;
+    LockDigest := GetSHA256OfFile(Lock);
     Digest := GetSHA256OfFile(Helper);
-    if CompareText(Digest, '{#Known1026HelperSha256}') = 0 then Actual := '1.0.26'
-    else if CompareText(Digest, '{#CurrentHelperSha256}') = 0 then Actual := '{#ProductVersion}'
+    if (CompareText(Digest, '{#Known1026HelperSha256}') = 0) and (CompareText(LockDigest, OriginalLockHash) = 0) then Actual := '1.0.26'
+    else if (CompareText(Digest, 'ec4fde9714ec6844a85c2d84a340e2f77c58839851090c78e2429688ff733f24') = 0) and (CompareText(LockDigest, OriginalLockHash) = 0) then Actual := '1.0.27'
+    else if (CompareText(Digest, '{#CurrentHelperSha256}') = 0) and (CompareText(LockDigest, '{#CurrentLockSha256}') = 0) then Actual := '{#ProductVersion}'
     else Exit;
     if not GetVersionNumbersString(Helper, Fv) then Exit;
     if not StrictVersion(Fv, Packed) or not StrictVersion(Actual, Expected) then Exit;

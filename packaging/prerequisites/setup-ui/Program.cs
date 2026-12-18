@@ -274,6 +274,8 @@ internal static class Program
         if (args.Any(x => string.Equals(x, "--self-test-upgrade-version-policy", StringComparison.OrdinalIgnoreCase)))
             return PrerequisiteUpgradeVersionPolicy.SelfTest();
 
+        if (args.Length == 1 && args[0] == "--self-test-vc-runtime-policy")return VcRuntimePolicy.SelfTest();
+
         if (args.Length == 1 && args[0] == "--self-test-upgrade-transaction")
             return PrerequisiteUpgradeTransaction.SelfTest();
 
@@ -589,7 +591,7 @@ internal sealed partial class MainForm : Form
         "php" => "PHP",
         "apache" => "Apache",
         "mariadb" => "MariaDB",
-        "vc_runtime" => "Visual C++ Runtime (فقط فایل)",
+        "vc_runtime" => "Visual C++ Runtime x64 (نصب خودکار در صورت نیاز)",
         _ => dependency
     };
 
@@ -1016,6 +1018,7 @@ internal sealed partial class MainForm : Form
             throw new InvalidOperationException("قرارداد مستقل زیرساخت معتبر نیست.");
         if (_lock.Format != "sokna-windows-prerequisite-lock-v1" || _lock.SchemaVersion != 1 || !_lock.ReleaseFrozen)
             throw new InvalidOperationException("release-lock پیش‌نیازها معتبر نیست.");
+        _=VcRuntimePolicy.Target(Artifact("vc_runtime"));
         foreach (var dep in DownloadDependencies)
         {
             var artifact = _lock.Artifacts.SingleOrDefault(x => x.Dependency == dep)
@@ -1070,6 +1073,10 @@ internal sealed partial class MainForm : Form
                 AssertSharedLease(recoveryLease);
                 using var recoveryLanGuard=LanAccess.Lock(InfraPath());
                 StartLog(OperationMode.Repair);
+                // A pending upgrade already ran the runtime preflight. If OS
+                // identity changed afterwards, stop without mutating its journal.
+                if(VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),VcRuntimePolicy.Target(Artifact("vc_runtime")))!=VcRuntimePolicy.Action.Preserve)
+                    throw new InvalidOperationException("VC_RUNTIME_NOT_READY_FOR_PENDING_UPGRADE");
                 await RecoverPendingUpgradeAsync(unfinished,token);
                 return;
             }
@@ -1084,6 +1091,9 @@ internal sealed partial class MainForm : Form
                 using var confirm=BuildPlanDialog(mode,plan);
                 if(confirm.ShowDialog(this)!=DialogResult.OK)return;
             }
+            ValidateInputs(mode);
+            // Standard confirmed operation, before starting vendor executables or changing app services.
+            await EnsureVcRuntimeAsync(token);
             ValidateInputs(mode);
             if(plan.RetainedServiceRecovery)
             {
@@ -1369,6 +1379,39 @@ internal sealed partial class MainForm : Form
     private void ValidateExistingVendorVersions()
     {
         ValidateExistingVendorVersionsForUpgrade();
+    }
+
+    private async Task EnsureVcRuntimeAsync(CancellationToken ct)
+    {
+        var artifact=Artifact("vc_runtime");var target=VcRuntimePolicy.Target(artifact);
+        var action=VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target);
+        if(action==VcRuntimePolicy.Action.Preserve)
+        {
+            Log("VC_RUNTIME_PRESERVED_COMPATIBLE");
+            UpdateArtifactProgress("vc_runtime",100,"نسخه سازگار موجود حفظ شد.");return;
+        }
+        if(action==VcRuntimePolicy.Action.Refuse)throw new InvalidOperationException("VC_RUNTIME_IDENTITY_OR_NEWER_VERSION_UNVERIFIED");
+        var path=await DownloadVerifiedAsync(artifact,ct);
+        // Keep the verified original bytes open until the official vendor process exits.
+        using var pin=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(!VerifyFile(path,artifact))throw new InvalidOperationException("VC_RUNTIME_INPUT_PIN_OR_SIGNATURE_INVALID");
+        using var lease=PrerequisiteMutationScope.Acquire("prerequisites-vc-runtime");
+        AssertSharedLease(lease);
+        ct.ThrowIfCancellationRequested();
+        action=VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target);
+        if(action==VcRuntimePolicy.Action.Preserve){Log("VC_RUNTIME_PRESERVED_AFTER_STAGING");return;}
+        if(action==VcRuntimePolicy.Action.Refuse)throw new InvalidOperationException("VC_RUNTIME_IDENTITY_CHANGED_AFTER_STAGING");
+        UpdateArtifactProgress("vc_runtime",50,"در حال اجرای نصاب رسمی Microsoft...");
+        var args=(action==VcRuntimePolicy.Action.Repair?"/repair":"/install")+" /quiet /norestart";
+        var result=await Task.Run(()=>RunProcess(path,args,args,timeoutMs:900000,allowFailure:true));
+        Log("VC_RUNTIME_VENDOR_EXIT="+result.ExitCode);
+        // Do not advance to infrastructure mutation while a reboot is required.
+        if(result.ExitCode is 3010 or 1641)throw new InvalidOperationException("Visual C++ Runtime آماده ادامه نیست؛ ویندوز را راه‌اندازی مجدد و همین عملیات را ادامه دهید.");
+        if(result.ExitCode!=0&&result.ExitCode!=1638)throw new InvalidOperationException("VC_RUNTIME_VENDOR_INSTALL_FAILED:"+result.ExitCode);
+        if(VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target)!=VcRuntimePolicy.Action.Preserve)
+            throw new InvalidOperationException("VC_RUNTIME_READBACK_FAILED");
+        UpdateArtifactProgress("vc_runtime",100,"پیش‌نیاز Microsoft آماده است.");
+        Log("VC_RUNTIME_VERIFIED_AFTER_VENDOR_SETUP");
     }
 
     private IEnumerable<string> RequiredReplacementArtifacts()
