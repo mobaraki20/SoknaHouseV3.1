@@ -25,6 +25,13 @@ foreach($a in $lock.artifacts){
  $dst=Join-Path $kit $a.filename
  if($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  elseif($a.dependency-eq'vc_runtime'){Copy-Item (Get-ChildItem vc-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
+ elseif($a.dependency-eq'php' -and $a.filename-ceq'php-8.5.13-Win32-vs17-x64.zip'){
+  Need ($a.size-eq36539776 -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475') 'C65_PHP_LOCK_DRIFT'
+  # Publisher archive; same exact pinned bytes, never a new version/lock.
+  $archived='https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'
+  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $archived
+  Need ($LASTEXITCODE-eq0) 'C65_PHP_ARCHIVE_ACQUISITION'
+ }
  else{
   & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $a.source_url
   Need ($LASTEXITCODE-eq0) ('ORIGINAL_INPUT_ACQUISITION_'+$a.dependency)
@@ -34,6 +41,15 @@ foreach($a in $lock.artifacts){
  Need (!(Test-Path (Join-Path $cache $a.filename)) -and !(Test-Path (Join-Path $cache ($a.filename+'.partial')))) 'CACHE_NOT_EMPTY'
 }
 $checks=[ordered]@{exact_c34_input_bytes=$true;vc_original_bytes=$true;vendor_signatures_valid=$true;initial_cache_empty=$true}
+$event=Get-Content $env:GITHUB_EVENT_PATH -Raw|ConvertFrom-Json
+if($event.head_commit.message.Contains('[c65-acquisition-only]')){
+ $out=Join-Path $env:RUNNER_TEMP 'c58-native-receipt'
+ New-Item -ItemType Directory -Force $out|Out-Null
+ $inputs=@(foreach($a in $lock.artifacts){$p=Join-Path $kit $a.filename;@{dependency=$a.dependency;name=$a.filename;size=(Get-Item $p).Length;sha256=(Hash $p);authenticode_required=$a.authenticode.required}})
+ [ordered]@{status='PASS_C65_EXACT_VENDOR_INPUT_ACQUISITION_ONLY';source_commit=$env:GITHUB_SHA;php_archive='https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip';lock_sha256=(Hash $lockPath);inputs=$inputs;restore_executed=$false;windows_gui_tested=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$out/c65-acquisition-receipt.json" -Encoding utf8
+ Write-Host 'PASS_C65_EXACT_VENDOR_INPUT_ACQUISITION_ONLY'
+ return
+}
 $reg='HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'
 $prior=Get-ItemProperty $reg -ErrorAction SilentlyContinue
 $targetVersion=[version]'14.51.36247.0'

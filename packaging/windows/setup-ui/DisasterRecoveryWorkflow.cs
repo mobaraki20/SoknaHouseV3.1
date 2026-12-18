@@ -18,7 +18,7 @@ internal static class DisasterRecoveryWorkflow
     const string Tree = "f1ae4ad75b52ed7e82bc8e82d1f0b90a0f8dab5cce83ae0b01267f5a2bd21bfa";
     // New engine source identity; not an installation authorization. HN4 stays exact.
     internal const string BoundVersion = "3.0.0-g6.2-workspace.231hn5-bound-recovery-20261218";
-    const string BoundTree = "a7be200e1d4c31ab683294b45a1540c8995b3c20ffe84dadf2e02c1ceac9635c";
+    const string BoundTree = "c7fcbac5fe0172330ae1025328d99336e65b155014c302f9a550727f01165638";
     const string BoundProtocol = "sokna-bound-disaster-commit-v1";
     static readonly string[] Writers = ["SoknaMaintenanceSupervisor","SoknaRuntime","SoknaPrintWorker","SoknaPrintAgent6","SoknaApache"];
     static readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
