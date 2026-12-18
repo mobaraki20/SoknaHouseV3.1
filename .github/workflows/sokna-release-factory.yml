@@ -1874,16 +1874,12 @@ jobs:
           name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
           github-token: ${{ github.token }}
           path: vc-input
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/download-artifact@v4
         with:
-          dotnet-version: '10.0.x'
-      - name: Install Inno Setup and build current exact 1.0.28 shell from this source
-        shell: pwsh
-        run: |
-          choco install innosetup --yes --no-progress
-          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
-          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/c75-f09-build"
-          if($LASTEXITCODE-ne0){throw 'CURRENT_1028_BUILD_FAILED'}
+          run-id: 50312211765
+          name: SOKNA-PREREQUISITES-1.0.28-C72-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1028
       - name: Native new runtime admission and clean through exact UI
         shell: powershell
         run: ./packaging/prerequisites/qa/prerequisites-clean-c36.ps1
@@ -2265,7 +2261,7 @@ jobs:
     name: C75 F09 exact 1.0.28 custom-root and missing SCM/Uninstall identity admission
     if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c75-f09]')
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -2273,12 +2269,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          run-id: 50312211765
-          name: SOKNA-PREREQUISITES-1.0.28-C72-QA-NOT-INSTALL
-          github-token: ${{ github.token }}
-          path: exact1028
+          dotnet-version: '10.0.x'
+      - name: Install Inno Setup and build current exact 1.0.28 shell from this source
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/c75-f09-build"
+          if($LASTEXITCODE-ne0){throw 'CURRENT_1028_BUILD_FAILED'}
       - uses: actions/download-artifact@v4
         with:
           run-id: 49182943300
