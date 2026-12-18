@@ -1535,3 +1535,53 @@ jobs:
           name: SOKNA-PREREQUISITES-1.0.27-F09-QA-NOT-INSTALL
           path: ${{ runner.temp }}/f09-proof/
           if-no-files-found: warn
+
+  prerequisites-f09-retained:
+    name: Exact 1.0.27 F09 repair over retained 1.0.26 infrastructure
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-f09-retained]')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SOKNA_QA_F09_RETAINED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1026
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: apache-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: vc-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50250562459
+          name: SOKNA-PREREQUISITES-1.0.27-F09-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1027
+      - name: Native retained origin, exact F09 upgrade and actual repair
+        shell: powershell
+        run: ./packaging/prerequisites/qa/prerequisites-clean-c36.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-F09-EXACT-RETAINED-RECEIPTS
+          path: ${{ runner.temp }}/c36-proof/
+          if-no-files-found: warn
+

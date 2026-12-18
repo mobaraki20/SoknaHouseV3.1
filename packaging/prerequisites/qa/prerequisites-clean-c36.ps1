@@ -22,12 +22,17 @@ foreach($a in $lock.artifacts){
  if($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  elseif($a.dependency-eq'vc_runtime'){Copy-Item (Get-ChildItem vc-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  else{
-  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $a.source_url
+  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $(if($env:SOKNA_QA_F09_RETAINED-eq'1' -and $a.dependency-eq'php' -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'){'https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'}else{$a.source_url})
   Need ($LASTEXITCODE-eq0) ('ORIGINAL_INPUT_ACQUISITION_'+$a.dependency)
  }
  Need ((Get-Item $dst).Length-eq$a.size -and (Hash $dst)-ceq$a.sha256) ('C34_INPUT_PIN_'+$a.dependency)
  if($a.authenticode.required){$sig=Get-AuthenticodeSignature $dst;Need ($sig.Status-eq'Valid' -and $sig.SignerCertificate.Subject-like ('*'+$a.authenticode.publisher_contains+'*')) ('AUTHENTICODE_'+$a.dependency)}
  Need (!(Test-Path (Join-Path $cache $a.filename)) -and !(Test-Path (Join-Path $cache ($a.filename+'.partial')))) 'CACHE_NOT_EMPTY'
+}
+$f09Retained=$env:SOKNA_QA_F09_RETAINED -eq '1'
+if($f09Retained){
+ $nextOuter=(Get-ChildItem exact1027 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.27.exe'|Select-Object -First 1).FullName
+ Need ((Hash $nextOuter)-ceq'b1314bfe294fa2d1c55e62182cc9dab67411c61519e4f030867ba195205d2b75') 'F09_EXACT_INSTALLER_PIN'
 }
 $checks=[ordered]@{exact_c34_input_bytes=$true;vc_original_bytes=$true;vendor_signatures_valid=$true;initial_cache_empty=$true}
 $reg='HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'
@@ -309,15 +314,25 @@ try {
  Need ($proc.WaitForExit(30000)) 'HELPER_CLOSE_BEFORE_REINSTALL'
  $statePin=Hash $statePath
  $helperPin=Hash $exe
- $reinstall=Start-Process $outer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
- Need ($reinstall.ExitCode -eq 0 -and (Hash $exe) -ceq $helperPin -and (Hash (Join-Path $helper 'release-lock.json')) -ceq (Hash $lockPath) -and (Hash $statePath) -ceq $statePin -and (Hash $dbIni) -ceq $iniPin) 'REINSTALL_IDENTITY_OR_STATE_CHANGED'
+ $reinstallOuter=$outer
+ $expectedHelperPin=$helperPin
+ if($f09Retained){
+  Need ($helperPin-ceq'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902') 'F09_ORIGIN_HELPER_PIN'
+  $keys=@(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'|Where-Object {([string](Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).InstallLocation).TrimEnd('\') -eq $helper.TrimEnd('\')})
+  Need ($keys.Count-eq1) 'F09_ORIGIN_REGISTRY_UNIQUE'
+  Set-ItemProperty $keys[0].PSPath DisplayVersion '1.0.26 (x64)'
+  $reinstallOuter=$nextOuter
+  $expectedHelperPin='ec4fde9714ec6844a85c2d84a340e2f77c58839851090c78e2429688ff733f24'
+ }
+ $reinstall=Start-Process $reinstallOuter -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
+ Need ($reinstall.ExitCode -eq 0 -and (Hash $exe) -ceq $expectedHelperPin -and (Hash (Join-Path $helper 'release-lock.json')) -ceq (Hash $lockPath) -and (Hash $statePath) -ceq $statePin -and (Hash $dbIni) -ceq $iniPin) 'REINSTALL_IDENTITY_OR_STATE_CHANGED'
  $env:MYSQL_PWD=$password
  try{
   $res=& $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names --execute='SELECT amount FROM c36_qa_witness.ledger WHERE id=1'
   Need ($LASTEXITCODE -eq 0 -and [string]$res -eq '419') 'REINSTALL_DATA_NOT_PRESERVED'
  }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
  Need ((Get-Service SoknaApache).Status -eq 'Running' -and (Get-Service SoknaMariaDB).Status -eq 'Running') 'REINSTALL_SERVICE_HEALTH'
- @{status='PASS_EXACT_1026_SHELL_REINSTALL_RETAINED_INFRA_SCOPE';installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);state_and_config_preserved=$true;database_witness_preserved=$true;both_services_running=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/reinstall-receipt.json" -Encoding utf8
+ @{status=if($f09Retained){'PASS_EXACT_1027_F09_UPGRADE_RETAINED_INFRA_SCOPE'}else{'PASS_EXACT_1026_SHELL_REINSTALL_RETAINED_INFRA_SCOPE'};installer_sha256=(Hash $reinstallOuter);origin_installer_sha256=(Hash $outer);installed_helper_sha256=(Hash $exe);lock_sha256=(Hash $lockPath);state_and_config_preserved=$true;database_witness_preserved=$true;both_services_running=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/reinstall-receipt.json" -Encoding utf8
  $proc=Start-Process $exe -ArgumentList @('--source-directory',('"'+$kit+'"')) -PassThru
  $afterReinstall=Read-RepairObservation 'after-reinstall'
  Need ($afterReinstall.SelectedRoot -eq $root) 'REINSTALLED_UI_ROOT_MISMATCH'
@@ -347,7 +362,7 @@ try {
   $res=& $client.FullName --no-defaults --protocol=tcp --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names --execute='SELECT amount FROM c36_qa_witness.ledger WHERE id=1'
   Need ($LASTEXITCODE-eq0 -and [string]$res-eq'419') 'REPAIR_DATA_NOT_PRESERVED'
  }finally{Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue}
- @{status='PASS_EXACT_1026_STANDARD_REPAIR_SCOPE';database_data_and_login_preserved=$true;config_preserved=$true;apache_restarted=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/repair-receipt.json" -Encoding utf8
+ @{status=if($f09Retained){'PASS_EXACT_1027_F09_NATIVE_REPAIR_SCOPE'}else{'PASS_EXACT_1026_STANDARD_REPAIR_SCOPE'};installer_sha256=(Hash $reinstallOuter);helper_sha256=(Hash $exe);database_data_and_login_preserved=$true;config_preserved=$true;apache_restarted=$true;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/repair-receipt.json" -Encoding utf8
  Set-Content "$proof/ui-phase.txt" 'REPAIR_VALIDATED'
 }finally{
  if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(10000)}
