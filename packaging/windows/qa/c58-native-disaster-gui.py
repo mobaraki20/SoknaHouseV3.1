@@ -104,7 +104,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  transfer=P.cwd()/'cross-transfer';proof=json.loads((transfer/'source-receipt.json').read_text(encoding='utf-8-sig'))
  checks={'source_receipt_status':proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY','distinct_machine_guid_sha256':proof['source_machine_sha256']!=machine_pin,'exact_source_web_sha256':proof['source_web_sha256']==source_web_sha,'exact_target_web_sha256':sha(candidate[0])==target_web_sha,'source_preserved':proof['source_unchanged'] is True}
  if hn5:
-  checks['exact_source_receipt_sha256']=sha(transfer/'source-receipt.json')=='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
+  expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
+  if os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES' and source_run==os.environ['GITHUB_RUN_ID']:
+   expected_receipt=os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']
+   assert len(expected_receipt)==64 and all(c in '0123456789abcdef' for c in expected_receipt)
+  checks['exact_source_receipt_sha256']=sha(transfer/'source-receipt.json')==expected_receipt
  (out/'cross-admission-receipt.json').write_text(json.dumps({'checks':checks,'source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'target_web_sha256':sha(candidate[0]),'source_web_sha256':proof['source_web_sha256'],'production_authorized':False},indent=2))
  for k,v in checks.items():
   if not v:raise RuntimeError('C65_ADMISSION_'+k.upper())
