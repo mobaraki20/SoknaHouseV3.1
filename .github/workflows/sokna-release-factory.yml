@@ -2256,3 +2256,38 @@ jobs:
             ${{ runner.temp }}/c29-native-transaction-proof.json
             ${{ runner.temp }}/c74-ui-proof/
           if-no-files-found: warn
+
+  prerequisites-c75-f09:
+    name: C75 F09 exact 1.0.28 custom-root and missing SCM/Uninstall identity admission
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c75-f09]')
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50312211765
+          name: SOKNA-PREREQUISITES-1.0.28-C72-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1028
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1026
+      - name: Reproduce exact shell identity and missing SCM metadata scenario
+        shell: pwsh
+        run: ./packaging/prerequisites/qa/prerequisites-c75-f09-native.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-C75-F09-EXACT-IDENTITY-RECEIPT-ONLY
+          path: ${{ runner.temp }}/c75-f09-proof/
+          if-no-files-found: warn
+          retention-days: 90
