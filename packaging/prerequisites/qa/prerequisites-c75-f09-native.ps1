@@ -76,7 +76,7 @@ Copy-Item $env:ComSpec $httpd;Copy-Item $env:ComSpec $mysqld
 $conf=Join-Path $apacheConf 'httpd.conf';$ini=Join-Path $data 'my.ini'
 Set-Content $conf 'ServerRoot "."' -Encoding ascii;Set-Content $ini '[mysqld]' -Encoding ascii
 New-Service -Name SoknaApache -BinaryPathName ('"'+$httpd+'" -k runservice -n SoknaApache -f "'+$conf+'"') -StartupType Manual|Out-Null
-New-Service -Name SoknaMariaDB -BinaryPathName ('"'+$mysqld+'" --defaults-file="'+$ini+'"') -StartupType Manual|Out-Null
+New-Service -Name SoknaMariaDB -BinaryPathName ('"'+$mysqld+'" --defaults-file="'+$ini+'" SoknaMariaDB') -StartupType Manual|Out-Null
 $apacheSvc=Get-CimInstance Win32_Service -Filter "Name='SoknaApache'"
 $mariaSvc=Get-CimInstance Win32_Service -Filter "Name='SoknaMariaDB'"
 Need ($apacheSvc -and $mariaSvc -and $apacheSvc.PathName.Contains($target) -and $mariaSvc.PathName.Contains($target)) 'SCM_CUSTOM_ROOT_FIXTURE_NOT_REGISTERED'
