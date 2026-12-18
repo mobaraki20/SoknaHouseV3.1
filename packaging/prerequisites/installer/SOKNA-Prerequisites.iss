@@ -68,6 +68,14 @@ begin
   else Result := ExpandConstant('{autopf}\SOKNA Prerequisites');
 end;
 
+procedure InitializeWizard();
+begin
+  if DetectedScmRoot <> '' then begin
+    WizardForm.DirEdit.Text := DetectedScmRoot;
+    WizardForm.DirEdit.Enabled := False;
+  end;
+end;
+
 function ExistingHelperOpen(): Boolean;
 var Locator, Services, Processes: Variant;
 begin

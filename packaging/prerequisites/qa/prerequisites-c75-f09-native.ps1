@@ -5,11 +5,18 @@ New-Item $proof -ItemType Directory -Force|Out-Null
 function HashFile($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Need($ok,$code){if(!$ok){throw $code}}
 $old=(Get-ChildItem exact1026 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.26.exe'|Select-Object -First 1).FullName
-$new=(Get-ChildItem exact1028 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.28.exe'|Select-Object -First 1).FullName
-$lock=(Get-ChildItem exact1028 -Recurse -File -Filter 'release-lock.json'|Select-Object -First 1).FullName
+$build=Join-Path $env:RUNNER_TEMP 'c75-f09-build'
+$new=(Get-ChildItem (Join-Path $build 'installer') -File -Filter 'SOKNA-Prerequisites-Setup-1.0.28.exe'|Select-Object -First 1).FullName
+$helperBuilt=(Join-Path $build 'publish/SoknaPrerequisitesSetup.exe')
+$lock=(Join-Path $build 'publish/release-lock.json')
+Need (Test-Path $new) 'CURRENT_1028_BUILD_MISSING'
+Need (Test-Path $helperBuilt) 'CURRENT_1028_HELPER_MISSING'
 Need ((HashFile $old)-ceq'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3') 'ORIGIN_1026_INSTALLER_PIN'
-Need ((HashFile $new)-ceq'8768121f1d7e7d7b962f297bf62b89ea828e7a058f3c14783d3aa4c0f0b52e73') 'TARGET_1028_INSTALLER_PIN'
-Need ((HashFile $lock)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'TARGET_1028_LOCK_PIN'
+$newHash=HashFile $new
+$builtHelperHash=HashFile $helperBuilt
+$lockHash=HashFile $lock
+Need ($lockHash-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'TARGET_1028_LOCK_PIN'
+Need ((Get-Item $new).VersionInfo.ProductVersion -like '1.0.28*') 'TARGET_1028_PRODUCT_VERSION'
 $target=Join-Path $env:RUNNER_TEMP 'f09 custom prerequisites root'
 $key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}_is1'
 $default=Join-Path $env:ProgramFiles 'SOKNA Prerequisites'
@@ -35,10 +42,33 @@ Need ($registered.DisplayVersion-eq'1.0.26' -and [IO.Path]::GetFullPath($registe
 $checks.exact_1026_custom_root_installed=$true
 Invoke-Setup $new 'upgrade-to-exact-1028' $true
 $newHelperHash=HashFile $helper
-Need ((Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and $newHelperHash-ne$oldHelperHash -and (HashFile $installedLock)-ceq(HashFile $lock)) 'EXACT_1028_UPGRADE_READBACK'
+Need ((Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and $newHelperHash-eq$builtHelperHash -and (HashFile $installedLock)-ceq$lockHash) 'EXACT_1028_UPGRADE_READBACK'
 Need ((Get-Content (Join-Path $target 'owner-preserve.txt') -Raw).Trim()-ceq'C75 F09 disposable sentinel') 'SENTINEL_LOST_DURING_UPGRADE'
 $newHelperBytes=[IO.File]::ReadAllBytes($helper)
 $checks.exact_1028_upgrade_and_custom_root_preserved=$true
+$checks.current_installer_built_from_modified_source=$true
+
+# Conflicting or partial SCM ownership must fail closed without touching either root.
+$serviceKey='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaMariaDB'
+$originalMariaImage=(Get-ItemProperty $serviceKey).ImagePath
+$otherRoot=Join-Path $env:RUNNER_TEMP 'f09 conflicting maria root'
+$otherBin=Join-Path $otherRoot 'Infrastructure\MariaDB\bin'
+$otherData=Join-Path $otherRoot 'Data\MariaDB'
+New-Item $otherBin,$otherData -ItemType Directory -Force|Out-Null
+$otherExe=Join-Path $otherBin 'mysqld.exe';$otherIni=Join-Path $otherData 'my.ini'
+Copy-Item $env:ComSpec $otherExe;Set-Content $otherIni '[mysqld]' -Encoding ascii
+$conflictingImage='"'+$otherExe+'" --defaults-file="'+$otherIni+'" SoknaMariaDB'
+Set-ItemProperty $serviceKey ImagePath $conflictingImage
+Invoke-Setup $new 'conflicting-scm-roots' $false
+Need ((HashFile $helper)-ceq$newHelperHash -and (Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and !(Test-Path $default)) 'SCM_ROOT_CONFLICT_MUTATED'
+$checks.conflicting_scm_roots_refused_without_mutation=$true
+Set-ItemProperty $serviceKey ImagePath $originalMariaImage
+Remove-ItemProperty $serviceKey ImagePath
+Invoke-Setup $new 'partial-scm-identity' $false
+Need ((HashFile $helper)-ceq$newHelperHash -and (Get-ItemProperty $key).DisplayVersion-eq'1.0.28' -and !(Test-Path $default)) 'SCM_PARTIAL_IDENTITY_MUTATED'
+$checks.partial_scm_identity_refused_without_mutation=$true
+Set-ItemProperty $serviceKey ImagePath $originalMariaImage
+
 # A missing DisplayVersion is recoverable only from exact current helper + lock.
 Remove-ItemProperty $key DisplayVersion
 Invoke-Setup $new 'missing-version-marker' $true
@@ -93,8 +123,9 @@ $receipt=[ordered]@{
  source_commit=$env:GITHUB_SHA
  status=if($defaultCreated -and $customIdentityStillValid){'FAIL_F09_SCM_OWNER_IGNORED_PARALLEL_INSTALL'}elseif($customIdentityStillValid -and !$defaultCreated -and $exit-ne0){'PASS_F09_SCM_OWNER_FAIL_CLOSED'}elseif($customIdentityStillValid -and !$defaultCreated -and $exit-eq0 -and (Test-Path $key) -and [IO.Path]::GetFullPath((Get-ItemProperty $key).InstallLocation).TrimEnd('\')-ieq$target.TrimEnd('\')){'PASS_F09_SCM_ROOT_RECOVERED'}else{'FAIL_F09_UNEXPECTED_POST_STATE'}
  exact_1026_installer_sha256=(HashFile $old)
- exact_1028_installer_sha256=(HashFile $new)
- exact_1028_lock_sha256=(HashFile $lock)
+ exact_1028_installer_sha256=$newHash
+ exact_1028_helper_sha256=$builtHelperHash
+ exact_1028_lock_sha256=$lockHash
  installed_custom_root=$target
  scm_apache_image=$apacheSvc.PathName
  scm_mariadb_image=$mariaSvc.PathName
