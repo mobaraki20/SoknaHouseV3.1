@@ -1,18 +1,20 @@
 param(
   [string]$RepoRoot=(Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path,
   [string]$OutputRoot='',
-  [string]$IsccExe=''
+  [string]$IsccExe='',
+  [Parameter(Mandatory=$true)][string]$Known1026HelperSha256
 )
 $ErrorActionPreference='Stop'
 $version=(Get-Content (Join-Path $RepoRoot 'packaging\prerequisites\VERSION.txt') -Raw).Trim()
-if($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$'){throw "Unsupported prerequisite setup version: $version"}
+if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unsupported prerequisite setup version'}
 if(-not $OutputRoot){$OutputRoot=Join-Path $RepoRoot 'packaging\prerequisites\out'}
 $publish=Join-Path $OutputRoot 'publish'
 $installerOut=Join-Path $OutputRoot 'installer'
 if(Test-Path $OutputRoot){Remove-Item $OutputRoot -Recurse -Force}
 New-Item -ItemType Directory -Path $publish,$installerOut -Force|Out-Null
 
-dotnet publish (Join-Path $RepoRoot 'packaging\prerequisites\setup-ui\Sokna.Prerequisites.Setup.csproj') -c Release -o $publish
+if($Known1026HelperSha256 -notmatch '^[a-fA-F0-9]{64}$'){throw 'Known 1.0.26 helper SHA256 is required.'}
+dotnet publish (Join-Path $RepoRoot 'packaging\prerequisites\setup-ui\Sokna.Prerequisites.Setup.csproj') -c Release -o $publish "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0"
 if($LASTEXITCODE -ne 0){throw 'Prerequisites Setup UI publish failed.'}
 $lockedInput=Join-Path $RepoRoot 'packaging\prerequisites\inputs\release-lock.json'
 $publishedLock=Join-Path $publish 'release-lock.json'
@@ -25,7 +27,8 @@ if(-not $IsccExe){
 }
 if(-not $IsccExe){throw 'Inno Setup 6 ISCC.exe was not found.'}
 $iss=Join-Path $RepoRoot 'packaging\prerequisites\installer\SOKNA-Prerequisites.iss'
-& $IsccExe "/DSourceRoot=$publish" "/DProductVersion=$version" "/O$installerOut" $iss
+$currentHelperSha=(Get-FileHash (Join-Path $publish 'SoknaPrerequisitesSetup.exe')).Hash.ToLowerInvariant()
+& $IsccExe "/DSourceRoot=$publish" "/DProductVersion=$version" "/DKnown1026HelperSha256=$Known1026HelperSha256" "/DCurrentHelperSha256=$currentHelperSha" "/O$installerOut" $iss
 if($LASTEXITCODE -ne 0){throw 'Prerequisites installer build failed.'}
 $setup=Get-ChildItem $installerOut -Filter "SOKNA-Prerequisites-Setup-$version.exe" -File|Select-Object -First 1
 if(-not $setup){throw 'Prerequisites Setup.exe was not produced.'}
