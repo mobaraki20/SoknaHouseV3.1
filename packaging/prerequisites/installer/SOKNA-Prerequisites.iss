@@ -140,6 +140,21 @@ begin
   end;
 end;
 
+function DirectoryHasEntries(const Location: String): Boolean;
+var Rec: TFindRec;
+begin
+  Result := False;
+  if FindFirst(AddBackslash(Location) + '*', Rec) then begin
+    try
+      repeat
+        if (Rec.Name <> '.') and (Rec.Name <> '..') then begin Result := True; Exit; end;
+      until not FindNext(Rec);
+    finally
+      FindClose(Rec);
+    end;
+  end;
+end;
+
 function CheckShell(const Location, Previous: String; Registered: Boolean): String;
 var NewPacked, OldPacked, FilePacked: Int64; Actual, Helper, Fv: String; Valid, Exact: Boolean;
 begin
@@ -167,6 +182,7 @@ begin
     Log('SOKNA_F09_EXACT_SHELL_IDENTITY_RECOVERED=' + Actual);
   end;
   if not Registered and FileExists(Helper) and Exact then Log('SOKNA_F09_UNREGISTERED_EXACT_SHELL=' + Actual);
+  if not Registered and not FileExists(Helper) and DirectoryHasEntries(Location) then Result := 'UNREGISTERED_NONEMPTY_DIRECTORY';
 end;
 
 function InitializeSetup(): Boolean;
@@ -209,6 +225,7 @@ begin
     Result := 'برنامه آماده‌سازی زیرساخت سکنا را ببندید. اگر عملیاتی در حال انجام است، ابتدا اجازه دهید کامل شود.';
     Exit;
   end;
+  if RegKeyExists(HKLM32, UninstallKey) then begin Result := 'ثبت نصب متعارض یافت شد. کد: UNEXPECTED_32BIT_REGISTRATION'; Exit; end;
   Registered := RegKeyExists(HKLM64, UninstallKey);
   Previous := ''; Location := '';
   if Registered then begin

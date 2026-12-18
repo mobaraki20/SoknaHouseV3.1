@@ -2,7 +2,7 @@ param(
   [string]$RepoRoot=(Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path,
   [string]$OutputRoot='',
   [string]$IsccExe='',
-  [Parameter(Mandatory=$true)][string]$Known1026HelperSha256
+  [string]$Known1026HelperSha256='15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902'
 )
 $ErrorActionPreference='Stop'
 $version=(Get-Content (Join-Path $RepoRoot 'packaging\prerequisites\VERSION.txt') -Raw).Trim()
@@ -13,7 +13,7 @@ $installerOut=Join-Path $OutputRoot 'installer'
 if(Test-Path $OutputRoot){Remove-Item $OutputRoot -Recurse -Force}
 New-Item -ItemType Directory -Path $publish,$installerOut -Force|Out-Null
 
-if($Known1026HelperSha256 -notmatch '^[a-fA-F0-9]{64}$'){throw 'Known 1.0.26 helper SHA256 is required.'}
+if($Known1026HelperSha256.ToLowerInvariant()-cne'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902'){throw 'Known 1.0.26 helper identity mismatch.'}
 dotnet publish (Join-Path $RepoRoot 'packaging\prerequisites\setup-ui\Sokna.Prerequisites.Setup.csproj') -c Release -o $publish "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0"
 if($LASTEXITCODE -ne 0){throw 'Prerequisites Setup UI publish failed.'}
 $lockedInput=Join-Path $RepoRoot 'packaging\prerequisites\inputs\release-lock.json'

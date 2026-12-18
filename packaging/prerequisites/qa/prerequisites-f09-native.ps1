@@ -16,6 +16,7 @@ Invoke-Shell $old 'original-1026' $true
 $helper=Join-Path $target 'SoknaPrerequisitesSetup.exe'
 $lock=Join-Path $target 'release-lock.json'
 $oldPin=Pin $helper
+if($oldPin-cne'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902'){throw 'ORIGINAL_HELPER_PIN'}
 if((Pin $lock)-cne'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754'){throw 'ORIGINAL_LOCK'}
 Set-Content "$target/operator-preserve.txt" 'f09-synthetic-retained' -Encoding utf8NoBOM
 $oldBytes=[IO.File]::ReadAllBytes($helper)
@@ -27,7 +28,15 @@ if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
 $exe="$env:RUNNER_TEMP/f09-build/installer/SOKNA-Prerequisites-Setup-1.0.27.exe"
 $newHelper="$env:RUNNER_TEMP/f09-build/publish/SoknaPrerequisitesSetup.exe"
 $newPin=Pin $newHelper
-if((Get-Item $exe).VersionInfo.FileVersion-ne'1.0.27.0' -or (Get-Item $exe).VersionInfo.ProductVersion-ne'1.0.27' -or (Get-Item $newHelper).VersionInfo.ProductVersion-ne'1.0.27'){throw 'VERSION_METADATA_MISMATCH'}
+$actual=@()
+foreach($path in @($exe,$newHelper)){
+ $vi=(Get-Item $path).VersionInfo
+ $actual+=[ordered]@{name=(Split-Path $path -Leaf);file_version=$vi.FileVersion;product_version=$vi.ProductVersion;file_numeric=('{0}.{1}.{2}.{3}' -f $vi.FileMajorPart,$vi.FileMinorPart,$vi.FileBuildPart,$vi.FilePrivatePart);product_numeric=('{0}.{1}.{2}.{3}' -f $vi.ProductMajorPart,$vi.ProductMinorPart,$vi.ProductBuildPart,$vi.ProductPrivatePart)}
+}
+$actual|ConvertTo-Json -Depth 4|Set-Content "$proof/version-resources.json"
+Copy-Item $exe "$proof/"
+foreach($row in $actual){if($row.file_numeric-cne'1.0.27.0' -or $row.product_numeric-cne'1.0.27.0' -or $row.product_version.Trim()-cne'1.0.27'){throw 'VERSION_METADATA_MISMATCH'}}
+
 Set-ItemProperty $key DisplayVersion '1.0.26 (x64)'
 Invoke-Shell $old 'old-guard-reproduced' $false
 if((Pin $helper)-cne$oldPin -or (Pin $lock)-cne(Pin 'packaging/prerequisites/inputs/release-lock.json')){throw 'OLD_GUARD_MUTATED'}
