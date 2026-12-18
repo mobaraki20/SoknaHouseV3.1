@@ -16,13 +16,20 @@ $outer=(Get-ChildItem exact1026 -Recurse -File -Filter 'SOKNA-Prerequisites-Setu
 $lockPath=(Get-ChildItem exact1026 -Recurse -File -Filter release-lock.json|Select-Object -First 1).FullName
 Need ((Hash $outer)-ceq'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3') 'EXACT_EXE_PIN'
 Need ((Hash $lockPath)-ceq'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754') 'EXACT_LOCK_PIN'
+$c72=$env:SOKNA_QA_C72_VC -eq '1'
+if($c72){
+ $outer=(Get-ChildItem exact1028 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.28.exe'|Select-Object -First 1).FullName
+ $lockPath=(Get-ChildItem exact1028 -Recurse -File -Filter release-lock.json|Select-Object -First 1).FullName
+ Need ((Hash $outer)-ceq'8768121f1d7e7d7b962f297bf62b89ea828e7a058f3c14783d3aa4c0f0b52e73') 'C72_EXE_PIN'
+ Need ((Hash $lockPath)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'C72_LOCK_PIN'
+}
 $lock=Get-Content $lockPath -Raw|ConvertFrom-Json
 foreach($a in $lock.artifacts){
  $dst=Join-Path $kit $a.filename
  if($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  elseif($a.dependency-eq'vc_runtime'){Copy-Item (Get-ChildItem vc-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  else{
-  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $(if(($env:SOKNA_QA_F09_RETAINED-eq'1' -or $env:SOKNA_QA_F09_CLEAN-eq'1') -and $a.dependency-eq'php' -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'){'https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'}else{$a.source_url})
+  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $(if(($env:SOKNA_QA_F09_RETAINED-eq'1' -or $env:SOKNA_QA_F09_CLEAN-eq'1' -or $c72) -and $a.dependency-eq'php' -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'){'https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'}else{$a.source_url})
   Need ($LASTEXITCODE-eq0) ('ORIGINAL_INPUT_ACQUISITION_'+$a.dependency)
  }
  Need ((Get-Item $dst).Length-eq$a.size -and (Hash $dst)-ceq$a.sha256) ('C34_INPUT_PIN_'+$a.dependency)
@@ -42,13 +49,14 @@ $prior=Get-ItemProperty $reg -ErrorAction SilentlyContinue
 $targetVersion=[version]'14.51.36247.0'
 $priorVersion=if($prior -and $prior.Installed-eq1){[version]($prior.Version.TrimStart('v'))}else{[version]'0.0.0.0'}
 $vcAction='compatible_existing_preserved'
-if($priorVersion-lt$targetVersion){
+if(!$c72 -and $priorVersion-lt$targetVersion){
  $p=Start-Process (Join-Path $kit 'VC_redist.x64.exe') -ArgumentList @('/install','/quiet','/norestart') -Wait -PassThru
  Need ($p.ExitCode-in@(0,3010)) 'LOCKED_VC_INSTALL_FAILED'
  $vcAction='exact_vendor_upgrade'
 }
-$afterVC=Get-ItemProperty $reg
-Need ($afterVC.Installed-eq1 -and [version]($afterVC.Version.TrimStart('v'))-ge$targetVersion) 'VC_VERSION_NOT_COMPATIBLE'
+$afterVC=Get-ItemProperty $reg -ErrorAction SilentlyContinue
+if(!$c72){Need ($afterVC.Installed-eq1 -and [version]($afterVC.Version.TrimStart('v'))-ge$targetVersion) 'VC_VERSION_NOT_COMPATIBLE'}
+if($c72){$vcAction='not_preinstalled_by_harness';$checks.harness_vc_install_skipped=$true}
 $p=Start-Process $outer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
 Need ($p.ExitCode-eq0) 'ORIGINAL_INNO_SHELL_FAILED'
 $exe=Join-Path $helper 'SoknaPrerequisitesSetup.exe'
@@ -297,6 +305,20 @@ try {
  foreach($a in $lock.artifacts|Where-Object dependency -ne 'vc_runtime'){Need ($logText.Contains('Manual artifact accepted: '+$a.dependency)) ('LOCAL_IMPORT_WITNESS_'+$a.dependency)}
  Need ($logText-notmatch 'Download source failed:|Download source [0-9]') 'ONLINE_ACQUISITION_ATTEMPT'
  $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
+ if($c72){
+  Need ((Hash $exe)-ceq'072e0d6df0525ea62f6fe6ede01b9f25e5db89a2f77e6426725908b0db1bc3cf') 'C72_INSTALLED_HELPER_PIN'
+  $afterVC=Get-ItemProperty $reg; $current=[version]$afterVC.Version.TrimStart('v')
+  Need ($afterVC.Installed-eq1 -and $current-ge$targetVersion -and $current-ge$priorVersion) 'C72_VC_READBACK_NO_DOWNGRADE'
+  $vendorRun=$logText.Contains('VC_RUNTIME_VERIFIED_AFTER_VENDOR_SETUP')
+  $preserved=$logText.Contains('VC_RUNTIME_PRESERVED_COMPATIBLE') -or $logText.Contains('VC_RUNTIME_PRESERVED_AFTER_STAGING')
+  Need ($vendorRun -or $preserved) 'C72_PRODUCT_VC_WITNESS'
+  if($priorVersion-lt$targetVersion){Need ($vendorRun -and (Hash (Join-Path $cache 'VC_redist.x64.exe'))-ceq($lock.artifacts|Where-Object dependency -eq vc_runtime).sha256) 'C72_NATIVE_INSTALL_OR_UPGRADE'}
+  else{Need ($preserved -and !$vendorRun -and $current-eq$priorVersion) 'C72_COMPATIBLE_RUNTIME_PRESERVED'}
+  Need ($logText-notmatch 'Download probe/start:|Download source failed:') 'C72_NO_ONLINE_ACQUISITION'
+  [ordered]@{status='PASS_EXACT_1028_NATIVE_LOCAL_INPUT_SCOPE';checks=$checks;installer_sha256=(Hash $outer);helper_sha256=(Hash $exe);lock_sha256=(Hash $lockPath);vc_before=$priorVersion.ToString();vc_after=$current.ToString();vc_vendor_process_executed=$vendorRun;vc_missing_at_start=($priorVersion-eq[version]'0.0.0.0');vc_compatible_preserved=$preserved;harness_preinstalled_vc=$false;physical_network_disconnected=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/c72-vc-native-receipt.json" -Encoding utf8
+  Set-Content "$proof/ui-phase.txt" 'C72_NATIVE_VALIDATED'
+  return
+ }
  Set-Content "$proof/ui-phase.txt" 'REPAIR_FIXTURE_READY'
  [ordered]@{status='C37_REPAIR_BASELINE_ONLY';prior_clean_acceptance_reused=$true;installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/baseline-receipt.json" -Encoding utf8
 
