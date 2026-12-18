@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -2163,4 +2163,96 @@ jobs:
             ${{ runner.temp }}/prerequisites-c29/*.error
             ${{ runner.temp }}/c29-native-transaction-proof.json
             ${{ runner.temp }}/c73-historical-apache-input.json
+          if-no-files-found: warn
+
+  prerequisites-c74-ui-upgrade:
+    name: Exact 1.0.26 to 1.0.28 shell and actual UI retained-engine upgrade with local inputs
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]')
+    runs-on: windows-2022
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch immutable Apache and Cafe Web QA inputs
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          path: apache-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch exact Cafe 231HK disposable fixture
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48981804017
+          name: SCM-OPS-C07-LOCAL-EXACT-CANDIDATE
+          path: cafe-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore pinned MariaDB input cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sokna-maria-exact-inputs
+          key: sokna-maria-exact-inputs-11.4.12-11.4.14-c29-4d92fb5f-a5ce9558
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48760477434
+          name: SOKNA-MAINTENANCE-0331-PAIR-BUILD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: maintenance-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50312211765
+          name: SOKNA-PREREQUISITES-1.0.28-C72-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1028
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1026
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: vc-input
+      - name: Install original pinned Inno shell without rebuilding
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $exe=(Get-ChildItem exact1028 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.28.exe'|Select-Object -First 1).FullName
+          if((Get-FileHash $exe).Hash.ToLowerInvariant()-cne'8768121f1d7e7d7b962f297bf62b89ea828e7a058f3c14783d3aa4c0f0b52e73'){throw 'EXE_PIN'}
+          $helper="$env:RUNNER_TEMP/prerequisites-c29"
+          $old=(Get-ChildItem exact1026 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.26.exe'|Select-Object -First 1).FullName
+          if((Get-FileHash $old).Hash.ToLowerInvariant()-cne'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3'){throw 'ORIGIN_EXE_PIN'}
+          $o=Start-Process $old -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
+          if($o.ExitCode-ne0 -or (Get-FileHash "$helper/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902'){throw 'ORIGIN_SHELL_IDENTITY'}
+          $p=Start-Process $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""') -Wait -PassThru
+          if($p.ExitCode-ne0){throw 'EXACT_SHELL_FAILED'}
+          if((Get-FileHash "$helper/release-lock.json").Hash.ToLowerInvariant()-cne'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d'){throw 'LOCK_PIN'}
+      - name: Real native transaction using original installed helper and immutable lock
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -Exact1028
+          $r=Get-Content "$env:RUNNER_TEMP/prerequisites-c29/c29-native-transaction-receipt.json" -Raw|ConvertFrom-Json
+          if(!$r.exact_installed_1028_helper -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'C35_RECEIPT_SCOPE_INVALID'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-C74-UI-UPGRADE-RECEIPTS
+          path: |
+            ${{ runner.temp }}/prerequisites-c29/c29-native-transaction-receipt.json
+            ${{ runner.temp }}/prerequisites-c29/c29-forward-resume.json
+            ${{ runner.temp }}/prerequisites-c29/c32-*.json
+            ${{ runner.temp }}/prerequisites-c29/*.error
+            ${{ runner.temp }}/c29-native-transaction-proof.json
+            ${{ runner.temp }}/c74-ui-proof/
           if-no-files-found: warn
