@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -2385,3 +2385,33 @@ jobs:
           path: ${{ runner.temp }}/c74-local-inputs/
           if-no-files-found: error
           retention-days: 90
+
+  prerequisites-c77-offline:
+    name: C77 exact 1.0.29 absent runtime and truly disconnected native clean install
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c77-offline]')
+    runs-on: windows-2022
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50437077575
+          name: SOKNA-PREREQUISITES-1.0.29-C76-OFFLINE-KIT-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact-kit
+      - name: Native offline installation from exact accepted kit
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          & packaging/prerequisites/qa/prerequisites-c77-offline.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-C77-EXACT-1029-OFFLINE-RECEIPTS
+          path: ${{ runner.temp }}/c36-proof/
+          if-no-files-found: warn
