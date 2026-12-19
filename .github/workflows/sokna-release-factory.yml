@@ -2387,10 +2387,16 @@ jobs:
           retention-days: 90
 
   prerequisites-c77-offline:
-    name: C77 exact 1.0.29 absent runtime and truly disconnected native clean install
+    name: C77 exact 1.0.29 truly disconnected native clean install (${{ matrix.case }})
     if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c77-offline]')
     runs-on: windows-2022
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [absent-runtime, network-only]
+    env:
+      SOKNA_C77_OFFLINE_CASE: ${{ matrix.case }}
     permissions:
       contents: read
       actions: read
@@ -2412,6 +2418,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-C77-EXACT-1029-OFFLINE-RECEIPTS
+          name: SCM-OPS-C77-EXACT-1029-OFFLINE-${{ matrix.case }}-RECEIPTS
           path: ${{ runner.temp }}/c36-proof/
           if-no-files-found: warn
