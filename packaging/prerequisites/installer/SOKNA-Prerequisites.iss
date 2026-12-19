@@ -249,6 +249,41 @@ end;
 
 { A missing Uninstall key may be recovered only when both real SCM service
   ImagePath values identify the same exact, locally verified SOKNA root. }
+{ Apache's native -k install records service options in REG_MULTI_SZ
+  Parameters\ConfigArgs rather than necessarily in ImagePath. Accept only the
+  exact registered executable and the exact single configuration argument. }
+function ApacheConfigOwned(const Image, Root: String): Boolean;
+var Exe, Conf, Tail, Args, ParamKey, LowerImage: String; HasArgs, ExactArgs: Boolean;
+begin
+  Result := False;
+  Exe := Lowercase(AddBackslash(Root) + 'Infrastructure\Apache\bin\httpd.exe');
+  Conf := AddBackslash(Root) + 'Infrastructure\Apache\conf\httpd.conf';
+  if not LocalShellPath(Conf) or not FileExists(Conf) then Exit;
+  LowerImage := Lowercase(Trim(Image));
+  if Pos('"' + Exe + '" ', LowerImage) = 1 then
+    Tail := Copy(LowerImage, Length(Exe) + 4, Length(LowerImage))
+  else if (Pos(' ', Exe) = 0) and (Pos(Exe + ' ', LowerImage) = 1) then
+    Tail := Copy(LowerImage, Length(Exe) + 2, Length(LowerImage))
+  else Exit;
+  ParamKey := 'SYSTEM\CurrentControlSet\Services\SoknaApache\Parameters';
+  HasArgs := RegValueExists(HKLM64, ParamKey, 'ConfigArgs');
+  ExactArgs := False;
+  if HasArgs then begin
+    if not RegQueryMultiStringValue(HKLM64, ParamKey, 'ConfigArgs', Args) then Exit;
+    while (Length(Args) > 0) and (Args[Length(Args)] = #0) do
+      Delete(Args, Length(Args), 1);
+    ExactArgs := CompareText(Args, '-f' + #0 + Conf) = 0;
+    if not ExactArgs then Exit;
+  end;
+  if Tail = '-k runservice' then begin
+    Result := HasArgs and ExactArgs;
+    if Result then Log('SOKNA_F09_APACHE_NATIVE_CONFIGARGS_VERIFIED');
+  end else begin
+    Result := (Tail = '-k runservice -n soknaapache -f "' + Lowercase(Conf) + '"') or
+       ((Pos(' ', Conf) = 0) and (Tail = '-k runservice -n soknaapache -f ' + Lowercase(Conf)));
+  end;
+end;
+
 function ObserveScmRoot(var Root, Failure: String): Boolean;
 var HasApache, HasMaria: Boolean; ApacheImage, MariaImage, ApacheRoot, MariaRoot,
     Conf, Ini, Actual: String; LowerApache, LowerMaria: String;
@@ -280,8 +315,7 @@ begin
   LowerMaria := Lowercase(MariaImage);
   Conf := Lowercase(AddBackslash(ApacheRoot) + 'Infrastructure\Apache\conf\httpd.conf');
   Ini := Lowercase(AddBackslash(ApacheRoot) + 'Data\MariaDB\my.ini');
-  if (Pos('-k runservice', LowerApache) = 0) or (Pos('-n soknaapache', LowerApache) = 0) or
-     (Pos('-f ', LowerApache) = 0) or (Pos(Conf, LowerApache) = 0) then begin
+  if not ApacheConfigOwned(ApacheImage, ApacheRoot) then begin
     Failure := 'SCM_APACHE_CONFIG_OWNER_CONFLICT'; Exit;
   end;
   if (CountOccurrences(LowerMaria, '--defaults-file=') <> 1) or
