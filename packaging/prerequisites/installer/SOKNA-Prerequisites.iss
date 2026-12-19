@@ -151,6 +151,10 @@ begin
     Digest := GetSHA256OfFile(Helper);
     if (CompareText(Digest, '{#Known1026HelperSha256}') = 0) and (CompareText(LockDigest, OriginalLockHash) = 0) then Actual := '1.0.26'
     else if (CompareText(Digest, 'ec4fde9714ec6844a85c2d84a340e2f77c58839851090c78e2429688ff733f24') = 0) and (CompareText(LockDigest, OriginalLockHash) = 0) then Actual := '1.0.27'
+    { Two exact previously observed 1.0.28 variants, not a version-label trust shortcut. }
+    else if ((CompareText(Digest, '072e0d6df0525ea62f6fe6ede01b9f25e5db89a2f77e6426725908b0db1bc3cf') = 0) or
+             (CompareText(Digest, '5083e9d8400ef9d4e5658fba06f0e71272e781da95b6a55d77c104cb383c580f') = 0)) and
+             (CompareText(LockDigest, 'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') = 0) then Actual := '1.0.28'
     else if (CompareText(Digest, '{#CurrentHelperSha256}') = 0) and (CompareText(LockDigest, '{#CurrentLockSha256}') = 0) then Actual := '{#ProductVersion}'
     else Exit;
     if not GetVersionNumbersString(Helper, Fv) then Exit;
