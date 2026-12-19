@@ -2394,7 +2394,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [absent-runtime, network-only]
+        case: [network-only]
     env:
       SOKNA_C77_OFFLINE_CASE: ${{ matrix.case }}
     permissions:

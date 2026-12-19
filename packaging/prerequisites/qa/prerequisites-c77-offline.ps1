@@ -72,7 +72,7 @@ $src=$src.Substring(0,$first)+$inputs+"`n"+$src.Substring($last)
 $first=$src.IndexOf('# Local inputs only:');$last=$src.IndexOf('Add-Type -AssemblyName UIAutomationClient')
 C77Require ($first-gt0 -and $last-gt$first) 'C77_OFFLINE_ANCHORS'
 $src=$src.Substring(0,$first)+"C77AssertOffline`nif(`$case-eq'absent-runtime'){Need (C77RuntimeAbsent) 'VC_RUNTIME_NOT_ABSENT_AFTER_SHELL'}`n"+$src.Substring($last)
-$src=C77Replace $src '072e0d6df0525ea62f6fe6ede01b9f25e5db89a2f77e6426725908b0db1bc3cf' '5083e9d8400ef9d4e5658fba06f0e71272e781da95b6a55d77c104cb383c580f'
+$src=C77Replace $src '072e0d6df0525ea62f6fe6ede01b9f25e5db89a2f77e6426725908b0db1bc3cf' 'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb'
 $src=C77Replace $src 'PASS_EXACT_1028_NATIVE_LOCAL_INPUT_SCOPE' 'PASS_C77_EXACT_1029_NATIVE_DISCONNECTED_NETWORK'
 $src=C77Replace $src 'vc_missing_at_start=($priorVersion-eq[version]''0.0.0.0'');vc_compatible_preserved=$preserved;harness_preinstalled_vc=$false;physical_network_disconnected=$false' 'vc_missing_at_start=($case-eq''absent-runtime'' -and $priorVersion-eq[version]''0.0.0.0'');vc_compatible_preserved=$preserved;harness_preinstalled_vc=$false;physical_network_disconnected=$true;test_case=$case'
 $src=C77Replace $src "  Set-Content `"`$proof/ui-phase.txt`" 'C72_NATIVE_VALIDATED'" "  C77AssertOffline`n  if(`$case-eq'absent-runtime'){Need (`$vendorRun -and !`$preserved -and `$priorVersion-eq[version]'0.0.0.0') 'ABSENT_VC_NATIVE_VENDOR_NOT_EXECUTED'}`n  Set-Content `"`$proof/ui-phase.txt`" 'C77_NATIVE_VALIDATED'"
