@@ -272,7 +272,12 @@ begin
     if not RegQueryMultiStringValue(HKLM64, ParamKey, 'ConfigArgs', Args) then Exit;
     while (Length(Args) > 0) and (Args[Length(Args)] = #0) do
       Delete(Args, Length(Args), 1);
-    ExactArgs := CompareText(Args, '-f' + #0 + Conf) = 0;
+    { httpd accepts / and \ path separators on Windows; the actual fixture
+      passes -f with forward slashes. Normalize separators only, not ownership. }
+    StringChangeEx(Args, '/', '\', True);
+    ExactArgs := (CompareText(Args, '-f' + #0 + Conf) = 0) or
+      (CompareText(Args, '-f' + #0 + '"' + Conf + '"') = 0);
+    if not ExactArgs then Log('SOKNA_F09_APACHE_CONFIGARGS_NOT_EXACT_LENGTH=' + IntToStr(Length(Args)));
     if not ExactArgs then Exit;
   end;
   if Tail = '-k runservice' then begin

@@ -261,6 +261,15 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
     $process=Get-CimInstance Win32_Process -Filter "ProcessId=$($svc.ProcessId)"
     if(!$process -or !$process.ExecutablePath.StartsWith($r+'\', [StringComparison]::OrdinalIgnoreCase) -or $process.ExecutablePath -match '\\cmd\.exe$'){throw 'C76_SERVICE_PROCESS_OWNERSHIP'}
    }
+   $apacheReg='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaApache\Parameters'
+   $apacheConfigArgs=@()
+   if(Test-Path -LiteralPath $apacheReg){
+     $ar=Get-Item -LiteralPath $apacheReg
+     if($ar.GetValueNames() -contains 'ConfigArgs'){
+       $apacheConfigArgs=@($ar.GetValue('ConfigArgs'))
+       [ordered]@{kind=$ar.GetValueKind('ConfigArgs').ToString();args=$apacheConfigArgs;expected_config=$conf;disposable_only=$true}|ConvertTo-Json -Depth 4|Set-Content "$shellProof/apache-configargs.json" -Encoding utf8
+     }
+   }
    [ordered]@{apache_image=$apacheScm.PathName;maria_image=$mariaScm.PathName;apache_pid=$apacheScm.ProcessId;maria_pid=$mariaScm.ProcessId;origin_shell='1.0.26';root=$r;baseline_database_version=($baselineVersion -join '').Trim();baseline_http=$baselineHttp.StatusCode}|ConvertTo-Json|Set-Content "$shellProof/before-shell.json" -Encoding utf8
    # Only disposable missing Uninstall metadata; do not touch the real SCM owner or configuration.
    Remove-Item $uninstallKey -Recurse -Force
