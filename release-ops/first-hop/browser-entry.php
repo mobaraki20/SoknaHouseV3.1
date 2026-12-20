@@ -15,6 +15,7 @@ use Sokna\PublicEdge\Update\RoutinePublicUpdateService;
 final class BrowserEntry
 {
     private const NAME='sokna-first-hop.php';
+    private const MAX_EMBEDDED_PACKAGE=8388608;
     private const SESSION='sokna_public_first_hop_inspection';
 
     private static function finish(int $status,string $code,array $extra=[]): never
@@ -42,7 +43,7 @@ final class BrowserEntry
         return $uri;
     }
 
-    public static function serve(string $reference,string $baseline): never
+    public static function serve(string $reference,string $baseline,?string $packageBase64=null,?string $packageSha=null): never
     {
         ini_set('display_errors','0');
         if(function_exists('header_remove'))header_remove('X-Powered-By');
@@ -56,7 +57,7 @@ final class BrowserEntry
         $uri=self::requestPath();$root=__DIR__;$entry=$root.'/'.self::NAME;
         $doc=realpath((string)($_SERVER['DOCUMENT_ROOT']??''));
         if(realpath($root)!==$root||!is_string($doc)||($root!==$doc&&!str_starts_with($root,$doc.'/'))||($_SERVER['SCRIPT_FILENAME']??null)!==$entry)self::finish(404,'route_not_qualified');
-        try{$entrySha=hash('sha256',self::exactFile($entry,2097152));}catch(\Throwable){self::finish(409,'entry_unqualified');}
+        try{$entrySha=hash('sha256',self::exactFile($entry,12582912));}catch(\Throwable){self::finish(409,'entry_unqualified');}
         $method=$_SERVER['REQUEST_METHOD']??'';
         if(!in_array($method,['GET','POST'],true)){header('Allow: GET, POST');self::finish(405,'method_not_allowed');}
         if(session_status()!==PHP_SESSION_NONE)self::finish(503,'session_unavailable');
@@ -70,9 +71,10 @@ final class BrowserEntry
         if($method==='GET'){
             $csrf=htmlspecialchars($_SESSION['csrf'],ENT_QUOTES,'UTF-8');
             header('Content-Type: text/html; charset=utf-8');
-            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و هیچ ارتقایی انجام نمی‌دهد.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button></form></html>';
+            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button></form></html>';
             exit;
         }
+        if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password'])!==[])self::finish(400,'request_fields_unqualified');
         $csrf=$_POST['csrf']??null;$password=$_POST['password']??null;
         if(!is_string($csrf)||!hash_equals($_SESSION['csrf'],$csrf))self::finish(403,'csrf_invalid');
         // Single-use CSRF. A fresh request must have the existing owner credential again.
@@ -115,6 +117,27 @@ final class BrowserEntry
             // The original engine, now invoked only under owner authentication
             // and its existing request-lifetime exclusive lease. Never call stage/activate.
             $routine=new RoutinePublicUpdateService($root,$storage,$root.'/resources/update-trust-v1.json');
+            if($packageBase64!==null||$packageSha!==null){
+                // The exact package and its pin are embedded by the existing
+                // release builder, never provided by POST or uploaded by a visitor.
+                if(!is_string($packageBase64)||!is_string($packageSha)||strlen($packageBase64)>11184812||!preg_match('/\A[a-f0-9]{64}\z/D',$packageSha))throw new \RuntimeException('package_binding_unqualified');
+                $bytes=base64_decode($packageBase64,true);
+                if(!is_string($bytes)||strlen($bytes)<1||strlen($bytes)>self::MAX_EMBEDDED_PACKAGE||!hash_equals($packageSha,hash('sha256',$bytes)))throw new \RuntimeException('package_binding_unqualified');
+                // Do not create even a private package scratch file when the
+                // required native reader is absent. No alternate ZIP engine.
+                if(!class_exists(\ZipArchive::class))self::finish(409,'zip_unavailable');
+                $path=$storage.'/.first-hop-inspect-'.bin2hex(random_bytes(16)).'.zip';
+                $oldMask=umask(0077);try{$f=@fopen($path,'xb');}finally{umask($oldMask);}if(!is_resource($f))throw new \RuntimeException('package_scratch_unqualified');
+                try{
+                    if(!@chmod($path,0600)||fwrite($f,$bytes)!==strlen($bytes)||!fflush($f)||!function_exists('fsync')||!fsync($f))throw new \RuntimeException('package_scratch_unqualified');
+                    fclose($f);$f=null;unset($bytes,$packageBase64);
+                    $proof=$routine->inspectFirstHopPackage($reference,$baseline,$entrySha,$path,$packageSha);
+                }finally{
+                    if(is_resource($f))fclose($f);
+                    if(!@unlink($path))throw new \RuntimeException('package_scratch_cleanup_failed');
+                }
+                self::finish(200,'target_inspected',['target'=>$proof,'scope'=>'target_plan_only','release_ready'=>false]);
+            }
             $proof=PublicLifecycleAdmission::owner($storage,fn()=> $routine->inspectFirstHopOrigin($reference,$baseline,$entrySha));
             self::finish(200,'origin_inspected',['origin'=>$proof,'scope'=>'origin_only','release_ready'=>false]);
         }catch(PublicUpdateException $e){self::finish(409,$e->errorCode);}

@@ -29,7 +29,7 @@ def body(raw):
     return text.rstrip() + '\n'
 
 
-def build(repo, origin, output):
+def build(repo, origin, output, target=None):
     if digest(origin.read_bytes()) != ORIGIN_SHA:
         raise ValueError('wrong original JX archive')
     with zipfile.ZipFile(origin) as z:
@@ -46,7 +46,19 @@ def build(repo, origin, output):
         'PublicHostHandler.php', 'RoutinePublicUpdateService.php'))
     source.append((repo / 'release-ops/first-hop/browser-entry.php').read_bytes())
     out = '<?php\ndeclare(strict_types=1);\n' + '\n'.join(body(raw) for raw in source)
-    out += '\\Sokna\\PublicEdge\\FirstHop\\BrowserEntry::serve(base64_decode(\'' + base64.b64encode(ref).decode('ascii') + '\',true),base64_decode(\'' + base64.b64encode(ht).decode('ascii') + '\',true));\n'
+    args = ["base64_decode('" + base64.b64encode(ref).decode('ascii') + "',true)",
+            "base64_decode('" + base64.b64encode(ht).decode('ascii') + "',true)"]
+    if target is not None:
+        raw = target.read_bytes()
+        if not 0 < len(raw) <= 8388608:
+            raise ValueError('target package size outside first-hop bound')
+        # Static size/layout checks here are not the runtime admission. The
+        # original ZIP bytes and pin are embedded without rebuilding them.
+        with zipfile.ZipFile(target) as z:
+            if z.testzip() is not None or len(z.namelist()) != len(set(z.namelist())) or 'manifest.json' not in z.namelist():
+                raise ValueError('invalid original target archive')
+        args += ["'" + base64.b64encode(raw).decode('ascii') + "'", "'" + digest(raw) + "'"]
+    out += '\\Sokna\\PublicEdge\\FirstHop\\BrowserEntry::serve(' + ','.join(args) + ');\n'
     # Never overwrite an existing destination, including an installed product.
     if output.name != 'sokna-first-hop.php':
         raise ValueError('wrong temporary entry name')
@@ -59,5 +71,6 @@ if __name__ == '__main__':
     p.add_argument('--repo', required=True, type=pathlib.Path)
     p.add_argument('--origin', required=True, type=pathlib.Path)
     p.add_argument('--output', required=True, type=pathlib.Path)
+    p.add_argument('--target', type=pathlib.Path, help='Exact internal QA full update ZIP; no install or release authorization')
     a = p.parse_args()
-    build(a.repo, a.origin, a.output)
+    build(a.repo, a.origin, a.output, a.target)

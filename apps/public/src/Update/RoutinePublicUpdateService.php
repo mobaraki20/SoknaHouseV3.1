@@ -928,6 +928,37 @@ final class RoutinePublicUpdateService
         return ['origin_qualified'=>true,'mutation_authorized'=>false,'version'=>$version,'canonical_tree_sha256'=>$canonical,'raw_tree_sha256'=>$raw,'ledger_matches_raw'=>$pin===$raw,'host_handler_classification'=>$host['classification'],'managed_count'=>count($expected),'protected_count'=>count($protected)];
     }
 
+    /** Inspect a byte-pinned, private full target package under the existing
+     * owner lease. The caller must obtain the pin from the trusted launcher,
+     * never from a request. No stage, journal, ledger or live product writes. */
+    public function inspectFirstHopPackage(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha): array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$package,$trustedSha):array {
+            $reject=static function(string $code):never{throw new PublicUpdateException($code,'First-hop package is not qualified.',409);};
+            if(!class_exists(ZipArchive::class))$reject('zip_unavailable');
+            if(!preg_match('/\A[a-f0-9]{64}\z/D',$trustedSha)||!str_starts_with($package,rtrim($this->storageRoot,'/\\').'/')||realpath($package)!==$package)$reject('first_hop_package_path');
+            $st=@lstat($package);if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||($st['mode']&0077)!==0||$st['size']<1||$st['size']>self::MAX_PACKAGE)$reject('first_hop_package_path');
+            if(!hash_equals($trustedSha,(string)hash_file('sha256',$package)))$reject('first_hop_package_hash');
+            $origin=$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha);
+            $z=new ZipArchive();if($z->open($package,ZipArchive::RDONLY)!==true)$reject('invalid_zip');
+            try{
+                $stat=$z->statName('manifest.json');if(!is_array($stat)||$stat['size']<1||$stat['size']>4194304)$reject('first_hop_manifest_invalid');
+                $raw=$z->getFromName('manifest.json');if(!is_string($raw))$reject('first_hop_manifest_invalid');
+                $full=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+                if(!is_array($full)||($full['format']??null)!=='sokna-component-package-v1')$reject('first_hop_manifest_invalid');
+                $wire=$this->verifyUnifiedFullZip($z,$full,$raw,['entry_sha256'=>$entrySha,'origin'=>$origin]);
+            }finally{$z->close();}
+            clearstatcache(true,$package);
+            if(!hash_equals($trustedSha,(string)hash_file('sha256',$package))||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$origin)$reject('first_hop_evidence_changed');
+            $m=$wire['manifest'];$host=$m['provenance']['host_handler_v1'];
+            return ['origin'=>$origin,'package_sha256'=>$trustedSha,'target_version'=>$m['version'],
+                'target_canonical_tree_sha256'=>$host['target_canonical_tree_sha256'],'target_raw_tree_sha256'=>$m['target']['managed_tree_sha256'],
+                'changed_count'=>count($m['files']),'deleted_count'=>count($m['deletes']),
+                'recovery_entry_change_planned'=>in_array('recovery.php',array_column($m['files'],'path'),true),
+                'mutation_authorized'=>false,'scope'=>'target_plan_only'];
+        });
+    }
+
     public function maintenanceLockPath(): string{return $this->root().'/activation.lock';}
 
     private function verifyZip(string $path): array
@@ -965,7 +996,7 @@ final class RoutinePublicUpdateService
      * computes the changed/add/delete set only after verifying EVERY full
      * snapshot member and the target identity, including unchanged files.
      */
-    private function verifyUnifiedFullZip(ZipArchive $z,array $full,string $raw): array
+    private function verifyUnifiedFullZip(ZipArchive $z,array $full,string $raw,?array $firstHopInspection=null): array
     {
         if((int)($full['schema_version']??0)!==1||($full['component']??'')!=='public-edge')
             throw new PublicUpdateException('manifest_contract','Unified Public snapshot manifest is invalid.',422);
@@ -976,12 +1007,14 @@ final class RoutinePublicUpdateService
             throw new PublicUpdateException('incompatible_contract','Local/Public snapshot contract is incompatible.',409);
         if(($full['contracts']['public_managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY)throw new PublicUpdateException('managed_tree_policy_mismatch','Public package ownership contract is not supported.',409);
         $rows=(array)($full['files']??[]);
+        if($firstHopInspection!==null&&(!is_array($full['files']??null)||!array_is_list($rows)))throw new PublicUpdateException('manifest_contract','First-hop snapshot must enumerate files.',422);
         if($rows===[]||count($rows)>self::MAX_FILES)
             throw new PublicUpdateException('invalid_file_count','Unified Public file count is invalid.',422);
         $expected=[];$expanded=0;
         foreach($rows as $entry){
             if(!is_array($entry))throw new PublicUpdateException('manifest_contract','Invalid full snapshot member.',422);
             $rel=$this->safeRelative((string)($entry['path']??''));
+            if($firstHopInspection!==null&&(!is_string($entry['path']??null)||$entry['path']!==$rel||preg_match('/[\x00-\x1f\x7f:]/',$rel)||!is_int($entry['size']??null)||!is_string($entry['sha256']??null)||!preg_match('/\A[a-f0-9]{64}\z/D',$entry['sha256'])))throw new PublicUpdateException('manifest_contract','Non-canonical first-hop file record.',422);
             // Emergency v1 rejects these paths too; never allow a package
             // through Local that Emergency would treat differently.
             if($this->stable($rel)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel))
@@ -995,6 +1028,24 @@ final class RoutinePublicUpdateService
         }
         // Stream and hash the entire package, not only paths that differ.
         $seen=[];
+        if($firstHopInspection!==null){
+            // Do not admit aliases, duplicate metadata, symlinks or special
+            // entries at the new File Manager boundary. No extraction occurs.
+            $all=[];
+            for($i=0;$i<$z->numFiles;$i++){
+                $name=$z->getNameIndex($i);$opsys=0;$attr=0;
+                if(!is_string($name)||isset($all[$name])||str_ends_with($name,'/')||str_contains($name,'\\')||!$z->getExternalAttributesIndex($i,$opsys,$attr))throw new PublicUpdateException('first_hop_archive_layout','Unsafe or duplicate first-hop ZIP entry.',422);
+                $all[$name]=true;$mode=($attr>>16)&0170000;
+                if($opsys===ZipArchive::OPSYS_UNIX&&$mode!==0&&$mode!==0100000)throw new PublicUpdateException('first_hop_archive_layout','Special first-hop ZIP entry.',422);
+                if($name!=='manifest.json'){
+                    if(!str_starts_with($name,'payload/')||$this->safeRelative(substr($name,8))!==substr($name,8))throw new PublicUpdateException('first_hop_archive_layout','Unqualified first-hop ZIP path.',422);
+                    $stat=$z->statIndex($i);$row=$expected[substr($name,8)]??null;
+                    if(!is_array($stat)||!is_array($row)||$stat['size']!==$row['size'])throw new PublicUpdateException('first_hop_archive_layout','First-hop member size differs from its manifest.',422);
+                }
+            }
+            if(!isset($all['manifest.json'])||count($all)!==count($expected)+1)throw new PublicUpdateException('first_hop_archive_layout','First-hop ZIP entry count differs.',422);
+            if(isset($expected['sokna-first-hop.php']))throw new PublicUpdateException('first_hop_archive_layout','Temporary entry cannot be part of the target product.',422);
+        }
         for($i=0;$i<$z->numFiles;$i++){
             $name=(string)$z->getNameIndex($i);
             if($name==='manifest.json'||$name==='signature.json'||str_ends_with($name,'/'))continue;
@@ -1012,14 +1063,25 @@ final class RoutinePublicUpdateService
         if(count($seen)!==count($expected))throw new PublicUpdateException('payload_set_mismatch','Unified snapshot is incomplete.',422);
         $sig=$this->verifySignature($z,$raw);
         $present=$this->managedFileMap($this->componentRoot);
+        if($firstHopInspection!==null){
+            // No persistent exclusions. In the read-only plan alone, omit the
+            // authenticated temporary entry whose bytes the origin probe checked.
+            if(($present['sokna-first-hop.php']??null)!==$firstHopInspection['entry_sha256'])
+                throw new PublicUpdateException('first_hop_entry_changed','Temporary first-hop entry changed.',409);
+            unset($present['sokna-first-hop.php']);
+        }
         $baseVersion=$this->currentVersion();$baseTree=$this->treeDigest($present);
+        if($firstHopInspection!==null&&($baseVersion!==$firstHopInspection['origin']['version']||!hash_equals($firstHopInspection['origin']['raw_tree_sha256'],$baseTree)))
+            throw new PublicUpdateException('first_hop_source_changed','Source changed after first-hop inspection.',409);
         // The full payload can target many hosts, but never an unknown or newer host.
         // A qualified publisher enumerates exact baselines; legacy one-baseline
         // manifests remain supported. Missing fields are NOT wildcard matches.
         $compat=(array)($full['compatibility']??[]);
         $overrides=[];$hostProof=null;
+        if($firstHopInspection!==null&&!array_key_exists('host_handler_policy',$compat))
+            throw new PublicUpdateException('first_hop_host_contract_required','First-hop package requires explicit host handler contract.',409);
         if(array_key_exists('host_handler_policy',$compat)){
-            [$canonicalSourceTree,$composed,$hostProof]=$this->qualifiedHostHandler($z,$full,$compat,$present,$expected,$baseVersion,$version);
+            [$canonicalSourceTree,$composed,$hostProof]=$this->qualifiedHostHandler($z,$full,$compat,$present,$expected,$baseVersion,$version,$firstHopInspection);
             $this->assertUnifiedFullSourceCompatibility($compat,$baseVersion,$canonicalSourceTree,$version);
             $expected['.htaccess']['sha256']=hash('sha256',$composed);$expected['.htaccess']['size']=strlen($composed);
             $overrides['.htaccess']=$composed;
@@ -1036,6 +1098,13 @@ final class RoutinePublicUpdateService
                 $bytes=$z->getFromName('payload/'.$rel);
                 if(!is_string($bytes)||strlen($bytes)>1048576)throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation is unreadable.',422);
                 try{token_get_all($bytes,TOKEN_PARSE);}catch(\ParseError){throw new PublicUpdateException('recovery_owner_syntax','Recovery implementation has invalid PHP syntax.',422);}
+            }elseif($firstHopInspection!==null&&$rel==='recovery.php'){
+                // Planning a change to the entry is NOT permission to stage,
+                // apply, or recover it. The ordinary mutation guard remains.
+                if(!isset($present[$rel]))throw new PublicUpdateException('first_hop_recovery_entry_missing','Recovery entry must exist in JX.',409);
+                $bytes=$z->getFromName('payload/'.$rel);
+                if(!is_string($bytes)||strlen($bytes)>1048576)throw new PublicUpdateException('first_hop_recovery_entry_invalid','Target Recovery entry is unreadable.',422);
+                try{token_get_all($bytes,TOKEN_PARSE);}catch(\ParseError){throw new PublicUpdateException('first_hop_recovery_entry_invalid','Target Recovery entry has invalid PHP syntax.',422);}
             }else $this->assertMutable($rel);
             $delta[]=$e;
         }
@@ -1061,22 +1130,39 @@ final class RoutinePublicUpdateService
                 'strict_multibaseline_v1'=>array_key_exists('supported_baselines',$compat)],
         ];
         if($hostProof!==null){$normalized['provenance']['host_handler_v1']=$hostProof;}
-        $this->assertBaseline($normalized); // still the exact raw committed Ledger, never a canonical substitute
+        if($firstHopInspection===null){
+            $this->assertBaseline($normalized); // unchanged exact raw committed Ledger requirement
+        }else{
+            // Prove the result of the delta in memory only. Do not reconcile or
+            // rewrite either ledger, or return an admissible stage manifest.
+            $sim=$present;
+            foreach($deletes as $rel)unset($sim[$rel]);
+            foreach($delta as $e)$sim[$e['path']]=$e['sha256'];
+            if(!hash_equals($tree,$this->treeDigest($sim)))throw new PublicUpdateException('target_tree_contract_mismatch','First-hop plan cannot produce its target tree.',422);
+        }
         return ['manifest'=>$normalized,'signature_status'=>$sig,'payload_overrides'=>$overrides];
     }
 
     /** Versioned full-package contract. Only a strictly recognized suffix on
      * the exact committed raw tree may be retained. No hash exclusions or
      * source adoption; canonical and raw identities are separately proved. */
-    private function qualifiedHostHandler(ZipArchive $z,array $full,array $compat,array $present,array $expected,string $baseVersion,string $version):array
+    private function qualifiedHostHandler(ZipArchive $z,array $full,array $compat,array $present,array $expected,string $baseVersion,string $version,?array $firstHopInspection=null):array
     {
-        require_once __DIR__.'/PublicHostHandler.php';
+        if(!class_exists(PublicHostHandler::class,false))require_once __DIR__.'/PublicHostHandler.php';
         $reject=static function(string $code):never{throw new PublicUpdateException($code,'Host handler contract or committed source is not qualified.',409);};
         if(($compat['host_handler_policy']??null)!=='sokna-public-host-handler-v1'||!is_array($compat['supported_baselines']??null)||!array_is_list($compat['supported_baselines'])||count($compat['supported_baselines'])<1||count($compat['supported_baselines'])>64||!isset($present['.htaccess'],$expected['.htaccess']))$reject('host_handler_contract_invalid');
         // The raw tree must already be committed. A host edit, even a recognized
         // handler, cannot be used to manufacture a new source authorization.
         $state=$this->state();$rawTree=$this->treeDigest($present);
-        if(($state['active_version']??null)!==$baseVersion||!hash_equals((string)($state['active_product_tree_sha256']??''),$rawTree))$reject('managed_baseline_unverified');
+        if(($state['active_version']??null)!==$baseVersion)$reject('managed_baseline_unverified');
+        if($firstHopInspection===null){
+            if(!hash_equals((string)($state['active_product_tree_sha256']??''),$rawTree))$reject('managed_baseline_unverified');
+        }else{
+            // A fresh exact JX proof admits ONLY a read-only target plan. The
+            // on-disk ledger is never adopted or edited by this branch.
+            $origin=$firstHopInspection['origin'];$pin=$state['active_product_tree_sha256']??null;
+            if(($origin['origin_qualified']??false)!==true||($origin['mutation_authorized']??null)!==false||$origin['raw_tree_sha256']!==$rawTree||!in_array($pin,[$rawTree,$origin['canonical_tree_sha256']],true))$reject('managed_baseline_unverified');
+        }
         $path=$this->componentRoot.'/.htaccess';$st=@lstat($path);
         if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||$st['size']>16896)$reject('host_handler_source_invalid');
         $actual=@file_get_contents($path,false,null,0,16897);
@@ -1098,6 +1184,7 @@ final class RoutinePublicUpdateService
             $matches[]=[$canon,$proof['bytes'],['policy'=>'sokna-public-host-handler-v1','source_canonical_tree_sha256'=>$canon,'source_raw_tree_sha256'=>$rawTree,'source_product_htaccess_sha256'=>$baseSha,'source_raw_htaccess_sha256'=>$present['.htaccess'],'target_canonical_tree_sha256'=>$canonicalTargetTree,'target_product_htaccess_sha256'=>$expected['.htaccess']['sha256'],'target_raw_htaccess_sha256'=>$proof['raw_sha256'],'classification'=>$proof['classification']]];
         }
         if(count($matches)!==1)$reject('host_handler_source_not_qualified');
+        if($firstHopInspection!==null&&$matches[0][0]!==$firstHopInspection['origin']['canonical_tree_sha256'])$reject('host_handler_source_not_qualified');
         return $matches[0];
     }
 

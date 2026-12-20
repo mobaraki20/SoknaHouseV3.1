@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Targeted first-hop package-admission fixtures. NOT an owner producer.
+
+Reuse the deterministic full-snapshot manifest/tree/pack conventions from the
+accepted R8 prepare.py. Never reserve a product version or emit a Clean ZIP.
+"""
+import argparse
+import base64
+import hashlib
+import importlib.util
+import json
+import pathlib
+import shutil
+import stat
+import zipfile
+
+P = pathlib.Path
+H = lambda b: hashlib.sha256(b).hexdigest()
+J = lambda x: (json.dumps(x, sort_keys=True, separators=(',', ':'), ensure_ascii=False)+'\n').encode()
+V = '3.0.0-g3.6-workspace.36o-first-hop-target-qa'
+ORIGIN = '3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
+ORIGIN_SHA = '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
+CANON = '020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
+SUFFIX = b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
+
+# These primitives follow the existing R8 fixture producer exactly.
+def tree(d):
+    return H(b''.join(n.encode()+b'\0'+H(v).encode()+b'\n' for n,v in sorted(d.items())))
+
+
+def canon(d, ex):
+    return H(b''.join(n.encode()+b'\0'+str(len(v)).encode()+b'\0'+H(v).encode()+b'\n' for n,v in sorted(d.items()) if n not in ex))
+
+
+def rows(d):
+    return [dict(path=n,size=len(v),sha256=H(v)) for n,v in sorted(d.items())]
+
+
+def pack(p, d):
+    with zipfile.ZipFile(p, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+        for n,b in sorted(d.items()):
+            i=zipfile.ZipInfo(n,(2026,12,20,0,0,0));i.compress_type=zipfile.ZIP_DEFLATED;i.external_attr=0o100644<<16;z.writestr(i,b)
+    return H(p.read_bytes())
+
+
+def prepare(repo, origin, out):
+    if H(origin.read_bytes()) != ORIGIN_SHA:
+        raise ValueError('wrong historical JX bytes')
+    out.mkdir(parents=True, exist_ok=False)
+    with zipfile.ZipFile(origin) as z:
+        if z.testzip() is not None:
+            raise ValueError('bad JX CRC')
+        ref=json.loads(z.read('tools/clean-install-identity-v1.json'))
+        old={r['path']:z.read(r['path']) for r in ref['files']}
+        protected={r['path']:z.read(r['path']) for r in ref['protected_files']}
+        assert tree(old)==CANON
+        assert all(H(protected[r['path']])==r['sha256'] for r in ref['protected_files'])
+    root=repo/'apps/public'
+    source={p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    assert all(source.get(n)==b for n,b in protected.items()), 'protected source changed'
+    assert not any(n.startswith(('storage/','tools/','var/')) or n in ('config.php','install.lock','php.ini','.user.ini','sokna-first-hop.php') for n in source)
+    assert 'resources/H297_MENU_PRODUCT_MODEL_V2.json' not in source, 'private historical resource not a release input'
+    managed={n:b for n,b in source.items() if n not in protected}
+    assert {n:b for n,b in old.items() if n.startswith('database/migrations/')}=={n:b for n,b in managed.items() if n.startswith('database/migrations/')}
+    rid='sokna-36o-first-hop-target-qa-not-install'
+    managed['VERSION.txt']=(V+'\n').encode()
+    name='src/Update/emergency-owner-v1.json';o=json.loads(managed[name]);o['release_version']=V;assert o['sha256']==H(managed['src/Update/EmergencyOwnerCandidate.php']);managed[name]=J(o)
+    name='resources/release-identity-v1.json';i=json.loads(managed[name]);i.update(version=V,release_set_id=rid,qualification={'tier':'QA_ONLY_NOT_INSTALL','claim_rule':'first-hop target inspection only'});i['baseline']['source_versions']=[ORIGIN];ex=set(i['source']['digest_excludes']);i['source'].update(canonical_tree_sha256=canon(managed,ex),canonical_file_count=len(set(managed)-ex),managed_file_count=len(managed),source_ref='exact current tracked source; fixture only');managed[name]=J(i)
+    name='resources/build-provenance.json';p=json.loads(managed[name]);p.update(version=V,release_set_id=rid,classification='QA_ONLY_NOT_INSTALL',qualification_only=True,installation_authorized=False,production_authorized=False,consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope='first-hop target inspection only');managed[name]=J(p)
+    assert managed['recovery.php']!=old['recovery.php']
+    assert managed['src/Recovery/StableRecoveryService.php']!=old['src/Recovery/StableRecoveryService.php']
+    from copy import deepcopy
+    manifest={'format':'sokna-component-package-v1','schema_version':1,'component':'public-edge','version':V,'target_managed_tree_sha256':tree(managed),'files':rows(managed),'contracts':{'local_public_contract':1,'public_managed_tree_policy':'sokna-public-runtime-excluded-v1'},'compatibility':{'host_handler_policy':'sokna-public-host-handler-v1','supported_baselines':[{'version':ORIGIN,'managed_tree_sha256':CANON,'product_htaccess_base64':base64.b64encode(old['.htaccess']).decode('ascii')}]},'qualification':'QA_ONLY_NOT_INSTALL','provenance':{'installation_authorized':False,'production_host_qualified':False}}
+    spec=importlib.util.spec_from_file_location('existing_browser_builder',repo/'release-ops/first-hop/build_browser_entry.py');builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
+    cases={}
+    def case(name, files, change=None):
+        m=deepcopy(manifest);m['files']=rows(files);m['target_managed_tree_sha256']=tree(files)
+        if change:change(m)
+        d=out/name;d.mkdir();z=d/'qa-target.zip';sha=pack(z,{'manifest.json':J(m)}|{'payload/'+n:b for n,b in files.items()});entry=d/'sokna-first-hop.php';builder.build(repo,origin,entry,z);cases[name]={'sha256':sha,'entry_sha256':H(entry.read_bytes()),'target_tree':m['target_managed_tree_sha256']}
+    case('valid',managed)
+    case('bad-baseline',managed,lambda m:m['compatibility']['supported_baselines'][0].update(managed_tree_sha256='0'*64))
+    case('no-host-policy',managed,lambda m:m['compatibility'].pop('host_handler_policy'))
+    case('bad-target-tree',managed,lambda m:m.update(target_managed_tree_sha256='0'*64))
+    case('bad-recovery',managed|{'recovery.php':b'<?php function broken('})
+    case('protected-path',managed|{'emergency.php':protected['emergency.php']})
+    case('bad-member',managed,lambda m:next(row for row in m['files'] if row['path']=='index.php').update(sha256='0'*64))
+    # Tamper the compiled package pin (not the operator-selected payload) to
+    # verify the web entry fails before any package scratch/stage is created.
+    d=out/'wrong-pin';d.mkdir();raw=(out/'valid/sokna-first-hop.php').read_bytes();pin=cases['valid']['sha256'].encode();assert raw.count(pin)==1;bad=raw.replace(pin,b'0'*64);(d/'sokna-first-hop.php').write_bytes(bad);cases['wrong-pin']={'entry_sha256':H(bad)}
+    # Deliberately package a symlink member. Builder permits valid ZIP transport;
+    # the runtime must reject special entries even if their bytes match manifest.
+    d=out/'special-member';d.mkdir();z=d/'qa-target.zip';data={'manifest.json':J(manifest)}|{'payload/'+n:b for n,b in managed.items()}
+    with zipfile.ZipFile(z,'w',compression=zipfile.ZIP_DEFLATED) as a:
+        for n,b in sorted(data.items()):
+            x=zipfile.ZipInfo(n,(2026,12,20,0,0,0));x.compress_type=zipfile.ZIP_DEFLATED;x.external_attr=(0o120777 if n=='payload/index.php' else 0o100644)<<16;a.writestr(x,b)
+    builder.build(repo,origin,d/'sokna-first-hop.php',z);cases['special-member']={'sha256':H(z.read_bytes()),'entry_sha256':H((d/'sokna-first-hop.php').read_bytes())}
+    (out/'expectations.json').write_bytes(J({'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'release_ready':False}))
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);a=p.parse_args();prepare(a.repo,a.origin,a.out)
