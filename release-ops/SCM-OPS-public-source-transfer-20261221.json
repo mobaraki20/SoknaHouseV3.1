@@ -63,6 +63,6 @@
     "apps/public/src/Update/RoutinePublicUpdateService.php": "e51d13c29ae9a28344d39595879fc1b4bac9a41e52ef29fa38f8e1a4e16b56cf",
     "apps/public/src/Update/emergency-owner-v1.json": "3dda9b173c3184714e3f467876987cbc5002436a83776c581b7d5c89fe65835f",
     "release-ops/tests/public_first_hop_origin_probe.php": "414a257485540c11a8b46a13928a8b124d11f3493c5dbd9331452975829180fd",
-    "release-ops/tests/test_public_first_hop_origin.py": "f9afa6137d7f647195c95a31fdf7f795370cf5f669d7f38f205638a7bad52b1e"
+    "release-ops/tests/test_public_first_hop_origin.py": "70fc84fad0de4bacde8c446bc4495f6298c98cf44508dcfefae1841391c872e6"
   }
 }

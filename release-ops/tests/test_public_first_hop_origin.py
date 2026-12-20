@@ -1,49 +1,58 @@
 import hashlib,json,pathlib,shutil,tempfile,subprocess,os,sys
-P=pathlib.Path(__file__).resolve().parent
-J=pathlib.Path(sys.argv[1]).resolve(); source=pathlib.Path(sys.argv[2]).resolve(); ref=J/'tools/clean-install-identity-v1.json'; ht=J/'.htaccess'; m=json.loads(ref.read_text()); sha=lambda b:hashlib.sha256(b).hexdigest(); tree=lambda d:sha(b''.join(k.encode()+b'\0'+v.encode()+b'\n' for k,v in sorted(d.items())))
-expected={x['path']:x['sha256'] for x in m['files']}; base=tree(expected); assert base==m['managed_tree_sha256']
-state={'format':'sokna-public-routine-update-state-v2','schema_version':2,'managed_tree_policy':m['managed_tree_policy'],'active_version':m['version'],'active_product_tree_sha256':base,'active_managed_tree_sha256':base,'staged':None,'pending_verification':None,'activation_journal':None,'db_forward_fence':None,'history':[]}
-suffix=b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
-def snap(root):
- return {str(p.relative_to(root)):(('link',os.readlink(p)) if p.is_symlink() else ('file',sha(p.read_bytes()),p.stat().st_nlink) if p.is_file() else ('dir',)) for p in root.rglob('*')}
-def test(name,mutate=None,ok=False,raw=None):
- with tempfile.TemporaryDirectory() as d:
-  d=pathlib.Path(d); r=d/'public'; s=d/'private'; shutil.copytree(J,r); (s/'routine-update-v2').mkdir(parents=True); st=dict(state); (r/'config.php').write_text('<?php return [];'); (r/'install.lock').write_text(json.dumps({'format':'sokna-public-install-lock-v1','public_instance_id':'public-synthetic-test'})); e=s/'routine-update-v2/state.json'; e.write_text(json.dumps(st)); a=ref
-  if mutate:
-   new=mutate(r,s,st,e,d)
-   if new is not None:a=new
-  before=snap(d)
-  p=subprocess.run(['php',str(P/'public_first_hop_origin_probe.php'),str(source),str(r),str(s),str(a),str(ht)],capture_output=True,text=True)
-  assert before==snap(d),name+' unexpectedly wrote to fixture'
-  try: x=json.loads(p.stdout)
-  except Exception:raise AssertionError((name,p.returncode,p.stdout,p.stderr))
-  assert (p.returncode==0)==ok,(name,p.returncode,x,p.stderr)
-  if ok:
-   assert x['origin_qualified'] and x['mutation_authorized'] is False and x['managed_count']==261 and x['protected_count']==6
-   if raw is not None:assert x['ledger_matches_raw']==raw,(name,x)
-  else:assert x['error']=='first_hop_origin_unqualified',(name,x)
-  print('PASS',name,json.dumps(x,ensure_ascii=False));return x
 
-def append(r,s,st,e,d): (r/'.htaccess').write_bytes(ht.read_bytes()+suffix)
-def rawpin(r,s,st,e,d):
- append(r,s,st,e,d); v=tree(expected|{'.htaccess':sha((r/'.htaccess').read_bytes())}); st.update(active_product_tree_sha256=v,active_managed_tree_sha256=v); e.write_text(json.dumps(st))
-def statechange(**kw):
- def f(r,s,st,e,d): st.update(kw);e.write_text(json.dumps(st))
- return f
 
-def manifest(r,s,st,e,d):p=d/'false.json';p.write_bytes(ref.read_bytes()+b' ');return p
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("Usage: python test_public_first_hop_origin.py <exact unpacked JX> <Public source>")
+    P=pathlib.Path(__file__).resolve().parent
+    J=pathlib.Path(sys.argv[1]).resolve(); source=pathlib.Path(sys.argv[2]).resolve(); ref=J/'tools/clean-install-identity-v1.json'; ht=J/'.htaccess'; m=json.loads(ref.read_text()); sha=lambda b:hashlib.sha256(b).hexdigest(); tree=lambda d:sha(b''.join(k.encode()+b'\0'+v.encode()+b'\n' for k,v in sorted(d.items())))
+    expected={x['path']:x['sha256'] for x in m['files']}; base=tree(expected); assert base==m['managed_tree_sha256']
+    state={'format':'sokna-public-routine-update-state-v2','schema_version':2,'managed_tree_policy':m['managed_tree_policy'],'active_version':m['version'],'active_product_tree_sha256':base,'active_managed_tree_sha256':base,'staged':None,'pending_verification':None,'activation_journal':None,'db_forward_fence':None,'history':[]}
+    suffix=b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
+    def snap(root):
+     return {str(p.relative_to(root)):(('link',os.readlink(p)) if p.is_symlink() else ('file',sha(p.read_bytes()),p.stat().st_nlink) if p.is_file() else ('dir',)) for p in root.rglob('*')}
+    def test(name,mutate=None,ok=False,raw=None):
+     with tempfile.TemporaryDirectory() as d:
+      d=pathlib.Path(d); r=d/'public'; s=d/'private'; shutil.copytree(J,r); (s/'routine-update-v2').mkdir(parents=True); st=dict(state); (r/'config.php').write_text('<?php return [];'); (r/'install.lock').write_text(json.dumps({'format':'sokna-public-install-lock-v1','public_instance_id':'public-synthetic-test'})); e=s/'routine-update-v2/state.json'; e.write_text(json.dumps(st)); a=ref
+      if mutate:
+       new=mutate(r,s,st,e,d)
+       if new is not None:a=new
+      before=snap(d)
+      p=subprocess.run(['php',str(P/'public_first_hop_origin_probe.php'),str(source),str(r),str(s),str(a),str(ht)],capture_output=True,text=True)
+      assert before==snap(d),name+' unexpectedly wrote to fixture'
+      try: x=json.loads(p.stdout)
+      except Exception:raise AssertionError((name,p.returncode,p.stdout,p.stderr))
+      assert (p.returncode==0)==ok,(name,p.returncode,x,p.stderr)
+      if ok:
+       assert x['origin_qualified'] and x['mutation_authorized'] is False and x['managed_count']==261 and x['protected_count']==6
+       if raw is not None:assert x['ledger_matches_raw']==raw,(name,x)
+      else:assert x['error']=='first_hop_origin_unqualified',(name,x)
+      print('PASS',name,json.dumps(x,ensure_ascii=False));return x
 
-def link(r,s,st,e,d): p=r/'VERSION.txt';q=d/'version';p.rename(q);p.symlink_to(q)
-def hardlink(r,s,st,e,d):os.link(r/'VERSION.txt',d/'alias')
-def dirlink(r,s,st,e,d): (r/'alias').symlink_to(r/'assets',target_is_directory=True)
-test('exact JX',ok=True,raw=True)
-test('allowlisted handler, canonical ledger',append,True,False)
-test('allowlisted handler, raw ledger',rawpin,True,True)
-test('unknown handler',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+b'\nRewriteEngine On\n') and None)
-test('managed mutation',lambda r,*_: (r/'index.php').write_text('invalid') and None)
-test('protected mutation',lambda r,*_: (r/'emergency.php').write_text('invalid') and None)
-test('unknown managed file',lambda r,*_: (r/'extra.php').write_text('invalid') and None)
-test('unknown protected file',lambda r,*_: (r/'src/Emergency/extra.php').write_text('invalid') and None)
-test('symlink file',link);test('hard link',hardlink);test('directory alias',dirlink)
-test('manifest modified',manifest);test('wrong ledger',statechange(active_product_tree_sha256='0'*64));test('wrong recovery ledger',statechange(active_managed_tree_sha256='0'*64));test('pending transaction',statechange(pending_verification={'transaction_id':'synthetic'}));test('db fence',statechange(db_forward_fence={'transaction_id':'synthetic'}));test('missing state',lambda r,s,st,e,d:e.unlink());test('maintenance marker',lambda r,s,st,e,d:(e.parent/'activation.lock').touch());test('unrecorded ini drift',lambda r,*_:(r/'.user.ini').write_text('memory_limit=128M') and None)
-print('PASS 19/19 origin-only cases; fixtures unchanged; no activation, no database or network')
+    def append(r,s,st,e,d): (r/'.htaccess').write_bytes(ht.read_bytes()+suffix)
+    def rawpin(r,s,st,e,d):
+     append(r,s,st,e,d); v=tree(expected|{'.htaccess':sha((r/'.htaccess').read_bytes())}); st.update(active_product_tree_sha256=v,active_managed_tree_sha256=v); e.write_text(json.dumps(st))
+    def statechange(**kw):
+     def f(r,s,st,e,d): st.update(kw);e.write_text(json.dumps(st))
+     return f
+
+    def manifest(r,s,st,e,d):p=d/'false.json';p.write_bytes(ref.read_bytes()+b' ');return p
+
+    def link(r,s,st,e,d): p=r/'VERSION.txt';q=d/'version';p.rename(q);p.symlink_to(q)
+    def hardlink(r,s,st,e,d):os.link(r/'VERSION.txt',d/'alias')
+    def dirlink(r,s,st,e,d): (r/'alias').symlink_to(r/'assets',target_is_directory=True)
+    test('exact JX',ok=True,raw=True)
+    test('allowlisted handler, canonical ledger',append,True,False)
+    test('allowlisted handler, raw ledger',rawpin,True,True)
+    test('unknown handler',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+b'\nRewriteEngine On\n') and None)
+    test('managed mutation',lambda r,*_: (r/'index.php').write_text('invalid') and None)
+    test('protected mutation',lambda r,*_: (r/'emergency.php').write_text('invalid') and None)
+    test('unknown managed file',lambda r,*_: (r/'extra.php').write_text('invalid') and None)
+    test('unknown protected file',lambda r,*_: (r/'src/Emergency/extra.php').write_text('invalid') and None)
+    test('symlink file',link);test('hard link',hardlink);test('directory alias',dirlink)
+    test('manifest modified',manifest);test('wrong ledger',statechange(active_product_tree_sha256='0'*64));test('wrong recovery ledger',statechange(active_managed_tree_sha256='0'*64));test('pending transaction',statechange(pending_verification={'transaction_id':'synthetic'}));test('db fence',statechange(db_forward_fence={'transaction_id':'synthetic'}));test('missing state',lambda r,s,st,e,d:e.unlink());test('maintenance marker',lambda r,s,st,e,d:(e.parent/'activation.lock').touch());test('unrecorded ini drift',lambda r,*_:(r/'.user.ini').write_text('memory_limit=128M') and None)
+    print('PASS 19/19 origin-only cases; fixtures unchanged; no activation, no database or network')
+
+
+if __name__ == "__main__":
+    main()
