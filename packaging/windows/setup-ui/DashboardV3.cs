@@ -316,12 +316,17 @@ internal sealed class WindowsServicesDashboardV3 : Form
             catch(Exception e){ShowError(e.Message);} finally{SetBusy(false);}
             return;
         }
-        var code = pairingCode.Text.Trim(); if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^ws1_[a-f0-9]{24}_[a-f0-9]{48}$")) { ShowError("کد اتصال معتبر نیست."); return; }
-        if (!Uri.TryCreate(localUrl.Text.Trim(), UriKind.Absolute, out var uri) || !uri.IsLoopback || (uri.Scheme != "http" && uri.Scheme != "https")) { ShowError("آدرس Local Web باید یک origin محلی معتبر باشد."); return; }
+        var code = pairingCode.Text.Trim();
+        if (code.Length == 0)
+        {
+            if (MessageBox.Show(this, "ادامه اتصال ناتمام ثبت‌شده روی همین دستگاه؟ اگر اتصال ناتمامی وجود نداشته باشد، عملیات بدون تغییر متوقف می‌شود.", "ادامه اتصال", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        }
+        else if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^ws1_[a-f0-9]{24}_[a-f0-9]{48}$")) { ShowError("کد اتصال معتبر نیست."); return; }
+        if (code.Length != 0 && (!Uri.TryCreate(localUrl.Text.Trim(), UriKind.Absolute, out var uri) || !uri.IsLoopback || (uri.Scheme != "http" && uri.Scheme != "https"))) { ShowError("آدرس Local Web باید یک origin محلی معتبر باشد."); return; }
         var tmp = Path.Combine(Path.GetTempPath(), "sokna-pair-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new { format = "sokna-windows-services-pair-plan-v1", schema_version = 1, install_root = installRoot, data_root = dataRoot, pairing_base_url = localUrl.Text.Trim(), pairing_code = code, start_when_paired = startRuntime.Checked }, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new { format = "sokna-windows-services-pair-plan-v1", schema_version = 1, install_root = installRoot, data_root = dataRoot, pairing_base_url = code.Length == 0 ? "" : localUrl.Text.Trim(), pairing_code = code, start_when_paired = startRuntime.Checked }, new JsonSerializerOptions { WriteIndented = true }));
             SetBusy(true, "در حال اتصال به Local Web…"); var ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"); var script = Path.Combine(shellRoot, "pair-windows-services.ps1");
             var exit = await RunElevatedAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Q(script)} -PlanFile {Q(tmp)}"); if (exit != 0) throw new InvalidOperationException($"اتصال با کد {exit} متوقف شد."); pairingCode.Clear(); await RefreshAsync();
         }

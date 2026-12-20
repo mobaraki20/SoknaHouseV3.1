@@ -4,7 +4,7 @@ $source=Join-Path $PSScriptRoot '../scripts/pair-windows-services.ps1'
 $tokens=$null;$errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $source).Path,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw ($errors|Out-String)}
-$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity')
+$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
 $helperText=@{}
 foreach($helperName in $helperNames){
     $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $helperName},$true)
@@ -69,5 +69,41 @@ try{
     $savepos=$body.IndexOf('Save-PairingState $state')
     Need ($gpos-ge0 -and $gpos-lt$a -and $ipos-gt$a -and $ipos-lt$b -and $ipos-lt$savepos) 'gate_and_identity_before_exchange'
     Need ($main.Finally.Extent.Text.Contains('Exit-PairingGate $gate')) 'gate_release_in_finally'
-    [ordered]@{status='PASS_NATIVE_PS_STATE_ADMISSION_AND_PROCESS_GATE_ONLY';checks=$checks;native_scm_tested=$false;resume_tested=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Compress
+    $resumeDir=Join-Path $root 'protected'
+    $journalPath=Join-Path $resumeDir 'checkpoint.dpapi'
+    $ticket='ws1_'+('a'*24)+'_'+('b'*48)
+    $id='wsp-'+('a'*24)
+    $proofFile=Join-Path $root 'credential.fixture'
+    [IO.File]::WriteAllText($proofFile,'synthetic credential')
+    $proofPaths=[ordered]@{fixture=$proofFile}
+    $record=[ordered]@{format='sokna-pairing-resume-v1';pairing_id=$id;code=$ticket;origin='http://127.0.0.1:18080/';install_root=$install;data_root=$data;start_runtime=$true;runtime_startup=@{Start=3;Delayed=0};hashes=(Get-PairingCredentialProof $proofPaths)}
+    Save-PairingCheckpoint $journalPath $record
+    $saved=Read-PairingCheckpoint $journalPath
+    Need ($saved.code-ceq$ticket -and $saved.pairing_id-ceq$id -and -not([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($journalPath))).Contains($ticket)) 'dpapi_checkpoint_roundtrip'
+    $v=Base-State;$v['pairing_phase']='confirm_pending';$v['pending_pairing_id']=$id;Write-State $v
+    $pending=Read-PairingAdmission $path $install $data -AllowCheckpoint
+    Assert-PairingCheckpointIdentity $saved $pending $install $data '' ''
+    Assert-PairingCredentialProof $saved $proofPaths
+    Need $true 'same_ticket_checkpoint_admitted'
+    function Expect-Refusal([scriptblock]$action,[string]$expected,[string]$name){
+        $got='';try{&$action|Out-Null}catch{$got=$_.Exception.Message}
+        Need ($got-eq$expected) $name
+    }
+    Expect-Refusal {Assert-PairingCheckpointIdentity $saved $pending $install $data ('ws1_'+('c'*24)+'_'+('d'*48)) ''} 'PAIRING_CHECKPOINT_TICKET_MISMATCH' 'different_ticket_refused'
+    Expect-Refusal {Assert-PairingCheckpointIdentity $saved $pending $install $data '' 'http://127.0.0.1:18081/'} 'PAIRING_CHECKPOINT_ORIGIN_MISMATCH' 'different_origin_refused'
+    Expect-Refusal {Assert-PairingCheckpointIdentity $saved $pending (Join-Path $root 'elsewhere') $data '' ''} 'PAIRING_CHECKPOINT_ROOT_MISMATCH' 'different_root_refused'
+    [IO.File]::WriteAllText($proofFile,'tampered')
+    Expect-Refusal {Assert-PairingCredentialProof $saved $proofPaths} 'PAIRING_CREDENTIAL_PROOF_MISMATCH' 'credential_tamper_refused'
+    $raw=[IO.File]::ReadAllBytes($journalPath);$raw[($raw.Length-1)]=$raw[($raw.Length-1)]-bxor1;[IO.File]::WriteAllBytes($journalPath,$raw)
+    Expect-Refusal {Read-PairingCheckpoint $journalPath} 'PAIRING_CHECKPOINT_INVALID' 'checkpoint_tamper_refused'
+    # Actual source order: the resume branch contains neither exchange nor provision.
+    $resumePos=$body.IndexOf('if($resume){')
+    $elsePos=$body.IndexOf('}else{',$resumePos)
+    $resumeBody=$body.Substring($resumePos,$elsePos-$resumePos)
+    Need ($resumePos-ge0 -and $elsePos-gt$resumePos -and -not$resumeBody.Contains("Post-Pairing") -and -not$resumeBody.Contains('--provision-file') -and $resumeBody.Contains('Assert-PairingCredentialProof')) 'resume_never_exchanges_or_provisions'
+    $confirmPos=$body.IndexOf('Confirm-Pairing $endpoint $code $pairingId')
+    $probePos=$body.IndexOf('Assert-PairingPrintProbe $baseUri $printProofToken')
+    $startPos=$body.IndexOf('Set-DelayedAuto $PrintService')
+    Need ($confirmPos-ge0-and$probePos-gt$confirmPos-and$startPos-gt$probePos) 'confirmed_and_live_probe_before_start'
+    [ordered]@{status='PASS_NATIVE_PS_CHECKPOINT_ADMISSION_AND_DPAPI_ONLY';checks=$checks;native_scm_tested=$false;resume_tested=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Compress
 }finally{Remove-Item -LiteralPath $root -Recurse -Force}

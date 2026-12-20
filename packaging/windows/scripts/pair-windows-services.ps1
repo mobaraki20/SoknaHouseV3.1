@@ -106,8 +106,8 @@ function Restore-Bytes([string]$path,$bytes){
 function Post-Pairing([Uri]$endpoint,[string]$action,[string]$code){
     $body=@{action=$action;pairing_code=$code}|ConvertTo-Json -Compress
     $headers=@{'X-Sokna-Windows-Services-Pairing'='1'}
-    try{return Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 12}
-    catch{throw "Local Web pairing request failed ($action): $($_.Exception.Message)"}
+    try{return Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType 'application/json' -Body $body -MaximumRedirection 0 -TimeoutSec 12}
+    catch{throw "Local Web pairing request failed ($action)."} 
 }
 # Confirm is idempotent on Local Web. A missing response does not imply
 # that the server left the old Print Agent token in force.
@@ -136,7 +136,7 @@ function Restore-Startup([string]$name,$snapshot){
 # Reconcile persisted local state before the irreversible server exchange.
 # A prior in-flight pairing needs the original durable recovery path, not a new
 # ticket. Refusal here preserves the original state, tokens and SCM policy.
-function Read-PairingAdmission([string]$path,[string]$install,[string]$data){
+function Read-PairingAdmission([string]$path,[string]$install,[string]$data,[switch]$AllowCheckpoint){
     $state=[ordered]@{}
     if(-not(Test-Path -LiteralPath $path)){return ,$state}
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_STATE_INVALID'}
@@ -156,6 +156,7 @@ function Read-PairingAdmission([string]$path,[string]$install,[string]$data){
     $phase=[string]$state['pairing_phase']
     $pending=[string]$state['pending_pairing_id']
     if($pending -or $phase -in @('credentials_pending','confirm_pending','confirm_unknown','confirmed_start_pending')){
+        if($AllowCheckpoint-and$state['paired']-eq$false-and$pending-match'^wsp-[a-f0-9]{24}$'-and$phase-in@('credentials_pending','confirm_pending','confirm_unknown','confirmed_start_pending')){return ,$state}
         throw 'PAIRING_RECOVERY_REQUIRED_BEFORE_EXCHANGE'
     }
     if($phase -notin @('','confirmed') -or ($phase -eq 'confirmed' -and -not $state['paired'])){throw 'PAIRING_STATE_INVALID'}
@@ -192,6 +193,132 @@ function Initialize-PairingIdentity($state,[string]$install,[string]$data){
     $state['package_owner']='windows-services-packaging'
     $state['install_root']=$install
     $state['data_root']=$data
+}
+
+# Same-machine protected checkpoint for the boundary AFTER provisioning.
+# Earlier legacy/pending operations without this proof still fail closed.
+function Assert-PairingLocalPath([string]$path){
+    $full=[IO.Path]::GetFullPath($path)
+    if($full-notmatch'^[A-Za-z]:\\'){throw 'PAIRING_LOCAL_PATH_REQUIRED'}
+    $p=$full
+    while($p){
+        if(Test-Path -LiteralPath $p){
+            $attr=[IO.File]::GetAttributes($p)
+            if(($attr-band[IO.FileAttributes]::ReparsePoint)-or($attr-band[IO.FileAttributes]::Device)){throw 'PAIRING_REPARSE_REFUSED'}
+        }
+        $parent=[IO.Path]::GetDirectoryName($p)
+        if($parent-eq$p){break};$p=$parent
+    }
+}
+function Assert-PairingPrivateAcl([string]$path,[bool]$directory){
+    Assert-PairingLocalPath $path
+    $acl=Get-Acl -LiteralPath $path -ErrorAction Stop
+    if($directory-and-not$acl.AreAccessRulesProtected){throw 'PAIRING_PRIVATE_ACL_REQUIRED'}
+    $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if($owner-notin@('S-1-5-18','S-1-5-32-544')){throw 'PAIRING_PRIVATE_OWNER_REQUIRED'}
+    foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+        if($rule.AccessControlType-eq[Security.AccessControl.AccessControlType]::Allow-and$rule.IdentityReference.Value-notin@('S-1-5-18','S-1-5-32-544')){throw 'PAIRING_PRIVATE_ACL_UNTRUSTED'}
+    }
+}
+function Open-PairingPrivateDirectory([string]$path){
+    Assert-PairingLocalPath $path
+    if(-not(Test-Path -LiteralPath $path)){
+        $acl=[Security.AccessControl.DirectorySecurity]::new()
+        $acl.SetAccessRuleProtection($true,$false)
+        $acl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
+        foreach($sid in @('S-1-5-18','S-1-5-32-544')){
+            $rule=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),[Security.AccessControl.FileSystemRights]::FullControl,([Security.AccessControl.InheritanceFlags]::ContainerInherit-bor[Security.AccessControl.InheritanceFlags]::ObjectInherit),[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+            $acl.AddAccessRule($rule)
+        }
+        [void][IO.Directory]::CreateDirectory($path,$acl)
+    }
+    if(-not(Test-Path -LiteralPath $path -PathType Container)){throw 'PAIRING_PRIVATE_DIRECTORY_REQUIRED'}
+    Assert-PairingPrivateAcl $path $true
+}
+function Pairing-Digest([string]$path){
+    Assert-PairingLocalPath $path
+    if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_CREDENTIAL_FILE_MISSING'}
+    return (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+}
+function Save-PairingCheckpoint([string]$path,$record){
+    Add-Type -AssemblyName System.Security
+    $dir=[IO.Path]::GetDirectoryName($path)
+    Open-PairingPrivateDirectory $dir
+    if(Test-Path -LiteralPath $path){throw 'PAIRING_CHECKPOINT_ALREADY_EXISTS'}
+    $plain=[Text.Encoding]::UTF8.GetBytes(($record|ConvertTo-Json -Depth 10 -Compress))
+    $entropy=[Text.Encoding]::UTF8.GetBytes('Sokna.WindowsServices.Pairing.Resume.v1')
+    $tmp=Join-Path $dir ([guid]::NewGuid().ToString('N')+'.tmp')
+    try{
+        $encrypted=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        $fs=[IO.FileStream]::new($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough)
+        try{$fs.Write($encrypted,0,$encrypted.Length);$fs.Flush($true)}finally{$fs.Dispose()}
+        # The file owner may default to the elevated user. Set it before publication.
+        $acl=Get-Acl -LiteralPath $tmp
+        $acl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
+        Set-Acl -LiteralPath $tmp -AclObject $acl -ErrorAction Stop
+        Assert-PairingPrivateAcl $tmp $false
+        [IO.File]::Move($tmp,$path)
+    }finally{
+        [Array]::Clear($plain,0,$plain.Length)
+        if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}
+    }
+}
+function Read-PairingCheckpoint([string]$path){
+    Add-Type -AssemblyName System.Security
+    Open-PairingPrivateDirectory ([IO.Path]::GetDirectoryName($path))
+    Assert-PairingPrivateAcl $path $false
+    if((Get-Item -LiteralPath $path).Length-gt65536){throw 'PAIRING_CHECKPOINT_INVALID'}
+    $plain=$null
+    try{
+        $entropy=[Text.Encoding]::UTF8.GetBytes('Sokna.WindowsServices.Pairing.Resume.v1')
+        $plain=[Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($path),$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        return ([Text.Encoding]::UTF8.GetString($plain)|ConvertFrom-Json -ErrorAction Stop)
+    }catch{throw 'PAIRING_CHECKPOINT_INVALID'}finally{if($null-ne$plain){[Array]::Clear($plain,0,$plain.Length)}}
+}
+function Assert-PairingCheckpointIdentity($j,$state,[string]$install,[string]$data,[string]$inputCode,[string]$inputOrigin){
+    if([string]$j.format-cne'sokna-pairing-resume-v1'-or[string]$j.code-notmatch'^ws1_[a-f0-9]{24}_[a-f0-9]{48}$'){throw 'PAIRING_CHECKPOINT_INVALID'}
+    $id='wsp-'+([string]$j.code).Substring(4,24)
+    if([string]$j.pairing_id-cne$id){throw 'PAIRING_CHECKPOINT_IDENTITY_MISMATCH'}
+    if(-not([string]$j.install_root).Equals($install,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$j.data_root).Equals($data,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_CHECKPOINT_ROOT_MISMATCH'}
+    if($inputCode-and$inputCode-cne[string]$j.code){throw 'PAIRING_CHECKPOINT_TICKET_MISMATCH'}
+    if(-not(Is-LoopbackOrigin ([string]$j.origin))){throw 'PAIRING_CHECKPOINT_ORIGIN_INVALID'}
+    if($inputOrigin-and([Uri]$inputOrigin).GetLeftPart([UriPartial]::Authority)-cne([Uri][string]$j.origin).GetLeftPart([UriPartial]::Authority)){throw 'PAIRING_CHECKPOINT_ORIGIN_MISMATCH'}
+    if($j.start_runtime-isnot[bool]-or[int]$j.runtime_startup.Start-notin@(2,3,4)-or[int]$j.runtime_startup.Delayed-notin@(0,1)){throw 'PAIRING_CHECKPOINT_STARTUP_INVALID'}
+    $pending=([string]$state['pending_pairing_id']-ceq$id-and$state['paired']-eq$false-and[string]$state['pairing_phase']-in@('credentials_pending','confirm_pending','confirm_unknown','confirmed_start_pending'))
+    $completed=([string]$state['last_pairing_id']-ceq$id-and$state['paired']-eq$true-and[string]$state['pairing_phase']-eq'confirmed')
+    if(-not($pending-or$completed)){throw 'PAIRING_CHECKPOINT_STATE_MISMATCH'}
+}
+function Read-ProvisionedPrintToken([string]$path){
+    Add-Type -AssemblyName System.Security
+    Assert-PairingLocalPath $path
+    $plain=$null
+    try{
+        $entropy=[Text.Encoding]::UTF8.GetBytes('Sokna.PrintAgent.v6.DPAPI')
+        $plain=[Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($path),$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        $token=[Text.Encoding]::UTF8.GetString($plain)
+        if($token.Length-lt32-or$token.Length-gt512){throw 'bad token'}
+        return $token
+    }catch{throw 'PAIRING_PRINT_DPAPI_READBACK_FAILED'}finally{if($null-ne$plain){[Array]::Clear($plain,0,$plain.Length)}}
+}
+function Get-PairingCredentialProof($paths){
+    $proof=[ordered]@{}
+    foreach($k in $paths.Keys){$proof[$k]=Pairing-Digest ([string]$paths[$k])}
+    return ,$proof
+}
+function Assert-PairingCredentialProof($record,$paths){
+    $current=Get-PairingCredentialProof $paths
+    if($null-eq$record.hashes-or@($record.hashes.PSObject.Properties).Count-ne$current.Count){throw 'PAIRING_CREDENTIAL_PROOF_INVALID'}
+    foreach($k in $current.Keys){
+        if([string]$record.hashes.$k-cne[string]$current[$k]){throw 'PAIRING_CREDENTIAL_PROOF_MISMATCH'}
+    }
+}
+function Assert-PairingPrintProbe([Uri]$origin,[string]$token){
+    # Existing read-only authenticated probe: no claim, heartbeat, or print.
+    $endpoint=New-Object Uri($origin,'print-agent/v4/api.php?action=probe')
+    try{
+        $r=Invoke-RestMethod -Method Post -Uri $endpoint -Headers @{Authorization=('Bearer '+$token)} -ContentType 'application/json' -Body '{"action":"probe","agent_version":"6.2.13"}' -MaximumRedirection 0 -TimeoutSec 12
+        if($r.success-isnot[bool]-or-not$r.success-or@($r.capabilities)-notcontains'durable_claim'){throw 'unverified'}
+    }catch{throw 'PAIRING_PRINT_PROBE_NOT_VERIFIED'}
 }
 
 function Save-PairingState($state){
@@ -234,8 +361,8 @@ $DataRoot=Full ([string]$plan.data_root) 'DataRoot'
 $baseUrl=([string]$plan.pairing_base_url).Trim()
 $code=([string]$plan.pairing_code).Trim()
 $startWhenPaired=[bool]$plan.start_when_paired
-if(-not(Is-LoopbackOrigin $baseUrl)){throw 'Local Web address must be a loopback origin.'}
-if($code-notmatch'^ws1_[a-f0-9]{24}_[a-f0-9]{48}$'){throw 'Windows Services pairing code is invalid.'}
+if($baseUrl-and-not(Is-LoopbackOrigin $baseUrl)){throw 'Local Web address must be a loopback origin.'}
+if($code-and$code-notmatch'^ws1_[a-f0-9]{24}_[a-f0-9]{48}$'){throw 'Windows Services pairing code is invalid.'}
 
 $runtimeRoot=Join-Path $InstallRoot 'Runtime'
 $printRoot=Join-Path $InstallRoot 'PrintAgent'
@@ -253,8 +380,15 @@ $localToken=Join-Path $runtimeDir 'local-token.private'
 $printDataRoot=Join-Path $DataRoot 'print-worker'
 $transientRoot=Join-Path $DataRoot 'setup\transient-pairing'
 $statePath=Join-Path $DataRoot 'setup\windows-services-state.json'
-$baseUri=[Uri]$baseUrl
-$endpoint=New-Object Uri($baseUri,'internal/windows-services/v1/pairing.php')
+$checkpointDir=Join-Path $DataRoot 'setup\pairing-resume-v1'
+$checkpointPath=Join-Path $checkpointDir 'checkpoint.dpapi'
+$printSecret=Join-Path $printDataRoot 'secret.dat'
+$printConfig=Join-Path $printDataRoot 'config.json'
+$proofPaths=[ordered]@{runtime_config=$runtimeConfig;runtime_token=$runtimeToken;local_token=$localToken;print_config=$printConfig;print_secret=$printSecret;runtime_exe=$runtimeExe;print_exe=$printExe}
+$baseUri=$null
+$endpoint=$null
+$checkpointSaved=$false
+$printProofToken=$null
 $exchanged=$false
 $quiescing=$false
 $credentialsChanged=$false
@@ -266,9 +400,37 @@ $private=''
 $gate=$null
 try{
     $gate=Enter-PairingGate
-    $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot
+    Assert-PairingLocalPath $InstallRoot
+    Assert-PairingLocalPath $DataRoot
+    $resume=Test-Path -LiteralPath $checkpointPath
+    $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot -AllowCheckpoint:$resume
     Initialize-PairingIdentity $state $InstallRoot $DataRoot
-    New-Item -ItemType Directory -Path $runtimeDir,$transientRoot,(Split-Path -Parent $statePath) -Force|Out-Null
+    if($resume){
+        $journal=Read-PairingCheckpoint $checkpointPath
+        Assert-PairingCheckpointIdentity $journal $state $InstallRoot $DataRoot $code $baseUrl
+        $code=[string]$journal.code
+        $baseUrl=[string]$journal.origin
+        $pairingId=[string]$journal.pairing_id
+        $startWhenPaired=[bool]$journal.start_runtime
+        $runtimeStartup=$journal.runtime_startup
+        $checkpointSaved=$true
+        $credentialsChanged=$true
+        # The same ticket may have committed; never cancel or replay Exchange.
+        $confirmAttempted=$true
+        Set-Service -Name $RuntimeService -StartupType Disabled -ErrorAction Stop
+        Set-Service -Name $PrintService -StartupType Disabled -ErrorAction Stop
+        Stop-ServiceSafe $RuntimeService
+        Stop-ServiceSafe $PrintService
+        Assert-PairingCredentialProof $journal $proofPaths
+        $printProofToken=Read-ProvisionedPrintToken $printSecret
+        $baseUri=[Uri]$baseUrl
+        $endpoint=New-Object Uri($baseUri,'internal/windows-services/v1/pairing.php')
+    }else{
+    if(-not$code-or-not(Is-LoopbackOrigin $baseUrl)){throw 'PAIRING_NEW_CODE_REQUIRED'}
+    $baseUri=[Uri]$baseUrl
+    $endpoint=New-Object Uri($baseUri,'internal/windows-services/v1/pairing.php')
+    New-Item -ItemType Directory -Path $runtimeDir,(Split-Path -Parent $statePath) -Force|Out-Null
+    Open-PairingPrivateDirectory $checkpointDir
     $backupState=Read-BytesOrNull $statePath
     $runtimeServiceProbe=Get-Service -Name $RuntimeService -ErrorAction Stop
     try{$runtimeWasRunning=$runtimeServiceProbe.Status-eq'Running'}finally{$runtimeServiceProbe.Dispose()}
@@ -324,12 +486,23 @@ try{
     }
     $cfg|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $runtimeConfig -Encoding UTF8
 
-    $private=Join-Path $transientRoot ('sokna-print-pair-'+[guid]::NewGuid().ToString('N')+'.json')
+    $private=Join-Path $checkpointDir ('sokna-print-pair-'+[guid]::NewGuid().ToString('N')+'.json')
     $printPair=[ordered]@{server_base_url=[string]$bundle.local_base_url;token=[string]$bundle.print_agent_token;agent_name=$env:COMPUTERNAME;local_bridge_allowed_origin=[string]$bundle.local_bridge_allowed_origin}|ConvertTo-Json -Compress
     Write-PrivateJson $private $printPair
     & $printExe --provision-file $private|Out-Null
     if($LASTEXITCODE-ne0){throw 'Print Agent pairing failed.'}
+    Remove-Item -LiteralPath $private -Force -ErrorAction Stop
+    $private=''
+    $printProofToken=Read-ProvisionedPrintToken $printSecret
+    if($printProofToken-cne[string]$bundle.print_agent_token){throw 'PAIRING_PRINT_DPAPI_TOKEN_MISMATCH'}
+    if([IO.File]::ReadAllText($runtimeToken)-cne[string]$bundle.runtime_token-or[IO.File]::ReadAllText($localToken)-cne[string]$bundle.local_token){throw 'PAIRING_RUNTIME_TOKEN_READBACK_MISMATCH'}
+    $journal=[ordered]@{format='sokna-pairing-resume-v1';pairing_id=$pairingId;code=$code;origin=$baseUrl;install_root=$InstallRoot;data_root=$DataRoot;start_runtime=$startWhenPaired;runtime_startup=$runtimeStartup;hashes=(Get-PairingCredentialProof $proofPaths)}
+    Save-PairingCheckpoint $checkpointPath $journal
+    $checkpointSaved=$true
+    } # new pairing only; a resumed ticket never calls Exchange/provisioning
 
+    $state['paired']=$false
+    $state['pending_pairing_id']=$pairingId
     $state['pairing_phase']='confirm_pending'
     Save-PairingState $state
     $confirmAttempted=$true
@@ -337,6 +510,8 @@ try{
     $confirmed=$true
     $state['pairing_phase']='confirmed_start_pending'
     Save-PairingState $state
+    Assert-PairingCredentialProof (Read-PairingCheckpoint $checkpointPath) $proofPaths
+    Assert-PairingPrintProbe $baseUri $printProofToken
 
     $packageVersion=''
     $manifestPath=Join-Path $InstallRoot 'payload-manifest.json'
@@ -355,7 +530,7 @@ try{
     $state['print_data_root']=$printDataRoot
     $state['paired']=$false
     $state['paired_at_utc']=[DateTime]::UtcNow.ToString('o')
-    $state['local_base_url']=[string]$bundle.local_base_url
+    $state['local_base_url']=$baseUrl
     $state['runtime_service']=$RuntimeService
     $state['print_service']=$PrintService
     $state['pairing_lifecycle']='independent-v1'
@@ -371,7 +546,9 @@ try{
     $state['paired']=$true
     $state['pairing_phase']='confirmed'
     $state.Remove('pending_pairing_id')
+    $state['last_pairing_id']=$pairingId
     Save-PairingState $state
+    Remove-Item -LiteralPath $checkpointPath -Force -ErrorAction Stop
 
     [ordered]@{success=$true;mode='pair';paired=$true;pairing_lifecycle='independent-v1';service_reinstall=$false;payload_replacement=$false;runtime_started=$startWhenPaired;print_agent_started=$true}|ConvertTo-Json -Compress
 }
@@ -391,7 +568,7 @@ catch{
             try{Save-PairingState $state}catch{}
         }
         # Do not cancel a possibly committed server-side token rotation.
-        if($exchanged -and -not $confirmAttempted){try{Post-Pairing $endpoint 'cancel' $code|Out-Null}catch{}}
+        if($exchanged -and -not $confirmAttempted -and -not $checkpointSaved -and -not(Test-Path -LiteralPath $checkpointPath)){try{Post-Pairing $endpoint 'cancel' $code|Out-Null}catch{}}
     }else{
         if($exchanged){try{Post-Pairing $endpoint 'cancel' $code|Out-Null}catch{}}
         if($quiescing){
@@ -409,6 +586,7 @@ catch{
     throw
 }
 finally{
+    $printProofToken=$null
     if($private){Remove-Item -LiteralPath $private -Force -ErrorAction SilentlyContinue}
     try{Remove-Item -LiteralPath $PlanFile -Force -ErrorAction SilentlyContinue}finally{Exit-PairingGate $gate}
 }
