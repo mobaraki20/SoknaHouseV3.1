@@ -133,6 +133,35 @@ function Restore-Startup([string]$name,$snapshot){
         Set-ItemProperty -LiteralPath ("HKLM:\SYSTEM\CurrentControlSet\Services\"+$name) -Name DelayedAutoStart -Type DWord -Value $snapshot.Delayed -Force -ErrorAction Stop
     }
 }
+# Reconcile persisted local state before the irreversible server exchange.
+# A prior in-flight pairing needs the original durable recovery path, not a new
+# ticket. Refusal here preserves the original state, tokens and SCM policy.
+function Read-PairingAdmission([string]$path,[string]$install,[string]$data){
+    $state=[ordered]@{}
+    if(-not(Test-Path -LiteralPath $path)){return ,$state}
+    if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_STATE_INVALID'}
+    try{
+        $obj=Get-Content -LiteralPath $path -Raw -ErrorAction Stop|ConvertFrom-Json -ErrorAction Stop
+        if($null-eq$obj -or $obj -isnot [pscustomobject]){throw 'invalid object'}
+        foreach($p in $obj.PSObject.Properties){$state[$p.Name]=$p.Value}
+    }catch{throw 'PAIRING_STATE_INVALID'}
+    if([string]$state['format']-cne'sokna-windows-services-install-state-v1'){throw 'PAIRING_STATE_INVALID'}
+    if([string]$state['package_owner']-cne'windows-services-packaging'){throw 'PAIRING_STATE_OWNER_MISMATCH'}
+    if($state['paired'] -isnot [bool]){throw 'PAIRING_STATE_INVALID'}
+    foreach($check in @(@('install_root',$install),@('data_root',$data))){
+        $recorded=[string]$state[$check[0]]
+        if([string]::IsNullOrWhiteSpace($recorded)){throw 'PAIRING_STATE_ROOT_MISMATCH'}
+        if(-not([IO.Path]::GetFullPath($recorded).Equals([IO.Path]::GetFullPath([string]$check[1]),[StringComparison]::OrdinalIgnoreCase))){throw 'PAIRING_STATE_ROOT_MISMATCH'}
+    }
+    $phase=[string]$state['pairing_phase']
+    $pending=[string]$state['pending_pairing_id']
+    if($pending -or $phase -in @('credentials_pending','confirm_pending','confirm_unknown','confirmed_start_pending')){
+        throw 'PAIRING_RECOVERY_REQUIRED_BEFORE_EXCHANGE'
+    }
+    if($phase -notin @('','confirmed') -or ($phase -eq 'confirmed' -and -not $state['paired'])){throw 'PAIRING_STATE_INVALID'}
+    return ,$state
+}
+
 function Save-PairingState($state){
     # Atomic replacement on the same volume; never publish partial JSON.
     $tmp=$statePath+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
@@ -215,6 +244,7 @@ $runtimeStartup=Get-StartupSnapshot $RuntimeService
 $printStartup=Get-StartupSnapshot $PrintService
 $private=''
 try{
+    $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot
     $exchange=Post-Pairing $endpoint 'exchange' $code
     if(-not[bool]$exchange.success){throw 'Local Web did not accept the pairing code.'}
     $exchanged=$true
@@ -231,10 +261,6 @@ try{
     Stop-ServiceSafe $RuntimeService
     Stop-ServiceSafe $PrintService
 
-    $state=[ordered]@{}
-    if(Test-Path -LiteralPath $statePath -PathType Leaf){
-        (Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json).PSObject.Properties|ForEach-Object{$state[$_.Name]=$_.Value}
-    }
     $state['paired']=$false
     $state['pairing_phase']='credentials_pending'
     $state['pending_pairing_id']=$pairingId
