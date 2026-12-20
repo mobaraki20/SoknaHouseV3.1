@@ -842,7 +842,7 @@ final class RoutinePublicUpdateService
      * bytes, not a manifest/hash uploaded by an unauthenticated caller.
      * Repeat under the existing exclusive lifecycle fence before any mutation.
      */
-    public function inspectFirstHopOrigin(string $reference, string $baselineHtaccess): array
+    public function inspectFirstHopOrigin(string $reference, string $baselineHtaccess, ?string $temporaryEntrySha=null): array
     {
         $reject=static function(string $reason): never {
             throw new PublicUpdateException('first_hop_origin_unqualified',$reason,409);
@@ -859,6 +859,15 @@ final class RoutinePublicUpdateService
             if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p||!is_readable($p))$reject('Unsafe or missing regular file.');
             return $st;
         };
+        // Only the executing, exact one-file browser transition may be omitted
+        // from this READ-ONLY inventory. This is not a trusted package pin or
+        // a general managed-tree exclusion; normal stage/activation still sees it.
+        $entry=$root.'/sokna-first-hop.php';
+        if($temporaryEntrySha!==null){
+            if(!preg_match('/\A[a-f0-9]{64}\z/D',$temporaryEntrySha)||PHP_SAPI==='cli'||PHP_SAPI==='phpdbg'||($_SERVER['SCRIPT_FILENAME']??null)!==$entry)$reject('Invalid temporary inspection entry.');
+            $regular($entry);
+            if(!hash_equals($temporaryEntrySha,(string)hash_file('sha256',$entry)))$reject('Temporary inspection entry changed.');
+        }
         $read=static function(string $p,int $max)use($regular,$reject): string {
             $st=$regular($p);if($st['size']>$max)$reject('Evidence exceeds size limit.');
             $raw=@file_get_contents($p,false,null,0,$max+1);
@@ -889,9 +898,12 @@ final class RoutinePublicUpdateService
         // Reject links (including directory aliases), unknown protected paths,
         // and unexpected managed paths rather than silently ignoring them.
         $actual=[];$actualProtected=[];
-        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$actualProtected,$regular,$reject): void {
+        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$actualProtected,$regular,$reject,$temporaryEntrySha): void {
             foreach(new \FilesystemIterator($dir,\FilesystemIterator::SKIP_DOTS) as $entry){
                 $rel=$prefix.$entry->getFilename();$p=$entry->getPathname();
+                if($rel==='sokna-first-hop.php'&&$temporaryEntrySha!==null){
+                    $regular($p);if(!hash_equals($temporaryEntrySha,(string)hash_file('sha256',$p)))$reject('Temporary inspection entry changed.');continue;
+                }
                 if($rel==='storage'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||$rel==='tools')continue;
                 if($entry->isLink())$reject('Aliased product path.');
                 if($entry->isDir()){$walk($p,$rel.'/');continue;}

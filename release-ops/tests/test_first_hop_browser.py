@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Focused HTTPS/Apache test of the temporary first-hop adapter, not an upgrade.
+Run in disposable Linux workspace with root for Apache fixture provisioning only.
+The web entry itself runs unprivileged and does not use CLI/root/DB.
+"""
+import argparse
+import base64
+import fcntl
+import hashlib
+import json
+import os
+import pathlib
+import pwd
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import zipfile
+import requests
+
+CANON = '020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
+VERSION = '3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
+PASS = 'fixture-owner-only-strong-password'
+# Apache fixture uses mod_php; classifier-only handler tests use a separate
+# synthetic comment-free mod_php suffix so PHP remains executable.
+MODPHP_SUFFIX = b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
+
+
+def port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def tree(root):
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in root.rglob('*') if p.is_file()}
+
+
+def jsonwrite(p, x):
+    p.write_text(json.dumps(x), encoding='utf-8')
+
+
+def run(origin, launcher, out, browser_ui=False):
+    if os.geteuid() != 0:
+        raise SystemExit('disposable Apache fixture provisioning requires root')
+    assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
+    user = pwd.getpwnam('www-data')
+    results = []
+    with tempfile.TemporaryDirectory(prefix='sokna-first-hop-') as td:
+        t = pathlib.Path(td); t.chmod(0o755)
+        doc=t/'web'; doc.mkdir(); child=doc/'public'; child.mkdir()
+        # Two separate vhosts (root and subdirectory placement), no cross-scope data.
+        doc2=t/'rootweb'; doc2.mkdir()
+        fixtures=[]
+        for root, base, webroot in [(child,'/public',doc),(doc2,'',doc2)]:
+            with zipfile.ZipFile(origin) as z: z.extractall(root)
+            storage=t/('private-child' if base else 'private-root'); storage.mkdir(mode=0o700)
+            (storage/'emergency').mkdir(mode=0o700)
+            (storage/'routine-update-v2').mkdir(mode=0o700)
+            (storage/'public-update-lifecycle.lock').touch()
+            cfg={'app': {'storage_dir':str(storage),'base_path':base}}
+            (root/'config.php').write_text('<?php return '+subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',json.dumps(cfg)],text=True)+';')
+            jsonwrite(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-'+('child' if base else 'root')})
+            state=storage/'routine-update-v2/state.json'
+            jsonwrite(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':VERSION,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':CANON,'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
+            h=subprocess.check_output(['php','-r','echo password_hash($argv[1],PASSWORD_DEFAULT);',PASS],text=True)
+            jsonwrite(storage/'emergency/access.json',{'format':'sokna-public-emergency-access-v1','password_hash':h})
+            shutil.copyfile(launcher,root/'sokna-first-hop.php')
+            for p in [root,*root.rglob('*'),storage,*storage.rglob('*')]: os.chown(p,user.pw_uid,user.pw_gid)
+            fixtures.append((root,base,webroot,storage,state))
+        sess=t/'sessions';sess.mkdir(mode=0o700);os.chown(sess,user.pw_uid,user.pw_gid)
+        cert=t/'cert.pem';key=t/'key.pem'
+        subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        tls, tls2, plain=port(),port(),port()
+        modules={'mpm_prefork':'mpm_prefork_module','authz_core':'authz_core_module','dir':'dir_module','rewrite':'rewrite_module','headers':'headers_module','ssl':'ssl_module','socache_shmcb':'socache_shmcb_module','mime':'mime_module','env':'env_module'}
+        conf=t/'httpd.conf';log=t/'error.log'
+        text='ServerRoot /etc/apache2\nServerName localhost\n'+''.join(f'LoadModule {mod} /usr/lib/apache2/modules/mod_{name}.so\n' for name,mod in modules.items())
+        text+='LoadModule php_module /usr/lib/apache2/modules/libphp8.4.so\n'+f'PidFile {t}/httpd.pid\nErrorLog {log}\nLogLevel warn\nUser www-data\nGroup www-data\nTypesConfig /etc/mime.types\nServerTokens Prod\n'
+        for p in [tls,tls2,plain]:text+=f'Listen 127.0.0.1:{p}\n'
+        for p,dr,secure in [(tls,doc,True),(tls2,doc2,True),(plain,doc,False)]:
+            text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\nSetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\n'
+            if secure:text+=f'SSLEngine on\nSSLCertificateFile {cert}\nSSLCertificateKeyFile {key}\n'
+            text+='</VirtualHost>\n'
+        conf.write_text(text)
+        subprocess.run(['apache2','-f',str(conf),'-t'],check=True,capture_output=True)
+        server=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        try:
+            for _ in range(50):
+                try:
+                    with socket.create_connection(('127.0.0.1',tls),timeout=.1):break
+                except OSError:time.sleep(.1)
+            def check(name, cond):
+                if not cond: raise AssertionError(name)
+                results.append(name);print('PASS',name,flush=True)
+            def client():
+                s=requests.Session();s.verify=str(cert);s.trust_env=False;return s
+            def get(s,url):
+                r=s.get(url,timeout=10);assert r.status_code==200,(r.status_code,r.text[:300]);return re.search(r'name="csrf" value="([a-f0-9]{64})"',r.text).group(1),r
+            def post(s,url,code=PASS,csrf=None):
+                if csrf is None:csrf,_=get(s,url)
+                r=s.post(url,data={'csrf':csrf,'password':code},timeout=10)
+                try: j=r.json()
+                except ValueError: raise AssertionError((r.status_code,r.text[:300]))
+                return r,j
+            root,base,webroot,storage,state=fixtures[0]
+            url=f'https://127.0.0.1:{tls}{base}/sokna-first-hop.php'
+            s=client();token,r=get(s,url)
+            check('GET only form, secure scoped cookie, no inventory', 'origin_qualified' not in r.text and all(x in r.headers.get('Set-Cookie','').lower() for x in ('secure','httponly','samesite=strict','path=/public/sokna-first-hop.php')))
+            r,j=post(s,url,csrf='0'*64);check('CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
+            r,j=post(s,url,code='incorrect');check('wrong existing password rejected',r.status_code==403 and j['code']=='access_denied')
+            before=tree(root); statebytes=state.read_bytes()
+            token,_=get(s,url);r,j=post(s,url,csrf=token)
+            check('authenticated exact JX origin and no mutation authority',r.status_code==200 and j['origin']['origin_qualified'] and j['origin']['ledger_matches_raw'] and j['mutation_authorized'] is False and j['origin']['managed_count']==261 and j['origin']['protected_count']==6)
+            check('product and lifecycle bytes unchanged',before==tree(root) and statebytes==state.read_bytes())
+            r,j=post(s,url,csrf=token);check('single-use CSRF replay rejected',r.status_code==403 and j['code']=='csrf_invalid')
+            r=s.get(url+'?action=activate',timeout=10);check('unrecognized action/route rejected',r.status_code==404)
+            r=s.get(f'http://127.0.0.1:{plain}{base}/sokna-first-hop.php',headers={'X-Forwarded-Proto':'https'},timeout=10);check('spoofed HTTPS rejected',r.status_code==403)
+            with (storage/'public-update-lifecycle.lock').open('rb') as f:
+                fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                r,j=post(s,url);check('busy lifecycle lock rejected',r.status_code==409)
+            ht=root/'.htaccess';old=ht.read_bytes();ht.write_bytes(old+MODPHP_SUFFIX)
+            r,j=post(s,url);check('recognized host handler accepted without adopting ledger',r.status_code==200 and j['origin']['host_handler_classification']=='candidate_handler_only' and j['origin']['ledger_matches_raw'] is False and state.read_bytes()==statebytes)
+            ht.write_bytes(old+b'\n# unknown rule\n');r,j=post(s,url);check('unknown htaccess drift rejected',r.status_code==409 and j['code']=='first_hop_origin_unqualified');ht.write_bytes(old)
+            extra=root/'unexpected.php';extra.write_text('<?php // not part of product');r,j=post(s,url);check('unknown extra PHP not silently ignored',r.status_code==409 and j['code']=='first_hop_origin_unqualified');extra.unlink()
+            # Five persisted failures then lock, including a correct subsequent password.
+            for _ in range(5):
+                r,j=post(s,url,code='wrong');assert r.status_code==403,(r.status_code,j)
+            r,j=post(s,url);check('existing emergency throttle persists and locks',r.status_code==429 and j['code']=='access_locked')
+            root,base,_,storage,state=fixtures[1];url=f'https://127.0.0.1:{tls2}/sokna-first-hop.php';s=client()
+            r,j=post(s,url);check('document-root placement also authenticates exact JX',r.status_code==200 and j['origin']['origin_qualified'])
+            with zipfile.ZipFile(origin) as original:
+                paths={name for name in original.namelist() if not name.endswith('/')}
+            check('only one temporary public file added', set(tree(root))-paths=={'config.php','install.lock','sokna-first-hop.php'})
+            # If the shared throttle cannot record an attempt, not even a correct
+            # password may proceed. Restore fixture permissions before UI test.
+            (storage/'emergency').chmod(0o500)
+            try:
+                r,j=post(s,url);check('failed throttle persistence denies authentication',r.status_code==409 and j['mutation_authorized'] is False)
+            finally:(storage/'emergency').chmod(0o700)
+            if browser_ui:
+                # Real browser form flow over TLS, with only the disposable cert's
+                # public-key fingerprint allowed (not a general TLS bypass).
+                from playwright.sync_api import sync_playwright
+                pub=subprocess.check_output(['openssl','x509','-in',str(cert),'-pubkey','-noout'])
+                der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
+                spki=base64.b64encode(hashlib.sha256(der).digest()).decode('ascii')
+                with sync_playwright() as pw:
+                    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--ignore-certificate-errors-spki-list='+spki])
+                    try:
+                        page=browser.new_page();page.goto(url,wait_until='domcontentloaded');page.locator('input[name=password]').fill(PASS)
+                        with page.expect_navigation(wait_until='domcontentloaded') as navigation:page.locator('button[type=submit]').click()
+                        reply=navigation.value;check('actual Chromium form authentication over HTTPS',reply is not None and reply.status==200 and reply.json()['origin']['origin_qualified'] and reply.json()['mutation_authorized'] is False)
+                    finally:browser.close()
+
+        except Exception:
+            print(log.read_text(errors='replace')[-6000:]);raise
+        finally:
+            server.terminate()
+            try:server.wait(timeout=5)
+            except subprocess.TimeoutExpired:server.kill();server.wait()
+    jsonwrite(out,{'scope':'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui)
