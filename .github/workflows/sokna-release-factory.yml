@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[c68-pairing-order]') && !contains(github.event.head_commit.message, '[c69-hn5-reconnect-db]') && !contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]') && !contains(github.event.head_commit.message, '[c79-state-admission]') && !contains(github.event.head_commit.message, '[c80-native-pairing-resume]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[c68-pairing-order]') && !contains(github.event.head_commit.message, '[c69-hn5-reconnect-db]') && !contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]') && !contains(github.event.head_commit.message, '[c79-state-admission]') && !contains(github.event.head_commit.message, '[c80-native-pairing-resume]') && !contains(github.event.head_commit.message, '[publish-print-6213-exact]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -3235,3 +3235,37 @@ jobs:
             ${{ runner.temp }}/c80-native-pairing-receipt/
             ${{ runner.temp }}/c51-exact-core-audit/audit-receipt.json
           if-no-files-found: warn
+
+
+  publish-print-6213-exact:
+    name: Publish only previously accepted Print Agent 6.2.13 origin packages
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-print-6213-exact]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48954214945
+          name: SCM-OPS-C05-PRINT-6213-CONTROLLED-INDEPENDENT-UPDATE
+          github-token: ${{ github.token }}
+          path: print1127
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49744644228
+          name: SOKNA-C51-PRINT-6213-1130-ORIGIN-CONTROLLED
+          github-token: ${{ github.token }}
+          path: print1130
+      - name: Require accepted exact bytes and publish verified official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python packaging/windows/scripts/publish-print-6213-exact.py --origin-1127 print1127 --origin-1130 print1130 --output release-print-6213 --publish
