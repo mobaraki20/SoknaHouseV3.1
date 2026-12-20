@@ -143,7 +143,7 @@ $stateFiles=@{}
 function AssertState {
  AssertProtected $statePath
  $s=ReadJson $statePath
- Need ($s.format-in@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2') -and $s.package_owner-eq'windows-services-packaging' -and $s.package_version-in@('1.1.30','1.1.31','1.1.32') -and (Same $s.install_root $install) -and(Same $s.data_root $data)) 'RECOVERY_RETAINED_STATE_IDENTITY'
+ Need ($s.format-in@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2') -and $s.package_owner-eq'windows-services-packaging' -and $s.package_version-in@('1.1.30','1.1.31','1.1.32','1.1.33') -and (Same $s.install_root $install) -and(Same $s.data_root $data)) 'RECOVERY_RETAINED_STATE_IDENTITY'
  $check=@($statePath)
  foreach($name in @('web-adapter.key','recovery-console.key','engine-delegation.key')){
   $key=Join-Path $data ('Maintenance\secrets\'+$name)

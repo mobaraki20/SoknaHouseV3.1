@@ -29,7 +29,7 @@ internal static class DisasterRecoveryWorkflow
     static string ServicesRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
     record Service(string Name,string Image,int Start,uint State);
     internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId,bool BoundCommit);
-    internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null);
+    internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null,string? AgentChoices=null);
     sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null);
     static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
     static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
@@ -198,6 +198,9 @@ internal static class DisasterRecoveryWorkflow
         bool owned=name switch{
             "SoknaApache"=>Eq(exe,Path.Combine(root,"Infrastructure","Apache","bin","httpd.exe")),
             "SoknaMariaDB"=>Under(exe,Path.Combine(root,"Infrastructure","MariaDB"))&&(Eq(file,"mariadbd.exe")||Eq(file,"mysqld.exe")),
+            "SoknaRuntime"=>Eq(exe,Path.Combine(ServicesRoot,"Runtime","SoknaRuntimeService.exe")),
+            "SoknaPrintWorker"=>Eq(exe,Path.Combine(ServicesRoot,"PrintAgent","Service","Sokna.PrintAgent.Service.exe")),
+            "SoknaMaintenanceSupervisor"=>Eq(exe,Path.Combine(ServicesRoot,"Maintenance","App","SoknaMaintenanceSupervisor.exe")),
             _=>Under(exe,ServicesRoot)
         };
         Need(owned,"SERVICE_OWNERSHIP_MISMATCH");
@@ -279,7 +282,10 @@ internal static class DisasterRecoveryWorkflow
         var reproven=VerifyBoundCommit(b,j with{Phase="restore_started"},manifest,pass);
         Need(reproven.RestoreOperation==j.RestoreOperation,"RESTORE_OPERATION_CHANGED");
         // Preserve the original journal and its transaction byte for byte.
-        return new("RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED",true,false,true,false,manifest);
+        const string agentsPhp=@"$c=require dirname($argv[1]).'/config.php';require $argv[1].'/bootstrap.php';$core=\Sokna\Local\Core\Bootstrap::fromArray($c);$rows=$core->database()->query(""SELECT id,name FROM print_agents WHERE active=1 AND retired_at IS NULL AND last_error='disaster_reenrollment_required' ORDER BY id"")->fetchAll(PDO::FETCH_ASSOC);echo json_encode(['agents'=>$rows],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);";
+        var agents=RunPhp(b,null,"-r",agentsPhp,"--",b.Web);
+        var choices=string.Join(" | ",agents.GetProperty("agents").EnumerateArray().Select(x=>x.GetProperty("id").ToString()+": "+S(x,"name")));
+        return new("RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED",true,false,true,false,manifest,choices);
     }
 
     // Offline pairing adapter. The backup engine remains authoritative for
@@ -390,6 +396,12 @@ internal static class DisasterRecoveryWorkflow
             }
             else Need(requestedAgent==0||requestedAgent==j.ActivationAgentId,"RECOVERY_AGENT_ID_MISMATCH");
             VerifyArchivedQueue(j,j.Phase=="activation_pairing");
+            if(j.Phase=="activation_pairing"&&Directory.Exists(Queue))
+            {
+                var state=Json(ServicesState);
+                string Optional(string k)=>state.TryGetProperty(k,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()??"":"";
+                Need(Optional("pending_pairing_id")==j.ActivationPairingId||Optional("last_pairing_id")==j.ActivationPairingId,"RECOVERY_NEW_QUEUE_LINEAGE_UNVERIFIED");
+            }
             CheckSnapshot(Bridge(b,j,"snapshot"),j);
             if(j.Phase=="activation_prepared")
             {
@@ -435,6 +447,12 @@ internal static class DisasterRecoveryWorkflow
         StartOwned(b,"SoknaApache",j.OriginalStartup.TryGetValue("SoknaApache",out var a)&&a==3?3:2);
         StartOwned(b,"SoknaMaintenanceSupervisor",j.OriginalStartup.TryGetValue("SoknaMaintenanceSupervisor",out var m)&&m==3?3:2);
         VerifyArchivedQueue(j,true,false);ProbeRestoredAgent(b,j,true);
+        Need(Uri.TryCreate(j.ActivationOrigin,UriKind.Absolute,out var origin)&&origin.IsLoopback&&(origin.Scheme=="http"||origin.Scheme=="https")&&origin.AbsolutePath=="/"&&origin.UserInfo==""&&origin.Query==""&&origin.Fragment=="","RECOVERY_LOCAL_ORIGIN_INVALID");
+        using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(15)})
+        {
+            using var response=client.GetAsync(new Uri(origin!,"manifest.php")).GetAwaiter().GetResult();
+            Need(response.IsSuccessStatusCode&&response.Content.Headers.ContentType?.MediaType=="application/manifest+json","RECOVERY_LOCAL_HTTP_NOT_HEALTHY");
+        }
         // Keep the entire receipt and old queue under the same transaction.
         // Public authority remains independently fenced; do not claim readiness.
         j=j with{Phase="activation_complete"};WriteJournal(j);
@@ -624,7 +642,7 @@ internal sealed class DisasterRecoveryDialog : Form
     {
         if(busy)return;busy=true;StartedCount++;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,adminUser,adminPassword,agentId,pickRoot,pickBackup,export,inspect,restore,reconcile,pairingPending,connectRestored,activateLocal,close})c.Enabled=false;
         var r=root.Text;var m=manifest.Text;var p=secret.Text;status.Text="در حال اجرای موتور واقعی پشتیبان و بازیابی…";
-        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Code=="RECOVERY_SCM_PAIRED_WEB_STILL_FENCED"?"عامل بازیابی‌شده و سرویس‌ها احراز شدند. Local Web بسته است؛ برای بازگشت به کار، فعال‌سازی Local را انتخاب کنید.":LastResult.Code=="LOCAL_RECOVERY_ACTIVATED_PUBLIC_REENROLLMENT_REQUIRED"?"Local فعال شد. صف قدیمی محفوظ است؛ ثبت مجدد Public جداگانه لازم است.":LastResult.Code=="RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED"?"بازیابی ثبت‌شده و هویت مقصد دوباره احراز شد. صف قدیمی بایگانی است؛ اتصال مجدد و فعال‌سازی عملیاتی هنوز انجام نشده‌اند.":LastResult.Code=="ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED"?"بازگشت مقصد با شاهد معتبر احراز شد. برای بازیابی جدید، تأیید جداگانه لازم است.":LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
+        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Code=="RECOVERY_SCM_PAIRED_WEB_STILL_FENCED"?"عامل بازیابی‌شده و سرویس‌ها احراز شدند. Local Web بسته است؛ برای بازگشت به کار، فعال‌سازی Local را انتخاب کنید.":LastResult.Code=="LOCAL_RECOVERY_ACTIVATED_PUBLIC_REENROLLMENT_REQUIRED"?"Local فعال شد. صف قدیمی محفوظ است؛ ثبت مجدد Public جداگانه لازم است.":LastResult.Code=="RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED"?"بازیابی ثبت‌شده و هویت مقصد دوباره احراز شد. صف قدیمی بایگانی است؛ اتصال مجدد و فعال‌سازی عملیاتی هنوز انجام نشده‌اند.":LastResult.Code=="ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED"?"بازگشت مقصد با شاهد معتبر احراز شد. برای بازیابی جدید، تأیید جداگانه لازم است.":LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";if(!string.IsNullOrEmpty(LastResult.AgentChoices))status.Text+="\nعامل‌های بازیابی‌شده: "+LastResult.AgentChoices;}
         catch(Exception ex){LastCode=ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED";status.Text="عملیات تأیید نشد: "+LastCode+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
         finally{secret.Clear();adminPassword.Clear();foreach(Control c in new Control[]{root,manifest,secret,adminUser,adminPassword,agentId,pickRoot,pickBackup,export,inspect,restore,reconcile,pairingPending,connectRestored,activateLocal,close})c.Enabled=true;CompletedCount++;busy=false;}
     }

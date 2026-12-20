@@ -19,7 +19,7 @@ function archivedDigest(PDO $pdo):string{
 function digest(PDO $pdo):string{
     // These three tables are deliberately written by Local's existing login
     // and token-rotation APIs. All other rows are compared, with only the
-    // three explicitly rotated Print Agent fields excluded.
+    // three explicitly rotated Print Agent fields and their automatic updated_at excluded.
     $skip=['audit_log','auth_login_rate_limits','remote_user_credentials'];
     $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);sort($tables,SORT_STRING);
     $out=hash_init('sha256');
@@ -35,7 +35,7 @@ function digest(PDO $pdo):string{
         $q=$pdo->query("SELECT * FROM `$t` ORDER BY `".implode('`,`',$order).'`');
         hash_update($out,$t."\0");$n=0;
         while($row=$q->fetch(PDO::FETCH_ASSOC)){
-            if($t==='print_agents')unset($row['token_hash'],$row['token_hint'],$row['last_error']);
+            if($t==='print_agents')unset($row['token_hash'],$row['token_hint'],$row['last_error'],$row['updated_at']);
             // Serialize binary-safe data without exposing any row contents.
             hash_update($out,serialize($row)."\n");$n++;
         }

@@ -130,7 +130,7 @@ try{
     Need ($pre-ge0-and$pre-lt$b-and$bundleSave-gt$b-and$bundleSave-lt$marker) 'journal_before_exchange_and_mutation'
     $confirmPos=$body.IndexOf('Confirm-Pairing $endpoint $code $pairingId')
     $probePos=$body.IndexOf('Assert-PairingPrintProbe $baseUri $printProofToken')
-    $startPos=$body.IndexOf('Set-DelayedAuto $PrintService')
+    $startPos=$body.IndexOf('Set-DelayedAuto $PrintService',$probePos)
     Need ($confirmPos-ge0-and$probePos-gt$confirmPos-and$startPos-gt$probePos) 'confirmed_and_live_probe_before_start'
     # The actual setup-windows-components-v5 lifecycle writes v2.
     $v=Base-State;$v['format']='sokna-windows-services-install-state-v2';$v['transaction_id']='ins-synthetic';$v['component_actions']=@(@{component_id='runtime';action='KEEP'})
