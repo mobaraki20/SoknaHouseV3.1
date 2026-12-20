@@ -1,5 +1,6 @@
+param([switch]$PairingFixture)
 $Version='1.1.32'
-$ExpectedExe='af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'
+$ExpectedExe=if($PairingFixture){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
 $ExactDir=(Resolve-Path exact1132).Path
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
@@ -82,6 +83,14 @@ CheckServicesAbsent
 [ordered]@{status=('EXACT_'+$Version.Replace('.','')+'_ELEVATED_CORE_ACQUIRED');installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
 
 
+if($PairingFixture){
+  # The accepted C53 package is an immutable fixture only. Do not build or
+  # replace any component; exercise current Pairing with its exact binaries.
+  & python ./packaging/windows/qa/c80-native-pairing-resume.py $original
+  if($LASTEXITCODE-ne0){throw 'C80_NATIVE_PAIRING_FIXTURE_FAILED'}
+  CheckServicesAbsent
+  return
+}
 Need ((Get-ExactSha $mp)-ceq'c6b9b8d2ecf4da1dccedd8bef0b7e220d12b2ca684382892c4e880e2e0c7a8b5') 'C52_MANIFEST_PIN'
 $shell=Join-Path $lab 'c53-shell'
 New-Item $shell -ItemType Directory|Out-Null
