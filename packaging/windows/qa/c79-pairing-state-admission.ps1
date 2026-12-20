@@ -4,7 +4,7 @@ $source=Join-Path $PSScriptRoot '../scripts/pair-windows-services.ps1'
 $tokens=$null;$errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $source).Path,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw ($errors|Out-String)}
-$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Assert-PairingPrintRoot','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCheckpointStage','Get-PairingStateHash','Assert-PairingBinaryProof','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
+$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Assert-PairingPrintRoot','Assert-NoDisasterRecovery','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCheckpointStage','Get-PairingStateHash','Assert-PairingBinaryProof','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
 $helperText=@{}
 foreach($helperName in $helperNames){
     $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $helperName},$true)
@@ -147,5 +147,19 @@ try{
     Expect-Refusal {Assert-PairingPrintRoot $customRoot $defaultRoot @()} 'PAIRING_PRINT_DATA_ROOT_UNPROVEN' 'unbound_custom_print_root_refused'
     Expect-Refusal {Assert-PairingPrintRoot $customRoot $defaultRoot @($customRoot,$defaultRoot)} 'PAIRING_PRINT_DATA_ROOT_CONFLICT' 'conflicting_print_root_refused'
     Need ($body.IndexOf('Assert-PairingServiceBindings $runtimeExe')-lt$b -and $body.IndexOf('Assert-PairingServiceBindings $runtimeExe')-ge0) 'scm_and_data_root_proof_before_exchange'
+    $recoveryRoot=Join-Path $root 'disaster-root'
+    $otherRoot=Join-Path $root 'disaster-default'
+    Assert-NoDisasterRecovery $recoveryRoot $otherRoot
+    Need $true 'no_disaster_journal_admitted'
+    $dir=Join-Path $otherRoot 'Installer\disaster-v1'
+    New-Item -ItemType Directory -Path $dir -Force|Out-Null
+    [IO.File]::WriteAllText((Join-Path $dir 'current.json'),'{}')
+    Expect-Refusal {Assert-NoDisasterRecovery $recoveryRoot $otherRoot} 'DISASTER_RECOVERY_PENDING' 'default_disaster_journal_blocks_custom_pairing'
+    Remove-Item -LiteralPath (Join-Path $dir 'current.json')
+    $dir=Join-Path $recoveryRoot 'Installer\disaster-v1'
+    New-Item -ItemType Directory -Path (Join-Path $dir 'current.json') -Force|Out-Null
+    Expect-Refusal {Assert-NoDisasterRecovery $recoveryRoot $otherRoot} 'DISASTER_RECOVERY_PENDING' 'disaster_directory_marker_blocks_pairing'
+    $disasterPos=$body.IndexOf('Assert-NoDisasterRecovery $DataRoot')
+    Need ($disasterPos-gt$gpos-and$disasterPos-lt$a) 'privileged_disaster_guard_before_admission'
     [ordered]@{status='PASS_NATIVE_PS_CHECKPOINT_ADMISSION_AND_DPAPI_ONLY';checks=$checks;native_scm_tested=$false;resume_tested=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Compress
 }finally{Remove-Item -LiteralPath $root -Recurse -Force}

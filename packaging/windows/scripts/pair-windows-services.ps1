@@ -289,6 +289,14 @@ function Assert-PairingServiceBindings([string]$runtimeExe,[string]$runtimeConfi
     }
 }
 
+function Assert-NoDisasterRecovery([string]$data,[string]$defaultData=(Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA')){
+    foreach($root in @($data,$defaultData)|Select-Object -Unique){
+        $path=Join-Path $root 'Installer\disaster-v1\current.json'
+        Assert-PairingLocalPath $path
+        # A file OR directory at the journal path blocks ordinary pairing.
+        if(Test-Path -LiteralPath $path -ErrorAction Stop){throw 'DISASTER_RECOVERY_PENDING'}
+    }
+}
 function Pairing-Digest([string]$path){
     Assert-PairingLocalPath $path
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_CREDENTIAL_FILE_MISSING'}
@@ -498,6 +506,7 @@ $private=''
 $gate=$null
 try{
     $gate=Enter-PairingGate
+    Assert-NoDisasterRecovery $DataRoot
     Assert-PairingLocalPath $InstallRoot
     Assert-PairingLocalPath $DataRoot
     Assert-PairingLocalPath $statePath

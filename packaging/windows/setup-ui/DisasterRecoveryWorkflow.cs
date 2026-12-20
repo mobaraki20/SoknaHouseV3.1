@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Sokna.WindowsServices;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -159,12 +160,14 @@ internal static class DisasterRecoveryWorkflow
     }
     internal static Result Inspect(string root,string manifest,string pass)
     {
-        Admin();var b=Bind(root);var (_,x)=Authenticate(b,manifest,pass);
+        Admin();using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        var b=Bind(root);var (_,x)=Authenticate(b,manifest,pass);
         return new("AUTHENTICATED_SCHEMA3",true,B(x,"target_ready"),false,false,manifest);
     }
     internal static Result Export(string root,string destination,string pass)
     {
-        Admin();Password(pass);var b=Bind(root);destination=Path.GetFullPath(destination);SafePath(destination);
+        Admin();Password(pass);using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        var b=Bind(root);destination=Path.GetFullPath(destination);SafePath(destination);
         Need(Directory.Exists(destination)&&!Under(destination,b.Root)&&!Eq(destination,b.Root),"BACKUP_DESTINATION_MUST_BE_OUTSIDE_INSTALLATION");
         Need(!File.Exists(JournalPath),"UNRESOLVED_RECOVERY_JOURNAL");
         var id="business-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)+"-"+Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant();
@@ -263,6 +266,7 @@ internal static class DisasterRecoveryWorkflow
     internal static Result VerifyPairingPending(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
+        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
         var b=Bind(root);PrivateDirectory(JournalDir);
         using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         Need(File.Exists(JournalPath),"RECOVERY_JOURNAL_MISSING");SafePath(JournalPath);
@@ -283,6 +287,7 @@ internal static class DisasterRecoveryWorkflow
     internal static Result ReconcileInterrupted(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
+        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
         var b=Bind(root);PrivateDirectory(JournalDir);
         using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         Need(File.Exists(JournalPath),"RECOVERY_JOURNAL_MISSING");SafePath(JournalPath);
@@ -340,6 +345,7 @@ internal static class DisasterRecoveryWorkflow
     internal static Result RestorePrepared(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
+        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
         var b=Bind(root);var (check,auth)=Authenticate(b,manifest,pass);
         Need(B(auth,"target_ready"),"TARGET_NOT_PRISTINE_NO_OVERWRITE");
         PrivateDirectory(JournalDir);

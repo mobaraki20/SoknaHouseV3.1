@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Sokna.WindowsServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -73,6 +74,10 @@ internal static class ProgramV4
             Directory.CreateDirectory(systemDir);
             CopyBootstrapEvidence(sourcePlanPath, plan);
             Event("setup_host_started", "started", new { process_id = Environment.ProcessId, mode = plan.mode, package_version = plan.package_version });
+            // The elevated entry point, not just the UI, must enforce exclusion.
+            using var operation = WindowsOperationGate.Acquire();
+            WindowsOperationGate.AssertNoDisaster(plan.data_root);
+            WindowsOperationGate.AssertNoPairing(plan.data_root);
             VerifyPackage(plan);
             Event("package_identity_verified", "completed", new { package_version = plan.package_version });
             return RunPowerShell(plan);
