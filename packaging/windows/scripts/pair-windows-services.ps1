@@ -162,6 +162,38 @@ function Read-PairingAdmission([string]$path,[string]$install,[string]$data){
     return ,$state
 }
 
+# Serialise privileged Pairing processes machine-wide, including different
+# plan/data roots. This gate does not replace the durable recovery journal.
+function Enter-PairingGate([string]$name='Global\SoknaWindowsServicesPairingV1'){
+    $security=[System.Security.AccessControl.MutexSecurity]::new()
+    foreach($sid in @('S-1-5-18','S-1-5-32-544')){
+        $identity=[System.Security.Principal.SecurityIdentifier]::new($sid)
+        $rule=[System.Security.AccessControl.MutexAccessRule]::new($identity,[System.Security.AccessControl.MutexRights]::FullControl,[System.Security.AccessControl.AccessControlType]::Allow)
+        $security.AddAccessRule($rule)
+    }
+    $created=$false
+    $gate=[System.Threading.Mutex]::new($false,$name,[ref]$created,$security)
+    try{
+        try{$owned=$gate.WaitOne(0)}catch [System.Threading.AbandonedMutexException]{
+            $gate.ReleaseMutex()
+            throw 'PAIRING_GATE_ABANDONED_RECOVERY_REQUIRED'
+        }
+        if(-not$owned){throw 'PAIRING_CONCURRENT_OPERATION'}
+        return $gate
+    }catch{$gate.Dispose();throw}
+}
+function Exit-PairingGate($gate){
+    if($null-ne$gate){try{$gate.ReleaseMutex()}finally{$gate.Dispose()}}
+}
+# On a fresh install the first durable credentials_pending marker must
+# already satisfy the same format/owner/root checks as any other marker.
+function Initialize-PairingIdentity($state,[string]$install,[string]$data){
+    $state['format']='sokna-windows-services-install-state-v1'
+    $state['package_owner']='windows-services-packaging'
+    $state['install_root']=$install
+    $state['data_root']=$data
+}
+
 function Save-PairingState($state){
     # Atomic replacement on the same volume; never publish partial JSON.
     $tmp=$statePath+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
@@ -221,16 +253,6 @@ $localToken=Join-Path $runtimeDir 'local-token.private'
 $printDataRoot=Join-Path $DataRoot 'print-worker'
 $transientRoot=Join-Path $DataRoot 'setup\transient-pairing'
 $statePath=Join-Path $DataRoot 'setup\windows-services-state.json'
-New-Item -ItemType Directory -Path $runtimeDir,$transientRoot,(Split-Path -Parent $statePath) -Force|Out-Null
-
-$backupConfig=Read-BytesOrNull $runtimeConfig
-$backupRuntimeToken=Read-BytesOrNull $runtimeToken
-$backupLocalToken=Read-BytesOrNull $localToken
-$backupState=Read-BytesOrNull $statePath
-$runtimeServiceProbe=Get-Service -Name $RuntimeService -ErrorAction Stop
-try{$runtimeWasRunning=$runtimeServiceProbe.Status-eq'Running'}finally{$runtimeServiceProbe.Dispose()}
-$printServiceProbe=Get-Service -Name $PrintService -ErrorAction Stop
-try{$printWasRunning=$printServiceProbe.Status-eq'Running'}finally{$printServiceProbe.Dispose()}
 $baseUri=[Uri]$baseUrl
 $endpoint=New-Object Uri($baseUri,'internal/windows-services/v1/pairing.php')
 $exchanged=$false
@@ -240,11 +262,20 @@ $confirmAttempted=$false
 $confirmed=$false
 $state=$null
 $pairingId=''
-$runtimeStartup=Get-StartupSnapshot $RuntimeService
-$printStartup=Get-StartupSnapshot $PrintService
 $private=''
+$gate=$null
 try{
+    $gate=Enter-PairingGate
     $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot
+    Initialize-PairingIdentity $state $InstallRoot $DataRoot
+    New-Item -ItemType Directory -Path $runtimeDir,$transientRoot,(Split-Path -Parent $statePath) -Force|Out-Null
+    $backupState=Read-BytesOrNull $statePath
+    $runtimeServiceProbe=Get-Service -Name $RuntimeService -ErrorAction Stop
+    try{$runtimeWasRunning=$runtimeServiceProbe.Status-eq'Running'}finally{$runtimeServiceProbe.Dispose()}
+    $printServiceProbe=Get-Service -Name $PrintService -ErrorAction Stop
+    try{$printWasRunning=$printServiceProbe.Status-eq'Running'}finally{$printServiceProbe.Dispose()}
+    $runtimeStartup=Get-StartupSnapshot $RuntimeService
+    $printStartup=Get-StartupSnapshot $PrintService
     $exchange=Post-Pairing $endpoint 'exchange' $code
     if(-not[bool]$exchange.success){throw 'Local Web did not accept the pairing code.'}
     $exchanged=$true
@@ -379,5 +410,5 @@ catch{
 }
 finally{
     if($private){Remove-Item -LiteralPath $private -Force -ErrorAction SilentlyContinue}
-    Remove-Item -LiteralPath $PlanFile -Force -ErrorAction SilentlyContinue
+    try{Remove-Item -LiteralPath $PlanFile -Force -ErrorAction SilentlyContinue}finally{Exit-PairingGate $gate}
 }
