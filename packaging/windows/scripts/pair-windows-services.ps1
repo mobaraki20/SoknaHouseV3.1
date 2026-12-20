@@ -4,6 +4,7 @@ param(
 $ErrorActionPreference='Stop'
 $RuntimeService='SoknaRuntime'
 $PrintService='SoknaPrintWorker'
+$script:recovery=$null
 
 # This script is launched elevated from the Windows Services GUI. Keep the implementation
 # console hidden; all user-visible status belongs to the Dashboard and logs remain intact.
@@ -106,6 +107,7 @@ function Restore-Bytes([string]$path,$bytes){
     [IO.File]::WriteAllBytes($path,[byte[]]$bytes)
 }
 function Post-Pairing([Uri]$endpoint,[string]$action,[string]$code){
+    if($null-ne$script:recovery){return Invoke-RecoveryBridge $action @{code=$code}}
     $body=@{action=$action;pairing_code=$code}|ConvertTo-Json -Compress
     $headers=@{'X-Sokna-Windows-Services-Pairing'='1'}
     try{return Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType 'application/json' -Body $body -MaximumRedirection 0 -TimeoutSec 12}
@@ -297,6 +299,73 @@ function Assert-NoDisasterRecovery([string]$data,[string]$defaultData=(Join-Path
         if(Test-Path -LiteralPath $path -ErrorAction Stop){throw 'DISASTER_RECOVERY_PENDING'}
     }
 }
+# Privileged offline recovery uses the same Local pairing/printing service
+# methods through the exact HN5 CLI bridge; Apache remains fenced throughout.
+function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data){
+    $ownedInstall=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SOKNA Windows Services'
+    $ownedData=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
+    if($tx-notmatch'^[a-f0-9]{32}$'-or-not$install.Equals($ownedInstall,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
+    $dir=Join-Path $data 'Installer\disaster-v1'
+    $journal=Join-Path $dir 'current.json'
+    Assert-PairingLocalPath $journal
+    if(-not(Test-Path -LiteralPath $journal -PathType Leaf)){throw 'RECOVERY_JOURNAL_MISSING'}
+    $acl=Get-Acl -LiteralPath $dir
+    $trusted=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    if(-not$acl.AreAccessRulesProtected){throw 'RECOVERY_PRIVATE_ACL_REQUIRED'}
+    foreach($path in @($dir,$journal)){
+        $a=Get-Acl -LiteralPath $path
+        if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value-notin$trusted){throw 'RECOVERY_PRIVATE_OWNER_REQUIRED'}
+        foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+            if($r.AccessControlType-eq'Allow'-and$r.IdentityReference.Value-notin$trusted){throw 'RECOVERY_PRIVATE_ACL_UNTRUSTED'}
+        }
+    }
+    # The existing GUI owns its recovery operation.lock during the child call.
+    $lock=Join-Path $dir 'operation.lock'
+    Assert-PairingLocalPath $lock
+    if(-not(Test-Path -LiteralPath $lock -PathType Leaf)){throw 'RECOVERY_COORDINATOR_LOCK_MISSING'}
+    try{$f=[IO.File]::Open($lock,'Open','ReadWrite','None');$f.Dispose();throw 'RECOVERY_COORDINATOR_NOT_ACTIVE'}
+    catch [IO.IOException]{if(($_.Exception.HResult-band0xffff)-notin@(32,33)){throw}}
+    $j=Get-Content -LiteralPath $journal -Raw|ConvertFrom-Json
+    if($j.Transaction-cne$tx-or$j.Phase-cne'activation_pairing'-or$j.CommitProtocol-cne'sokna-bound-disaster-commit-v1'-or[string]$j.RestoreOperation-notmatch'^[a-f0-9]{16}$'-or[string]$j.SourceSha-notmatch'^[a-f0-9]{64}$'-or[string]$j.ActivationPairingId-notmatch'^wsp-[a-f0-9]{24}$'-or[int]$j.ActivationAgentId-lt1-or-not(Is-LoopbackOrigin ([string]$j.ActivationOrigin))){throw 'RECOVERY_PAIRING_JOURNAL_INVALID'}
+    foreach($name in @('SoknaApache','SoknaMaintenanceSupervisor','SoknaPrintAgent6')){
+        $svc=Get-Service $name -ErrorAction SilentlyContinue
+        if($svc){try{if($svc.Status-ne'Stopped'-or[int](Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$name)).Start-ne4){throw 'RECOVERY_WRITER_NOT_FENCED'}}finally{$svc.Dispose()}}
+    }
+    foreach($path in @([string]$j.Root,(Join-Path $j.Root 'Infrastructure\PHP\php.exe'),(Join-Path $j.Root 'Infrastructure\PHP\php.ini'),(Join-Path $install 'recovery-pairing-bridge.php'))){Assert-PairingLocalPath $path;if(-not(Test-Path -LiteralPath $path)){throw 'RECOVERY_BRIDGE_INPUT_MISSING'}}
+    return $j
+}
+function Read-RecoveryPairingCode($j){
+    Add-Type -AssemblyName System.Security
+    $plain=$null
+    try{
+        $entropy=[Text.Encoding]::UTF8.GetBytes('Sokna.DisasterRecovery.Pairing.Code.v1')
+        $plain=[Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String([string]$j.ActivationCodeProtected),$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        $value=[Text.Encoding]::UTF8.GetString($plain)
+        if($value-notmatch'^ws1_[a-f0-9]{24}_[a-f0-9]{48}$'-or('wsp-'+$value.Substring(4,24))-cne[string]$j.ActivationPairingId){throw 'bad code'}
+        return $value
+    }catch{throw 'RECOVERY_PAIRING_CODE_UNVERIFIED'}finally{if($null-ne$plain){[Array]::Clear($plain,0,$plain.Length)}}
+}
+function Invoke-RecoveryBridge([string]$action,$fields){
+    $j=$script:recovery
+    $req=[ordered]@{action=$action;transaction=[string]$j.Transaction;restore_operation=[string]$j.RestoreOperation;target=[string]$j.TargetId;source_sha=[string]$j.SourceSha;agent_id=[int]$j.ActivationAgentId;pairing_id=[string]$j.ActivationPairingId}
+    foreach($key in $fields.Keys){$req[$key]=$fields[$key]}
+    $php=Join-Path $j.Root 'Infrastructure\PHP\php.exe'
+    $ini=Join-Path $j.Root 'Infrastructure\PHP\php.ini'
+    $bridge=Join-Path $InstallRoot 'recovery-pairing-bridge.php'
+    $psi=[Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName=$php;$psi.Arguments='-c "'+$ini+'" "'+$bridge+'" "'+[string]$j.Root+'"'
+    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+    $psi.WorkingDirectory=Join-Path $j.Root 'Web'
+    $proc=[Diagnostics.Process]::Start($psi)
+    $bytes=[Text.Encoding]::UTF8.GetBytes(($req|ConvertTo-Json -Compress -Depth 10))
+    try{
+        $output=$proc.StandardOutput.ReadToEndAsync();$errorOutput=$proc.StandardError.ReadToEndAsync()
+        $proc.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$proc.StandardInput.BaseStream.Flush();$proc.StandardInput.Close()
+        if(-not$proc.WaitForExit(60000)){try{$proc.Kill()}catch{};throw 'RECOVERY_PAIRING_BRIDGE_TIMEOUT'}
+        if($proc.ExitCode-ne0){throw 'RECOVERY_PAIRING_BRIDGE_REFUSED'}
+        return ($output.GetAwaiter().GetResult()|ConvertFrom-Json -ErrorAction Stop)
+    }finally{[Array]::Clear($bytes,0,$bytes.Length);$proc.Dispose()}
+}
 function Pairing-Digest([string]$path){
     Assert-PairingLocalPath $path
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_CREDENTIAL_FILE_MISSING'}
@@ -421,6 +490,11 @@ function Assert-PairingCredentialProof($record,$paths){
     }
 }
 function Assert-PairingPrintProbe([Uri]$origin,[string]$token){
+    if($null-ne$script:recovery){
+        $r=Invoke-RecoveryBridge 'probe' @{token=$token}
+        if($r.success-isnot[bool]-or-not$r.success-or[int]$r.agent_id-ne[int]$script:recovery.ActivationAgentId-or@($r.capabilities)-notcontains'durable_claim'-or[string]$r.runtime_sha256-cne(Pairing-Digest $runtimeToken)-or[string]$r.local_sha256-cne(Pairing-Digest $localToken)){throw 'RECOVERY_PAIRING_PROBE_NOT_VERIFIED'}
+        return
+    }
     # Existing read-only authenticated probe: no claim, heartbeat, or print.
     $endpoint=New-Object Uri($origin,'print-agent/v4/api.php?action=probe')
     try{
@@ -506,7 +580,13 @@ $private=''
 $gate=$null
 try{
     $gate=Enter-PairingGate
-    Assert-NoDisasterRecovery $DataRoot
+    if($plan.PSObject.Properties.Name-contains'recovery_transaction'){
+        $script:recovery=Read-RecoveryPairingContext ([string]$plan.recovery_transaction) $InstallRoot $DataRoot
+        if($code-or$baseUrl){throw 'RECOVERY_PAIRING_PLAN_SECRET_REFUSED'}
+        $code=Read-RecoveryPairingCode $script:recovery
+        $baseUrl=[string]$script:recovery.ActivationOrigin
+        $startWhenPaired=$true
+    }else{Assert-NoDisasterRecovery $DataRoot}
     Assert-PairingLocalPath $InstallRoot
     Assert-PairingLocalPath $DataRoot
     Assert-PairingLocalPath $statePath
@@ -516,6 +596,23 @@ try{
     $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot -AllowCheckpoint:$resume
     Initialize-PairingIdentity $state $InstallRoot $DataRoot
     $stateHash=Get-PairingStateHash $statePath
+    if($null-ne$script:recovery-and-not$resume-and$state['paired']-eq$true-and[string]$state['pairing_phase']-ceq'confirmed'-and[string]$state['last_pairing_id']-ceq[string]$script:recovery.ActivationPairingId){
+        # A parent can die after pairing committed but before its own receipt.
+        # Re-prove the existing credential, never exchange or rotate again.
+        try{
+            Set-Service -Name $RuntimeService -StartupType Disabled -ErrorAction Stop
+            Set-Service -Name $PrintService -StartupType Disabled -ErrorAction Stop
+            Stop-ServiceSafe $RuntimeService;Stop-ServiceSafe $PrintService
+            Assert-PairingPrintProbe ([Uri]$baseUrl) (Read-ProvisionedPrintToken $printSecret)
+            Set-DelayedAuto $PrintService;Start-ServiceSafe $PrintService
+            Set-DelayedAuto $RuntimeService;Start-ServiceSafe $RuntimeService
+            [ordered]@{success=$true;paired=$true;recovery_reconciled=$true}|ConvertTo-Json -Compress
+            return
+        }catch{
+            foreach($n in @($RuntimeService,$PrintService)){try{Set-Service -Name $n -StartupType Disabled -ErrorAction Stop;Stop-ServiceSafe $n}catch{}}
+            throw
+        }
+    }
     if($resume){
         $journal=Read-PairingCheckpoint $checkpointPath
         Assert-PairingCheckpointIdentity $journal $state $InstallRoot $DataRoot $code $baseUrl $stateHash

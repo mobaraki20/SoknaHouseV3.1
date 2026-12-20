@@ -30,7 +30,7 @@ internal static class DisasterRecoveryWorkflow
     record Service(string Name,string Image,int Start,uint State);
     internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId,bool BoundCommit);
     internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null);
-    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null);
+    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null);
     static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
     static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static bool Under(string path,string root)=>Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
@@ -231,12 +231,13 @@ internal static class DisasterRecoveryWorkflow
         File.Move(tmp,JournalPath,true);
     }
     internal static bool JournalExists()=>File.Exists(JournalPath);
-    static void VerifyArchivedQueue(Journal j)
+    static void VerifyArchivedQueue(Journal j,bool allowNewQueue=false,bool queueStopped=true)
     {
         Need(System.Text.RegularExpressions.Regex.IsMatch(j.Transaction,"^[a-f0-9]{32}$"),"JOURNAL_TRANSACTION_INVALID");
         Need(Eq(j.ArchivePath,Path.Combine(JournalDir,j.Transaction,"print-worker")),"JOURNAL_ARCHIVE_INVALID");
         SafePath(j.ArchivePath);SafePath(Queue);
-        Need(!Directory.Exists(Queue)&&!File.Exists(Queue),"ACTIVE_QUEUE_REAPPEARED");
+        if(!allowNewQueue)Need(!Directory.Exists(Queue)&&!File.Exists(Queue),"ACTIVE_QUEUE_REAPPEARED");
+        else if(queueStopped&&File.Exists(Path.Combine(Queue,"queue.db"))&&j.QueueFiles.TryGetValue("queue.db",out var oldQueue))Need(Hash(Path.Combine(Queue,"queue.db"))!=oldQueue,"OLD_ACTIVE_QUEUE_REFUSED");
         Need((Directory.Exists(j.ArchivePath)&&Same(j.QueueFiles,Inventory(j.ArchivePath)))||
              (!Directory.Exists(j.ArchivePath)&&j.QueueFiles.Count==0),"QUEUE_ARCHIVE_UNVERIFIED");
     }
@@ -279,6 +280,167 @@ internal static class DisasterRecoveryWorkflow
         Need(reproven.RestoreOperation==j.RestoreOperation,"RESTORE_OPERATION_CHANGED");
         // Preserve the original journal and its transaction byte for byte.
         return new("RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED",true,false,true,false,manifest);
+    }
+
+    // Offline pairing adapter. The backup engine remains authoritative for
+    // restore proof; Local's ordinary Auth/Pairing/Printing domains own all
+    // credential changes. No Apache or Public intake is opened during pairing.
+    static string DataRoot => Path.Combine(ProgramData,"SOKNA");
+    static string ServicesState => Path.Combine(DataRoot,"setup","windows-services-state.json");
+    static string PairingCheckpoint => Path.Combine(DataRoot,"setup","pairing-resume-v1","checkpoint.dpapi");
+    static void CheckRecoveryPayload()
+    {
+        var manifest=Json(Path.Combine(ServicesRoot,"payload-manifest.json"));
+        Need(S(manifest,"format")=="sokna-windows-services-shell-v3","RECOVERY_PAYLOAD_MANIFEST_INVALID");
+        foreach(var name in new[]{"pair-windows-services.ps1","recovery-pairing-bridge.php"})
+        {
+            var rows=manifest.GetProperty("files").EnumerateArray().Where(x=>S(x,"path")==name).ToArray();
+            var path=Path.Combine(ServicesRoot,name);SafePath(path);
+            Need(rows.Length==1&&Hash(path)==S(rows[0],"sha256")&&new FileInfo(path).Length==rows[0].GetProperty("size").GetInt64(),"RECOVERY_PAIRING_PAYLOAD_UNVERIFIED");
+        }
+    }
+    static JsonElement Bridge(Bound b,Journal j,string action,Dictionary<string,object?>? fields=null)
+    {
+        var args=new Dictionary<string,object?>{{"action",action},{"transaction",j.Transaction},{"restore_operation",j.RestoreOperation},{"target",j.TargetId},{"source_sha",j.SourceSha},{"agent_id",j.ActivationAgentId},{"pairing_id",j.ActivationPairingId}};
+        if(fields!=null)foreach(var x in fields)args[x.Key]=x.Value;
+        var result=RunPhp(b,JsonSerializer.Serialize(args),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),b.Root);
+        Need(B(result,"success"),"RECOVERY_PAIRING_BRIDGE_UNVERIFIED");return result;
+    }
+    static void CheckSnapshot(JsonElement snap,Journal j)
+    {
+        Need(S(snap,"fingerprint")==j.ActivationFingerprint&&S(snap,"archive_digest")==j.ActivationArchiveDigest,"RECOVERY_BUSINESS_OR_ARCHIVE_CHANGED");
+        Need(snap.GetProperty("agents").EnumerateArray().Count(a=>a.GetProperty("id").GetInt32()==j.ActivationAgentId)==1,"RECOVERY_AGENT_ID_MISMATCH");
+    }
+    static void CheckPairingState(Journal j)
+    {
+        Need(!WindowsOperationGate.MarkerExists(PairingCheckpoint),"RECOVERY_PAIRING_STILL_PENDING");
+        var state=Json(ServicesState);
+        Need(B(state,"paired")&&S(state,"pairing_phase")=="confirmed"&&S(state,"last_pairing_id")==j.ActivationPairingId&&Eq(S(state,"install_root"),ServicesRoot)&&Eq(S(state,"data_root"),DataRoot),"RECOVERY_PAIRING_STATE_UNVERIFIED");
+    }
+    static string ProtectRecoveryCode(string code)
+    {
+        var plain=Encoding.UTF8.GetBytes(code);
+        try{return Convert.ToBase64String(ProtectedData.Protect(plain,Encoding.UTF8.GetBytes("Sokna.DisasterRecovery.Pairing.Code.v1"),DataProtectionScope.LocalMachine));}
+        finally{CryptographicOperations.ZeroMemory(plain);}
+    }
+    static JsonElement ProbeRestoredAgent(Bound b,Journal j,bool afterAuthorization)
+    {
+        var secretPath=Path.Combine(Queue,"secret.dat");SafePath(secretPath);
+        byte[] plain=ProtectedData.Unprotect(File.ReadAllBytes(secretPath),Encoding.UTF8.GetBytes("Sokna.PrintAgent.v6.DPAPI"),DataProtectionScope.LocalMachine);
+        try
+        {
+            var result=Bridge(b,j,afterAuthorization?"post_probe":"probe",new(){{"token",Encoding.UTF8.GetString(plain)},{"archive_digest",j.ActivationArchiveDigest}});
+            Need(result.GetProperty("agent_id").GetInt32()==j.ActivationAgentId&&S(result,"runtime_sha256")==Hash(Path.Combine(DataRoot,"runtime","runtime-token.private"))&&S(result,"local_sha256")==Hash(Path.Combine(DataRoot,"runtime","local-token.private")),"RECOVERY_TOKEN_READBACK_MISMATCH");
+            return result;
+        }
+        finally{CryptographicOperations.ZeroMemory(plain);}
+    }
+    static void RequireRecoveryComponents(Bound b)
+    {
+        foreach(var name in new[]{"SoknaRuntime","SoknaPrintWorker","SoknaMaintenanceSupervisor","SoknaApache"})Need(Probe(name,b.Root)!=null,"RECOVERY_REQUIRED_SERVICE_MISSING");
+    }
+    static void StartOwned(Bound b,string name,int startup=2)
+    {
+        var s=Probe(name,b.Root);Need(s!=null,"RECOVERY_REQUIRED_SERVICE_MISSING");
+        if(s!.Start!=startup)Sc("config",name,"start=",startup==2?"auto":"demand");
+        if(State(name)!=4&&State(name)!=2)Sc("start",name);
+        var until=DateTime.UtcNow.AddSeconds(90);while(State(name)!=4&&DateTime.UtcNow<until)Thread.Sleep(250);
+        Need(Probe(name,b.Root)?.State==4,"RECOVERY_SERVICE_NOT_RUNNING");
+    }
+    static void RunRecoveryPairingChild(Journal j)
+    {
+        var dir=Path.GetDirectoryName(j.ArchivePath)!;PrivateDirectory(dir);
+        var plan=Path.Combine(dir,"activation-plan-"+Guid.NewGuid().ToString("N")+".json");
+        try
+        {
+            // The only code copy on disk is machine-protected in current.json.
+            File.WriteAllText(plan,JsonSerializer.Serialize(new{format="sokna-windows-services-pair-plan-v1",schema_version=1,install_root=ServicesRoot,data_root=DataRoot,pairing_base_url="",pairing_code="",start_when_paired=true,recovery_transaction=j.Transaction}));
+            var psi=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=ServicesRoot};
+            foreach(var x in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",Path.Combine(ServicesRoot,"pair-windows-services.ps1"),"-PlanFile",plan})psi.ArgumentList.Add(x);
+            using var p=Process.Start(psi)??throw new InvalidOperationException("RECOVERY_PAIRING_START_FAILED");
+            var o=p.StandardOutput.ReadToEndAsync();var e=p.StandardError.ReadToEndAsync();
+            p.WaitForExit();Task.WaitAll(o,e);
+            Need(p.ExitCode==0,"RECOVERY_PAIRING_CHILD_REFUSED");
+        }
+        finally{File.Delete(plan);}
+    }
+    internal static Result PrepareRestoredPairing(string root,string manifest,string pass,string username,string password,int requestedAgent,bool confirmed)
+    {
+        Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
+        PrivateDirectory(JournalDir);using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        Journal j;Bound b;
+        using(WindowsOperationGate.Acquire())
+        {
+            b=Bind(root);CheckRecoveryPayload();RequireRecoveryComponents(b);
+            j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+            Need(b.BoundCommit&&ProtocolMatches(b,j)&&Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase is "local_restore_committed_pairing_pending" or "activation_prepared" or "activation_pairing","RECOVERY_PAIRING_NOT_ADMITTED");
+            var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
+            FenceWriters(b);
+            if(j.Phase=="local_restore_committed_pairing_pending")
+            {
+                WindowsOperationGate.AssertNoPairing(DataRoot);VerifyArchivedQueue(j);
+                var proof=VerifyBoundCommit(b,j with{Phase="restore_started"},manifest,pass);
+                Need(proof.RestoreOperation==j.RestoreOperation,"RESTORE_OPERATION_CHANGED");
+                var snap=Bridge(b,j,"snapshot");
+                var ids=snap.GetProperty("agents").EnumerateArray().Where(x=>B(x,"reenrollment_required")).Select(x=>x.GetProperty("id").GetInt32()).ToArray();
+                int selected=requestedAgent==0&&ids.Length==1?ids[0]:requestedAgent;
+                Need(selected>0&&ids.Contains(selected),"RECOVERY_SELECT_RESTORED_AGENT_ID");
+                j=j with{Phase="activation_prepared",ActivationAgentId=selected,ActivationFingerprint=S(snap,"fingerprint"),ActivationArchiveDigest=S(snap,"archive_digest")};
+                WriteJournal(j); // proof BEFORE login or token rotation
+            }
+            else Need(requestedAgent==0||requestedAgent==j.ActivationAgentId,"RECOVERY_AGENT_ID_MISMATCH");
+            VerifyArchivedQueue(j,j.Phase=="activation_pairing");
+            CheckSnapshot(Bridge(b,j,"snapshot"),j);
+            if(j.Phase=="activation_prepared")
+            {
+                var ticket=Bridge(b,j,"issue",new(){{"username",username},{"password",password}});
+                var code=S(ticket,"pairing_code");var pid=S(ticket,"pairing_id");var origin=S(ticket,"local_base_url");
+                Need(System.Text.RegularExpressions.Regex.IsMatch(code,"^ws1_[a-f0-9]{24}_[a-f0-9]{48}$")&&pid=="wsp-"+code.Substring(4,24),"RECOVERY_PAIRING_TICKET_INVALID");
+                j=j with{Phase="activation_pairing",ActivationPairingId=pid,ActivationOrigin=origin,ActivationCodeProtected=ProtectRecoveryCode(code)};
+                WriteJournal(j);
+            }
+        }
+        // Do not hold the shared SCM mutex across the child which acquires it.
+        // The existing exclusive operation.lock and current journal are held.
+        RunRecoveryPairingChild(j);
+        using(WindowsOperationGate.Acquire())
+        {
+            CheckPairingState(j);VerifyArchivedQueue(j,true,false);
+            CheckSnapshot(Bridge(b,j,"snapshot"),j);ProbeRestoredAgent(b,j,false);
+            Need(Probe("SoknaRuntime",b.Root)?.State==4&&Probe("SoknaPrintWorker",b.Root)?.State==4,"RECOVERY_SCM_UNVERIFIED");
+            Need(Probe("SoknaApache",b.Root) is {State:1,Start:4}&&Probe("SoknaMaintenanceSupervisor",b.Root) is {State:1,Start:4},"RECOVERY_WEB_WRITER_NOT_FENCED");
+            WriteJournal(j with{Phase="activation_ready",ActivationCodeProtected=null});
+        }
+        return new("RECOVERY_SCM_PAIRED_WEB_STILL_FENCED",true,false,true,false,manifest);
+    }
+    internal static Result ActivateRestoredLocal(string root,string manifest,string pass,bool confirmed)
+    {
+        Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);PrivateDirectory(JournalDir);
+        using var operation=WindowsOperationGate.Acquire();
+        using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        var b=Bind(root);CheckRecoveryPayload();RequireRecoveryComponents(b);
+        var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+        Need(b.BoundCommit&&ProtocolMatches(b,j)&&Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase is "activation_ready" or "activation_authorized" or "activation_complete","RECOVERY_ACTIVATION_NOT_ADMITTED");
+        var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
+        CheckPairingState(j);VerifyArchivedQueue(j,true,false);
+        if(j.Phase=="activation_ready")
+        {
+            Need(Probe("SoknaApache",b.Root) is {State:1,Start:4},"RECOVERY_WEB_WRITER_NOT_FENCED");
+            CheckSnapshot(Bridge(b,j,"snapshot"),j);ProbeRestoredAgent(b,j,false);
+            // Durable explicit authorization precedes the first opening of Local.
+            j=j with{Phase="activation_authorized"};WriteJournal(j);
+        }
+        else ProbeRestoredAgent(b,j,true); // new orders are allowed after authorization; old archive must not change
+        StartOwned(b,"SoknaPrintWorker");StartOwned(b,"SoknaRuntime");
+        StartOwned(b,"SoknaApache",j.OriginalStartup.TryGetValue("SoknaApache",out var a)&&a==3?3:2);
+        StartOwned(b,"SoknaMaintenanceSupervisor",j.OriginalStartup.TryGetValue("SoknaMaintenanceSupervisor",out var m)&&m==3?3:2);
+        VerifyArchivedQueue(j,true,false);ProbeRestoredAgent(b,j,true);
+        // Keep the entire receipt and old queue under the same transaction.
+        // Public authority remains independently fenced; do not claim readiness.
+        j=j with{Phase="activation_complete"};WriteJournal(j);
+        var complete=Path.Combine(Path.GetDirectoryName(j.ArchivePath)!,"activation-receipt.json");
+        Need(!File.Exists(complete),"RECOVERY_ACTIVATION_RECEIPT_CONFLICT");File.Move(JournalPath,complete);
+        return new("LOCAL_RECOVERY_ACTIVATED_PUBLIC_REENROLLMENT_REQUIRED",true,false,true,false,manifest);
     }
 
     // Existing PHP engine owns the proof of rollback. This action never
@@ -427,18 +589,25 @@ internal sealed class DisasterRecoveryDialog : Form
     readonly TextBox root=new(){Dock=DockStyle.Fill};
     readonly TextBox manifest=new(){Dock=DockStyle.Fill};
     readonly TextBox secret=new(){Dock=DockStyle.Fill,UseSystemPasswordChar=true};
+    readonly TextBox adminUser=new(){Dock=DockStyle.Fill};
+    readonly TextBox adminPassword=new(){Dock=DockStyle.Fill,UseSystemPasswordChar=true};
+    readonly NumericUpDown agentId=new(){Minimum=0,Maximum=int.MaxValue,Width=120};
+    readonly Button connectRestored=new(){Text="اتصال عامل بازیابی‌شده",AutoSize=true},activateLocal=new(){Text="فعال‌سازی Local",AutoSize=true};
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopRight};
     readonly Button pickRoot=new(){Text="انتخاب ریشه Local",AutoSize=true},pickBackup=new(){Text="انتخاب پشتیبان",AutoSize=true},export=new(){Text="ساخت پشتیبان",AutoSize=true},inspect=new(){Text="احراز پشتیبان",AutoSize=true},restore=new(){Text="بازیابی مقصد آماده",AutoSize=true},reconcile=new(){Text="بررسی عملیات ناتمام",AutoSize=true},pairingPending=new(){Text="احراز مرحله اتصال مجدد",AutoSize=true},close=new(){Text="بستن",AutoSize=true};
     bool busy;internal bool Busy=>busy;internal int StartedCount{get;private set;} internal int CompletedCount{get;private set;}internal DisasterRecoveryWorkflow.Result? LastResult{get;private set;} internal string LastCode{get;private set;}="";
     internal DisasterRecoveryDialog(Func<bool>? confirm = null, Func<string?>? outputPicker = null)
     {
-        Text="سکنا | پشتیبان و بازیابی حادثه";ClientSize=new Size(810,420);MinimumSize=new Size(790,390);StartPosition=FormStartPosition.CenterParent;RightToLeft=RightToLeft.Yes;Font=SetupPalette.Font(10);BackColor=SetupPalette.Canvas;
-        var g=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=2,RowCount=7};g.ColumnStyles.Add(new(SizeType.Percent,100));g.ColumnStyles.Add(new(SizeType.AutoSize));
+        Text="سکنا | پشتیبان و بازیابی حادثه";ClientSize=new Size(850,560);MinimumSize=new Size(810,500);StartPosition=FormStartPosition.CenterParent;RightToLeft=RightToLeft.Yes;Font=SetupPalette.Font(10);BackColor=SetupPalette.Canvas;
+        var g=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=2,RowCount=10};g.ColumnStyles.Add(new(SizeType.Percent,100));g.ColumnStyles.Add(new(SizeType.AutoSize));
         var intro=new Label{AutoSize=true,MaximumSize=new Size(730,0),Text="بازیابی schema3 فقط روی نسخه دقیق پشتیبانی‌شده Local و مقصد خالیِ احرازشده انجام می‌شود. در بازیابی، سرویس‌های نویسنده متوقف و صف فیزیکی قبلی بایگانی می‌شود. اتصال مجدد و آمادگی بهره‌برداری جداگانه است."};g.Controls.Add(intro,0,0);g.SetColumnSpan(intro,2);
         g.Controls.Add(root,0,1);g.Controls.Add(pickRoot,1,1);g.Controls.Add(manifest,0,2);g.Controls.Add(pickBackup,1,2);
         g.Controls.Add(secret,0,3);g.Controls.Add(new Label{Text="عبارت رمز پشتیبان",AutoSize=true},1,3);
-        var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};buttons.Controls.AddRange([export,inspect,restore,reconcile,pairingPending,close]);g.Controls.Add(buttons,0,4);g.SetColumnSpan(buttons,2);
-        g.RowStyles.Add(new(SizeType.AutoSize));for(int i=1;i<=4;i++)g.RowStyles.Add(new(SizeType.AutoSize));g.RowStyles.Add(new(SizeType.Percent,100));g.Controls.Add(status,0,5);g.SetColumnSpan(status,2);
+        g.Controls.Add(adminUser,0,4);g.Controls.Add(new Label{Text="نام کاربری مدیر Local",AutoSize=true},1,4);
+        g.Controls.Add(adminPassword,0,5);g.Controls.Add(new Label{Text="رمز مدیر Local",AutoSize=true},1,5);
+        g.Controls.Add(agentId,0,6);g.Controls.Add(new Label{Text="شناسه عامل چاپ (۰: تنها عامل)",AutoSize=true},1,6);
+        var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};buttons.Controls.AddRange([export,inspect,restore,reconcile,pairingPending,connectRestored,activateLocal,close]);g.Controls.Add(buttons,0,7);g.SetColumnSpan(buttons,2);
+        for(int i=0;i<=7;i++)g.RowStyles.Add(new(SizeType.AutoSize));g.RowStyles.Add(new(SizeType.Percent,100));g.Controls.Add(status,0,8);g.SetColumnSpan(status,2);
         Controls.Add(g);status.Text="هنوز هیچ بازیابی یا احراز محتوا انجام نشده است.";
         pickRoot.Click+=(_,_)=>{using var f=new FolderBrowserDialog();if(f.ShowDialog(this)==DialogResult.OK)root.Text=f.SelectedPath;};
         pickBackup.Click+=(_,_)=>{using var f=new OpenFileDialog{Filter="مشخصات پشتیبان (*.recovery.json)|*.recovery.json",CheckFileExists=true,Multiselect=false};if(f.ShowDialog(this)==DialogResult.OK)manifest.Text=f.FileName;};
@@ -447,15 +616,17 @@ internal sealed class DisasterRecoveryDialog : Form
         restore.Click+=async(_,_)=>{if(!(confirm?.Invoke()??(MessageBox.Show(this,"بازیابی فقط مقصد آماده و خالی را می‌پذیرد. سرویس‌های نویسنده غیرفعال می‌شوند و صف قبلی بایگانی خواهد شد. ادامه؟","تأیید بازیابی حادثه",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)))return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.RestorePrepared(r,m,p,true));};
         reconcile.Click+=async(_,_)=>{if(MessageBox.Show(this,"فقط تطبیق ایمن عملیات ناتمام انجام می‌شود. بازیابی مجدد خودکار نیست. ادامه؟","تطبیق بازیابی",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.ReconcileInterrupted(r,m,p,true));};
         pairingPending.Click+=async(_,_)=>{if(!(confirm?.Invoke()??(MessageBox.Show(this,"فقط احراز اتصال مجدد انجام می‌شود؛ سرویس‌های نویسنده متوقف می‌مانند. ادامه؟","احراز مرحله اتصال مجدد",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)))return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.VerifyPairingPending(r,m,p,true));};
+        connectRestored.Click+=async(_,_)=>{if(!(confirm?.Invoke()??(MessageBox.Show(this,"اتصال همان عامل چاپ بازیابی‌شده انجام شود؟ Local Web تا احراز و تأیید جداگانه بسته می‌ماند.","اتصال بازیابی",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)))return;var user=adminUser.Text;var pwd=adminPassword.Text;var id=(int)agentId.Value;await Execute((r,m,p)=>DisasterRecoveryWorkflow.PrepareRestoredPairing(r,m,p,user,pwd,id,true));};
+        activateLocal.Click+=async(_,_)=>{if(!(confirm?.Invoke()??(MessageBox.Show(this,"پس از احراز اتصال، Local برای کار آماده می‌شود. اتصال Public همچنان باید جداگانه ثبت شود. ادامه؟","فعال‌سازی Local",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)))return;await Execute((r,m,p)=>DisasterRecoveryWorkflow.ActivateRestoredLocal(r,m,p,true));};
         close.Click+=(_,_)=>Close();FormClosing+=(_,a)=>{if(busy)a.Cancel=true;};
     }
     async Task Execute(Func<string,string,string,DisasterRecoveryWorkflow.Result> action)
     {
-        if(busy)return;busy=true;StartedCount++;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,reconcile,pairingPending,close})c.Enabled=false;
+        if(busy)return;busy=true;StartedCount++;LastResult=null;LastCode="";foreach(Control c in new Control[]{root,manifest,secret,adminUser,adminPassword,agentId,pickRoot,pickBackup,export,inspect,restore,reconcile,pairingPending,connectRestored,activateLocal,close})c.Enabled=false;
         var r=root.Text;var m=manifest.Text;var p=secret.Text;status.Text="در حال اجرای موتور واقعی پشتیبان و بازیابی…";
-        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Code=="RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED"?"بازیابی ثبت‌شده و هویت مقصد دوباره احراز شد. صف قدیمی بایگانی است؛ اتصال مجدد و فعال‌سازی عملیاتی هنوز انجام نشده‌اند.":LastResult.Code=="ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED"?"بازگشت مقصد با شاهد معتبر احراز شد. برای بازیابی جدید، تأیید جداگانه لازم است.":LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
+        try{LastResult=await Task.Run(()=>action(r,m,p));if(LastResult.Manifest!=null)manifest.Text=LastResult.Manifest;status.Text=LastResult.Code=="RECOVERY_SCM_PAIRED_WEB_STILL_FENCED"?"عامل بازیابی‌شده و سرویس‌ها احراز شدند. Local Web بسته است؛ برای بازگشت به کار، فعال‌سازی Local را انتخاب کنید.":LastResult.Code=="LOCAL_RECOVERY_ACTIVATED_PUBLIC_REENROLLMENT_REQUIRED"?"Local فعال شد. صف قدیمی محفوظ است؛ ثبت مجدد Public جداگانه لازم است.":LastResult.Code=="RECOVERY_PAIRING_PENDING_REPROVEN_WRITERS_FENCED"?"بازیابی ثبت‌شده و هویت مقصد دوباره احراز شد. صف قدیمی بایگانی است؛ اتصال مجدد و فعال‌سازی عملیاتی هنوز انجام نشده‌اند.":LastResult.Code=="ROLLBACK_PROVEN_NEW_CONFIRMATION_REQUIRED"?"بازگشت مقصد با شاهد معتبر احراز شد. برای بازیابی جدید، تأیید جداگانه لازم است.":LastResult.Restored?"داده Local بازیابی شد. صف قدیمی فعال نیست. سرویس‌های نویسنده غیرفعال مانده‌اند؛ اتصال مجدد هنوز احراز نشده است.":LastResult.TargetReady?"محتوا و رمز schema3 احراز شد؛ مقصد آماده است. هنوز بازیابی انجام نشده است.":"محتوای schema3 احراز شد؛ مقصد برای بازیابی آماده نیست یا نیاز به اتصال مجدد دارد.";}
         catch(Exception ex){LastCode=ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z0-9_]+$")?ex.Message:"RECOVERY_REFUSED_OR_FAILED";status.Text="عملیات تأیید نشد: "+LastCode+"\nاگر journal ایجاد شده، سرویس‌ها خودکار فعال نمی‌شوند.";}
-        finally{secret.Clear();foreach(Control c in new Control[]{root,manifest,secret,pickRoot,pickBackup,export,inspect,restore,reconcile,pairingPending,close})c.Enabled=true;CompletedCount++;busy=false;}
+        finally{secret.Clear();adminPassword.Clear();foreach(Control c in new Control[]{root,manifest,secret,adminUser,adminPassword,agentId,pickRoot,pickBackup,export,inspect,restore,reconcile,pairingPending,connectRestored,activateLocal,close})c.Enabled=true;CompletedCount++;busy=false;}
     }
     // Real button handlers for disposable native acceptance, no backend mock.
     internal void FillTest(string r,string m,string p){root.Text=r;manifest.Text=m;secret.Text=p;if(!string.Equals(secret.Text,p,StringComparison.Ordinal))throw new InvalidOperationException("NATIVE_PASSWORD_CONTROL_CHANGED_INPUT");}
