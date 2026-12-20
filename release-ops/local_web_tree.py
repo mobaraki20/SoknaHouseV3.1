@@ -61,10 +61,19 @@ def check_local_web_tree(z, actual, result):
     # a different literal prefix. Accept that exact historical grammar,
     # never arbitrary suffix/prefix text and never a different digest.
     ref = source.get("source_ref")
+    # The exact historical 231hb origin was produced with a scoped-delta
+    # reference. Recognize only that immutable Web archive and its exact pin;
+    # this neither accepts other historical grammars nor qualifies installation.
+    hb_origin_ref = (
+        result.get("sha256") == "0540869b0827145b712c012497134ac5ec6884a12725cb30c3d15cab7788ee0d"
+        and version == "3.0.0-g6.2-workspace.231hb-local-toast-preferences-qa-20261202"
+        and pin == "37e135a0d318db6fa0305f90f9b683524eb52975574bf95c3d4761a1b4341db1"
+        and ref == "Exact 231ha + scoped delta SHA256:" + pin)
     if (not isinstance(pin, str) or not re.fullmatch(r"[a-f0-9]{64}", pin)
             or not isinstance(ref, str)
             or not (ref.startswith("SHA256:" + pin + " ")
-                    or ref == "Exact cumulative QA source SHA256:" + pin)):
+                    or ref == "Exact cumulative QA source SHA256:" + pin
+                    or hb_origin_ref)):
         fail("LOCAL_WEB_TREE_SOURCE_PIN_MISMATCH")
     imports = re.findall(r'''require_once\s+__DIR__\s*\.\s*['"]/([^'"]+)['"]''', z.read("bootstrap.php").decode("utf-8"))
     if any(p not in actual for p in imports):
