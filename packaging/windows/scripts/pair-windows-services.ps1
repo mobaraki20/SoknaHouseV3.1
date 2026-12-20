@@ -90,12 +90,14 @@ function Write-Secret([string]$path,[string]$value){
     if([string]::IsNullOrWhiteSpace($value)-or$value.Length-lt32-or$value.Length-gt512){throw 'Pairing secret length is invalid.'}
     New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($path)) -Force|Out-Null
     [IO.File]::WriteAllText($path,$value,(New-Object Text.UTF8Encoding($false)))
-    & icacls.exe $path /inheritance:r /grant:r 'SYSTEM:(F)' 'Administrators:(F)'|Out-Null
+    & icacls.exe $path /inheritance:r /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)'|Out-Null
+    if($LASTEXITCODE-ne0){throw 'PAIRING_CREDENTIAL_ACL_FAILED'}
 }
 function Write-PrivateJson([string]$path,[string]$json){
     New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($path)) -Force|Out-Null
     [IO.File]::WriteAllText($path,$json,(New-Object Text.UTF8Encoding($false)))
-    & icacls.exe $path /inheritance:r /grant:r 'SYSTEM:(F)' 'Administrators:(F)'|Out-Null
+    & icacls.exe $path /inheritance:r /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)'|Out-Null
+    if($LASTEXITCODE-ne0){throw 'PAIRING_CREDENTIAL_ACL_FAILED'}
 }
 function Read-BytesOrNull([string]$path){if(Test-Path -LiteralPath $path -PathType Leaf){return [IO.File]::ReadAllBytes($path)};return $null}
 function Restore-Bytes([string]$path,$bytes){
@@ -145,7 +147,7 @@ function Read-PairingAdmission([string]$path,[string]$install,[string]$data,[swi
         if($null-eq$obj -or $obj -isnot [pscustomobject]){throw 'invalid object'}
         foreach($p in $obj.PSObject.Properties){$state[$p.Name]=$p.Value}
     }catch{throw 'PAIRING_STATE_INVALID'}
-    if([string]$state['format']-cne'sokna-windows-services-install-state-v1'){throw 'PAIRING_STATE_INVALID'}
+    if([string]$state['format']-cnotin@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2')){throw 'PAIRING_STATE_INVALID'}
     if([string]$state['package_owner']-cne'windows-services-packaging'){throw 'PAIRING_STATE_OWNER_MISMATCH'}
     if($state['paired'] -isnot [bool]){throw 'PAIRING_STATE_INVALID'}
     foreach($check in @(@('install_root',$install),@('data_root',$data))){
@@ -189,7 +191,9 @@ function Exit-PairingGate($gate){
 # On a fresh install the first durable credentials_pending marker must
 # already satisfy the same format/owner/root checks as any other marker.
 function Initialize-PairingIdentity($state,[string]$install,[string]$data){
-    $state['format']='sokna-windows-services-install-state-v1'
+    # The existing lifecycle installer writes v2 with component and transaction
+    # receipts; pairing must preserve that format and all unrelated fields.
+    if(-not$state['format']){$state['format']='sokna-windows-services-install-state-v1'}
     $state['package_owner']='windows-services-packaging'
     $state['install_root']=$install
     $state['data_root']=$data
@@ -235,6 +239,56 @@ function Open-PairingPrivateDirectory([string]$path){
     if(-not(Test-Path -LiteralPath $path -PathType Container)){throw 'PAIRING_PRIVATE_DIRECTORY_REQUIRED'}
     Assert-PairingPrivateAcl $path $true
 }
+# Pairing may not provision an Agent using a different configured data root.
+# Match the current AgentPaths contract; never change environment/registry here.
+function Assert-PairingPrintRoot([string]$expected,[string]$defaultRoot,[string[]]$overrides){
+    Assert-PairingLocalPath $expected
+    $seen=$false
+    foreach($raw in @($overrides)){
+        if([string]::IsNullOrWhiteSpace($raw)){continue}
+        $value=[Environment]::ExpandEnvironmentVariables($raw.Trim())
+        Assert-PairingLocalPath $value
+        if(-not([IO.Path]::GetFullPath($value).TrimEnd('\')).Equals([IO.Path]::GetFullPath($expected).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_PRINT_DATA_ROOT_CONFLICT'}
+        $seen=$true
+    }
+    if(-not$seen-and-not([IO.Path]::GetFullPath($defaultRoot).TrimEnd('\')).Equals([IO.Path]::GetFullPath($expected).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_PRINT_DATA_ROOT_UNPROVEN'}
+}
+function Assert-PairingServiceBindings([string]$runtimeExe,[string]$runtimeConfig,[string]$printExe,[string]$printRoot){
+    $runtime=Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaRuntime' -ErrorAction Stop
+    $print=Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaPrintWorker' -ErrorAction Stop
+    $expectedRuntime='"'+$runtimeExe+'" --config "'+$runtimeConfig+'"'
+    $expectedPrint='"'+$printExe+'"'
+    if(-not([string]$runtime.ImagePath).Trim().Equals($expectedRuntime,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$print.ImagePath).Trim().Equals($expectedPrint,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_SCM_BINDING_MISMATCH'}
+    foreach($svc in @($runtime,$print)){
+        if([string]$svc.ObjectName-notin@('LocalSystem','NT AUTHORITY\SYSTEM')){throw 'PAIRING_SCM_ACCOUNT_UNSUPPORTED'}
+    }
+    $names=@('SOKNA_PRINT_WORKER_DATA_ROOT','SOKNA_PRINT_AGENT_DATA_ROOT')
+    $values=@()
+    foreach($name in $names){
+        foreach($scope in @('Process','Machine')){$values+=@([Environment]::GetEnvironmentVariable($name,$scope))}
+        foreach($entry in @($print.Environment)){if(([string]$entry).StartsWith($name+'=',[StringComparison]::OrdinalIgnoreCase)){$values+=@(([string]$entry).Substring($name.Length+1))}}
+    }
+    foreach($key in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){
+        if(Test-Path -LiteralPath $key){$values+=@((Get-Item -LiteralPath $key).GetValue('DataRoot'))}
+    }
+    $default=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'
+    Assert-PairingPrintRoot $printRoot $default $values
+    # A custom root must be shared by service and provisioner, not just an
+    # inherited process variable that disappears when SCM starts the service.
+    if(-not([IO.Path]::GetFullPath($default).TrimEnd('\')).Equals([IO.Path]::GetFullPath($printRoot).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){
+        $persistent=@()
+        foreach($key in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){if(Test-Path -LiteralPath $key){$persistent+=@((Get-Item -LiteralPath $key).GetValue('DataRoot'))}}
+        foreach($name in $names){$persistent+=@([Environment]::GetEnvironmentVariable($name,'Machine'))}
+        Assert-PairingPrintRoot $printRoot $default $persistent
+        # The provisioner actually resolves process environment then registry,
+        # not service-specific or newly set machine variables.
+        $provision=@()
+        foreach($name in $names){$provision+=@([Environment]::GetEnvironmentVariable($name,'Process'))}
+        foreach($key in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){if(Test-Path -LiteralPath $key){$provision+=@((Get-Item -LiteralPath $key).GetValue('DataRoot'))}}
+        Assert-PairingPrintRoot $printRoot $default $provision
+    }
+}
+
 function Pairing-Digest([string]$path){
     Assert-PairingLocalPath $path
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_CREDENTIAL_FILE_MISSING'}
@@ -325,7 +379,9 @@ function Save-PairingState($state){
     # Atomic replacement on the same volume; never publish partial JSON.
     $tmp=$statePath+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
     try{
-        [IO.File]::WriteAllText($tmp,($state|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
+        $bytes=[Text.Encoding]::UTF8.GetBytes(($state|ConvertTo-Json -Depth 12))
+        $fs=[IO.FileStream]::new($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough)
+        try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
         if(Test-Path -LiteralPath $statePath -PathType Leaf){[IO.File]::Replace($tmp,$statePath,$null)}
         else{[IO.File]::Move($tmp,$statePath)}
     }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}}
@@ -402,6 +458,9 @@ try{
     $gate=Enter-PairingGate
     Assert-PairingLocalPath $InstallRoot
     Assert-PairingLocalPath $DataRoot
+    Assert-PairingLocalPath $statePath
+    foreach($path in $proofPaths.Values){Assert-PairingLocalPath ([string]$path)}
+    Assert-PairingServiceBindings $runtimeExe $runtimeConfig $printExe $printDataRoot
     $resume=Test-Path -LiteralPath $checkpointPath
     $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot -AllowCheckpoint:$resume
     Initialize-PairingIdentity $state $InstallRoot $DataRoot
@@ -522,8 +581,7 @@ try{
         $versionPath=Join-Path $InstallRoot 'WINDOWS_SERVICES_VERSION.txt'
         if(Test-Path -LiteralPath $versionPath -PathType Leaf){$packageVersion=(Get-Content -LiteralPath $versionPath -Raw).Trim()}
     }
-    $state['format']='sokna-windows-services-install-state-v1'
-    $state['package_owner']='windows-services-packaging'
+    Initialize-PairingIdentity $state $InstallRoot $DataRoot
     if($packageVersion){$state['package_version']=$packageVersion}
     $state['install_root']=$InstallRoot
     $state['data_root']=$DataRoot

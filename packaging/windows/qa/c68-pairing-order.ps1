@@ -30,8 +30,9 @@ $main=$ast.EndBlock.Statements|Where-Object {$_ -is [System.Management.Automatio
 Need ($null-ne$main) 'MAIN_PAIRING_TRY_MISSING'
 $b=$main.Body.Extent.Text
 $anchors=@('Set-Service -Name $RuntimeService -StartupType Disabled','Set-Service -Name $PrintService -StartupType Disabled','Stop-ServiceSafe $RuntimeService','Stop-ServiceSafe $PrintService','$state[''pairing_phase'']=''credentials_pending''','$credentialsChanged=$true','Write-Secret $runtimeToken','--provision-file','Save-PairingCheckpoint $checkpointPath $journal','$confirmAttempted=$true','Confirm-Pairing $endpoint $code $pairingId','$confirmed=$true','Assert-PairingPrintProbe $baseUri $printProofToken','Set-DelayedAuto $PrintService','Start-ServiceSafe $PrintService','$state[''paired'']=$true')
-$previous=-1
-foreach($anchor in $anchors){$pos=$b.IndexOf($anchor,[StringComparison]::Ordinal);Need ($pos-gt$previous) "ORDER_VIOLATION: $anchor";$previous=$pos}
+$previous=$b.IndexOf('$exchange=Post-Pairing',[StringComparison]::Ordinal)
+Need ($previous-ge0) 'NEW_PAIRING_EXCHANGE_MISSING'
+foreach($anchor in $anchors){$pos=$b.IndexOf($anchor,$previous+1,[StringComparison]::Ordinal);Need ($pos-gt$previous) "ORDER_VIOLATION: $anchor";$previous=$pos}
 $catch=$main.CatchClauses[0].Body.Extent.Text
 Need ($catch.Contains('if($credentialsChanged -or $confirmAttempted)')) 'AMBIGUOUS_CONFIRM_NOT_FENCED'
 Need ($catch.Contains('if($exchanged -and -not $confirmAttempted -and -not $checkpointSaved')) 'AMBIGUOUS_CONFIRM_CANCEL_GUARD_MISSING'

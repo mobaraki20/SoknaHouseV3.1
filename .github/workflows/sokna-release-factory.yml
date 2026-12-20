@@ -3190,6 +3190,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/c79-state-admission" -Force | Out-Null
           & ./packaging/windows/qa/c79-pairing-state-admission.ps1 | Tee-Object -FilePath "$env:RUNNER_TEMP/c79-state-admission/receipt.json"
+          & ./packaging/windows/qa/c68-pairing-order.ps1 | Tee-Object -FilePath "$env:RUNNER_TEMP/c79-state-admission/confirm-order.json"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile the changed existing Setup UI
+        shell: pwsh
+        run: dotnet build packaging/windows/setup-ui/Sokna.SetupUi.csproj -c Release -p:SelfContained=false -p:PublishSingleFile=false -o "$env:RUNNER_TEMP/c79-ui-compile"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

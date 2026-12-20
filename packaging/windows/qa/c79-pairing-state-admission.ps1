@@ -4,7 +4,7 @@ $source=Join-Path $PSScriptRoot '../scripts/pair-windows-services.ps1'
 $tokens=$null;$errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $source).Path,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw ($errors|Out-String)}
-$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
+$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Assert-PairingPrintRoot','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
 $helperText=@{}
 foreach($helperName in $helperNames){
     $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $helperName},$true)
@@ -105,5 +105,20 @@ try{
     $probePos=$body.IndexOf('Assert-PairingPrintProbe $baseUri $printProofToken')
     $startPos=$body.IndexOf('Set-DelayedAuto $PrintService')
     Need ($confirmPos-ge0-and$probePos-gt$confirmPos-and$startPos-gt$probePos) 'confirmed_and_live_probe_before_start'
+    # The actual setup-windows-components-v5 lifecycle writes v2.
+    $v=Base-State;$v['format']='sokna-windows-services-install-state-v2';$v['transaction_id']='ins-synthetic';$v['component_actions']=@(@{component_id='runtime';action='KEEP'})
+    Write-State $v
+    $v2=Read-PairingAdmission $path $install $data
+    Initialize-PairingIdentity $v2 $install $data
+    Need ($v2['format']-ceq'sokna-windows-services-install-state-v2'-and$v2['transaction_id']-ceq'ins-synthetic'-and$v2['component_actions'][0].action-ceq'KEEP') 'v2_installer_receipt_preserved'
+    $v['format']='sokna-windows-services-install-state-v3';Write-State $v;Refuse 'unknown_install_state_format_refused' 'PAIRING_STATE_INVALID'
+    $defaultRoot=Join-Path $data 'print-worker';$customRoot=Join-Path $root 'custom-print'
+    Assert-PairingPrintRoot $defaultRoot $defaultRoot @()
+    Need $true 'default_print_root_admitted'
+    Assert-PairingPrintRoot $customRoot $defaultRoot @($customRoot)
+    Need $true 'bound_custom_print_root_admitted'
+    Expect-Refusal {Assert-PairingPrintRoot $customRoot $defaultRoot @()} 'PAIRING_PRINT_DATA_ROOT_UNPROVEN' 'unbound_custom_print_root_refused'
+    Expect-Refusal {Assert-PairingPrintRoot $customRoot $defaultRoot @($customRoot,$defaultRoot)} 'PAIRING_PRINT_DATA_ROOT_CONFLICT' 'conflicting_print_root_refused'
+    Need ($body.IndexOf('Assert-PairingServiceBindings $runtimeExe')-lt$b -and $body.IndexOf('Assert-PairingServiceBindings $runtimeExe')-ge0) 'scm_and_data_root_proof_before_exchange'
     [ordered]@{status='PASS_NATIVE_PS_CHECKPOINT_ADMISSION_AND_DPAPI_ONLY';checks=$checks;native_scm_tested=$false;resume_tested=$false;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Compress
 }finally{Remove-Item -LiteralPath $root -Recurse -Force}
