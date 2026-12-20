@@ -4,7 +4,7 @@ $source=Join-Path $PSScriptRoot '../scripts/pair-windows-services.ps1'
 $tokens=$null;$errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $source).Path,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw ($errors|Out-String)}
-$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Assert-PairingPrintRoot','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
+$helperNames=@('Read-PairingAdmission','Enter-PairingGate','Exit-PairingGate','Initialize-PairingIdentity','Is-LoopbackOrigin','Assert-PairingLocalPath','Assert-PairingPrivateAcl','Open-PairingPrivateDirectory','Assert-PairingPrintRoot','Pairing-Digest','Save-PairingCheckpoint','Read-PairingCheckpoint','Assert-PairingCheckpointIdentity','Get-PairingCheckpointStage','Get-PairingStateHash','Assert-PairingBinaryProof','Get-PairingCredentialProof','Assert-PairingCredentialProof','Read-ProvisionedPrintToken','Assert-PairingPrintProbe')
 $helperText=@{}
 foreach($helperName in $helperNames){
     $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $helperName},$true)
@@ -96,11 +96,38 @@ try{
     Expect-Refusal {Assert-PairingCredentialProof $saved $proofPaths} 'PAIRING_CREDENTIAL_PROOF_MISMATCH' 'credential_tamper_refused'
     $raw=[IO.File]::ReadAllBytes($journalPath);$raw[($raw.Length-1)]=$raw[($raw.Length-1)]-bxor1;[IO.File]::WriteAllBytes($journalPath,$raw)
     Expect-Refusal {Read-PairingCheckpoint $journalPath} 'PAIRING_CHECKPOINT_INVALID' 'checkpoint_tamper_refused'
-    # Actual source order: the resume branch contains neither exchange nor provision.
-    $resumePos=$body.IndexOf('if($resume){')
-    $elsePos=$body.IndexOf('}else{',$resumePos)
-    $resumeBody=$body.Substring($resumePos,$elsePos-$resumePos)
-    Need ($resumePos-ge0 -and $elsePos-gt$resumePos -and -not$resumeBody.Contains("Post-Pairing") -and -not$resumeBody.Contains('--provision-file') -and $resumeBody.Contains('Assert-PairingCredentialProof')) 'resume_never_exchanges_or_provisions'
+    # Only early stages can exchange/provision; ready (including C80 legacy)
+    # must continue the same Confirm without either operation.
+    $readyPos=$body.IndexOf('}elseif($stage-eq''ready''){')
+    $readyEnd=$body.IndexOf('}else{throw ''PAIRING_CHECKPOINT_STAGE_INVALID''}',$readyPos)
+    $readyBody=$body.Substring($readyPos,$readyEnd-$readyPos)
+    Need ($readyPos-ge0-and$readyEnd-gt$readyPos-and-not$readyBody.Contains('Post-Pairing')-and-not$readyBody.Contains('--provision-file')-and$readyBody.Contains('Assert-PairingCredentialProof')) 'ready_resume_never_exchanges_or_provisions'
+    $early=[pscustomobject][ordered]@{format='sokna-pairing-resume-v1';stage='exchange_pending';pairing_id=$id;code=$ticket;origin='http://127.0.0.1:18080/';install_root=$install;data_root=$data;start_runtime=$true;runtime_startup=@{Start=3;Delayed=0};runtime_instance='runtime-test';runtime_health_port=17621;runtime_exe_sha=('a'*64);print_exe_sha=('b'*64);bundle=$null;hashes=$null;previous_state_sha=''}
+    $v=Base-State;Write-State $v;$stable=Read-PairingAdmission $path $install $data;$early.previous_state_sha=Get-PairingStateHash $path
+    Assert-PairingCheckpointIdentity $early $stable $install $data '' '' $early.previous_state_sha
+    Need $true 'early_same_predecessor_admitted'
+    Expect-Refusal {Assert-PairingCheckpointIdentity $early $stable $install $data '' '' ('f'*64)} 'PAIRING_CHECKPOINT_STATE_MISMATCH' 'early_wrong_predecessor_refused'
+    Expect-Refusal {Assert-PairingCheckpointIdentity $early $pending $install $data '' '' $early.previous_state_sha} 'PAIRING_CHECKPOINT_STATE_MISMATCH' 'exchange_stage_cannot_replay_pending'
+    $early.stage='provision_pending'
+    $v['pairing_phase']='credentials_pending';$v['pending_pairing_id']=$id;Write-State $v
+    $earlyPending=Read-PairingAdmission $path $install $data -AllowCheckpoint
+    Assert-PairingCheckpointIdentity $early $earlyPending $install $data '' '' (Get-PairingStateHash $path)
+    Need $true 'provision_pending_same_ticket_admitted'
+    Expect-Refusal {Assert-PairingCheckpointIdentity $early $pending $install $data '' '' (Get-PairingStateHash $path)} 'PAIRING_CHECKPOINT_STATE_MISMATCH' 'provision_stage_cannot_replay_confirm'
+    $earlyPath=Join-Path $resumeDir 'early.dpapi';$early.stage='exchange_pending'
+    Save-PairingCheckpoint $earlyPath $early
+    $early.stage='provision_pending';$early.bundle=[pscustomobject]@{synthetic_secret=('a'*64)}
+    Save-PairingCheckpoint $earlyPath $early -Replace
+    $savedEarly=Read-PairingCheckpoint $earlyPath
+    Need ($savedEarly.stage-ceq'provision_pending'-and$savedEarly.bundle.synthetic_secret-ceq('a'*64)) 'dpapi_atomic_stage_advance'
+    $early.stage='ready';$early.bundle=$null
+    Save-PairingCheckpoint $earlyPath $early -Replace
+    $savedEarly=Read-PairingCheckpoint $earlyPath
+    Need ($savedEarly.stage-ceq'ready'-and$null-eq$savedEarly.bundle) 'dpapi_bundle_removed_at_ready'
+    $pre=$body.IndexOf('Save-PairingCheckpoint $checkpointPath $journal')
+    $bundleSave=$body.IndexOf('Save-PairingCheckpoint $checkpointPath $journal -Replace',$b)
+    $marker=$body.IndexOf('Save-PairingState $state')
+    Need ($pre-ge0-and$pre-lt$b-and$bundleSave-gt$b-and$bundleSave-lt$marker) 'journal_before_exchange_and_mutation'
     $confirmPos=$body.IndexOf('Confirm-Pairing $endpoint $code $pairingId')
     $probePos=$body.IndexOf('Assert-PairingPrintProbe $baseUri $printProofToken')
     $startPos=$body.IndexOf('Set-DelayedAuto $PrintService')

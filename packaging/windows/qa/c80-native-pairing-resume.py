@@ -43,7 +43,9 @@ class PairEndpoint:
                 if not t:return 403,dict(success=False),False
                 if action=='exchange':
                     if t['confirmed']:return 409,dict(success=False),False
-                    t['exchange']+=1;return 200,dict(success=True,bundle=t['bundle'],pairing_id=t['id']),False
+                    t['exchange']+=1
+                    if t is self.current and self.pause=='exchange' and not self.once:self.once=True;block=True
+                    return 200,dict(success=True,bundle=t['bundle'],pairing_id=t['id']),block
                 if action=='confirm':
                     if not t['exchange']:return 409,dict(success=False),False
                     idem=t['confirmed']; t['confirmed']=True;t['confirm']+=1;self.active=t
@@ -111,7 +113,7 @@ def run_native(shell):
             sc('create',name,'binPath=',cmd,'start=','demand','obj=','LocalSystem');created.append(name)
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+name) as k:assert winreg.QueryValueEx(k,'ImagePath')[0]==cmd
         checks=[]
-        for pause in ('confirm','probe'):
+        for pause in ('exchange','confirm','probe'):
             code,t=endpoint.issue(pause);p=launch(plan(code,endpoint.origin))
             deadline=time.monotonic()+120
             while not endpoint.entered.wait(.1):
@@ -122,19 +124,55 @@ def run_native(shell):
             p.kill();p.wait(20);p.communicate();p=None;endpoint.release.set()
             assert checkpoint.is_file() and statepath.is_file()
             pending=json.loads(statepath.read_text(encoding='utf-8-sig'))
-            assert pending['pending_pairing_id']==t['id'] and not pending['paired']
-            assert pending['pairing_phase']==('confirm_pending' if pause=='confirm' else 'confirmed_start_pending')
-            assert all(status(n)=='Stopped' and disabled(n) for n in created)
-            assert t['exchange']==1 and t['confirmed']
-            old_hash=sha(checkpoint);token_hash=sha(data/'print-worker/secret.dat')
+            if pause=='exchange':
+                assert not pending['paired'] and not pending.get('pending_pairing_id')
+                assert all(status(n)=='Stopped' and not disabled(n) for n in created)
+                assert t['exchange']==1 and not t['confirmed']
+                token_hash=None
+            else:
+                assert pending['pending_pairing_id']==t['id'] and not pending['paired']
+                assert pending['pairing_phase']==('confirm_pending' if pause=='confirm' else 'confirmed_start_pending')
+                assert all(status(n)=='Stopped' and disabled(n) for n in created)
+                assert t['exchange']==1 and t['confirmed']
+                token_hash=sha(data/'print-worker/secret.dat')
+            old_hash=sha(checkpoint)
             p=launch(plan('',''));out,err=p.communicate(timeout=120);exit_code=p.returncode;p=None
             if exit_code:raise RuntimeError('PAIRING_RESUME_FAILED: '+safe_error(err))
             final=json.loads(statepath.read_text(encoding='utf-8-sig'))
             assert final['paired'] and final['pairing_phase']=='confirmed' and final['last_pairing_id']==t['id']
             assert final['format']=='sokna-windows-services-install-state-v2' and final['transaction_id']=='ci-native-original' and final['component_actions'][0]['action']=='KEEP'
-            assert not checkpoint.exists() and sha(data/'print-worker/secret.dat')==token_hash
-            assert all(status(n)=='Running' for n in created) and t['exchange']==1 and t['confirm']==2 and t['probe']>=1
-            checks.append(dict(boundary=pause,actual_process_killed=True,scm_fenced_before_retry=True,same_ticket_confirmed=True,exchange_once=True,credential_ciphertext_unchanged=True,checkpoint_removed=True,native_services_running=True,v2_receipt_preserved=True,checkpoint_sha256=old_hash))
+            assert not checkpoint.exists() and (token_hash is None or sha(data/'print-worker/secret.dat')==token_hash)
+            assert all(status(n)=='Running' for n in created) and t['exchange']==(2 if pause=='exchange' else 1) and t['confirm']==(1 if pause=='exchange' else 2) and t['probe']>=1
+            checks.append(dict(boundary=pause,actual_process_killed=True,scm_fenced_before_retry=pause!='exchange',same_ticket_confirmed=True,exchange_count=t['exchange'],credential_ciphertext_unchanged=token_hash is not None,checkpoint_removed=True,native_services_running=True,v2_receipt_preserved=True,checkpoint_sha256=old_hash))
+        # Re-provision with the old DPAPI file held open without delete sharing.
+        # Actual File.Move in SecretStore fails after config/runtime token writes.
+        import ctypes
+        from ctypes import wintypes
+        k32=ctypes.WinDLL('kernel32',use_last_error=True)
+        k32.CreateFileW.argtypes=[wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,wintypes.DWORD,wintypes.DWORD,wintypes.HANDLE]
+        k32.CreateFileW.restype=wintypes.HANDLE
+        k32.CloseHandle.argtypes=[wintypes.HANDLE];k32.CloseHandle.restype=wintypes.BOOL
+        secret=data/'print-worker/secret.dat'
+        old_secret=sha(secret);old_runtime=sha(data/'runtime/runtime-token.private')
+        code,t=endpoint.issue('')
+        h=k32.CreateFileW(str(secret),0x80000000,1,None,3,0,None)
+        assert h not in (None,ctypes.c_void_p(-1).value),'FIXTURE_LOCK_FAILED'
+        try:
+            p=launch(plan(code,endpoint.origin));out,err=p.communicate(timeout=120);exit_code=p.returncode;p=None
+            assert exit_code!=0 and checkpoint.is_file(),'PROVISION_FAILURE_NOT_OBSERVED'
+            pending=json.loads(statepath.read_text(encoding='utf-8-sig'))
+            assert pending['pairing_phase']=='credentials_pending' and pending['pending_pairing_id']==t['id'] and not pending['paired']
+            assert all(status(n)=='Stopped' and disabled(n) for n in created)
+            assert sha(secret)==old_secret and sha(data/'runtime/runtime-token.private')!=old_runtime
+            assert t['exchange']==1 and t['confirm']==0
+        finally:k32.CloseHandle(h)
+        p=launch(plan('',''));out,err=p.communicate(timeout=120);exit_code=p.returncode;p=None
+        if exit_code:raise RuntimeError('PARTIAL_PROVISION_RESUME_FAILED: '+safe_error(err))
+        final=json.loads(statepath.read_text(encoding='utf-8-sig'))
+        assert final['paired'] and final['last_pairing_id']==t['id'] and final['transaction_id']=='ci-native-original'
+        assert not checkpoint.exists() and sha(secret)!=old_secret and t['exchange']==1 and t['confirm']==1
+        assert all(status(n)=='Running' for n in created)
+        checks.append(dict(boundary='actual_dpapi_file_sharing_failure',partial_runtime_provision=True,scm_fenced_before_retry=True,same_ticket_confirmed=True,exchange_count=1,checkpoint_removed=True,native_services_running=True))
         (result/'receipt.json').write_text(json.dumps(dict(status='PASS_NATIVE_PAIRING_PROCESS_RESUME_SYNTHETIC_HTTP_ONLY',source_commit=os.environ['GITHUB_SHA'],accepted_component_version='1.1.32',runtime_sha256=sha(runtime),print_sha256=sha(printer),checks=checks,actual_scm=True,actual_dpapi=True,actual_product_db=False,actual_recovery_gui=False,actual_spool=False,operational_ready=False,production_authorized=False),indent=2))
     finally:
         if p is not None and p.poll() is None:p.kill();p.wait(20)
