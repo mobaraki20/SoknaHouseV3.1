@@ -20,7 +20,10 @@ function C77RuntimeAbsent {
 # Only vendor-supported uninstall in a disposable hosted VM. No registry/DLL deletion.
 if($case-eq'absent-runtime' -and !(C77RuntimeAbsent)){
  $paths=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
- $bundles=@(Get-ItemProperty $paths -ErrorAction SilentlyContinue|Where-Object {$_.DisplayName-match'^Microsoft Visual C\+\+ 2015.*Redistributable \(x64\)'})
+ # Microsoft bundle naming can be 2015-era or v14; retain explicit x64 and signed vendor checks.
+ $inventory=@(Get-ItemProperty $paths -ErrorAction SilentlyContinue|Where-Object {$_.DisplayName-match'^Microsoft Visual C\+\+' -and $_.DisplayName-match'(Redistributable|Runtime)'})
+ $inventory|ForEach-Object {Write-Host ('VC registration: '+$_.DisplayName+' | '+$_.DisplayVersion+' | '+$_.Publisher)}
+ $bundles=@($inventory|Where-Object {$_.DisplayName-match'^Microsoft Visual C\+\+ (?:2015(?:[-–][0-9]+)*|v14) Redistributable \(x64\)(?:\s|$)' -and $_.Publisher-eq'Microsoft Corporation'})
  Write-Host ('Registered x64 bundle records: '+$bundles.Count)
  C77Require ($bundles.Count-ge1 -and $bundles.Count-le4) 'VC_ABSENT_FIXTURE_VENDOR_UNINSTALL_REQUIRED'
  $vendors=@(foreach($bundle in $bundles){
