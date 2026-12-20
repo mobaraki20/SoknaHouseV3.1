@@ -103,8 +103,25 @@ final class PublicLifecycleAdmission
             clearstatcache(true,$p);if(function_exists('opcache_invalidate'))@opcache_invalidate($p,true);
             $cfg=require $p;if(!is_array($cfg))self::stop();
             $method=(string)($_SERVER['REQUEST_METHOD']??'');$a=$_GET['action']??'';
-            $allowed=is_string($a)&&(($method==='GET'&&$a==='')||($method==='POST'&&in_array($a,['login','logout','commit','rollback'],true)));
+            $retry=$method==='POST'&&$a==='activate';
+            $allowed=is_string($a)&&(($method==='GET'&&$a==='')||($method==='POST'&&in_array($a,['login','logout','commit','rollback'],true))||$retry);
             self::admit($cfg,$root,true,$allowed);
+            // Hold the SAME exclusive lifecycle lease before reading any retry
+            // evidence. Only a pre-apply transaction may admit Activate while
+            // maintenance is locked. The password/CSRF/confirmation, exact
+            // source, package, marker and authenticated restore journal are
+            // still verified by the existing Emergency/Routine owners.
+            if($retry){
+                $dir=rtrim(self::storage($cfg,$root),'/\\').'/routine-update-v2';
+                $marker=$dir.'/activation.lock';clearstatcache(true,$marker);
+                if(@lstat($marker)!==false){
+                    $statePath=$dir.'/state.json';$st=@lstat($statePath);
+                    if(!$st||($st['mode']&0170000)!==0100000||$st['size']<1||$st['size']>8388608)self::stop();
+                    $raw=@file_get_contents($statePath,false,null,0,8388609);
+                    $s=is_string($raw)?json_decode($raw,true):null;$j=is_array($s)?($s['activation_journal']??null):null;
+                    if(!is_array($s)||($s['format']??null)!=='sokna-public-routine-update-state-v2'||!is_array($j)||($j['phase']??null)!=='db_backup_prepare'||($j['lab_db_backup_required']??null)!==true||($j['restore_proof_required']??null)!==true||!array_key_exists('pending_verification',$s)||$s['pending_verification']!==null||!array_key_exists('db_forward_fence',$s)||$s['db_forward_fence']!==null||array_key_exists('lab_db_backup_unlock_tx',$s)||array_key_exists('lab_db_backup_unlock',$s))self::stop();
+                }
+            }
         }catch(\Throwable){self::stop();}
     }
 }

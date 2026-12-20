@@ -38,6 +38,7 @@ final class IndependentEmergencyRoutineBridge
         $snapshot['forward_only_protected'] = is_array($snapshot['db_forward_fence'] ?? null);
         $snapshot['emergency_schema_migration_contract']='append_only_exact_sha_v1';
         $snapshot['emergency_migration_commit_requires_fresh_readback']=true;
+        $snapshot['preapply_retry_available']=self::preapplyRetryAvailable($snapshot);
         return $snapshot;
     }
 
@@ -166,8 +167,11 @@ final class IndependentEmergencyRoutineBridge
     private function requireUnambiguousRoutineState(bool $requireStaged): void
     {
         $s=$this->routine->snapshot();
+        // Only Activate may resume a known pre-apply interruption. Stage
+        // remains blocked, and Routine owns the exact journal/marker/receipt
+        // proof and cleanup before it may start a fresh transaction.
         if(is_array($s['pending_verification']??null) ||
-           is_array($s['activation_journal']??null) ||
+           (is_array($s['activation_journal']??null) && !($requireStaged&&self::preapplyRetryAvailable($s))) ||
            ($s['emergency_state_reconciliation_pending']??false)===true)
             throw new PublicUpdateException('routine_activation_in_progress',
                 'An unresolved Routine or external Emergency operation must finish first.',409);
@@ -178,6 +182,16 @@ final class IndependentEmergencyRoutineBridge
                 'Installed Public code and authoritative Routine ledger differ.',409);
         if($requireStaged&&!is_array($s['staged']??null))
             throw new PublicUpdateException('nothing_staged','No staged Routine package.',409);
+    }
+
+    private static function preapplyRetryAvailable(array $s):bool
+    {
+        $j=$s['activation_journal']??null;$stage=$s['staged']??null;
+        if(!is_array($j)||!is_array($stage)||($s['pending_verification']??null)!==null||($s['db_forward_fence']??null)!==null||($s['maintenance_release_pending']??false)===true||($s['emergency_state_reconciliation_pending']??false)===true||($s['managed_tree_matches_expected']??null)!==true)return false;
+        $phase=$j['phase']??null;
+        $preparing=$phase==='recovery_prepare'&&($j['recovery_id']??null)==='';
+        $restoring=$phase==='db_backup_prepare'&&($j['lab_db_backup_required']??null)===true&&($j['restore_proof_required']??null)===true&&preg_match('/\A[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z/D',(string)($j['recovery_id']??''))===1;
+        return ($preparing||$restoring)&&preg_match('/\A[0-9]{8}-[0-9]{6}-[a-f0-9]{10}\z/D',(string)($j['transaction_id']??''))===1&&($stage['strict_multibaseline_v1']??false)===true&&($s['current_version']??'')!==''&&($j['previous_version']??null)===$s['current_version']&&($s['active_version']??null)===$s['current_version']&&($j['version']??null)===($stage['version']??'')&&($j['target_tree_sha256']??null)===($stage['target_tree_sha256']??'');
     }
 
     private function requireNoPendingMigration(): void

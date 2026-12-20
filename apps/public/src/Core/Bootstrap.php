@@ -279,7 +279,13 @@ final class Bootstrap
         return $this->routinePublicUpdateService=new RoutinePublicUpdateService(dirname(__DIR__,2),$storage,dirname(__DIR__,2).'/resources/update-trust-v1.json',function():bool{try{return (int)$this->database()->query('SELECT 1')->fetchColumn()===1;}catch(\Throwable){return false;}},fn():array=>$this->migrations()->migrate(),null,fn():array=>$this->migrations()->pendingVersions(),
             labDrain:fn(string $tx,callable $work):mixed=>PublicLifecycleAdmission::owner($storage,fn()=> $provider->drain($tx,$work)),
             labBackup:fn(array $ctx):mixed=>PublicLifecycleAdmission::owner($storage,fn()=> $provider->prepare($ctx)),
-            labVerify:fn(array $ctx):mixed=>PublicLifecycleAdmission::owner($storage,fn()=> $provider->verify($ctx)));
+            labVerify:fn(array $ctx):mixed=>PublicLifecycleAdmission::owner($storage,fn()=> $provider->verify($ctx)),
+            environmentPreflight:function(string $phase,int $bytes,array $files,array $deletes,string $source)use($storage,$provider):array {
+                require_once dirname(__DIR__).'/Update/PublicUpdatePreflight.php';
+                return \Sokna\PublicEdge\Update\PublicUpdatePreflight::inspect(dirname(__DIR__,2),$storage,$this->config->string('app.base_path'),$phase,$bytes,$files,$deletes,
+                    fn():array=>$provider->inspect(['source_version'=>$source]));
+            },
+            labAbortRestore:fn(array $ctx,bool $drained):mixed=>PublicLifecycleAdmission::owner($storage,fn()=> $provider->abortRestore($ctx,$drained)));
     }
 
     /** Same lifecycle owner for Routine and independent Emergency; no opt-in test flag. */
@@ -289,7 +295,7 @@ final class Bootstrap
         require_once $root.'/src/Core/PublicLifecycleAdmission.php';
         require_once $root.'/src/Maintenance/MaintenanceException.php';
         require_once $root.'/src/Maintenance/PublicMaintenanceStorage.php';
-        foreach(['PublicDatabaseWriteGate','PublicDatabaseRecovery','PublicBackupEnvelope','ActivationBackupReceipt','PublicUpdateDbBackupProvider'] as $name)
+        foreach(['PublicDatabaseWriteGate','PublicDatabaseRecovery','PublicBackupEnvelope','ActivationBackupReceipt','PublicRestoreNamespace','PublicUpdateDbBackupProvider'] as $name)
             require_once $root.'/src/Backup/'.$name.'.php';
         $profile=function(array $ctx)use($root):array {
             $profilePath=$root.'/resources/public-db-backup-profile-v1.json';
@@ -303,7 +309,7 @@ final class Bootstrap
             foreach($catalog as $version=>$file){
                 if(is_link($file)||!is_string($sha[$version])||!hash_equals($sha[$version],(string)hash_file('sha256',$file)))throw new \RuntimeException('db_update_backup_sql_pin_mismatch');
             }
-            return ['tables'=>$p['tables'],'versions'=>$versions];
+            return ['tables'=>$p['tables'],'versions'=>$versions,'migration_directory'=>$root.'/database/migrations','sql_sha256'=>$sha];
         };
         return new \Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider(
             new \Sokna\PublicEdge\Backup\PublicDatabaseWriteGate($lock.'/writer.lock',$lock.'/activation.lock'),
@@ -316,7 +322,19 @@ final class Bootstrap
                 if(!is_string($bytes)||strlen($bytes)!==32)throw new \RuntimeException('db_update_backup_key_unavailable');
                 try{return hash_hkdf('sha256',$bytes,32,'sokna-public-db-update-backup-v1');}
                 finally{if(function_exists('sodium_memzero'))sodium_memzero($bytes);}
-            }
+            },
+            restoreTarget: $this->config->string('db.restore_scratch_name')===''?null:function():PDO {
+                // The deployment must already own an exclusive, private, empty
+                // scratch schema on the SAME endpoint and principal. No CREATE
+                // DATABASE privilege, guessing, alternate host or request input.
+                $scratch=$this->config->requiredString('db.restore_scratch_name');
+                if($scratch===$this->config->requiredString('db.name')||!preg_match('/\\A(?:[A-Za-z0-9_]+_)?sokna_restore_[a-f0-9]{16}\\z/D',$scratch))throw new \RuntimeException('db_restore_scratch_invalid');
+                return Database::connect(Config::fromArray(['app'=>['storage_dir'=>$this->storageRoot()],'db'=>[
+                    'host'=>$this->config->requiredString('db.host'),'port'=>$this->config->string('db.port','3306'),
+                    'name'=>$scratch,'charset'=>$this->config->string('db.charset','utf8mb4'),
+                    'user'=>$this->config->requiredString('db.user'),'pass'=>$this->config->string('db.pass')]]));
+            },
+            allowNamespace: true
         );
     }
 

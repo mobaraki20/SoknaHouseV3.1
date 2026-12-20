@@ -8,6 +8,7 @@ use Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage;
 /** Activation/Commit owner holds the drain and lifecycle locks. */
 final class PublicUpdateDbBackupProvider
 {
+    private ?array $verifiedRestore=null;
     public function __construct(
         private readonly PublicDatabaseWriteGate $gate,
         private readonly PublicMaintenanceStorage $storage,
@@ -15,6 +16,8 @@ final class PublicUpdateDbBackupProvider
         private readonly Closure $profile,
         private readonly Closure $key,
         private readonly int $archiveLimit=536870912,
+        private readonly ?Closure $restoreTarget=null,
+        private readonly bool $allowNamespace=false,
     ) {
         if ($archiveLimit<1024 || $archiveLimit>536870912)
             throw new RuntimeException('db_update_backup_limit_invalid');
@@ -30,8 +33,32 @@ final class PublicUpdateDbBackupProvider
             throw new RuntimeException('db_update_backup_identity_invalid');
         return $tx;
     }
+    public function inspect(array $context):array
+    {
+        $profile=($this->profile)($context);
+        if(!is_array($profile)||!is_array($profile['tables']??null)||!is_array($profile['versions']??null))throw new RuntimeException('db_update_backup_catalog_not_qualified');
+        $pdo=($this->connection)();if(!$pdo instanceof PDO)throw new RuntimeException('db_update_backup_connection_invalid');
+        $key=$this->loadKey();
+        try{
+            $meta=PublicDatabaseRecovery::inspect($pdo,$profile['tables'],$profile['versions']);
+            $meta['restore_target_ready']=false;
+            if($this->restoreTarget!==null){
+                try{$scratch=($this->restoreTarget)();if($scratch instanceof PDO){PublicDatabaseRecovery::assertScratch($pdo,$scratch);$meta['restore_target_ready']=true;}}catch(\Throwable){}
+            }
+            elseif($this->allowNamespace&&$meta['write_grants_verified']){
+                try{PublicRestoreNamespace::compile($profile,'sr_'.str_repeat('0',16).'_');$meta['restore_target_ready']=true;$meta['restore_target_mode']='isolated_namespace';}catch(\Throwable){}
+            }
+            $proof=$this->verifiedRestore;
+            $meta['restore_verified']=is_array($proof)&&($proof['source_version']??null)===($context['source_version']??null)&&hash_equals($meta['schema_observed_sha256'],(string)($proof['proof']['schema_sha256']??''));
+            if($meta['restore_verified'])$meta['restore_proof_sha256']=hash('sha256',json_encode($proof['proof'],JSON_THROW_ON_ERROR));
+            return $meta;
+        }
+        finally{if(function_exists('sodium_memzero'))sodium_memzero($key);}
+    }
     public function prepare(array $context): void
     {
+        $this->verifiedRestore=null;
+        $requireRestore=($context['restore_proof_required']??false)===true;unset($context['restore_proof_required']);
         $tx=self::transaction($context);
         $profile=($this->profile)($context);
         if(!is_array($profile)||!is_array($profile['tables']??null)||!is_array($profile['versions']??null)
@@ -41,18 +68,46 @@ final class PublicUpdateDbBackupProvider
         if(!$pdo instanceof PDO||$pdo->inTransaction())throw new RuntimeException('db_update_backup_connection_invalid');
         $key=$this->loadKey();
         try{
+            $proof=null;$scratch=null;$meta=null;$namespace=false;
+            if($requireRestore){
+                $meta=PublicDatabaseRecovery::inspect($pdo,$profile['tables'],$profile['versions']);
+                if(!$meta['write_grants_verified']||($this->restoreTarget===null&&!$this->allowNamespace))throw new RuntimeException('db_update_restore_target_or_grants_unverified');
+                if($this->restoreTarget!==null){$scratch=($this->restoreTarget)();if(!$scratch instanceof PDO)throw new RuntimeException('db_update_restore_target_invalid');PublicDatabaseRecovery::assertScratch($pdo,$scratch);}
+                else{$namespace=true;PublicRestoreNamespace::compile($profile,'sr_'.str_repeat('0',16).'_');$scratch=($this->connection)();if(!$scratch instanceof PDO||$scratch===$pdo)throw new RuntimeException('db_update_restore_target_invalid');}
+            }
             $archive=PublicDatabaseRecovery::create($pdo,$this->storage,$tx,$key,$profile['tables'],$profile['versions'],$this->archiveLimit);
             $dir=$this->archiveDir();
             self::syncDir($dir);
             self::syncDir(dirname($dir));
-            $wire=ActivationBackupReceipt::seal($dir,$context,$archive,$key);
+            if($requireRestore)$proof=PublicDatabaseRecovery::restoreIsolated($pdo,$scratch,$dir.'/'.$archive['artifact'],$tx,$key,$profile,$archive,$meta,$namespace?$context:null);
+            $wire=ActivationBackupReceipt::seal($dir,$context,$archive,$key,$proof);
             self::publish($dir,$tx.'.receipt',$wire);
         }finally{
             if(function_exists('sodium_memzero'))sodium_memzero($key);
         }
     }
+    /** Abort only an interrupted pre-apply shadow operation while writers are
+     * still drained. No live-table DDL, no archive deletion or receipt reuse. */
+    public function abortRestore(array $context,bool $drained):void
+    {
+        unset($context['restore_proof_required']);self::transaction($context);
+        $dir=$this->storage->basePath().'/public-db-recovery-v1';
+        if(!PublicRestoreNamespace::pending($dir,$context)){
+            // A legacy configured schema has no durable per-table ownership.
+            // Never reopen the writer gate with unverified orphaned objects.
+            if($this->restoreTarget!==null){$pdo=($this->connection)();$scratch=($this->restoreTarget)();if(!$pdo instanceof PDO||!$scratch instanceof PDO)throw new RuntimeException('restore_destination_invalid');PublicDatabaseRecovery::assertScratch($pdo,$scratch);}
+            return;
+        }
+        if(!$drained)throw new RuntimeException('restore_namespace_drain_required');
+        $profile=($this->profile)($context);$pdo=($this->connection)();
+        if(!$pdo instanceof PDO||!is_array($profile))throw new RuntimeException('restore_namespace_recovery_unavailable');
+        $key=$this->loadKey();try{PublicRestoreNamespace::recover($pdo,$dir,$context,$key,$profile);}
+        finally{if(function_exists('sodium_memzero'))sodium_memzero($key);}
+    }
     public function verify(array $context): void
     {
+        $this->verifiedRestore=null;
+        $requireRestore=($context['restore_proof_required']??false)===true;unset($context['restore_proof_required']);
         $tx=self::transaction($context);
         $dir=$this->archiveDir();$path=$dir.'/'.$tx.'.receipt';
         clearstatcache(true,$path);$disk=@lstat($path);
@@ -65,7 +120,7 @@ final class PublicUpdateDbBackupProvider
                 throw new RuntimeException('db_update_backup_receipt_changed');
         }finally{fclose($f);}
         $key=$this->loadKey();
-        try{ActivationBackupReceipt::verify($dir,$context,$wire,$key);}
+        try{$proof=ActivationBackupReceipt::verify($dir,$context,$wire,$key,$requireRestore);if($proof!==null)$this->verifiedRestore=['source_version'=>$context['source_version'],'transaction_id'=>$tx,'proof'=>$proof];}
         finally{if(function_exists('sodium_memzero'))sodium_memzero($key);}
     }
     private function archiveDir(): string

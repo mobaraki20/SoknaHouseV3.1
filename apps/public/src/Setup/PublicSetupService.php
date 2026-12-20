@@ -40,7 +40,8 @@ final class PublicSetupService
     {
         $storage=$this->normalizeStorage($storage?:$this->root.'/storage');$checks=[];
         $checks[]=$this->check('php_version',version_compare(PHP_VERSION,'8.2.0','>='),PHP_VERSION,'PHP 8.2+');
-        foreach(['pdo','pdo_mysql','json','sodium','openssl','session','zip'] as $ext)$checks[]=$this->check('ext_'.$ext,extension_loaded($ext),extension_loaded($ext)?'available':'missing',$ext);
+        foreach(['pdo','pdo_mysql','json','sodium','openssl','session','zip','zlib'] as $ext)$checks[]=$this->check('ext_'.$ext,extension_loaded($ext),extension_loaded($ext)?'available':'missing',$ext);
+        $checks[]=$this->check('report_codec_memory',\Sokna\Shared\ReportItemArchiveCodec::supported(),(string)ini_get('memory_limit'),'zlib and PHP memory_limit >= 128M');
         $checks[]=$this->check('root_write',is_writable($this->root),$this->root,'قابلیت نوشتن فایل تنظیمات');
         $parent=is_dir($storage)?$storage:dirname($storage);$checks[]=$this->check('storage_write',is_dir($parent)&&is_writable($parent),$storage,'مسیر داده قابل نوشتن');
         require_once __DIR__.'/../Maintenance/MaintenanceException.php';require_once __DIR__.'/../Maintenance/PublicMaintenanceStorage.php';

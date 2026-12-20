@@ -348,7 +348,7 @@ final class RemoteReadModelService
         return array_key_exists($modelKey,self::MODEL_CAPABILITIES)||in_array($modelKey,self::INTERNAL_MODEL_KEYS,true);
     }
 
-    public function read(array $session, string $modelKey, int $staleSeconds = 90): array
+    public function read(array $session, string $modelKey, int $staleSeconds = 90, bool $includeDepartmentArchive = false): array
     {
         $modelKey = trim($modelKey);
         $required = self::MODEL_CAPABILITIES[$modelKey] ?? null;
@@ -375,6 +375,7 @@ final class RemoteReadModelService
         if ($modelKey === 'reports' && !$this->hasCapability($session,'cashier_accounts'))
             unset($payload['invoice_history_archive']);
         if ($modelKey === 'reports' && !$this->hasCapability($session,'shift_supervision')) unset($payload['activity']);
+        if ($modelKey === 'reports' && (!$includeDepartmentArchive || (!$this->hasCapability($session,'cashier_accounts') && !$this->hasCapability($session,'shift_supervision')))) unset($payload['department_sales_archive']);
         if ($modelKey === 'reports' && !$this->hasCapability($session,'inventory.cost.read')) $payload=self::restrictCostReport($payload);
         if ($modelKey === 'operations') $payload = $this->filterOperations($payload, $session);
         if ($modelKey === 'operations_workspace') $payload = $this->filterOperationsWorkspace($payload, $session);

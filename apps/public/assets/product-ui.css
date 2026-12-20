@@ -5206,6 +5206,7 @@ body[data-page="notifications"] .sc-notifications-list>.sc-list-item small{margi
 .sc-public-health__operator-status{border-radius:10px;background:var(--sc-surface-subtle);border:1px solid var(--sc-border);padding:11px 14px;color:var(--sc-text);font-weight:700;font-size:.9rem;line-height:1.8}
 .sc-public-health__operator-status.is-ok{border-inline-start:3px solid var(--sc-success)}
 .sc-public-health__operator-status.is-warning{border-inline-start:3px solid var(--sc-warning)}
+.sc-public-health__operator-status.is-offline{border-inline-start:3px solid var(--sc-danger)}
 .sc-public-health__operator-status.is-busy{border-inline-start:3px solid var(--sc-accent)}
 .sc-public-health__metrics--simple{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .sc-public-health__metrics--simple .sc-public-health__metric{min-block-size:90px}
@@ -6871,3 +6872,32 @@ dialog.sc-app-dialog > .sc-toast-region--dialog .sc-toast{min-inline-size:0;over
 @media(max-width:980px){
   .sc-shell__calendar-wrap .sc-shell__calendar-panel{position:fixed;left:12px;right:auto;top:64px;bottom:auto;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 80px);margin:0}
 }
+
+/* Public system workspace: reuse Local panel styling, with long technical values contained. */
+[data-public-health] .sc-system-health-panel,[data-public-health] .sc-system-health-panel>.sc-card__body,[data-public-health] .sc-public-health__metric,[data-public-health] .sc-public-health__row>*{min-inline-size:0}
+[data-public-health] .sc-public-health__metric{padding:12px 14px;border-radius:var(--sc-radius-md,10px);background:var(--sc-surface-subtle)}
+[data-public-health] .sc-public-health__metric strong,[data-public-health] .sc-public-health__metric small,[data-public-health] .sc-public-health__row>*{overflow-wrap:anywhere}
+[data-public-health] .sc-public-health__metrics:not(.sc-public-health__metrics--simple){grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+[data-public-health] .sc-system-health-panel .sc-section-head p{margin-block:4px 0}
+
+/* Public technical actions belong to the support toolbar. */
+body[data-staff-ui-mode="public"] .sc-public-health-nav>.sc-public-health-tools{display:flex;flex:0 0 auto;gap:8px;align-items:center;margin:0}
+body[data-staff-ui-mode="public"] .sc-public-health-nav>.sc-public-health-tools[hidden]{display:none}
+@media(max-width:980px){body[data-staff-ui-mode="public"] .sc-public-health-nav{flex-wrap:wrap}body[data-staff-ui-mode="public"] .sc-public-health-nav>.sc-public-health-tools{flex:1 1 100%;justify-content:flex-end;flex-wrap:wrap}body[data-staff-ui-mode="public"] .sc-public-health-nav>.sc-public-health-tools>.sc-button{white-space:normal;max-inline-size:100%}}
+
+/* Health tab selection remains distinct from pointer hover after toolbar reflow. */
+[data-public-health] [data-health-tab][aria-selected="false"]:hover{background:transparent;color:var(--sc-text);text-decoration:underline;text-underline-offset:3px}
+[data-public-health] [data-health-tab][aria-selected="true"]{border:1px solid var(--sc-accent)!important}
+.sc-public-connectivity-trigger[data-state="unknown"] .sc-connectivity-dot{background:var(--sc-muted);box-shadow:none}
+.sc-public-health__operator-status.is-unknown{border-inline-start:3px solid var(--sc-muted)}
+
+/* Health tabs: selected state must be the only filled tab, independent of pointer/focus. */
+@layer scds {
+body[data-staff-ui-mode="public"] [data-public-health] .sc-public-health-nav .sc-tab[data-health-tab]{transition:none!important}
+body[data-staff-ui-mode="public"] [data-public-health] .sc-public-health-nav .sc-tab[data-health-tab][aria-selected="false"]{background:transparent!important;color:var(--sc-muted)!important;border:1px solid transparent!important;box-shadow:none!important;font-weight:700!important}
+body[data-staff-ui-mode="public"] [data-public-health] .sc-public-health-nav .sc-tab[data-health-tab][aria-selected="false"]:hover{background:transparent!important;color:var(--sc-text)!important;text-decoration:underline;text-underline-offset:3px}
+body[data-staff-ui-mode="public"] [data-public-health] .sc-public-health-nav .sc-tab[data-health-tab][aria-selected="true"]{background:var(--sc-accent-soft)!important;color:var(--sc-accent-strong)!important;border:1px solid var(--sc-accent)!important;font-weight:820!important;text-decoration:none!important}
+body[data-staff-ui-mode="public"] [data-public-health] .sc-public-health-nav .sc-tab[data-health-tab]:focus-visible{outline:2px solid var(--sc-focus)!important;outline-offset:-3px!important}
+}
+/* Invoice archive owns its range and coverage independently of summary freshness. */
+[data-reports][data-independent-archive="true"] .sc-report-filter-toolbar,[data-reports][data-independent-archive="true"] .sc-report-tools-row,[data-reports][data-independent-archive="true"] [data-remote-report-coverage],[data-reports][data-independent-archive="true"] [data-status]{display:none!important}

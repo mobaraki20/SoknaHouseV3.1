@@ -83,6 +83,7 @@ final class RemoteReadModelHttpAdapter
             $result['body']['sync_timing']=$timing;
             // Explicit receiver capability: older senders ignore the additive field.
             if(function_exists('gzdecode'))$result['body']['model_encodings']=['gzip-base64-v1'];
+            if(($result['body']['ok']??false)===true&&\Sokna\Shared\ReportItemArchiveCodec::supported())$result['body']['report_item_archive_formats']=['sokna-report-items-zlib-v1'];
         }
         if(($completedAt-$started)>=1.0){
             $key=(string)($payload['model']['model_key']??'');

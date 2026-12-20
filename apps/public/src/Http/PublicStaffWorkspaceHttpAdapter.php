@@ -117,6 +117,22 @@ final class PublicStaffWorkspaceHttpAdapter
     {
         if($method!=='GET')return $this->readOnly();
         $action=(string)($query['action']??'report');
+        if(in_array($action,['export_current','export_analytical_projection'],true)){
+            $caps=array_map('strval',(array)($session['capabilities']??[]));
+            if(!array_intersect($caps,['cashier_accounts','shift_supervision','*'])||($action==='export_analytical_projection'&&!array_intersect($caps,['shift_supervision','*'])))
+                return $this->response(403,['success'=>false,'code'=>'report_export_forbidden','message'=>'دسترسی دریافت این خروجی فعال نیست.']);
+            $reportQuery=['action'=>'report','from'=>(string)($query['from']??''),'to'=>(string)($query['to']??'')];
+            if($reportQuery['from']===''||$reportQuery['to']==='')return $this->response(422,['success'=>false,'code'=>'report_export_range_required','message'=>'ابتدا بازه گزارش را انتخاب کنید.']);
+            $read=$this->reports($session,'GET',$reportQuery);
+            if(($read['status']??500)!==200)return $read;
+            $body=$read['body'];$report=$body['report'];$meta=$body['staff_meta'];
+            $ready=PublicProjectedReportExport::admission($report,$meta);
+            if($ready===null||!hash_equals($ready,(string)($query['snapshot']??'')))
+                return $this->response(409,['success'=>false,'code'=>'report_export_snapshot_changed_or_incomplete','message'=>'گزارش این بازه کامل نیست یا نسخه همگام‌شده تغییر کرده؛ دوباره گزارش را دریافت کنید.']);
+            $binary=PublicProjectedReportExport::workbook($report,$meta,$ready,$action==='export_analytical_projection');
+            $filename='sokna-public-projection-'.$reportQuery['from'].'-'.$reportQuery['to'].'.xlsx';
+            return ['status'=>200,'download'=>['bytes'=>$binary,'filename'=>$filename]];
+        }
         // Local reports/api.php limits activity audit to shift supervisors.
         // Check BEFORE fetching the Public projection, even for a valid cashier session.
         if($action==='activity'){
@@ -124,7 +140,7 @@ final class PublicStaffWorkspaceHttpAdapter
             if(!in_array('*',$caps,true)&&!in_array('shift_supervision',$caps,true))
                 return $this->response(403,['success'=>false,'code'=>'activity_forbidden','message'=>'دسترسی گزارش فعالیت برای این حساب فعال نیست.']);
         }
-        $model=$this->model($session,'reports');if(($model['ok']??false)!==true)return $model['response'];
+        $model=in_array($action,['department_sales','historical_category_sales'],true)?$this->modelResult('reports',$this->core->remoteReadModels()->read($session,'reports',90,true)):$this->model($session,'reports');if(($model['ok']??false)!==true)return $model['response'];
         // R315: financial documents are restricted to cashier access even if a
         // staff role can read general sales/consumption reports. Never proxy writes.
         if(in_array($action,['invoice_history','invoice_detail'],true)){
@@ -133,18 +149,31 @@ final class PublicStaffWorkspaceHttpAdapter
                 return $this->response(403,['success'=>false,'code'=>'invoice_history_forbidden','message'=>'دسترسی مشاهده اسناد مالی ندارید.']);
             $archive=is_array($model['payload']['invoice_history_archive']??null)?$model['payload']['invoice_history_archive']:[];
             $service=\Sokna\PublicEdge\Remote\PublicInvoiceHistoryArchive::class;
-            if(!$service::validated($archive,$model['meta']))
+            $historical=$service::historicalReadAllowed($archive,$model['meta']);
+            if(!$service::validated($archive,$model['meta'])&&!$historical)
                 return $this->response(409,['success'=>false,'code'=>'invoice_history_unavailable','message'=>'تاریخچه فاکتورها هنوز کامل و تازه همگام نشده است.','staff_meta'=>$model['meta']]);
             if($action==='invoice_detail'){
                 $id=(int)($query['id']??0);
                 if($id<1)return $this->response(422,['success'=>false,'code'=>'invalid_invoice_id','message'=>'شناسه فاکتور معتبر نیست.']);
                 $detail=$service::detail($archive,$id);
                 if(!$detail)return $this->response(409,['success'=>false,'code'=>'invoice_outside_projection','message'=>'این سند در محدوده تاریخچه همگام‌شده نیست؛ برای جست‌وجوی کامل از سیستم اصلی کافه استفاده کنید.','staff_meta'=>$model['meta']]);
-                return $this->response(200,['success'=>true,'invoice'=>$detail,'coverage'=>['truncated'=>(bool)$archive['truncated'],'range'=>$archive['range']],'staff_meta'=>$model['meta']]);
+                return $this->response(200,['success'=>true,'invoice'=>$detail,'coverage'=>['truncated'=>(bool)$archive['truncated'],'range'=>$archive['range'],'historical_only'=>$historical,'as_of'=>(string)($archive['generated_at']??''),'last_sync_at'=>$model['meta']['last_sync_at']],'staff_meta'=>$model['meta']]);
             }
             $result=$service::browse($archive,(string)($query['q']??''),(string)($query['from']??''),(string)($query['to']??''),(int)($query['page']??1));
             if($result===null)return $this->response(422,['success'=>false,'code'=>'invoice_history_range','message'=>'بازه تاریخ خارج از محدوده همگام‌شده یا نامعتبر است.']);
+            $result['coverage']['historical_only']=$historical;$result['coverage']['last_sync_at']=$model['meta']['last_sync_at'];
             return $this->response(200,['success'=>true,'invoice_history'=>$result,'staff_meta'=>$model['meta']]);
+        }
+        if(in_array($action,['department_sales','historical_category_sales'],true)){
+            $caps=array_map('strval',(array)($session['capabilities']??[]));
+            if(!array_intersect($caps,['cashier_accounts','shift_supervision','*']))return $this->response(403,['success'=>false,'code'=>'department_forbidden']);
+            $archive=(array)($model['payload']['department_sales_archive']??[]);
+            $finance=(array)($model['payload']['archive']??[]);$from=(string)($query['from']??'');$to=(string)($query['to']??'');
+            $report=$action==='department_sales'
+                ?\Sokna\PublicEdge\Remote\PublicDepartmentSalesArchive::reconciledReport($archive,$model['meta'],$finance,$from,$to,explode(',',(string)($query['sections']??'')))
+                :\Sokna\PublicEdge\Remote\PublicDepartmentSalesArchive::historicalCategoryReport($archive,$model['meta'],$finance,$from,$to);
+            if($report===null)return $this->response(409,['success'=>false,'code'=>'department_scope_unavailable','message'=>'پوشش کامل و قابل تطبیق این گزارش در داده همگام‌شده موجود نیست؛ پس از همگام‌سازی Local دوباره تلاش کنید.','staff_meta'=>$model['meta'],'available_range'=>$archive['range']??null]);
+            return $this->response(200,['success'=>true,$action=>$report,'staff_meta'=>$model['meta']]);
         }
         if(in_array($action,['item_groups','item_lookup','item_sales','item_sales_group','item_sales_keyword'],true)){
             // Keep the Public capability boundary identical to Local reports/api.php.
@@ -199,7 +228,7 @@ final class PublicStaffWorkspaceHttpAdapter
             'sales_reconciliation_evidence'=>\Sokna\PublicEdge\Remote\PublicDashboardFinance::supportEvidence($payload,$model['meta'])]);
         $requestedFrom=trim((string)($query['from']??''));$requestedTo=trim((string)($query['to']??''));
         $baseRange=is_array($payload['range']??null)?$payload['range']:[];
-        if($requestedFrom===''&&$requestedTo==='')return $this->response(200,['success'=>true,'report'=>$payload,'staff_meta'=>$model['meta']]);
+        if($requestedFrom===''&&$requestedTo==='')return $this->reportResponse($payload,$model['meta']);
         $from=$requestedFrom!==''?$requestedFrom:(string)($baseRange['from']??'');
         $to=$requestedTo!==''?$requestedTo:(string)($baseRange['to']??'');
         $validDay=static function(string $day):bool{
@@ -212,10 +241,17 @@ final class PublicStaffWorkspaceHttpAdapter
         // analyses (operations, inventory, margin, financial context, tenders).
         // Derive a summary-only archive range only for a different date window.
         if($from===($baseRange['from']??null)&&$to===($baseRange['to']??null))
-            return $this->response(200,['success'=>true,'report'=>$payload,'staff_meta'=>$model['meta']]);
+            return $this->reportResponse($payload,$model['meta']);
+        if(($payload['archive']['items_status']??null)==='unavailable'&&!isset($payload['archive']['items'])&&!isset($payload['archive']['items_packed']))
+            return $this->response(409,['success'=>false,'code'=>'report_archive_item_scope_unavailable','message'=>'جزئیات اقلام آرشیو این بازه از ظرفیت امن همگام‌سازی بیشتر است؛ گزارش کامل این بازه را از Local دریافت کنید.','staff_meta'=>$model['meta']]);
         $derived=PublicReportArchiveRange::aggregate($payload,$from,$to);
-        if($derived!==null)return $this->response(200,['success'=>true,'report'=>$derived,'staff_meta'=>$model['meta']]);
+        if($derived!==null)return $this->reportResponse($derived,$model['meta']);
         return $this->response(409,['success'=>false,'code'=>'report_range_not_synced','message'=>'این بازه هنوز در آرشیو گزارش‌های همگام‌شده موجود نیست. بازهٔ دیگری انتخاب کنید یا همگام‌سازی را بررسی کنید.','staff_meta'=>$model['meta']]);
+    }
+
+    private function reportResponse(array $report,array $meta): array
+    {
+        return $this->response(200,['success'=>true,'report'=>$report,'staff_meta'=>$meta,'projected_export_snapshot'=>PublicProjectedReportExport::admission($report,$meta)]);
     }
 
     private function notifications(array $session,string $method,string $rawBody): array
@@ -245,7 +281,7 @@ final class PublicStaffWorkspaceHttpAdapter
         }
         // A 200 without the projected report must never be accepted as a healthy empty report.
         if(!is_array($body['payload']??null))return ['ok'=>false,'response'=>$this->modelFailureResponse(502,'invalid_model_response')];
-        return ['ok'=>true,'payload'=>$body['payload'],'meta'=>['model_key'=>$key,'stale'=>(bool)($body['stale']??true),'freshness'=>is_array($body['freshness']??null)?$body['freshness']:null,'last_sync_at'=>(string)($body['last_sync_at']??''),'generated_at'=>(string)($body['generated_at']??''),'connectivity'=>is_array($body['connectivity']??null)?$body['connectivity']:null]];
+        return ['ok'=>true,'payload'=>$body['payload'],'meta'=>['model_key'=>$key,'source_version'=>(string)($body['source_version']??''),'stale'=>(bool)($body['stale']??true),'freshness'=>is_array($body['freshness']??null)?$body['freshness']:null,'last_sync_at'=>(string)($body['last_sync_at']??''),'generated_at'=>(string)($body['generated_at']??''),'connectivity'=>is_array($body['connectivity']??null)?$body['connectivity']:null]];
     }
 
     /** Separate unavailable/stale read models from genuine server errors. No internal exception details leak to Staff UI. */

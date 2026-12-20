@@ -1,51 +1,68 @@
 <?php
 declare(strict_types=1);
-
-if(function_exists('header_remove'))header_remove('X-Powered-By');
-$root=__DIR__;
-require_once $root.'/src/Recovery/StableRecoveryService.php';
-use Sokna\PublicEdge\Recovery\StableRecoveryService;
-
-header('Cache-Control: no-store, max-age=0');
-header('Pragma: no-cache');
-header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: DENY');
-header('Referrer-Policy: no-referrer');
-header("Permissions-Policy: camera=(), microphone=(), geolocation=()");
-header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
-
-function sr_e(mixed $v): string{return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
-function sr_https(): bool{return (($_SERVER['HTTPS']??'')!==''&&strtolower((string)$_SERVER['HTTPS'])!=='off')||(int)($_SERVER['SERVER_PORT']??0)===443||strtolower(trim(explode(',',(string)($_SERVER['HTTP_X_FORWARDED_PROTO']??''))[0]??''))==='https';}
-function sr_local(): bool{$h=strtolower((string)($_SERVER['HTTP_HOST']??''));$h=preg_replace('/:\d+$/','',$h)??$h;return in_array($h,['localhost','127.0.0.1','::1'],true);}
+// Independent bootstrap: existing lock + exact implementation selection only.
 function sr_storage(string $root): string{
     $fallback=$root.'/storage';$path=trim((string)(getenv('SOKNA_PUBLIC_CONFIG')?:($root.'/config.php')));
     if(is_file($path)){try{$cfg=require $path;if(is_array($cfg)){ $p=trim((string)($cfg['app']['storage_dir']??''));if($p!=='')return $p; }}catch(Throwable){}}
     return $fallback;
 }
-function sr_session(): void{if(session_status()===PHP_SESSION_ACTIVE)return;session_name('sokna_public_stable_recovery');session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>sr_https(),'httponly'=>true,'samesite'=>'Strict']);ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');session_start();if(!isset($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_bytes(24));}
-function sr_csrf(): string{return (string)($_SESSION['csrf']??'');}
-function sr_check_csrf(): void{$v=(string)($_POST['csrf']??'');if($v===''||!hash_equals(sr_csrf(),$v))throw new RuntimeException('درخواست امنیتی معتبر نیست.');}
-function sr_access_hash(string $storage): string{$p=rtrim($storage,"\\/").'/emergency/access.json';if(!is_file($p))return '';try{$x=json_decode((string)file_get_contents($p),true,16,JSON_THROW_ON_ERROR);return is_array($x)?(string)($x['password_hash']??''):'';}catch(Throwable){return '';}}
-function sr_client(): string{return hash('sha256','sokna-stable-recovery|'.trim((string)($_SERVER['REMOTE_ADDR']??'unknown')));}
-function sr_throttle_path(string $storage): string{return rtrim($storage,"\\/").'/recovery/login-throttle.json';}
-function sr_throttle(string $storage,bool $fail=false,bool $success=false): array{
-    $p=sr_throttle_path($storage);$all=[];try{$x=json_decode((string)@file_get_contents($p),true);if(is_array($x))$all=$x;}catch(Throwable){}$k=sr_client();$now=time();$r=is_array($all[$k]??null)?$all[$k]:[];$until=(int)($r['lock_until']??0);$f=array_values(array_filter(array_map('intval',(array)($r['failures']??[])),fn($t)=>$t>=$now-600));
-    if($success){unset($all[$k]);}
-    elseif($fail){$f[]=$now;if(count($f)>=5){$until=$now+900;$f=[];}$all[$k]=['failures'=>$f,'lock_until'=>$until,'updated_at'=>$now];}
-    if($success||$fail){@mkdir(dirname($p),0700,true);$tmp=$p.'.tmp-'.bin2hex(random_bytes(3));@file_put_contents($tmp,json_encode($all,JSON_UNESCAPED_SLASHES),LOCK_EX);@chmod($tmp,0600);@rename($tmp,$p);}
-    return ['allowed'=>$until<=$now,'retry_after'=>max(0,$until-$now)];
+function sr_lock(string $storage){
+    $base=realpath($storage);if($base===false)throw new RuntimeException('Recovery storage unavailable.');
+    $path=$base.'/public-update-lifecycle.lock';$before=@lstat($path);
+    if($before!==false&&(($before['mode']&0170000)!==0100000||$before['nlink']!==1))throw new RuntimeException('Unsafe lifecycle lock.');
+    $f=@fopen($path,'c+b');if(!is_resource($f))throw new RuntimeException('Lifecycle lock unavailable.');
+    if(!flock($f,LOCK_EX|LOCK_NB)){fclose($f);throw new RuntimeException('Public lifecycle busy.');}
+    clearstatcache(true,$path);$a=@lstat($path);$b=fstat($f);
+    if(!$a||!$b||($a['mode']&0170000)!==0100000||$a['nlink']!==1||$a['ino']!==$b['ino']||$a['dev']!==$b['dev']){fclose($f);throw new RuntimeException('Lifecycle lock changed.');}
+    return $f; // request lifetime, including session shutdown
 }
-function sr_redirect(): never{header('Location: '.((string)($_SERVER['SCRIPT_NAME']??'/recovery.php')),true,303);exit;}
-
-$storage=sr_storage($root);$service=new StableRecoveryService($root,$storage);sr_session();$error='';$notice='';$action=(string)($_GET['action']??'');$method=(string)($_SERVER['REQUEST_METHOD']??'GET');
-try{
-    if($action==='diagnostics'&&$method==='GET'&&($_SESSION['ok']??false)===true){header('Content-Type: application/json; charset=utf-8');header('Content-Disposition: attachment; filename="sokna-public-recovery-diagnostics.json"');echo json_encode($service->diagnostics(),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
-    if($action==='login'&&$method==='POST'&&($_SESSION['ok']??false)!==true){try{sr_check_csrf();if(!sr_https()&&!sr_local())throw new RuntimeException('ورود بازیابی فقط روی HTTPS مجاز است.');$t=sr_throttle($storage);if(!$t['allowed'])throw new RuntimeException('ورود موقتاً قفل شده است.');$pass=(string)($_POST['password']??'');$hash=sr_access_hash($storage);if($hash===''||$pass===''||!password_verify($pass,$hash)){sr_throttle($storage,true,false);throw new RuntimeException('رمز اضطراری صحیح نیست.');}sr_throttle($storage,false,true);session_regenerate_id(true);$_SESSION['ok']=true;$_SESSION['csrf']=bin2hex(random_bytes(24));sr_redirect();}catch(Throwable $e){$error=$e->getMessage();}}
-    if($action==='logout'&&$method==='POST'&&($_SESSION['ok']??false)===true){sr_check_csrf();$_SESSION=[];session_destroy();sr_redirect();}
-    if(($_SESSION['ok']??false)!==true){$configured=sr_access_hash($storage)!=='';?><!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بازیابی پایدار سکنا</title><style>body{margin:0;background:#f4f2ed;color:#1c2825;font-family:Tahoma,Arial,sans-serif}.box{max-width:430px;margin:12vh auto;background:white;border:1px solid #ddd7cd;border-radius:18px;padding:26px;box-shadow:0 18px 55px #0001}h1{font-size:22px}p{line-height:1.9;color:#63706c}input,button{box-sizing:border-box;width:100%;min-height:46px;border-radius:10px;border:1px solid #cfc8bd;padding:10px;font:inherit}button{margin-top:12px;background:#0f6b66;color:white;border:0;font-weight:700}.warn{background:#fff5dd;border:1px solid #eedca6;padding:10px;border-radius:10px}</style></head><body><main class="box"><h1>بازیابی پایدار Public Edge</h1><p>این مسیر مستقل از دیتابیس و Front Controller است و فقط برای خرابی Update/Recovery استفاده می‌شود.</p><?php if($error!==''):?><div class="warn"><?=sr_e($error)?></div><?php endif;?><?php if(!$configured):?><div class="warn">رمز اضطراری هنوز provision نشده است.</div><?php else:?><form method="post" action="?action=login"><input type="hidden" name="csrf" value="<?=sr_e(sr_csrf())?>"><label>رمز اضطراری<input name="password" type="password" autocomplete="current-password" required autofocus></label><button type="submit">ورود به بازیابی</button></form><?php endif;?></main></body></html><?php exit;}
-    if($action==='recover'&&$method==='POST'){sr_check_csrf();if((string)($_POST['confirm']??'')!=='RECOVER')throw new RuntimeException('عبارت RECOVER را برای تأیید وارد کنید.');$r=$service->recover((string)($_POST['selector']??''));$notice='بازیابی انجام شد: '.($r['from']??'').' → '.($r['to']??'');}
-}catch(Throwable $e){$error=$e->getMessage();}
-// Never render recovery state to an unauthenticated session, even after an exceptional path.
-if(($_SESSION['ok']??false)!==true){http_response_code(403);echo 'دسترسی مجاز نیست.';exit;}
-$snap=$service->snapshot();$recoveries=(array)($snap['recoveries']??[]);$recommended=(string)($snap['recommended_recovery_id']??'');
-?><!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بازیابی پایدار سکنا</title><style>:root{--a:#0f6b66;--ink:#17231f;--m:#61706a;--line:#d9d3c9;--bg:#f4f2ed}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}.shell{max-width:1050px;margin:auto;padding:28px 18px 50px}.top{display:flex;justify-content:space-between;gap:14px;align-items:start}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:15px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metric{background:#f7f7f4;border-radius:12px;padding:12px}.metric small{display:block;color:var(--m);margin-bottom:5px}.metric strong{direction:ltr;display:block;text-align:left;overflow-wrap:anywhere}.notice{background:#e9f7f0;border:1px solid #b9dfcd;padding:11px;border-radius:10px}.error{background:#fff0ed;border:1px solid #efc3b9;padding:11px;border-radius:10px;color:#8d3026}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}select,input,button{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);padding:9px;font:inherit}button{background:var(--a);color:#fff;border:0;font-weight:700;cursor:pointer}.secondary{background:#eeeae2;color:var(--ink)}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:right;padding:9px;border-bottom:1px solid #eee8df}.ltr{direction:ltr;text-align:left}pre{direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto;background:#171b19;color:#eef4f1;padding:12px;border-radius:11px;font-size:11px}@media(max-width:700px){.grid,.row{grid-template-columns:1fr}.top{display:block}}</style></head><body><main class="shell"><div class="top"><div><small>SOKNA PUBLIC EDGE · STABLE RECOVERY</small><h1>بازیابی پایدار</h1><p>این owner بدون دیتابیس و بدون Front Controller، Recovery Pointهای Routine را بازیابی می‌کند.</p></div><form method="post" action="?action=logout"><input type="hidden" name="csrf" value="<?=sr_e(sr_csrf())?>"><button class="secondary">خروج</button></form></div><?php if($notice!==''):?><div class="notice"><?=sr_e($notice)?></div><?php endif;?><?php if($error!==''):?><div class="error"><?=sr_e($error)?></div><?php endif;?><section class="grid"><div class="metric"><small>نسخه فعلی</small><strong><?=sr_e($snap['current_version']??'—')?></strong></div><div class="metric"><small>Maintenance Lock</small><strong><?=!empty($snap['maintenance_locked'])?'فعال':'آزاد'?></strong></div><div class="metric"><small>Recovery پیشنهادی</small><strong><?=sr_e($recommended?:'—')?></strong></div></section><section class="card"><h2>بازگشت به Recovery Point</h2><p>در خرابی activation یا mixed-state استفاده شود. Stable Recovery خودش و Emergency owner را overwrite نمی‌کند.</p><form method="post" action="?action=recover" class="row"><input type="hidden" name="csrf" value="<?=sr_e(sr_csrf())?>"><select name="selector" required><?php foreach($recoveries as $r):$sel=(string)($r['selector']??'');?><option value="<?=sr_e($sel)?>"><?=sr_e(($r['owner']??'').' · '.($r['version']??'').' · '.($r['created_at']??''))?></option><?php endforeach;?></select><input name="confirm" placeholder="برای تأیید RECOVER بنویسید" autocomplete="off" required><button type="submit" <?=(!$recoveries?'disabled':'')?>>اجرای بازیابی</button><a href="?action=diagnostics" style="display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink)">دانلود Diagnostics مستقل</a></form></section><section class="card"><h2>Recovery Pointهای موجود</h2><?php if(!$recoveries):?><p>Recovery Point معتبری پیدا نشد.</p><?php else:?><div style="overflow:auto"><table><thead><tr><th>مالک</th><th>نسخه</th><th>زمان UTC</th><th>فرمت</th></tr></thead><tbody><?php foreach($recoveries as $r):?><tr><td><?=sr_e($r['owner']??'')?></td><td class="ltr"><?=sr_e($r['version']??'')?></td><td class="ltr"><?=sr_e($r['created_at']??'')?></td><td class="ltr"><?=sr_e($r['format']??'')?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section><details class="card"><summary>جزئیات فنی</summary><pre><?=sr_e(json_encode($snap,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES))?></pre></details></main></body></html>
+function sr_read_exact(string $path,int $limit): string{
+    clearstatcache(true,$path);$s=@lstat($path);
+    if(!$s||($s['mode']&0170000)!==0100000||$s['nlink']!==1||$s['size']<1||$s['size']>$limit||realpath($path)!==$path)throw new RuntimeException('Repair evidence unavailable or unsafe.');
+    $b=@file_get_contents($path);if(!is_string($b)||strlen($b)!==$s['size'])throw new RuntimeException('Repair evidence unreadable.');return $b;
+}
+function sr_recovery_service(string $root,string $storage): string{
+    $rel='src/Recovery/StableRecoveryService.php';$current=$root.'/'.$rel;
+    $private=realpath($storage);
+    if($private===false)throw new RuntimeException('Recovery storage unavailable.');
+    $base=$private.'/routine-update-v2';$statePath=$base.'/state.json';
+    if(!file_exists($statePath)&&!is_link($statePath))throw new RuntimeException('Committed lifecycle unavailable.');
+    $s=json_decode(sr_read_exact($statePath,4194304),true,64,JSON_THROW_ON_ERROR);
+    foreach(['activation_journal','pending_verification','db_forward_fence','staged'] as $k)if(!array_key_exists($k,$s)||($s[$k]!==null&&(!is_array($s[$k])||array_is_list($s[$k]))))throw new RuntimeException('Invalid lifecycle state.');
+    $j=$s['activation_journal'];
+    $hash=$s['active_recovery_sha256']??null;$version=$s['active_version']??null;$tree=$s['active_product_tree_sha256']??null;
+    if(($s['format']??null)!=='sokna-public-routine-update-state-v2'||($s['managed_tree_policy']??null)!=='sokna-public-runtime-excluded-v1'||!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)||!is_string($version)||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$/D',$version)||!is_string($tree)||!preg_match('/^[a-f0-9]{64}$/D',$tree))throw new RuntimeException('Committed Recovery identity unavailable.');
+    if(!is_array($j)||!array_key_exists('recovery_owner_manifest_sha256',$j)){
+        try{if(hash_equals($hash,hash('sha256',sr_read_exact($current,1048576))))return $current;}catch(Throwable){}
+        // A committed implementation can be loaded from the already retained
+        // private full stage. Its digest was recorded by the real Commit, not
+        // inferred from a corrupted live file or the stage's own assertion.
+        if($j!==null)throw new RuntimeException('Unresolved Recovery implementation.');
+        $stages=$base.'/staged/'.$version;if(realpath($stages)!==$stages)throw new RuntimeException('Committed Recovery stage unavailable.');
+        $count=0;foreach(new FilesystemIterator($stages,FilesystemIterator::SKIP_DOTS) as $f){if(++$count>20)break;if(!$f->isDir()||$f->isLink()||!preg_match('/^[a-f0-9]{64}$/D',$f->getFilename()))continue;
+            $d=$f->getPathname();try{
+                $m=json_decode(sr_read_exact($d.'/manifest.json',4194304),true,64,JSON_THROW_ON_ERROR);
+                if(($m['mode']??null)!=='unified-full-v1'||($m['version']??null)!==$version||($m['target']['managed_tree_sha256']??null)!==$tree)continue;
+                $p=$d.'/payload/'.$rel;
+                if(@lstat($p)!==false){if(hash_equals($hash,hash('sha256',sr_read_exact($p,1048576))))return $p;continue;}
+                $p=$d.'/package.zip';$st=@lstat($p);
+                if(!class_exists(ZipArchive::class)||!$st||($st['mode']&0170000)!==0100000||$st['nlink']!==1||$st['size']>134217728||realpath($p)!==$p||!hash_equals($f->getFilename(),(string)hash_file('sha256',$p)))continue;
+                $z=new ZipArchive();if($z->open($p,ZipArchive::RDONLY)!==true)continue;
+                try{$zi=$z->statName('payload/'.$rel);if(!$zi||$zi['size']<1||$zi['size']>1048576)continue;$bytes=$z->getFromName('payload/'.$rel);}finally{$z->close();}
+                if(is_string($bytes)&&!str_contains($p,'#')&&hash_equals($hash,hash('sha256',$bytes)))return 'zip://'.$p.'#payload/'.$rel;
+            }catch(Throwable){continue;}}
+        throw new RuntimeException('Exact committed Recovery implementation unavailable.');
+    }
+    $id=$j['recovery_id']??null;$tx=$j['transaction_id']??null;$pin=$j['recovery_owner_manifest_sha256'];
+    if(($s['format']??null)!=='sokna-public-routine-update-state-v2'||!is_string($id)||!preg_match('/^[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$/D',$id)||!is_string($tx)||!preg_match('/^[0-9]{8}-[0-9]{6}-[a-f0-9]{10}$/D',$tx)||!is_string($pin)||!preg_match('/^[a-f0-9]{64}$/D',$pin))throw new RuntimeException('Recovery implementation identity is invalid.');
+    $dir=$base.'/recovery-points/'.$id;$raw=sr_read_exact($dir.'/manifest.json',4194304);
+    if(!hash_equals($pin,hash('sha256',$raw)))throw new RuntimeException('Recovery implementation manifest differs from the transaction.');
+    $m=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+    if(($m['format']??null)!=='sokna-public-routine-recovery-v3-differential'||($m['id']??null)!==$id||($m['transaction_id']??null)!==$tx||($m['version']??null)!==($s['active_version']??null)||($m['version']??null)!==($j['previous_version']??null)||($m['product_tree_sha256']??null)!==($s['active_product_tree_sha256']??null))throw new RuntimeException('Recovery implementation is not bound to the committed source.');
+    $entries=array_column((array)($m['entries']??[]),null,'path');$entry=$entries[$rel]??null;$path=$dir.'/payload/'.$rel;$bytes=sr_read_exact($path,1048576);
+    if(($entry['existed']??null)!==true||($entry['size']??null)!==strlen($bytes)||!is_string($entry['sha256']??null)||!hash_equals($entry['sha256'],hash('sha256',$bytes))||!hash_equals($hash,$entry['sha256']))throw new RuntimeException('Recovery implementation pre-image differs.');
+    return $path;
+}
+$root=__DIR__;$storage=sr_storage($root);
+try{$lease=sr_lock($storage);$implementation=sr_recovery_service($root,$storage);if(function_exists('opcache_is_script_cached')&&@opcache_is_script_cached($implementation)&&(!function_exists('opcache_invalidate')||!@opcache_invalidate($implementation,true)))throw new RuntimeException('Recovery cache invalidation unavailable.');require_once $implementation;$service=new \Sokna\PublicEdge\Recovery\StableRecoveryService($root,$storage);$service->serve($lease,$implementation);}
+catch(Throwable){http_response_code(503);header('Cache-Control: no-store');echo 'مسیر بازیابی قابل احراز یا اجرا نیست؛ حفاظت سامانه برقرار است.';}

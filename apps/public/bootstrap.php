@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Shared/IranTime.php';
+require_once __DIR__ . '/src/Shared/ReportItemArchiveCodec.php';
 
 use Sokna\PublicEdge\Core\Bootstrap;
 
@@ -60,11 +61,14 @@ require_once __DIR__ . '/src/Remote/PublicDashboardFinance.php';
 require_once __DIR__ . '/src/Remote/PublicNotificationToday.php';
 require_once __DIR__ . '/src/Remote/PublicDashboardOperationalActivity.php';
 require_once __DIR__ . '/src/Remote/PublicItemSalesArchive.php';
+require_once __DIR__ . '/src/Remote/PublicDepartmentSalesArchive.php';
 require_once __DIR__ . '/src/Remote/PublicInvoiceHistoryArchive.php';
 require_once __DIR__ . '/src/Remote/RemoteStaffPageRenderer.php';
 require_once __DIR__ . '/src/Http/PublicPath.php';
 require_once __DIR__ . '/src/Http/RemoteReadModelHttpAdapter.php';
 require_once __DIR__ . '/src/Http/PublicReportArchiveRange.php';
+require_once __DIR__ . '/src/Shared/XlsxWorkbook.php';
+require_once __DIR__ . '/src/Http/PublicProjectedReportExport.php';
 require_once __DIR__ . '/src/Http/PublicStaffWorkspaceHttpAdapter.php';
 require_once __DIR__ . '/src/Http/AuthHttpAdapter.php';
 require_once __DIR__ . '/src/Http/ConnectivityHttpAdapter.php';

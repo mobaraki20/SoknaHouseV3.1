@@ -694,3 +694,12 @@ body.sg-body:not(.sg-v-featured-spotlight):not(.sg-v-featured-grid) .sg-featured
  body.sg-body:not(.sg-v-featured-spotlight):not(.sg-v-featured-grid) .sg-featured-rail-shell .sg-featured-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:auto;overflow:visible;scroll-snap-type:none;padding:2px 0 6px}
  body.sg-body:not(.sg-v-featured-spotlight):not(.sg-v-featured-grid) .sg-featured-rail-shell .sg-featured-card{grid-template-columns:minmax(100px,35%) minmax(0,1fr)}
 }
+
+/* OPS-07 category rail: discoverable controls, without page-level overflow. */
+.sg-category-rail{gap:4px;box-sizing:border-box;min-inline-size:0}
+.sg-category-rail .sg-category-scroll{flex:0 0 32px;inline-size:32px;block-size:40px;display:grid;place-items:center;padding:0;border:1px solid var(--sg-line);border-radius:10px;background:var(--sg-surface);color:var(--sg-text);font:700 26px/1 sans-serif;cursor:pointer;touch-action:manipulation}
+.sg-category-rail .sg-category-scroll[hidden]{display:none}
+.sg-category-rail .sg-category-scroll[aria-disabled="true"]{opacity:.42;cursor:default}
+.sg-category-rail .sg-category-scroll:focus-visible{outline:2px solid var(--sg-primary);outline-offset:1px}
+/* Retain the full touch rail on touch-only devices; desktop controls remain on hybrids with a mouse. */
+@media (any-hover:none) and (any-pointer:coarse){.sg-category-rail .sg-category-scroll{display:none}}

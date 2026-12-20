@@ -16,7 +16,7 @@ final class RealtimeService
         'waiter_call.create', 'waiter_call.status', 'waiter_call.cancel',
         'order.edit', 'order.append', 'order.cancel', 'order.staff_status',
         'hall.acceptance_update','hall.waiter_status', 'hall.table_move', 'hall.order_reprint', 'hall.order_item_adjust',
-        'settlement.commit', 'settlement.late_catalog', 'settlement.late_commit', 'settlement.review', 'settlement.discount_preview', 'settlement.discount', 'settlement.discount_correction_preview', 'settlement.discount_correction', 'settlement.discount_correction_status', 'settlement.discount_correction_abandon', 'settlement.receipt_reprint', 'settlement.followup_detach', 'settlement.followup_destination', 'preparation.mutate',
+        'settlement.accommodation_search','settlement.accommodation_status','settlement.accommodation_prepare','settlement.accommodation_charge','settlement.accommodation_recover','settlement.accommodation_finalize', 'settlement.commit', 'settlement.late_catalog', 'settlement.late_commit', 'settlement.review', 'settlement.discount_preview', 'settlement.discount', 'settlement.discount_correction_preview', 'settlement.discount_correction', 'settlement.discount_correction_status', 'settlement.discount_correction_abandon', 'settlement.account_preview_print', 'settlement.receipt_reprint', 'settlement.followup_detach', 'settlement.followup_destination', 'preparation.mutate',
         'table_draft.get', 'table_draft.create', 'table_draft.edit', 'table_draft.finalize', 'table_draft.finalize_atomic', 'table_draft.cancel',
         'notification.push.subscribe', 'notification.push.unsubscribe', 'notification.preferences.save',
         'account.password_change', 'operations.query',
@@ -44,6 +44,12 @@ final class RealtimeService
         'hall.table_move' => 'orders.mutate',
         'hall.order_reprint' => 'orders.mutate',
         'hall.order_item_adjust' => 'orders.mutate',
+        'settlement.accommodation_search' => 'finance.settle',
+        'settlement.accommodation_status' => 'finance.settle',
+        'settlement.accommodation_prepare' => 'finance.settle',
+        'settlement.accommodation_charge' => 'finance.settle',
+        'settlement.accommodation_recover' => 'finance.settle',
+        'settlement.accommodation_finalize' => 'finance.settle',
         'settlement.commit' => 'finance.settle',
         'settlement.late_catalog' => 'finance.settle',
         'settlement.late_commit' => 'finance.settle',
@@ -54,6 +60,7 @@ final class RealtimeService
         'settlement.discount_correction' => '*',
         'settlement.discount_correction_status' => '*',
         'settlement.discount_correction_abandon' => '*',
+        'settlement.account_preview_print' => 'finance.settle',
         'settlement.receipt_reprint' => 'finance.settle',
         'settlement.followup_detach' => 'finance.settle',
         'settlement.followup_destination' => 'finance.settle',
@@ -166,6 +173,19 @@ final class RealtimeService
                 ]];
             }
 
+            // Same-ID retry has already returned above. Serialize independent browser tabs
+            // on the installation lock, even on clients without Web Locks.
+            if(in_array($kind,['settlement.account_preview_print','settlement.receipt_reprint'],true)){
+                $field=$kind==='settlement.account_preview_print'?'session_id':'settlement_id';
+                $entity=(int)($envelope['payload'][$field]??0);
+                if($entity>0){
+                    $dup=$this->pdo->prepare("SELECT id FROM realtime_requests WHERE installation_id=? AND authority_epoch=? AND kind=?
+                        AND ((state='queued' AND expires_at>UTC_TIMESTAMP()) OR state='claimed' OR (state='committed' AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 SECOND)))
+                        AND JSON_UNQUOTE(JSON_EXTRACT(envelope_json,?))=? LIMIT 1 FOR UPDATE");
+                    $dup->execute([$installationId,$this->currentAuthorityEpoch($installationId),$kind,'$.payload.'.$field,(string)$entity]);
+                    if($dup->fetchColumn()!==false){$this->pdo->rollBack();return $this->error(409,'print_request_in_progress');}
+                }
+            }
             $insert = $this->pdo->prepare(
                 'INSERT INTO realtime_requests(installation_id,authority_epoch,request_id,request_hash,kind,actor_projection_id,envelope_json,state,expires_at) ' .
                 'VALUES(?,?,?,?,?,?,?,?,?)'
@@ -279,7 +299,7 @@ final class RealtimeService
      * Internal Local-owned no-op probe. It uses the exact realtime queue/claim/ACK
      * transport without requiring a staff session or mutating business data.
      */
-    public function enqueueDiagnosticProbe(string $installationId,string $requestId,string $correlationId): array
+    public function enqueueDiagnosticProbe(string $installationId,string $requestId,string $correlationId,bool $automatic=false): array
     {
         $installationId=trim($installationId);$requestId=trim($requestId);$correlationId=trim($correlationId);
         if($installationId===''||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$requestId))return $this->error(400,'invalid_probe_request_id');
@@ -300,6 +320,24 @@ final class RealtimeService
 
         $this->pdo->beginTransaction();
         try{
+            // Same installation lock as claim and authority transfer. Staff tabs cannot
+            // create concurrent automatic probes. Explicit administrator probes remain available.
+            $lock=$this->pdo->prepare('SELECT active,remote_enabled,authority_epoch FROM installations WHERE installation_id=? FOR UPDATE');
+            $lock->execute([$installationId]);$owner=$lock->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($owner)||!(bool)$owner['active']||!(bool)$owner['remote_enabled']||(int)$owner['authority_epoch']<1){$this->pdo->rollBack();return $this->error(409,'remote_disabled');}
+            $epoch=(int)$owner['authority_epoch'];
+            if($automatic){
+                // Business work takes precedence over diagnostics, using the same
+                // serialized installation lock. Explicit administrator probes remain unchanged.
+                $busy=$this->pdo->prepare("SELECT id FROM realtime_requests WHERE installation_id=? AND authority_epoch=? AND kind<>'diagnostics.ping' AND state IN ('queued','claimed') AND expires_at>UTC_TIMESTAMP() LIMIT 1");
+                $busy->execute([$installationId,$epoch]);
+                if($busy->fetchColumn()!==false){$this->pdo->commit();return ['status'=>200,'body'=>['ok'=>true,'state'=>'suppressed']];}
+                // No backlog of diagnostics: a pending probe or any probe started in the
+                // last 90s suppresses another attempt, even if its ACK was unsuccessful.
+                $recent=$this->pdo->prepare("SELECT id FROM realtime_requests WHERE installation_id=? AND authority_epoch=? AND kind='diagnostics.ping' AND (state IN ('queued','claimed') OR created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 90 SECOND)) LIMIT 1");
+                $recent->execute([$installationId,$epoch]);
+                if($recent->fetchColumn()!==false){$this->pdo->commit();return ['status'=>200,'body'=>['ok'=>true,'state'=>'suppressed']];}
+            }
             $q=$this->pdo->prepare('SELECT request_hash,state FROM realtime_requests WHERE installation_id=? AND request_id=? FOR UPDATE');
             $q->execute([$installationId,$requestId]);$existing=$q->fetch(PDO::FETCH_ASSOC);
             if(is_array($existing)){
@@ -310,7 +348,7 @@ final class RealtimeService
             $q=$this->pdo->prepare(
                 "INSERT INTO realtime_requests(installation_id,authority_epoch,request_id,request_hash,kind,actor_projection_id,envelope_json,state,expires_at) VALUES(?,?,?,?,?,?,?,'queued',?)"
             );
-            $q->execute([$installationId,$this->currentAuthorityEpoch($installationId),$requestId,$requestHash,'diagnostics.ping','diagnostics:local',$canonical,$expiresAt]);
+            $q->execute([$installationId,$epoch,$requestId,$requestHash,'diagnostics.ping','diagnostics:local',$canonical,$expiresAt]);
             $this->pdo->commit();
         }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
         return ['status'=>202,'body'=>['ok'=>true,'request_id'=>$requestId,'state'=>'queued','deduplicated'=>false]];
@@ -388,25 +426,25 @@ final class RealtimeService
         // depends on this row, so it must survive an unrelated diagnostic breakdown failure.
         try{
             $q=$this->pdo->prepare(
-                "SELECT request_id,state,error_code,created_at,claimed_at,updated_at,result_json FROM realtime_requests " .
-                "WHERE installation_id=? AND kind='diagnostics.ping' ORDER BY id DESC LIMIT 1"
+                "SELECT request_id,authority_epoch,state,error_code,created_at,claimed_at,updated_at,result_json FROM realtime_requests " .
+                "WHERE installation_id=? AND authority_epoch=? AND kind='diagnostics.ping' ORDER BY id DESC LIMIT 1"
             );
-            $q->execute([$installationId]);$probe=$q->fetch(PDO::FETCH_ASSOC);
+            $epoch=$this->currentAuthorityEpoch($installationId);$q->execute([$installationId,$epoch]);$probe=$q->fetch(PDO::FETCH_ASSOC);
             if(is_array($probe)){
                 $summary['last_probe']=[
-                    'request_id'=>(string)$probe['request_id'],'state'=>(string)$probe['state'],'error_code'=>(string)($probe['error_code']??''),
+                    'request_id'=>(string)$probe['request_id'],'authority_epoch'=>(int)$probe['authority_epoch'],'state'=>(string)$probe['state'],'error_code'=>(string)($probe['error_code']??''),
                     'created_at'=>(string)($probe['created_at']??''),'claimed_at'=>(string)($probe['claimed_at']??''),'updated_at'=>(string)($probe['updated_at']??''),
                     'result'=>self::decodeObject($probe['result_json']??null)??[],
                 ];
             }
             $qt=$this->pdo->prepare(
-                "SELECT request_id,state,error_code,created_at,claimed_at,updated_at,result_json FROM realtime_requests " .
-                "WHERE installation_id=? AND kind='diagnostics.ping' AND state IN ('committed','rejected','expired','cancelled','unknown_review') ORDER BY id DESC LIMIT 1"
+                "SELECT request_id,authority_epoch,state,error_code,created_at,claimed_at,updated_at,result_json FROM realtime_requests " .
+                "WHERE installation_id=? AND authority_epoch=? AND kind='diagnostics.ping' AND state IN ('committed','rejected','expired','cancelled','unknown_review') ORDER BY id DESC LIMIT 1"
             );
-            $qt->execute([$installationId]);$terminalProbe=$qt->fetch(PDO::FETCH_ASSOC);
+            $qt->execute([$installationId,$epoch]);$terminalProbe=$qt->fetch(PDO::FETCH_ASSOC);
             if(is_array($terminalProbe)){
                 $summary['last_terminal_probe']=[
-                    'request_id'=>(string)$terminalProbe['request_id'],'state'=>(string)$terminalProbe['state'],'error_code'=>(string)($terminalProbe['error_code']??''),
+                    'request_id'=>(string)$terminalProbe['request_id'],'authority_epoch'=>(int)$terminalProbe['authority_epoch'],'state'=>(string)$terminalProbe['state'],'error_code'=>(string)($terminalProbe['error_code']??''),
                     'created_at'=>(string)($terminalProbe['created_at']??''),'claimed_at'=>(string)($terminalProbe['claimed_at']??''),'updated_at'=>(string)($terminalProbe['updated_at']??''),
                     'result'=>self::decodeObject($terminalProbe['result_json']??null)??[],
                 ];
@@ -450,19 +488,19 @@ final class RealtimeService
 
         try{
             $q=$this->pdo->prepare(
-                "SELECT request_id,kind,state,error_code,created_at,claimed_at,updated_at FROM realtime_requests " .
+                "SELECT request_id,authority_epoch,kind,state,error_code,created_at,claimed_at,updated_at FROM realtime_requests " .
                 "WHERE installation_id=? AND state IN ('committed','rejected','expired','cancelled','unknown_review') ORDER BY updated_at DESC,id DESC LIMIT 16"
             );
             $q->execute([$installationId]);$terminal=$q->fetchAll(PDO::FETCH_ASSOC)?:[];
             foreach($terminal as $row){
                 $entry=[
-                    'request_id'=>(string)($row['request_id']??''),'kind'=>(string)($row['kind']??''),'state'=>(string)($row['state']??''),
+                    'request_id'=>(string)($row['request_id']??''),'authority_epoch'=>(int)($row['authority_epoch']??0),'kind'=>(string)($row['kind']??''),'state'=>(string)($row['state']??''),
                     'error_code'=>(string)($row['error_code']??''),'created_at'=>(string)($row['created_at']??''),'claimed_at'=>(string)($row['claimed_at']??''),
                     'updated_at'=>(string)($row['updated_at']??''),
                 ];
                 $summary['recent_terminal'][]=$entry;
             }
-            $q=$this->pdo->prepare("SELECT request_id,kind,state,error_code,created_at,claimed_at,updated_at FROM realtime_requests WHERE installation_id=? AND (state IN ('rejected','expired','cancelled','unknown_review') OR (state='committed' AND COALESCE(error_code,'')<>'')) ORDER BY updated_at DESC,id DESC LIMIT 1");
+            $q=$this->pdo->prepare("SELECT request_id,authority_epoch,kind,state,error_code,created_at,claimed_at,updated_at FROM realtime_requests WHERE installation_id=? AND (state IN ('rejected','expired','cancelled','unknown_review') OR (state='committed' AND COALESCE(error_code,'')<>'')) ORDER BY updated_at DESC,id DESC LIMIT 1");
             $q->execute([$installationId]);$failure=$q->fetch(PDO::FETCH_ASSOC);
             if(is_array($failure))$summary['last_failure']=$failure;
         }catch(Throwable $e){
@@ -814,6 +852,7 @@ final class RealtimeService
             'state' => $state,
             'terminal' => $terminal,
             'business_terminal' => $terminal,
+            'request_id'=>$requestId,
             'trace_id'=>$traceId,
             'trace'=>$trace,
             'result' => $result,

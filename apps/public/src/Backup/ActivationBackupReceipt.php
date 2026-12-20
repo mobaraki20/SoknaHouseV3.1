@@ -59,16 +59,28 @@ final class ActivationBackupReceipt
             'size'=>$r['size'],'sha256'=>$sha,'records'=>$count,'verified'=>true];
     }
 
-    public static function seal(string $dir,array $context,array $archive,string $key): string
+    /** Proof is produced only by real isolated restore. Bind it to the same
+     * authenticated archive and activation context, never a free boolean. */
+    private static function restoreProof(array $proof,array $archive):array
+    {
+        $expected=['format','archive_sha256','schema_sha256','data_sha256','tables','rows','migrations','foreign_keys','verified'];
+        if(array_keys($proof)!==$expected||$proof['format']!=='sokna-public-isolated-restore-proof-v1'||$proof['verified']!==true||!is_string($proof['archive_sha256'])||!hash_equals($archive['sha256'],$proof['archive_sha256']))throw new RuntimeException('receipt_restore_proof_invalid');
+        foreach(['schema_sha256','data_sha256'] as $k)if(!is_string($proof[$k])||!preg_match('/\A[a-f0-9]{64}\z/D',$proof[$k]))throw new RuntimeException('receipt_restore_proof_invalid');
+        foreach(['tables','rows','migrations','foreign_keys'] as $k)if(!is_int($proof[$k])||$proof[$k]<0)throw new RuntimeException('receipt_restore_proof_invalid');
+        if($proof['tables']<1||$proof['migrations']<1||$proof['rows']<$proof['migrations'])throw new RuntimeException('receipt_restore_proof_invalid');
+        return $proof;
+    }
+
+    public static function seal(string $dir,array $context,array $archive,string $key,?array $restore=null): string
     {
         $c=self::context($context);
         $a=self::archive($dir,$c,$archive,$key);
-        $payload=json_encode(['context'=>$c,'archive'=>$a],JSON_THROW_ON_ERROR);
+        $payload=json_encode(['context'=>$c,'archive'=>$a]+($restore===null?[]:['restore'=>self::restoreProof($restore,$a)]),JSON_THROW_ON_ERROR);
         return self::mac($payload,$key).'.'.base64_encode($payload);
     }
 
     /** Re-check protected journal and archive before a new commit/DDL attempt. */
-    public static function verify(string $dir,array $expected,string $sealed,string $key): void
+    public static function verify(string $dir,array $expected,string $sealed,string $key,bool $requireRestore=false): ?array
     {
         if(strlen($sealed)>8192)throw new RuntimeException('receipt_invalid');
         $parts=explode('.',$sealed,2);
@@ -79,6 +91,9 @@ final class ActivationBackupReceipt
         $c=self::context($expected);
         if(($r['context']??null)!==$c||!is_array($r['archive']??null))
             throw new RuntimeException('receipt_context_mismatch');
-        self::archive($dir,$c,$r['archive'],$key);
+        $a=self::archive($dir,$c,$r['archive'],$key);
+        if(!array_key_exists('restore',$r)){if($requireRestore)throw new RuntimeException('receipt_restore_proof_required');return null;}
+        if(!is_array($r['restore']))throw new RuntimeException('receipt_restore_proof_invalid');
+        return self::restoreProof($r['restore'],$a);
     }
 }

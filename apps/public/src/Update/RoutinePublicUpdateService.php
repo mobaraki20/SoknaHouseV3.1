@@ -7,12 +7,8 @@ use Throwable;
 use ZipArchive;
 
 /**
- * Routine Local-driven Public Edge updater.
- *
- * Emergency v1 remains stable/break-glass. This service owns routine delta
- * delivery only and deliberately lives outside src/Emergency so a legacy
- * full-snapshot bridge can install/replace it without mutating the stable
- * emergency engine.
+ * Common Public updater used by authenticated Routine and managed Emergency.
+ * The independent recovery entry remains outside this engine.
  */
 final class RoutinePublicUpdateService
 {
@@ -30,7 +26,7 @@ final class RoutinePublicUpdateService
     /** @var null|callable */ private $health;
     /** @var null|callable */ private $migrate;
     /** @var null|callable */ private $migrationPending;
-    /** @var null|callable Source-only hook; untrusted until independent stable owner is provisioned. */ private $ownerHook;
+    private const RECOVERY_SERVICE='src/Recovery/StableRecoveryService.php';
 
     public function __construct(
         private readonly string $componentRoot,
@@ -43,7 +39,12 @@ final class RoutinePublicUpdateService
         private readonly ?\Closure $labDrain=null,
         private readonly ?\Closure $labBackup=null,
         private readonly ?\Closure $labVerify=null,
-    ){$this->health=$health;$this->migrate=$migrate;$this->ownerHook=$ownerHook;$this->migrationPending=$migrationPending;
+        private readonly ?\Closure $environmentPreflight=null,
+        private readonly ?\Closure $labAbortRestore=null,
+    ){$this->health=$health;$this->migrate=$migrate;$this->migrationPending=$migrationPending;
+        // Keep the historical positional argument for existing callers, but never
+        // introduce an external lifecycle owner: the shared journal is authoritative.
+        if($ownerHook!==null)throw new \InvalidArgumentException('external lifecycle owner is not supported');
         $hooks=(int)($this->labDrain!==null)+(int)($this->labBackup!==null)+(int)($this->labVerify!==null);
         if($hooks!==0&&$hooks!==3)throw new \InvalidArgumentException('complete lab hooks required');
     }
@@ -91,7 +92,7 @@ final class RoutinePublicUpdateService
             // Never adopt existing staged/recovery state, even if its state.json vanished.
             if(count(array_diff(scandir($this->root())?:[],['.','..']))!==0)throw new PublicUpdateException('clean_baseline_existing_state','Existing Routine artifacts cannot be adopted by fresh Setup.',409);
             $tree=$this->verifyFreshInstallBaseline();if(!hash_equals($verifiedTree,$tree))throw new PublicUpdateException('clean_identity_mismatch','Package changed during fresh installation.',409);
-            $s=$this->state();$s['active_product_tree_sha256']=$tree;$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$this->event($s,'clean_install_baseline',$this->currentVersion(),'setup',['managed_tree_sha256'=>$tree]);$this->save($s);
+            $s=$this->state();$s['active_product_tree_sha256']=$tree;$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$s['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);$this->event($s,'clean_install_baseline',$this->currentVersion(),'setup',['managed_tree_sha256'=>$tree]);$this->save($s);
         });
     }
 
@@ -196,6 +197,22 @@ final class RoutinePublicUpdateService
         return $view;
     }
 
+    /** Real HTTP owners must supply the production inspector. Existing isolated
+     * CLI fixtures without a production factory do not qualify web operation. */
+    private function requireEnvironment(string $phase,int $size,array $files=[],array $deletes=[]):?array
+    {
+        $http=PHP_SAPI!=='cli'&&PHP_SAPI!=='phpdbg';
+        if($this->environmentPreflight===null){
+            if($http)throw new PublicUpdateException('public_update_preflight_missing','Update environment inspector is unavailable.',503);
+            return null;
+        }
+        require_once __DIR__.'/PublicUpdatePreflight.php';
+        $receipt=($this->environmentPreflight)($phase,$size,$files,$deletes,$this->currentVersion());
+        if(!is_array($receipt))throw new PublicUpdateException('public_update_preflight_missing','Update environment receipt is unavailable.',503);
+        PublicUpdatePreflight::assertReady($receipt);
+        return $receipt;
+    }
+
     /** @return array{upload_id:string,received_bytes:int,size_bytes:int,complete:bool} */
     public function beginUpload(string $packageSha256,int $sizeBytes,string $actor='local'): array
     {
@@ -203,6 +220,7 @@ final class RoutinePublicUpdateService
         $sha=strtolower(trim($packageSha256));
         if(!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new PublicUpdateException('invalid_package_hash','Package SHA256 is invalid.',422);
         if($sizeBytes<100||$sizeBytes>self::MAX_PACKAGE)throw new PublicUpdateException('package_too_large','Package size is invalid or exceeds the routine update limit.',413);
+        $this->requireEnvironment('upload_start',$sizeBytes);
         $this->cleanupUploads();
         $id=$sha;
         $metaPath=$this->uploadMeta($id);$part=$this->uploadPart($id);
@@ -274,6 +292,7 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($zipPath,$actor,$requireStrictMultiBaseline) {
         $this->requireNewActivationAllowed($this->state());
+        if(PHP_VERSION_ID<80300||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
         $meta=$this->verifyZip($zipPath);$m=(array)$meta['manifest'];$version=(string)$m['version'];
         $isStrict=(bool)(($m['provenance']??[])['strict_multibaseline_v1']??false);
         // An authenticated old v2 transport is still not the universal-v3 protocol.
@@ -282,10 +301,11 @@ final class RoutinePublicUpdateService
             throw new PublicUpdateException('public_update_protocol_mismatch',
                 'This Public update must use its declared routine transport protocol.',409);
         $this->assertBaseline($m);
+        $preflight=$this->requireEnvironment('stage',(int)filesize($zipPath),(array)$m['files'],(array)$m['deletes']);
         $hash=hash_file('sha256',$zipPath);$target=$this->stageDir($version,$hash);
         if(!is_dir($target)){
             $tmp=$target.'.staging-'.bin2hex(random_bytes(4));$this->removeTree($tmp);$this->mkdir($tmp.'/payload');
-            $this->extractPayload($zipPath,$tmp.'/payload',(array)($m['files']??[]));
+            $this->extractPayload($zipPath,$tmp.'/payload',(array)($m['files']??[]),(array)($meta['payload_overrides']??[]));
             $this->copyFileWithRetry($zipPath,$tmp.'/package.zip','stage_package','package.zip',0600);
             $this->writeJson($tmp.'/manifest.json',$m);$this->writeJson($tmp.'/package.json',['package_sha256'=>$hash,'signature_status'=>$meta['signature_status'],'staged_at'=>gmdate('c')]);
             $this->verifyDirectory($tmp.'/payload',(array)($m['files']??[]));
@@ -293,10 +313,16 @@ final class RoutinePublicUpdateService
         }else{
             $old=$this->readJson($target.'/package.json');
             if(($old['package_sha256']??'')!==$hash)throw new PublicUpdateException('staged_hash_identity_mismatch','Hash-keyed routine stage identity is inconsistent.',500,['version'=>$version,'package_sha256'=>$hash]);
+            if(isset($m['provenance']['host_handler_v1'])||$this->recoveryServiceChanges((array)$m['files'])){
+                if($this->readJson($target.'/manifest.json')!==$m)throw new PublicUpdateException('host_handler_stage_mismatch','Staged successor differs from the original package.',409);
+                $this->verifyDirectory($target.'/payload',(array)$m['files']);
+            }
         }
         $s=$this->state();$s['staged']=['version'=>$version,'base_version'=>(string)(($m['base']??[])['version']??''),'base_tree_sha256'=>(string)(($m['base']??[])['managed_tree_sha256']??''),'target_tree_sha256'=>(string)(($m['target']??[])['managed_tree_sha256']??''),'package_sha256'=>$hash,'stage_key'=>$version.'/'.$hash,'signature_status'=>$meta['signature_status'],
             'strict_multibaseline_v1'=>(bool)(($m['provenance']??[])['strict_multibaseline_v1']??false),
             'staged_at'=>gmdate('c')];
+        if(isset($m['provenance']['host_handler_v1']))$s['staged']['host_handler_v1']=$m['provenance']['host_handler_v1'];
+        if($preflight!==null)$s['staged']['environment_preflight']=$preflight;
         $this->event($s,'stage',$version,$actor,['package_sha256'=>$hash]);$this->save($s);return $s['staged'];
         });
     }
@@ -335,8 +361,15 @@ final class RoutinePublicUpdateService
         $s=$this->state();$staged=(array)($s['staged']??[]);$version=(string)($staged['version']??'');if($version==='')throw new PublicUpdateException('nothing_staged','No routine Public delta is staged.',409);
         if($version===$this->currentVersion())throw new PublicUpdateException('same_version_not_delta_upgrade','Routine delta activation requires a new target version.',409);
         $hash=(string)($staged['package_sha256']??'');$dir=$this->resolveStageDir($version,$hash);$m=$this->readJson($dir.'/manifest.json');$this->assertBaseline($m);$this->verifyDirectory($dir.'/payload',(array)($m['files']??[]));
+        // Re-derive the composed bytes from the original operator-selected ZIP;
+        // never accept a staged host override on its own authority.
+        if(isset($staged['host_handler_v1'])||isset($m['provenance']['host_handler_v1'])||$this->recoveryServiceChanges((array)$m['files'])){
+            if(!hash_equals($hash,(string)hash_file('sha256',$dir.'/package.zip')))throw new PublicUpdateException('staged_hash_identity_mismatch','Original staged package hash differs.',409);
+            $wire=$this->verifyZip($dir.'/package.zip');
+            if($wire['manifest']!==$m||($m['provenance']['host_handler_v1']??null)!==($staged['host_handler_v1']??null)||($m['target']['managed_tree_sha256']??null)!==($staged['target_tree_sha256']??null))throw new PublicUpdateException('host_handler_stage_mismatch','Staged successor differs from the verified original package.',409);
+        }
+        $preflight=$this->requireEnvironment('activate_prepare',(int)filesize($dir.'/package.zip'),(array)$m['files'],(array)$m['deletes']);
         $old=$this->currentVersion();$targetTree=(string)(($m['target']??[])['managed_tree_sha256']??'');$tx=gmdate('Ymd-His').'-'.bin2hex(random_bytes(5));
-        $this->ownerEmit('begin',$tx,$version,'activate');
         $s=$this->state();$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$s['activation_journal']=['transaction_id'=>$tx,'version'=>$version,'previous_version'=>$old,'target_tree_sha256'=>$targetTree,'recovery_id'=>'','phase'=>'recovery_prepare','started_at'=>gmdate('c')];$this->save($s);
         try{
             $recovery=$this->createRecoveryPoint('before_activate_'.$version,$actor,(array)($m['files']??[]),(array)($m['deletes']??[]),$tx);
@@ -344,12 +377,15 @@ final class RoutinePublicUpdateService
             $s=$this->state();$s['activation_journal']=null;$this->event($s,'recovery_prepare_failed',$version,$actor,['transaction_id'=>$tx,'error_code'=>$e instanceof PublicUpdateException?$e->errorCode:'exception']);$this->save($s);
             if($e instanceof PublicUpdateException)throw $e;throw new PublicUpdateException('recovery_preflight_failed','Routine recovery preparation failed before any live mutation.',500,['transaction_id'=>$tx]);
         }
-        $s=$this->state();if(!hash_equals((string)$s['active_managed_tree_sha256'],(string)$recovery['managed_tree_sha256']))throw new PublicUpdateException('legacy_recovery_runtime_drift','Host configuration changed during recovery preparation.',409);$s['activation_journal']['recovery_id']=(string)$recovery['id'];$s['activation_journal']['phase']=$this->labDrain===null?'apply':'db_backup_prepare';$s['activation_journal']['recovery_ready_at']=gmdate('c');$this->save($s);
+        $s=$this->state();if(!hash_equals((string)$s['active_managed_tree_sha256'],(string)$recovery['managed_tree_sha256']))throw new PublicUpdateException('legacy_recovery_runtime_drift','Host configuration changed during recovery preparation.',409);if($preflight!==null)$s['activation_journal']['environment_preflight']=$preflight;$s['activation_journal']['recovery_id']=(string)$recovery['id'];if($this->recoveryServiceChanges((array)$m['files'])){
+            $recoveryDir=$this->root().'/recovery-points/'.$recovery['id'];$pin=hash_file('sha256',$recoveryDir.'/manifest.json');$oldEntry=array_column($recovery['entries'],null,'path')[self::RECOVERY_SERVICE]??[];
+            if(!is_string($pin)||($oldEntry['existed']??null)!==true||!hash_equals((string)($oldEntry['sha256']??''),(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE)))throw new PublicUpdateException('recovery_owner_preimage_mismatch','Recovery implementation pre-image differs from the active source.',409);
+            $s['activation_journal']['recovery_owner_manifest_sha256']=$pin;
+        }$s['activation_journal']['phase']=$this->labDrain===null?'apply':'db_backup_prepare';$s['activation_journal']['recovery_ready_at']=gmdate('c');$this->save($s);
         if($this->labDrain!==null){
-            $s['activation_journal']['lab_db_backup_required']=true;$this->save($s);
+            $s['activation_journal']['lab_db_backup_required']=true;if($this->environmentPreflight!==null)$s['activation_journal']['restore_proof_required']=true;$this->save($s);
             $this->beginMaintenance($version,$actor,$tx);
         }else{
-            $this->ownerEmit('switching',$tx,$version,'activate');
             $this->beginMaintenance($version,$actor);
         }
         $apply=function() use($tx,$version,$dir,$m,$actor,$recovery,$old,$targetTree,$staged){
@@ -357,12 +393,14 @@ final class RoutinePublicUpdateService
             $s=$this->state();$ctx=$this->labBackupContext($s['activation_journal'],$staged);
             ($this->labBackup)($ctx);
             ($this->labVerify)($ctx);
+            $finalPreflight=$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),(array)$m['files'],(array)$m['deletes']);
+            if($finalPreflight!==null)$s['activation_journal']['environment_preflight']=$finalPreflight;
+            if(isset($m['provenance']['host_handler_v1'])||$this->recoveryServiceChanges((array)$m['files']))$this->assertBaseline($m);
             $s['activation_journal']['lab_db_backup_verified']=true;
             $s['activation_journal']['phase']='apply';$this->save($s);
-            $this->ownerEmit('switching',$tx,$version,'activate');
         }
         try{
-            $this->applyDelta($dir.'/payload',(array)($m['files']??[]),(array)($m['deletes']??[]),$tx);
+            $this->applyDelta($dir.'/payload',(array)($m['files']??[]),(array)($m['deletes']??[]),$tx,$recovery['temporary_paths']);
             $s=$this->state();$s['activation_journal']['phase']='health';$this->save($s);
             $actual=$this->managedTreeDigest();if(!hash_equals($targetTree,$actual))throw new PublicUpdateException('target_tree_mismatch','Activated tree does not match the target manifest.',500,['expected'=>$targetTree,'actual'=>$actual,'transaction_id'=>$tx]);
             $this->healthCheck();
@@ -384,7 +422,6 @@ final class RoutinePublicUpdateService
             'activated_at'=>gmdate('c')];$s['activation_journal']['phase']='pending_external_verification';$s['activation_journal']['applied_at']=gmdate('c');
         if($this->labDrain!==null)$s['pending_verification']['lab_db_backup_required']=true;
         $this->event($s,'activate_pending_verification',$version,$actor,['transaction_id'=>$tx,'previous'=>$old,'recovery_id'=>$recovery['id']]);$this->save($s);
-        $this->ownerEmit('pending_external_verification',$tx,$version,'activate');
         return $this->snapshot();
         };
         return $this->labDrain===null?$apply():($this->labDrain)($tx,$apply);
@@ -396,7 +433,6 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($actor,$postMigrationReadback,$requiredStrictMultiBaseline,$expectedReleaseResume) {
 
-        $this->ownerFinalCommitGate();
         $s=$this->state();
         if($expectedReleaseResume!==null){
             $actual=$this->snapshotFromState($s)['maintenance_release_resume']??null;
@@ -525,11 +561,14 @@ final class RoutinePublicUpdateService
         }
         if($bridge){$s=$this->legacyTransition($s);$s['legacy_bridge_commit']=['version'=>$version,'transaction_id'=>$p['transaction_id'],'legacy_target_tree_sha256'=>$tree,'product_target_tree_sha256'=>$this->managedTreeDigest(),'package_sha256'=>$s['staged']['package_sha256']];$s['managed_tree_policy']=self::MANAGED_TREE_POLICY;$s['bridge_unlock_pending']=true;}
         else unset($s['legacy_bridge_commit']);
-        $s['previous_version']=(string)($p['previous_version']??'');$s['active_version']=$version;$s['active_product_tree_sha256']=$this->managedTreeDigest();$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();
+        $s['previous_version']=(string)($p['previous_version']??'');$s['active_version']=$version;$s['active_product_tree_sha256']=$this->managedTreeDigest();$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$s['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);
         // For legacy handoff retain maintenance until the new ledger is durable.
         if(!$bridge&&!$guarded)$this->clearMaintenance();
         // Any DB-forward fence forbids restoring an older code recovery point.
-        $s['lkg_recovery_id']=($didMigrate||$retainedPriorFence)?'':(string)($p['recovery_id']??'');
+        // An owner-changing recovery point remains a pre-commit recovery only;
+        // never advertise an idle historical owner rollback without an open proof.
+        $ownerChanged=isset($s['activation_journal']['recovery_owner_manifest_sha256']);
+        $s['lkg_recovery_id']=($didMigrate||$retainedPriorFence||$ownerChanged)?'':(string)($p['recovery_id']??'');
         if($didMigrate){
             $s['last_db_forward_commit']=['transaction_id'=>(string)$p['transaction_id'],'version'=>$version,'at'=>gmdate('c')];
             $s['db_forward_fence']=null;
@@ -640,7 +679,6 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($actor) {
 
-        $this->ownerRecoveryGate();
         $this->requireNoLabPendingUnlock($this->state());
         if(($this->state()['activation_journal']['phase']??null)==='db_backup_prepare')
             throw new \RuntimeException('lab_backup_prepare_requires_readonly_reconciliation');
@@ -652,8 +690,8 @@ final class RoutinePublicUpdateService
         $from=$this->currentVersion();$m=$this->restoreRecoveryPoint($id);$to=(string)($m['version']??'unknown');$s['active_version']=$to;$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();
         // If the restored code is the old owner, persist its own ledger contract.
         // Leaving the new policy in the old ledger makes a second bridge impossible.
-        if($to===self::LEGACY_ORIGIN){unset($s['managed_tree_policy'],$s['active_product_tree_sha256'],$s['bridge_unlock_pending']);$s['lkg_recovery_id']='';}
-        else{$s['managed_tree_policy']=self::MANAGED_TREE_POLICY;$s['active_product_tree_sha256']=(string)$m['product_tree_sha256'];$s['bridge_unlock_pending']=false;}
+        if($to===self::LEGACY_ORIGIN){unset($s['managed_tree_policy'],$s['active_product_tree_sha256'],$s['active_recovery_sha256'],$s['bridge_unlock_pending']);$s['lkg_recovery_id']='';}
+        else{$s['managed_tree_policy']=self::MANAGED_TREE_POLICY;$s['active_product_tree_sha256']=(string)$m['product_tree_sha256'];$s['bridge_unlock_pending']=false;$s['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);}
         unset($s['legacy_bridge_commit']);$s['previous_version']=$from;$s['pending_verification']=null;$s['activation_journal']=null;$s['staged']=null;$this->event($s,'rollback',$to,$actor,['from'=>$from,'recovery_id'=>$id]);$this->save($s);$this->clearMaintenance();$this->pruneLifecycle($id);return $this->snapshotFromState($s);
     
         });
@@ -672,7 +710,6 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($actor) {
 
-        $this->ownerFinalCommitGate();
         $releaseState=$this->state();
         if($this->hasLabPendingUnlock($releaseState)){
             // Signed status must stay available, but never finalize a v3
@@ -755,7 +792,7 @@ final class RoutinePublicUpdateService
             $latest=$this->state();if(is_array($latest['pending_verification']??null)||is_array($latest['activation_journal']??null))return ['reconciled'=>false,'reason'=>'routine_activation_in_progress','version'=>$diskVersion,'managed_tree_sha256'=>$diskTree,'migrations'=>$migrations];
             $latestActive=trim((string)($latest['active_version']??$active));$latestExpected=trim((string)($latest['active_product_tree_sha256']??''));
             if($latestActive===$diskVersion&&$latestExpected!==''&&hash_equals($latestExpected,$diskTree))return ['reconciled'=>false,'reason'=>'already_aligned','version'=>$diskVersion,'managed_tree_sha256'=>$diskTree,'migrations'=>$migrations];
-            $previous=$latestActive!==''?$latestActive:$active;$latest['previous_version']=$previous!==''&&!hash_equals($previous,$diskVersion)?$previous:(string)($latest['previous_version']??'');$latest['active_version']=$diskVersion;$latest['active_product_tree_sha256']=$diskTree;$latest['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$latest['staged']=null;$latest['pending_verification']=null;$latest['activation_journal']=null;$latest['lkg_recovery_id']='';
+            $previous=$latestActive!==''?$latestActive:$active;$latest['previous_version']=$previous!==''&&!hash_equals($previous,$diskVersion)?$previous:(string)($latest['previous_version']??'');$latest['active_version']=$diskVersion;$latest['active_product_tree_sha256']=$diskTree;$latest['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$latest['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);$latest['staged']=null;$latest['pending_verification']=null;$latest['activation_journal']=null;$latest['lkg_recovery_id']='';
             if($pending!==[]||is_array($priorFence)){
                 $fence=$latest['db_forward_fence']??null;
                 if(!is_array($fence)||!hash_equals($externalTx,(string)($fence['transaction_id']??''))||!hash_equals($diskTree,(string)($fence['target_tree_sha256']??'')))
@@ -768,33 +805,6 @@ final class RoutinePublicUpdateService
         }finally{if(is_resource($lock)){@flock($lock,LOCK_UN);fclose($lock);}}
     
         });
-    }
-
-    /** F1-S7E5D1B2A: an injection seam, NOT a trusted stable owner implementation. */
-    private function ownerEmit(string $phase,string $transactionId,string $targetVersion,string $action): void
-    {
-        if($this->ownerHook===null)return; // Source-only; production adoption is NOT qualified.
-        try{
-            $result=($this->ownerHook)(['owner'=>'routine','phase'=>$phase,
-                'transaction_id'=>$transactionId,'target_version'=>$targetVersion,'action'=>$action]);
-            if($result!==true)throw new \RuntimeException('owner_event_not_acknowledged');
-        }catch(Throwable $e){
-            throw new PublicUpdateException('stable_owner_unavailable',
-                'Trusted Public lifecycle owner did not durably acknowledge this phase.',503,
-                ['phase'=>$phase,'transaction_id'=>$transactionId]);
-        }
-    }
-
-    /** Cannot release the WAL/fence until a real external owner proves DB, schema and commit. */
-    private function ownerFinalCommitGate(): void
-    {
-        if($this->ownerHook!==null)throw new PublicUpdateException('stable_owner_commit_not_qualified',
-            'External lifecycle owner final-commit integration is not qualified.',503);
-    }
-    private function ownerRecoveryGate(): void
-    {
-        if($this->ownerHook!==null)throw new PublicUpdateException('stable_owner_recovery_not_qualified',
-            'Recovery under the durable shared-owner WAL must be independently qualified.',503);
     }
 
     /** One OS lock for the existing Routine and Emergency live-tree mutation paths. */
@@ -827,6 +837,85 @@ final class RoutinePublicUpdateService
         foreach($map as $rel=>$digest){$p=$this->componentRoot.'/'.$rel;$rows[]=['path'=>$rel,'size_bytes'=>is_file($p)?(int)filesize($p):0,'sha256'=>$digest];}
         return ['count'=>count($rows),'managed_tree_sha256'=>$this->treeDigest($map),'files'=>$rows];
     }
+    /** First-hop admission evidence only. No adoption, writes, locks or execution
+     * of installed PHP. The trusted release must supply the pinned JX reference
+     * bytes, not a manifest/hash uploaded by an unauthenticated caller.
+     * Repeat under the existing exclusive lifecycle fence before any mutation.
+     */
+    public function inspectFirstHopOrigin(string $reference, string $baselineHtaccess): array
+    {
+        $reject=static function(string $reason): never {
+            throw new PublicUpdateException('first_hop_origin_unqualified',$reason,409);
+        };
+        $canonical='020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652';
+        $version='3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207';
+        $baselineSha='82d438b07ca26f4a70afc9537464035bb8754e30b716b361d4d6ec21b4c8e335';
+        if(!hash_equals('14a5035cefc222c1f33e3508a9d4b15cceef62b06bb40e83f0b49456c44a4b89',hash('sha256',$reference))||!hash_equals($baselineSha,hash('sha256',$baselineHtaccess)))$reject('Trusted JX reference mismatch.');
+        $manifest=json_decode($reference,true,64,JSON_THROW_ON_ERROR);
+        $root=rtrim($this->componentRoot,'/\\');$storage=rtrim($this->storageRoot,'/\\');
+        foreach([$root,$storage] as $dir)if(realpath($dir)!==$dir||!is_dir($dir)||is_link($dir))$reject('Invalid installation or storage path.');
+        $regular=static function(string $p)use($reject): array {
+            clearstatcache(true,$p);$st=@lstat($p);
+            if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p||!is_readable($p))$reject('Unsafe or missing regular file.');
+            return $st;
+        };
+        $read=static function(string $p,int $max)use($regular,$reject): string {
+            $st=$regular($p);if($st['size']>$max)$reject('Evidence exceeds size limit.');
+            $raw=@file_get_contents($p,false,null,0,$max+1);
+            if(!is_string($raw)||strlen($raw)!==$st['size'])$reject('Evidence changed or is unreadable.');return $raw;
+        };
+        $decode=static function(string $p)use($read,$reject): array {
+            try{$data=json_decode($read($p,4000000),true,64,JSON_THROW_ON_ERROR);}catch(Throwable){$reject('Invalid existing installation evidence.');}
+            if(!is_array($data)||array_is_list($data))$reject('Invalid existing installation evidence.');return $data;
+        };
+        $absent=static function(string $p): bool {clearstatcache(true,$p);return !file_exists($p)&&!is_link($p);};
+        $stateDir=$storage.'/routine-update-v2';
+        $state=$decode($stateDir.'/state.json');$install=$decode($root.'/install.lock');$regular($root.'/config.php');
+        if(($install['format']??null)!=='sokna-public-install-lock-v1'||!is_string($install['public_instance_id']??null)||trim($install['public_instance_id'])==='')$reject('Existing installation identity missing.');
+        if(($state['format']??null)!==self::STATE_FORMAT||($state['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY||($state['active_version']??null)!==$version||trim($read($root.'/VERSION.txt',512))!==$version)$reject('Existing JX ledger or version mismatch.');
+        foreach(['db_forward_fence','pending_verification','activation_journal','staged'] as $field)if(!array_key_exists($field,$state)||$state[$field]!==null)$reject('Existing lifecycle work must be resolved first.');
+        if(($state['bridge_unlock_pending']??false)!==false||$this->hasLabPendingUnlock($state)||!$absent($stateDir.'/activation.lock'))$reject('Existing maintenance fence must be resolved first.');
+        $ep=$storage.'/emergency/update/state.json';
+        if(!$absent($ep)){$em=$decode($ep);if(($em['format']??null)!=='sokna-public-update-state-v1'||!array_key_exists('staged',$em)||$em['staged']!==null||($em['active_version']??null)!==$version)$reject('Emergency lifecycle must be resolved first.');}
+        try{$host=PublicHostHandler::classify($baselineHtaccess,$baselineSha,$read($root.'/.htaccess',4096));}catch(Throwable){$reject('Unqualified host handler or changed product rules.');}
+        $expected=[];$protected=[];
+        foreach(['files','protected_files'] as $group)foreach($manifest[$group] as $row){
+            $rel=$row['path'];$st=$regular($root.'/'.$rel);$digest=hash_file('sha256',$root.'/'.$rel);
+            if($rel==='.htaccess'){if($digest!==$host['actual_sha256'])$reject('Host rules changed during inspection.');}
+            elseif($st['size']!==$row['size']||$digest!==$row['sha256'])$reject('Installed reference file mismatch: '.$rel);
+            if($group==='files')$expected[$rel]=$digest;else $protected[$rel]=$digest;
+        }
+        // Scan only product paths, not private storage or packaging metadata.
+        // Reject links (including directory aliases), unknown protected paths,
+        // and unexpected managed paths rather than silently ignoring them.
+        $actual=[];$actualProtected=[];
+        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$actualProtected,$regular,$reject): void {
+            foreach(new \FilesystemIterator($dir,\FilesystemIterator::SKIP_DOTS) as $entry){
+                $rel=$prefix.$entry->getFilename();$p=$entry->getPathname();
+                if($rel==='storage'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||$rel==='tools')continue;
+                if($entry->isLink())$reject('Aliased product path.');
+                if($entry->isDir()){$walk($p,$rel.'/');continue;}
+                $regular($p);$hash=hash_file('sha256',$p);if(!is_string($hash))$reject('Unreadable product path.');
+                if($this->stable($rel))$actualProtected[$rel]=$hash;else $actual[$rel]=$hash;
+            }
+        };
+        $walk($root);ksort($expected,SORT_STRING);ksort($protected,SORT_STRING);ksort($actual,SORT_STRING);ksort($actualProtected,SORT_STRING);
+        if($actual!==$expected||$actualProtected!==$protected)$reject('Unexpected or changed product paths.');
+        $raw=$this->treeDigest($actual);$actual['.htaccess']=$baselineSha;
+        if($this->treeDigest($actual)!==$canonical)$reject('Canonical JX tree mismatch.');
+        $pin=$state['active_product_tree_sha256']??null;
+        if($pin!==$raw&&$pin!==$canonical)$reject('Existing ledger does not identify this origin.');
+        // The legacy recovery digest additionally covers host ini files. Never
+        // accept a random legacy digest or silently discard runtime drift.
+        $legacy=$expected;$legacy['.htaccess']=$pin===$canonical?$baselineSha:$host['actual_sha256'];
+        foreach(new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $entry){
+            $rel=$entry->getFilename();if(!in_array(strtolower($rel),['php.ini','.user.ini'],true))continue;
+            $regular($entry->getPathname());$legacy[$rel]=hash_file('sha256',$entry->getPathname());
+        }
+        if(($state['active_managed_tree_sha256']??null)!==$this->treeDigest($legacy))$reject('Existing recovery ledger differs from origin/runtime evidence.');
+        return ['origin_qualified'=>true,'mutation_authorized'=>false,'version'=>$version,'canonical_tree_sha256'=>$canonical,'raw_tree_sha256'=>$raw,'ledger_matches_raw'=>$pin===$raw,'host_handler_classification'=>$host['classification'],'managed_count'=>count($expected),'protected_count'=>count($protected)];
+    }
+
     public function maintenanceLockPath(): string{return $this->root().'/activation.lock';}
 
     private function verifyZip(string $path): array
@@ -916,12 +1005,26 @@ final class RoutinePublicUpdateService
         // A qualified publisher enumerates exact baselines; legacy one-baseline
         // manifests remain supported. Missing fields are NOT wildcard matches.
         $compat=(array)($full['compatibility']??[]);
-        $this->assertUnifiedFullSourceCompatibility($compat,$baseVersion,$baseTree,$version);
+        $overrides=[];$hostProof=null;
+        if(array_key_exists('host_handler_policy',$compat)){
+            [$canonicalSourceTree,$composed,$hostProof]=$this->qualifiedHostHandler($z,$full,$compat,$present,$expected,$baseVersion,$version);
+            $this->assertUnifiedFullSourceCompatibility($compat,$baseVersion,$canonicalSourceTree,$version);
+            $expected['.htaccess']['sha256']=hash('sha256',$composed);$expected['.htaccess']['size']=strlen($composed);
+            $overrides['.htaccess']=$composed;
+        }else $this->assertUnifiedFullSourceCompatibility($compat,$baseVersion,$baseTree,$version);
         $delta=[];$target=[];
         foreach($expected as $rel=>$e){
             $target[$rel]=$e['sha256'];
             if(($present[$rel]??'')===$e['sha256'])continue;
-            $this->assertMutable($rel); // unchanged stable recovery owner is safe
+            // A complete, exact newer snapshot may replace the recovery implementation
+            // (never the independent entrypoint or trust root). Its previous bytes
+            // are retained in the ordinary transaction's pre-image.
+            if($rel===self::RECOVERY_SERVICE){
+                if(!isset($present[$rel])||!is_array($compat['supported_baselines']??null)||!preg_match('/^[a-f0-9]{64}$/D',(string)($full['target_managed_tree_sha256']??'')))throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation requires an exact complete successor.',409);
+                $bytes=$z->getFromName('payload/'.$rel);
+                if(!is_string($bytes)||strlen($bytes)>1048576)throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation is unreadable.',422);
+                try{token_get_all($bytes,TOKEN_PARSE);}catch(\ParseError){throw new PublicUpdateException('recovery_owner_syntax','Recovery implementation has invalid PHP syntax.',422);}
+            }else $this->assertMutable($rel);
             $delta[]=$e;
         }
         $deletes=[];
@@ -930,7 +1033,7 @@ final class RoutinePublicUpdateService
             $deletes[]=$rel;
         }
         $tree=$this->treeDigest($target);
-        if(isset($full['target_managed_tree_sha256'])&&!hash_equals((string)$full['target_managed_tree_sha256'],$tree))
+        if($hostProof===null&&isset($full['target_managed_tree_sha256'])&&!hash_equals((string)$full['target_managed_tree_sha256'],$tree))
             throw new PublicUpdateException('target_tree_contract_mismatch','Unified target managed tree does not match its manifest.',422);
         // The normalized representation is stored only in Routine's private
         // staging area. The upload/package SHA remains that of the ORIGINAL
@@ -945,8 +1048,45 @@ final class RoutinePublicUpdateService
             'provenance'=>['input_format'=>'sokna-component-package-v1','file_count'=>count($expected),
                 'strict_multibaseline_v1'=>array_key_exists('supported_baselines',$compat)],
         ];
-        $this->assertBaseline($normalized);
-        return ['manifest'=>$normalized,'signature_status'=>$sig];
+        if($hostProof!==null){$normalized['provenance']['host_handler_v1']=$hostProof;}
+        $this->assertBaseline($normalized); // still the exact raw committed Ledger, never a canonical substitute
+        return ['manifest'=>$normalized,'signature_status'=>$sig,'payload_overrides'=>$overrides];
+    }
+
+    /** Versioned full-package contract. Only a strictly recognized suffix on
+     * the exact committed raw tree may be retained. No hash exclusions or
+     * source adoption; canonical and raw identities are separately proved. */
+    private function qualifiedHostHandler(ZipArchive $z,array $full,array $compat,array $present,array $expected,string $baseVersion,string $version):array
+    {
+        require_once __DIR__.'/PublicHostHandler.php';
+        $reject=static function(string $code):never{throw new PublicUpdateException($code,'Host handler contract or committed source is not qualified.',409);};
+        if(($compat['host_handler_policy']??null)!=='sokna-public-host-handler-v1'||!is_array($compat['supported_baselines']??null)||!array_is_list($compat['supported_baselines'])||count($compat['supported_baselines'])<1||count($compat['supported_baselines'])>64||!isset($present['.htaccess'],$expected['.htaccess']))$reject('host_handler_contract_invalid');
+        // The raw tree must already be committed. A host edit, even a recognized
+        // handler, cannot be used to manufacture a new source authorization.
+        $state=$this->state();$rawTree=$this->treeDigest($present);
+        if(($state['active_version']??null)!==$baseVersion||!hash_equals((string)($state['active_product_tree_sha256']??''),$rawTree))$reject('managed_baseline_unverified');
+        $path=$this->componentRoot.'/.htaccess';$st=@lstat($path);
+        if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||$st['size']>16896)$reject('host_handler_source_invalid');
+        $actual=@file_get_contents($path,false,null,0,16897);
+        if(!is_string($actual)||!hash_equals($present['.htaccess'],hash('sha256',$actual)))$reject('host_handler_source_invalid');
+        $targetBytes=$z->getFromName('payload/.htaccess',16385);
+        if(!is_string($targetBytes)||strlen($targetBytes)>16384||!hash_equals($expected['.htaccess']['sha256'],hash('sha256',$targetBytes)))$reject('host_handler_target_invalid');
+        $canonicalTarget=[];foreach($expected as $rel=>$e)$canonicalTarget[$rel]=$e['sha256'];
+        $canonicalTargetTree=$this->treeDigest($canonicalTarget);
+        if(!is_string($full['target_managed_tree_sha256']??null)||!hash_equals($full['target_managed_tree_sha256'],$canonicalTargetTree))$reject('target_tree_contract_mismatch');
+        $matches=[];
+        foreach($compat['supported_baselines'] as $row){
+            if(!is_array($row)||!is_string($row['product_htaccess_base64']??null)||strlen($row['product_htaccess_base64'])>21848)$reject('host_handler_contract_invalid');
+            $base=base64_decode($row['product_htaccess_base64'],true);
+            if(!is_string($base)||$base===''||strlen($base)>16384||base64_encode($base)!==$row['product_htaccess_base64']||!str_ends_with($base,"\n"))$reject('host_handler_contract_invalid');
+            if(($row['version']??null)!==$baseVersion)continue;
+            $baseSha=hash('sha256',$base);$map=$present;$map['.htaccess']=$baseSha;$canon=$this->treeDigest($map);
+            if(!hash_equals((string)($row['managed_tree_sha256']??''),$canon))continue;
+            try{$proof=PublicHostHandler::compose($base,$baseSha,$actual,$targetBytes,$expected['.htaccess']['sha256']);}catch(Throwable){continue;}
+            $matches[]=[$canon,$proof['bytes'],['policy'=>'sokna-public-host-handler-v1','source_canonical_tree_sha256'=>$canon,'source_raw_tree_sha256'=>$rawTree,'source_product_htaccess_sha256'=>$baseSha,'source_raw_htaccess_sha256'=>$present['.htaccess'],'target_canonical_tree_sha256'=>$canonicalTargetTree,'target_product_htaccess_sha256'=>$expected['.htaccess']['sha256'],'target_raw_htaccess_sha256'=>$proof['raw_sha256'],'classification'=>$proof['classification']]];
+        }
+        if(count($matches)!==1)$reject('host_handler_source_not_qualified');
+        return $matches[0];
     }
 
     private function verifySignature(ZipArchive $z,string $manifestRaw): string
@@ -1025,22 +1165,31 @@ final class RoutinePublicUpdateService
         if(!hash_equals($wantTree,$tree))throw new PublicUpdateException('base_tree_mismatch','Installed Public tree does not match the delta baseline.',409,['expected'=>$wantTree,'actual'=>$tree]);
         // Prove the manifest target identity is the exact result of applying
         // changed/add/delete records to the live managed map before staging.
-        $map=$this->managedFileMap($this->componentRoot);foreach((array)($m['deletes']??[]) as $rel)unset($map[(string)$rel]);foreach((array)($m['files']??[]) as $e)$map[(string)$e['path']]=(string)$e['sha256'];$wantTarget=(string)(($m['target']??[])['managed_tree_sha256']??'');$sim=$this->treeDigest($map);if(!hash_equals($wantTarget,$sim))throw new PublicUpdateException('target_tree_contract_mismatch','Delta records do not produce the declared target identity.',422,['expected'=>$wantTarget,'simulated'=>$sim]);
+        $map=$this->managedFileMap($this->componentRoot);foreach((array)($m['deletes']??[]) as $rel){$this->assertMutable((string)$rel);unset($map[(string)$rel]);}foreach((array)($m['files']??[]) as $e){$rel=(string)$e['path'];if($rel===self::RECOVERY_SERVICE){if(($m['mode']??null)!=='unified-full-v1'||!isset($map[$rel]))throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation must already exist in the exact full baseline.',409);}else $this->assertMutable($rel);$map[$rel]=(string)$e['sha256'];}$wantTarget=(string)(($m['target']??[])['managed_tree_sha256']??'');$sim=$this->treeDigest($map);if(!hash_equals($wantTarget,$sim))throw new PublicUpdateException('target_tree_contract_mismatch','Delta records do not produce the declared target identity.',422,['expected'=>$wantTarget,'simulated'=>$sim]);
     }
 
-    private function extractPayload(string $zipPath,string $target,array $files): void
+    private function extractPayload(string $zipPath,string $target,array $files,array $overrides=[]): void
     {
-        $z=new ZipArchive();if($z->open($zipPath)!==true)throw new PublicUpdateException('invalid_zip','Invalid routine update ZIP.');try{foreach($files as $e){$rel=$this->safeRelative((string)$e['path']);$dst=$target.'/'.$rel;$this->mkdir(dirname($dst));$in=$z->getStream('payload/'.$rel);$out=fopen($dst,'wb');if(!is_resource($in)||!is_resource($out))throw new PublicUpdateException('extract_failed','Routine package extraction failed.',500);stream_copy_to_stream($in,$out);fclose($in);fclose($out);@chmod($dst,(int)($e['mode']??420));}}finally{$z->close();}
+        $z=new ZipArchive();if($z->open($zipPath)!==true)throw new PublicUpdateException('invalid_zip','Invalid routine update ZIP.');
+        try{foreach($files as $e){
+            $rel=$this->safeRelative((string)$e['path']);$dst=$target.'/'.$rel;$this->mkdir(dirname($dst));
+            if(isset($overrides[$rel])){
+                $bytes=$overrides[$rel];if($rel!=='.htaccess'||!is_string($bytes)||strlen($bytes)!==(int)$e['size']||!hash_equals((string)$e['sha256'],hash('sha256',$bytes))||file_put_contents($dst,$bytes,LOCK_EX)!==strlen($bytes))throw new PublicUpdateException('host_handler_stage_mismatch','Composed host handler cannot be staged.',500);
+            }else{
+                $in=$z->getStream('payload/'.$rel);$out=fopen($dst,'wb');if(!is_resource($in)||!is_resource($out))throw new PublicUpdateException('extract_failed','Routine package extraction failed.',500);stream_copy_to_stream($in,$out);fclose($in);fclose($out);
+            }
+            @chmod($dst,(int)($e['mode']??420));
+        }}finally{$z->close();}
     }
 
-    private function applyDelta(string $payload,array $files,array $deletes,string $transactionId=''): void
+    private function applyDelta(string $payload,array $files,array $deletes,string $transactionId,array $temporaryPaths): void
     {
         $ordered=[];$deferred=[];
         $late=['index.php'=>true,'bootstrap.php'=>true,'src/Core/Bootstrap.php'=>true,'src/Update/RoutinePublicUpdateService.php'=>true];
         foreach($files as $e){$rel=$this->safeRelative((string)$e['path']);if(isset($late[$rel]))$deferred[]=$e;else $ordered[]=$e;}
         foreach(array_merge($ordered,$deferred) as $e){
             $rel=$this->safeRelative((string)$e['path']);$src=$payload.'/'.$rel;$dst=$this->componentRoot.'/'.$rel;
-            $this->replaceFileWithRetry($src,$dst,(int)($e['mode']??420),'apply_replace',$rel,$transactionId);
+            $this->replaceFileWithRetry($src,$dst,(int)($e['mode']??420),'apply_replace',$rel,$transactionId,$this->requiredTemporaryPath($temporaryPaths,$rel,$transactionId));
             clearstatcache(true,$dst);
             if(!is_file($dst)||(int)filesize($dst)!==(int)$e['size']||!hash_equals((string)$e['sha256'],(string)hash_file('sha256',$dst)))throw new PublicUpdateException('apply_integrity_failed','Routine replacement failed post-write integrity verification.',500,['file'=>$rel,'phase'=>'apply_replace','transaction_id'=>$transactionId]);
         }
@@ -1056,17 +1205,30 @@ final class RoutinePublicUpdateService
     {
         $id=gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));$dir=$this->root().'/recovery-points/'.$id;$this->mkdir($dir.'/payload');
         $paths=[];foreach($files as $e)$paths[$this->safeRelative((string)($e['path']??''))]=true;foreach($deletes as $rel)$paths[$this->safeRelative((string)$rel)]=true;ksort($paths,SORT_STRING);
-        $entries=[];
+        $entries=[];$temporaryPaths=[];
         try{
+            // Reserve every sibling replacement path in the durable recovery
+            // manifest while the original tree is still untouched. The frozen
+            // independent recovery owner already handles absent-before entries.
             foreach(array_keys($paths) as $rel){
-                $this->assertMutable($rel);$src=$this->componentRoot.'/'.$rel;
+                $tmp=$this->transactionTemporaryPath($rel,$transactionId);if($rel!==self::RECOVERY_SERVICE)$this->assertMutable($tmp);
+                clearstatcache(true,$this->componentRoot.'/'.$tmp);
+                if(isset($paths[$tmp])||in_array($tmp,$temporaryPaths,true)||@lstat($this->componentRoot.'/'.$tmp)!==false)
+                    throw new PublicUpdateException('replacement_temp_collision','Recovery cannot reserve an absent replacement path.',409,['file'=>$rel]);
+                $temporaryPaths[$rel]=$tmp;
+            }
+            foreach(array_keys($paths) as $rel){
+                $src=$this->componentRoot.'/'.$rel;
+                if($rel===self::RECOVERY_SERVICE){$st=@lstat($src);if($st===false||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($src)!==realpath($this->componentRoot).'/'.$rel)throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation pre-image must be a single existing regular file.',409);}
+                else $this->assertMutable($rel);
                 if(is_file($src)){
                     $dst=$dir.'/payload/'.$rel;$this->copyFileWithRetry($src,$dst,'recovery_preimage',$rel,is_executable($src)?0755:0644,$transactionId);
                     clearstatcache(true,$dst);$hash=hash_file('sha256',$dst);if(!is_string($hash))throw new PublicUpdateException('recovery_hash_failed','Recovery pre-image hash could not be calculated.',500,['file'=>$rel,'transaction_id'=>$transactionId]);
                     $entries[]=['path'=>$rel,'existed'=>true,'size'=>(int)filesize($dst),'sha256'=>$hash,'mode'=>is_executable($src)?493:420];
                 }else $entries[]=['path'=>$rel,'existed'=>false,'absent_before'=>true];
             }
-            $m=['format'=>'sokna-public-routine-recovery-v3-differential','id'=>$id,'version'=>$this->currentVersion(),'managed_tree_sha256'=>$this->legacyRecoveryDigest(),'product_tree_sha256'=>$this->managedTreeDigest(),'managed_tree_policy'=>self::MANAGED_TREE_POLICY,'created_at'=>gmdate('c'),'reason'=>$reason,'actor_hint'=>substr($actor,0,120),'transaction_id'=>$transactionId,'entries'=>$entries];
+            foreach($temporaryPaths as $tmp)$entries[]=['path'=>$tmp,'existed'=>false,'absent_before'=>true];
+            $m=['temporary_paths'=>$temporaryPaths,'format'=>'sokna-public-routine-recovery-v3-differential','id'=>$id,'version'=>$this->currentVersion(),'managed_tree_sha256'=>$this->legacyRecoveryDigest(),'product_tree_sha256'=>$this->managedTreeDigest(),'managed_tree_policy'=>self::MANAGED_TREE_POLICY,'created_at'=>gmdate('c'),'reason'=>$reason,'actor_hint'=>substr($actor,0,120),'transaction_id'=>$transactionId,'entries'=>$entries];
             $this->writeJson($dir.'/manifest.json',$m);return $m;
         }catch(Throwable $e){$this->removeTree($dir);if($e instanceof PublicUpdateException)throw $e;throw new PublicUpdateException('recovery_preflight_failed','Routine differential recovery preparation failed.',500,['transaction_id'=>$transactionId]);}
     }
@@ -1077,42 +1239,36 @@ final class RoutinePublicUpdateService
         $dir=$this->root().'/recovery-points/'.$id;$m=$this->readJson($dir.'/manifest.json');$format=(string)($m['format']??'');
         if(!in_array($format,['sokna-public-routine-recovery-v2','sokna-public-routine-recovery-v3-differential'],true))throw new PublicUpdateException('recovery_missing','Routine recovery point is invalid.',404);
         if($format!=='sokna-public-routine-recovery-v3-differential')throw new PublicUpdateException('recovery_policy_mismatch','Historical full recovery requires its original qualified owner.',409);
+        $ownerPaths=$this->recoveryOwnerPaths($m,$dir);
         $legacy=($m['managed_tree_policy']??null)===null&&($m['version']??null)===self::LEGACY_ORIGIN;
         $productWant=$legacy?self::LEGACY_PRODUCT_TREE:(string)($m['product_tree_sha256']??'');
-        if((!$legacy&&($m['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY)||!preg_match('/^[a-f0-9]{64}$/D',$productWant)||!hash_equals($productWant,$this->simulateRecoveryProduct($m,$dir)))throw new PublicUpdateException('recovery_policy_mismatch','Recovery does not prove its original product tree.',409);
+        if((!$legacy&&($m['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY)||!preg_match('/^[a-f0-9]{64}$/D',$productWant)||!hash_equals($productWant,$this->simulateRecoveryProduct($m,$dir,$ownerPaths)))throw new PublicUpdateException('recovery_policy_mismatch','Recovery does not prove its original product tree.',409);
         $recoveryVersion=(string)($m['version']??'');
         // One transition exception: the recovery point created while installing
         // the first stable recovery owner must be able to remove that owner if
         // H232 itself is rolled back. After H232 is committed, all later deltas
         // are forbidden from touching the owner.
         $stableOwnerTransitionRollback=$recoveryVersion==='3.0.0-g3.6-workspace.35be-updater-lifecycle-v2';
-        // A direct transition from any pre-stable-owner routine updater creates
-        // a legacy full-tree v2 recovery payload which naturally has no
-        // recovery.php/src/Recovery. If a later committed target is rolled back,
-        // restore that baseline exactly (including removing the first stable
-        // owner) so the old updater can operate on its original managed tree.
-        $legacyOwnerTransitionRollback=$format==='sokna-public-routine-recovery-v2'
-            &&!is_file($dir.'/payload/recovery.php')&&!is_dir($dir.'/payload/src/Recovery')
-            &&(is_file($this->componentRoot.'/recovery.php')||is_dir($this->componentRoot.'/src/Recovery'));
-        $allowOwnerRemoval=$stableOwnerTransitionRollback||$legacyOwnerTransitionRollback;
+        $allowOwnerRemoval=$stableOwnerTransitionRollback;
         $this->beginMaintenance($recoveryVersion!==''?$recoveryVersion:'recovery','routine-recovery');
         try{
-            if($format==='sokna-public-routine-recovery-v2'){
-                $this->verifyDirectory($dir.'/payload',(array)($m['files']??[]));$this->replaceMutableTree($dir.'/payload');
-                if($legacyOwnerTransitionRollback){
-                    if(is_file($this->componentRoot.'/recovery.php')||is_link($this->componentRoot.'/recovery.php'))$this->deleteFileWithRetry($this->componentRoot.'/recovery.php','transition_recovery_owner_remove','recovery.php',(string)($m['transaction_id']??''));
-                    if(is_dir($this->componentRoot.'/src/Recovery'))$this->removeTree($this->componentRoot.'/src/Recovery');
+            $temporaryPaths=$m['temporary_paths']??null;
+            if($temporaryPaths!==null){
+                if(!is_array($temporaryPaths))throw new PublicUpdateException('recovery_manifest_invalid','Invalid replacement path reservations.',409);
+                $absent=[];foreach($m['entries'] as $entry)if(($entry['existed']??null)===false&&($entry['absent_before']??null)===true)$absent[$entry['path']]=true;
+                foreach($m['entries'] as $entry)if(($entry['existed']??null)===true){
+                    $tmp=$this->requiredTemporaryPath($temporaryPaths,$entry['path'],(string)$m['transaction_id']);
+                    if(!isset($absent[$tmp]))throw new PublicUpdateException('recovery_manifest_invalid','Replacement absence proof missing.',409);
                 }
-            }else{
-                foreach((array)($m['entries']??[]) as $e){
-                    if(!is_array($e))throw new PublicUpdateException('recovery_manifest_invalid','Differential recovery manifest is invalid.',500);
-                    $rel=$this->safeRelative((string)($e['path']??''));if(!$stableOwnerTransitionRollback||!$this->recoveryOwner($rel))$this->assertMutable($rel);$dst=$this->componentRoot.'/'.$rel;
-                    if((bool)($e['existed']??false)){
-                        $src=$dir.'/payload/'.$rel;
-                        if(!is_file($src)||(int)filesize($src)!==(int)($e['size']??-1)||!hash_equals((string)($e['sha256']??''),(string)hash_file('sha256',$src)))throw new PublicUpdateException('recovery_integrity_failed','Differential recovery pre-image failed integrity verification.',500,['file'=>$rel]);
-                        $this->replaceFileWithRetry($src,$dst,(int)($e['mode']??420),'recovery_restore',$rel,(string)($m['transaction_id']??''));
-                    }elseif(is_file($dst)||is_link($dst))$this->deleteFileWithRetry($dst,'recovery_remove_new',$rel,(string)($m['transaction_id']??''));
-                }
+            }
+            foreach((array)($m['entries']??[]) as $e){
+                if(!is_array($e))throw new PublicUpdateException('recovery_manifest_invalid','Differential recovery manifest is invalid.',500);
+                $rel=$this->safeRelative((string)($e['path']??''));if(!isset($ownerPaths[$rel])&&(!$stableOwnerTransitionRollback||!$this->recoveryOwner($rel)))$this->assertMutable($rel);$dst=$this->componentRoot.'/'.$rel;
+                if((bool)($e['existed']??false)){
+                    $src=$dir.'/payload/'.$rel;
+                    if(!is_file($src)||(int)filesize($src)!==(int)($e['size']??-1)||!hash_equals((string)($e['sha256']??''),(string)hash_file('sha256',$src)))throw new PublicUpdateException('recovery_integrity_failed','Differential recovery pre-image failed integrity verification.',500,['file'=>$rel]);
+                    $this->replaceFileWithRetry($src,$dst,(int)($e['mode']??420),'recovery_restore',$rel,(string)($m['transaction_id']??''),$temporaryPaths===null?null:$this->requiredTemporaryPath($temporaryPaths,$rel,(string)$m['transaction_id']));
+                }elseif(is_file($dst)||is_link($dst))$this->deleteFileWithRetry($dst,'recovery_remove_new',$rel,(string)($m['transaction_id']??''));
             }
             $want=$productWant;$actual=$this->managedTreeDigest();if($want!==''&&!hash_equals($want,$actual))throw new PublicUpdateException('recovery_tree_mismatch','Routine recovery tree identity mismatch.',500,['expected'=>$want,'actual'=>$actual]);
             $this->healthCheck($allowOwnerRemoval);
@@ -1122,14 +1278,6 @@ final class RoutinePublicUpdateService
             if($e instanceof PublicUpdateException)throw $e;throw new PublicUpdateException('recovery_failed','Routine Public recovery failed; maintenance remains locked.',500,['recovery_id'=>$id]);
         }
         $m['product_tree_sha256']=$productWant;return $m;
-    }
-
-    /** Legacy full-tree v2 recovery compatibility only. */
-    private function replaceMutableTree(string $source): void
-    {
-        $current=$this->managedFileMap($this->componentRoot);$incoming=$this->managedFileMap($source);
-        $files=[];foreach($incoming as $rel=>$hash)$files[]=['path'=>$rel,'size'=>(int)filesize($source.'/'.$rel),'sha256'=>$hash,'mode'=>is_executable($source.'/'.$rel)?493:420];
-        $deletes=array_values(array_filter(array_diff(array_keys($current),array_keys($incoming)),fn(string $rel):bool=>!$this->recoveryOwner($rel)));$files=array_values(array_filter($files,fn(array $e):bool=>!$this->recoveryOwner((string)($e['path']??''))));$this->applyDelta($source,$files,$deletes,'legacy-recovery');
     }
 
     private function healthCheck(bool $allowPreStableRecoveryOwner=false): void
@@ -1153,7 +1301,7 @@ final class RoutinePublicUpdateService
         if(!is_file($file)||is_link($file)||!hash_equals($h,(string)hash_file('sha256',$file)))throw new \RuntimeException('lab_backup_changed_stage');
         return ['transaction_id'=>$tx,'source_version'=>(string)$origin['version'],'target_version'=>$v,
             'source_tree'=>(string)($origin['product_tree_sha256']??''),'target_tree'=>(string)($journal['target_tree_sha256']??''),
-            'package_sha256'=>$h,'file_recovery_id'=>$id];
+            'package_sha256'=>$h,'file_recovery_id'=>$id]+(($journal['restore_proof_required']??false)===true?['restore_proof_required'=>true]:[]);
     }
 
     private function labOwnedMarker(string $tx): bool
@@ -1190,7 +1338,9 @@ final class RoutinePublicUpdateService
                 ||!hash_equals((string)($now['active_managed_tree_sha256']??''),$this->legacyRecoveryDigest())
                 ||($this->migrationPending)()!==[]||$this->labOwnedMarker($tx)!==$hasMarker)
                 throw new \RuntimeException('lab_backup_source_reconciliation_failed');
-            // No rollback, DDL, archive or staging mutations in this process-restart recovery.
+            // Only authenticated, operation-owned shadow objects may be cleaned
+            // before releasing the writer fence. No live-table or archive mutation.
+            if(($j['restore_proof_required']??false)===true){if($this->labAbortRestore===null)throw new \RuntimeException('restore_reconciliation_unavailable');($this->labAbortRestore)($ctx,$hasMarker);}
             // If interrupted after clearing our marker, the same source proof is still required.
             if($hasMarker)$this->clearMaintenance();
             $now['activation_journal']=null;
@@ -1283,11 +1433,52 @@ final class RoutinePublicUpdateService
         throw new PublicUpdateException('atomic_replace_failed','Routine lifecycle atomic rename failed.',500,$this->ioContext($phase,$rel,$src,$dst,$transactionId,$attempts));
     }
 
-    private function replaceFileWithRetry(string $src,string $dst,int $mode,string $phase,string $rel,string $transactionId=''): void
+    private function transactionTemporaryPath(string $rel,string $tx): string
     {
-        $this->mkdirPublic(dirname($dst));$tmp=$dst.'.sokna-v2-'.bin2hex(random_bytes(4));
-        try{$this->copyFileWithRetry($src,$tmp,$phase.'_prepare',$rel,$mode===493?0755:0644,$transactionId);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);@chmod($dst,$mode===493?0755:0644);}
-        catch(Throwable $e){@unlink($tmp);throw $e;}
+        if(!preg_match('/\A[0-9]{8}-[0-9]{6}-[a-f0-9]{10}\z/D',$tx))throw new PublicUpdateException('replacement_transaction_invalid','Replacement requires its durable transaction.',409);
+        return $this->safeRelative($rel.'.sokna-v2-'.substr(hash('sha256',$tx."\0".$rel),0,24));
+    }
+
+    private function requiredTemporaryPath(array $reservations,string $rel,string $tx): string
+    {
+        $expected=$this->transactionTemporaryPath($rel,$tx);
+        if(($reservations[$rel]??null)!==$expected)throw new PublicUpdateException('recovery_manifest_invalid','Replacement path reservation is missing or invalid.',409,['file'=>$rel]);
+        if($rel!==self::RECOVERY_SERVICE)$this->assertMutable($expected);return $expected;
+    }
+
+    private function replaceFileWithRetry(string $src,string $dst,int $mode,string $phase,string $rel,string $transactionId='',?string $reservedRel=null): void
+    {
+        $this->mkdirPublic(dirname($dst));
+        // Historical recovery manifests retain their original contract; new
+        // activations cannot take this fallback (applyDelta requires a reservation).
+        if($reservedRel===null){
+            $tmp=$dst.'.sokna-v2-'.bin2hex(random_bytes(4));
+            try{$this->copyFileWithRetry($src,$tmp,$phase.'_prepare',$rel,$mode===493?0755:0644,$transactionId);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);@chmod($dst,$mode===493?0755:0644);}
+            catch(Throwable $e){@unlink($tmp);throw $e;}return;
+        }
+        if($reservedRel!==$this->transactionTemporaryPath($rel,$transactionId))throw new PublicUpdateException('recovery_manifest_invalid','Replacement reservation does not match the transaction.',409);
+        $tmp=$this->componentRoot.'/'.$reservedRel;$created=false;
+        try{
+            clearstatcache(true,$tmp);$st=@lstat($tmp);
+            if($st!==false){
+                // Only an authenticated recovery path with absence evidence may
+                // remove a previous interrupted copy. No wildcard cleanup.
+                if($phase!=='recovery_restore'||($st['mode']&0170000)!==0100000||$st['nlink']!==1)throw new PublicUpdateException('replacement_temp_collision','Unexpected replacement path; maintenance remains fenced.',409,['file'=>$rel]);
+                $this->deleteFileWithRetry($tmp,'recovery_reserved_temp_remove',$rel,$transactionId);
+            }
+            $size=filesize($src);$copied=false;
+            for($i=1;$i<=4;$i++){
+                $in=@fopen($src,'rb');if(!is_resource($in))throw new PublicUpdateException('copy_failed','Replacement source cannot be opened.',500,['file'=>$rel]);
+                $out=@fopen($tmp,'xb');if(!is_resource($out)){fclose($in);throw new PublicUpdateException('replacement_temp_collision','Exclusive replacement path creation failed.',409,['file'=>$rel]);}
+                $created=true;
+                try{$n=stream_copy_to_stream($in,$out);$flushed=fflush($out);$copied=$size!==false&&$n===$size&&$flushed&&(!function_exists('fsync')||fsync($out));}
+                finally{fclose($in);fclose($out);}
+                if($copied)break;
+                $this->deleteFileWithRetry($tmp,$phase.'_prepare_cleanup',$rel,$transactionId);$created=false;if($i<4)usleep(75000*$i);
+            }
+            if(!$copied)throw new PublicUpdateException('copy_failed','Reserved replacement copy failed.',500,['file'=>$rel]);
+            @chmod($tmp,$mode===493?0755:0644);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);$created=false;@chmod($dst,$mode===493?0755:0644);
+        }catch(Throwable $e){if($created)@unlink($tmp);throw $e;}
     }
 
     private function deleteFileWithRetry(string $path,string $phase,string $rel,string $transactionId=''): void
@@ -1312,7 +1503,13 @@ final class RoutinePublicUpdateService
         $sroot=$this->root().'/staged';if(is_dir($sroot)){
             $leaves=[];$it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($sroot,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST);
             foreach($it as $f)if($f->isDir()&&is_file($f->getPathname().'/package.json'))$leaves[]=$f->getPathname();
-            usort($leaves,fn($a,$b)=>(@filemtime($b)?:0)<=> (@filemtime($a)?:0));foreach(array_slice($leaves,5) as $dir)$this->removeTree($dir);
+            usort($leaves,fn($a,$b)=>(@filemtime($b)?:0)<=> (@filemtime($a)?:0));
+            // Preserve a matching full stage for the currently committed raw identity,
+            // even if its mtime predates several abandoned candidate stages.
+            $active=$this->state();$keep=null;
+            foreach($leaves as $dir){$m=$this->readJson($dir.'/manifest.json');if(($m['mode']??null)==='unified-full-v1'&&($m['version']??null)===($active['active_version']??null)&&($m['target']['managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null)){$keep=$dir;break;}}
+            $recent=array_slice($leaves,0,5);if($keep!==null&&!in_array($keep,$recent,true)){$recent[4]=$keep;}
+            foreach($leaves as $dir)if(!in_array($dir,$recent,true))$this->removeTree($dir);
         }
     }
     private function hashTree(string $root): array{$out=[];if(!is_dir($root))return $out;$prefixLen=strlen(rtrim($root,'/\\'))+1;$it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root,\FilesystemIterator::SKIP_DOTS));foreach($it as $f)if($f->isFile()){$rel=str_replace('\\','/',substr($f->getPathname(),$prefixLen));$out[]=['path'=>$rel,'size'=>$f->getSize(),'sha256'=>hash_file('sha256',$f->getPathname())];}usort($out,fn($a,$b)=>strcmp($a['path'],$b['path']));return $out;}
@@ -1353,12 +1550,35 @@ final class RoutinePublicUpdateService
         $s['active_product_tree_sha256']=self::LEGACY_PRODUCT_TREE;return $s;
     }
 
-    private function simulateRecoveryProduct(array $m,string $dir): string
+    private function recoveryServiceChanges(array $files): bool
+    {
+        foreach($files as $e)if(($e['path']??null)===self::RECOVERY_SERVICE)return true;
+        return false;
+    }
+
+    /** The only protected implementation allowed in a recovery point is the
+     * existing service plus its reserved sibling, for this pinned open journal. */
+    private function recoveryOwnerPaths(array $m,string $dir): array
+    {
+        if(!$this->recoveryServiceChanges((array)($m['entries']??[])))return [];
+        $s=$this->state();$j=$s['activation_journal']??[];$tx=(string)($m['transaction_id']??'');$rel=self::RECOVERY_SERVICE;$tmp=$this->transactionTemporaryPath($rel,$tx);
+        $pin=$j['recovery_owner_manifest_sha256']??null;
+        if(!is_string($pin)||!preg_match('/^[a-f0-9]{64}$/D',$pin)||!hash_equals($pin,(string)hash_file('sha256',$dir.'/manifest.json'))||($j['transaction_id']??null)!==$tx||($j['recovery_id']??null)!==($m['id']??null)||($s['active_version']??null)!==($m['version']??null)||($s['active_product_tree_sha256']??null)!==($m['product_tree_sha256']??null)||!in_array($j['phase']??null,['apply','health','rollback_failed','pending_external_verification'],true)||($m['temporary_paths'][$rel]??null)!==$tmp)throw new PublicUpdateException('recovery_owner_transaction_required','Recovery implementation rollback requires the pinned open transaction.',409);
+        $entries=array_column($m['entries'],null,'path');if(($entries[$rel]['existed']??null)!==true||($entries[$tmp]['existed']??null)!==false||($entries[$tmp]['absent_before']??null)!==true)throw new PublicUpdateException('recovery_manifest_invalid','Recovery implementation pre-image and reservation are required.',409);
+        $root=realpath($this->componentRoot);$private=realpath($dir.'/payload');
+        foreach([[$root,$rel,false],[$root,$tmp,false],[$private,$rel,true]] as [$base,$path,$required]){
+            $full=$base.'/'.$path;$st=@lstat($full);
+            if($base===false||realpath(dirname($full))!==dirname($full)||($st===false&&$required)||($st!==false&&(($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($full)!==$full)))throw new PublicUpdateException('recovery_owner_path_unsafe','Recovery implementation or reserved path is unsafe.',409);
+        }
+        return [$rel=>true,$tmp=>true];
+    }
+
+    private function simulateRecoveryProduct(array $m,string $dir,array $ownerPaths=[]): string
     {
         $map=$this->managedFileMap($this->componentRoot);$seen=[];
         foreach((array)($m['entries']??[]) as $e){
             if(!is_array($e)||!is_string($e['path']??null)||!is_bool($e['existed']??null))throw new PublicUpdateException('recovery_manifest_invalid','Invalid recovery entry.',409);
-            $rel=$this->safeRelative($e['path']);$this->assertMutable($rel);if($rel!==$e['path']||isset($seen[$rel]))throw new PublicUpdateException('recovery_manifest_invalid','Duplicate recovery path.',409);$seen[$rel]=true;
+            $rel=$this->safeRelative($e['path']);if(!isset($ownerPaths[$rel]))$this->assertMutable($rel);if($rel!==$e['path']||isset($seen[$rel]))throw new PublicUpdateException('recovery_manifest_invalid','Duplicate recovery path.',409);$seen[$rel]=true;
             if($e['existed']){$src=$dir.'/payload/'.$rel;$h=$e['sha256']??null;if(!is_string($h)||!is_file($src)||is_link($src)||!is_int($e['size']??null)||filesize($src)!==$e['size']||!hash_equals($h,(string)hash_file('sha256',$src)))throw new PublicUpdateException('recovery_integrity_failed','Invalid recovery pre-image.',409);$map[$rel]=$h;}
             else{if(($e['absent_before']??null)!==true)throw new PublicUpdateException('recovery_manifest_invalid','Missing absence proof.',409);unset($map[$rel]);}
         }

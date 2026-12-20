@@ -9,6 +9,9 @@ RewriteEngine On
 RewriteRule ^(?:\.htaccess|\.htpasswd|\.user\.ini|\.env(?:\.[^/]*)?)(?:/|$) - [F,L,NC]
 RewriteRule ^(?:\.git|\.svn)(?:/|$) - [F,L,NC]
 
+# Never serve atomic update or recovery sibling copies, including during maintenance.
+RewriteRule (?:^|/)[^/]*\.sokna-(?:v2|recovery)-[a-f0-9]+(?:/|$) - [F,L,NC]
+
 # QR backward compatibility: exact uppercase legacy path only, this domain only.
 # Keep before the general front controller AND before physical file/directory checks.
 # Apache's default query-string inheritance preserves original QR parameters.
@@ -29,7 +32,11 @@ RewriteRule ^(?:config\.php|config\.example\.php|bootstrap\.php|manifest\.json|V
 # dispatches only the exact supported Setup surface.
 RewriteRule ^setup(?:/.*)?$ index.php [QSA,L]
 
-# Internal managed Emergency page must only be reached from the immutable emergency.php bootstrap.
+# Explicit managed view of the existing Emergency controller. The bare URL
+# remains the immutable independent entry, including every action.
+RewriteCond %{QUERY_STRING} ^ui=managed(&action=(login|logout|stage|activate|commit|repair|rollback|kill_switch|takeover_offer|reenroll))?$
+RewriteRule ^emergency\.php$ emergency-next.php [END]
+# Direct managed file remains prohibited, including alternate path spellings.
 RewriteRule ^emergency-next\.php(?:/|$) - [F,L,NC]
 
 # Physical assets/emergency files are served directly; everything else

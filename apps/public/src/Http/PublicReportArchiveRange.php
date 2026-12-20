@@ -14,7 +14,8 @@ final class PublicReportArchiveRange
         if(!$a||!$b||$a->format('Y-m-d')!==$from||$b->format('Y-m-d')!==$to||$a>$b||$a->diff($b)->days>365)return null;
         $archive=$projection['archive']??null;
         if(!is_array($archive)||!is_array($archive['summary']??null)||!is_array($archive['sales']??null)
-            ||!is_array($archive['destinations']??null)||!is_array($archive['items']??null))return null;
+            ||!is_array($archive['destinations']??null))return null;
+        $itemRows=\Sokna\Shared\ReportItemArchiveCodec::rows($archive);if($itemRows===null)return null;
         $first=(string)($archive['from']??'');$last=(string)($archive['to']??'');
         if(!self::validDay($first)||!self::validDay($last)||$first>$last||$from<$first||$to>$last)return null;
         // A date range is trustworthy only when Local authored one unique,
@@ -108,7 +109,7 @@ final class PublicReportArchiveRange
             $destinationMap[$key]['settlement_count']=($destinationMap[$key]['settlement_count']??0)+(int)$r['settlement_count'];
             $destinationMap[$key]['net_sales']=($destinationMap[$key]['net_sales']??0)+(int)$r['net_sales'];
         }
-        $itemMap=[];foreach($archive['items'] as $r){
+        $itemMap=[];foreach($itemRows as $r){
             if(!is_array($r)||!self::validDay((string)($r['date']??'')))return null;
             if(!$between($r))continue;
             $name=trim((string)($r['item_name']??''));if($name==='')return null;

@@ -81,7 +81,7 @@ final class PublicHttpKernel
                 $versioned = preg_match('/^[a-f0-9]{12,64}$/D', (string)($query['sv'] ?? $query['v'] ?? '')) === 1;
                 return $this->staticFile($this->componentRoot . '/assets/scds/guest-contract.css', 'text/css; charset=utf-8', $versioned ? 31536000 : 300, $versioned);
             }
-            if ($method === 'GET' && preg_match('#^/assets/(product-ui\.css|product-boot\.js|product-theme\.js|user-ui-preferences\.js|locale\.js|settlement-tender\.js|settlement-display-currency\.js|ui-dialogs\.js|product-shell\.js|product-interactions\.js|jalali-fields\.js|global-search\.js|login\.js|ui-sprite\.svg|hall-settlement-v32\.js|order-line-ui\.js|operations-workspace\.js|subscribers-workspace\.js|reports-workspace\.js|notifications-workspace\.js)$#D',$path,$m)===1) {
+            if ($method === 'GET' && preg_match('#^/assets/(product-ui\.css|product-boot\.js|product-theme\.js|user-ui-preferences\.js|locale\.js|settlement-tender\.js|settlement-display-currency\.js|ui-dialogs\.js|product-shell\.js|product-interactions\.js|jalali-fields\.js|global-search\.js|login\.js|ui-sprite\.svg|hall-settlement-v32\.js|order-line-ui\.js|operations-workspace\.js|subscribers-workspace\.js|reports-workspace\.js|department-report-c05\.js|notifications-workspace\.js)$#D',$path,$m)===1) {
                 $name=$m[1];$mime=str_ends_with($name,'.css')?'text/css; charset=utf-8':(str_ends_with($name,'.svg')?'image/svg+xml':'application/javascript; charset=utf-8');
                 return $this->staticFile($this->componentRoot . '/assets/' . $name,$mime,300);
             }
@@ -249,6 +249,10 @@ final class PublicHttpKernel
             }
             if (($method === 'GET'||$method === 'POST') && preg_match('#^/staff/(operations|subscribers|reports|notifications)-adapter$#D',$path,$workspaceMatch)===1) {
                 $result=(new PublicStaffWorkspaceHttpAdapter($this->core))->handle($this->sessionToken($headers),(string)$workspaceMatch[1],$method,$query,$rawBody);
+                if($method==='GET'&&$workspaceMatch[1]==='reports'&&in_array($query['action']??'',['export_current','export_analytical_projection'],true)&&($result['status']??0)===200&&isset($result['download'])){
+                    $bytes=$result['download']['bytes'];$filename=$result['download']['filename'];
+                    return $this->withSecurityHeaders($this->response(200,$bytes,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition'=>'attachment; filename="'.$filename.'"','Content-Length'=>(string)strlen($bytes),'Cache-Control'=>'no-store, max-age=0']));
+                }
                 return $this->json($result);
             }
             if (($method === 'POST'||$method === 'GET') && $path === '/api/staff/health/probe') {
@@ -294,38 +298,31 @@ final class PublicHttpKernel
                 $installationId=trim((string)($session['installation_id']??''));
                 $connectivity=$this->core->connectivity()->status($installationId,45);
                 $relay=$this->core->realtime()->diagnostics($installationId);
-                $lastProbe=is_array($relay['last_terminal_probe']??null)?$relay['last_terminal_probe']:(is_array($relay['last_probe']??null)?$relay['last_probe']:null);
-                $probeAt=(string)($lastProbe['updated_at']??'');$probeEpoch=$probeAt!==''?(\Sokna\Shared\IranTime::epoch($probeAt,'UTC')?:0):0;
-                $probeAge=$probeEpoch>0?max(0,time()-$probeEpoch):null;
-                $probeFresh=is_array($lastProbe)&&($lastProbe['state']??'')==='committed'&&$probeAge!==null&&$probeAge<=120;
-                $probeHistorical=is_array($lastProbe)&&($lastProbe['state']??'')==='committed'&&$probeAge!==null&&$probeAge<=86400;
-                $localFresh=($connectivity['local_fresh']??false)===true;
-                $heartbeatAt=(string)($connectivity['last_seen_at']??'');$heartbeatEpoch=$heartbeatAt!==''?(\Sokna\Shared\IranTime::epoch($heartbeatAt,'UTC')?:0):0;
-                $heartbeatAge=$heartbeatEpoch>0?max(0,time()-$heartbeatEpoch):null;
-                $oldestQueued=(string)($relay['oldest_queued_at']??'');$oldestEpoch=$oldestQueued!==''?(\Sokna\Shared\IranTime::epoch($oldestQueued,'UTC')?:0):0;
-                $oldestQueuedAge=$oldestEpoch>0?max(0,time()-$oldestEpoch):null;
-                $relayStalled=(int)($relay['claimed_stale']??0)>0||(int)($relay['expired_due']??0)>0||((int)($relay['queued']??0)>0&&$oldestQueuedAge!==null&&$oldestQueuedAge>45);
-                $recentHeartbeatGap=!$localFresh&&$heartbeatAge!==null&&$heartbeatAge<=180;
-                $businessFresh=false;$businessAge=null;
-                foreach((array)($relay['recent_terminal']??[]) as $terminal){
-                    if(!is_array($terminal)||($terminal['state']??'')!=='committed'||trim((string)($terminal['error_code']??''))!=='')continue;
-                    $at=\Sokna\Shared\IranTime::epoch((string)($terminal['updated_at']??''),'UTC')?:0;
-                    if($at<=0||$at>time()+5)continue;
-                    $age=max(0,time()-$at);if($businessAge===null||$age<$businessAge)$businessAge=$age;
-                    if($age<=120)$businessFresh=true;
+                $health=\Sokna\PublicEdge\Connectivity\ConnectivityService::healthDecision($connectivity,$relay,time());
+                // Only an authenticated staff status read can request this bounded,
+                // server-owned non-business diagnostic. No additional browser polling.
+                if($health['diagnostic_probe_due']===true){
+                    try{
+                        $probe=$relay['last_probe']??null;
+                        $lastCreated=\Sokna\PublicEdge\Connectivity\ConnectivityService::receiptAge((string)($probe['created_at']??''),time());
+                        if(!in_array((string)($probe['state']??''),['queued','claimed'],true)&&($lastCreated===null||$lastCreated>=90)){
+                            $requestId='idle-health-'.bin2hex(random_bytes(12));
+                            $result=$this->core->realtime()->enqueueDiagnosticProbe($installationId,$requestId,$requestId,true);
+                            $health['automatic_probe_state']=(string)($result['body']['state']??'unavailable');
+                        }else $health['automatic_probe_state']='suppressed';
+                    }catch(Throwable){$health['automatic_probe_state']='unavailable';}
                 }
-                $roundTripFresh=$probeFresh||$businessFresh;
-                $state=$localFresh?($roundTripFresh&&!$relayStalled?'ok':'heartbeat_only'):($recentHeartbeatGap?'degraded':'offline');
-                $routeAvailable=$localFresh&&empty($relay['error'])&&!$relayStalled&&($connectivity['remote_enabled']??false)===true&&($connectivity['active']??false)===true;
-                return $this->json(['status'=>200,'body'=>[
-                    'ok'=>true,'state'=>$state,'connectivity'=>$connectivity,'relay'=>$relay,
-                    'heartbeat_age_seconds'=>$heartbeatAge,'relay_probe_age_seconds'=>$probeAge,'relay_probe_fresh'=>$probeFresh,
-                    'relay_business_receipt_fresh'=>$businessFresh,'relay_business_receipt_age_seconds'=>$businessAge,'relay_round_trip_fresh'=>$roundTripFresh,'relay_probe_historical'=>$probeHistorical,'operation_route_available'=>$routeAvailable,
-                    'relay_stalled'=>$relayStalled,'relay_oldest_queued_age_seconds'=>$oldestQueuedAge,
-                ]]);
+                return $this->json(['status'=>200,'body'=>['ok'=>true,'connectivity'=>$connectivity,'relay'=>$relay]+$health]);
             }
             if ($method === 'GET' && $path === '/api/staff/read') {
-                $result=(new RemoteReadModelHttpAdapter($this->core))->read($this->sessionToken($headers),(string)($query['model']??''));
+                $token=$this->sessionToken($headers);
+                if(array_key_exists('expected_installation_id',$query)||array_key_exists('expected_projection_id',$query)){
+                    $session=$this->core->publicSessions()->resolve($token);
+                    if(!is_array($session))return $this->json(['status'=>401,'body'=>['ok'=>false,'error'=>'unauthorized']]);
+                    if(!RealtimeHttpAdapter::matchesExpectedOwner($session,$query['expected_installation_id']??null,$query['expected_projection_id']??null,true))
+                        return $this->json(['status'=>409,'body'=>['ok'=>false,'error'=>'device_session_changed']]);
+                }
+                $result=(new RemoteReadModelHttpAdapter($this->core))->read($token,(string)($query['model']??''));
                 return $this->json($result);
             }
             if ($method === 'GET' && $path === '/api/staff/read/watch') {
@@ -349,7 +346,7 @@ final class PublicHttpKernel
                 return $this->json((new RealtimeHttpAdapter($this->core))->enqueue($this->sessionToken($headers),$rawBody));
             }
             if ($method === 'GET' && $path === '/api/staff/realtime/result') {
-                return $this->json((new RealtimeHttpAdapter($this->core))->result($this->sessionToken($headers),(string)($query['request_id']??'')));
+                return $this->json((new RealtimeHttpAdapter($this->core))->result($this->sessionToken($headers),(string)($query['request_id']??''),$query['expected_installation_id']??null,$query['expected_projection_id']??null));
             }
             if ($method === 'POST' && $path === '/api/staff/deferred') {
                 return $this->json((new DeferredHttpAdapter($this->core))->enqueue($this->sessionToken($headers),$rawBody));
