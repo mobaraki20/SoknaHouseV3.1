@@ -2421,3 +2421,62 @@ jobs:
           name: SCM-OPS-C77-EXACT-1029-OFFLINE-${{ matrix.case }}-RECEIPTS
           path: ${{ runner.temp }}/c36-proof/
           if-no-files-found: warn
+
+  prerequisites-1029-publish:
+    name: Publish exact 1.0.29 after complete native acceptance
+    needs: prerequisites-c77-offline
+    if: >-
+      github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' &&
+      contains(github.event.head_commit.message, '[prereq-c77-offline]') &&
+      contains(github.event.head_commit.message, '[prereq-1029-publish]') &&
+      needs.prerequisites-c77-offline.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: prerequisites-1029-final-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50437077575
+          github-token: ${{ github.token }}
+          name: SOKNA-PREREQUISITES-1.0.29-C76-OFFLINE-KIT-QA-NOT-INSTALL
+          path: release-input/kit
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50437077575
+          github-token: ${{ github.token }}
+          name: SCM-OPS-C76-F09-REAL-SCM-RECEIPTS
+          path: release-input/upgrade
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50448583383
+          github-token: ${{ github.token }}
+          name: SCM-OPS-C77-EXACT-1029-OFFLINE-network-only-RECEIPTS
+          path: release-input/network
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-C77-EXACT-1029-OFFLINE-absent-runtime-RECEIPTS
+          path: release-input/absent
+      - name: Verify all exact inputs and acceptance receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 packaging/prerequisites/qa/verify-1029-release.py release-input "$GITHUB_SHA" packaging/prerequisites/README_FA.md release-output
+          cd release-output
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish immutable installer and offline kit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd release-output
+          gh release create prerequisites-v1.0.29 SOKNA-Prerequisites-Setup-1.0.29.exe SOKNA-Prerequisites-1.0.29-OFFLINE.zip RELEASE-EVIDENCE.zip SHA256SUMS.txt RELEASE-NOTES-FA.md --target 873800d0fb6f5fee8fbd633939b3cfe19ea37102 --title 'SOKNA Prerequisites 1.0.29' --notes-file RELEASE-NOTES-FA.md --latest=false
