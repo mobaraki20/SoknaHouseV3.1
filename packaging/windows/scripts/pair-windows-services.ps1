@@ -382,7 +382,7 @@ function Save-PairingState($state){
         $bytes=[Text.Encoding]::UTF8.GetBytes(($state|ConvertTo-Json -Depth 12))
         $fs=[IO.FileStream]::new($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough)
         try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
-        if(Test-Path -LiteralPath $statePath -PathType Leaf){[IO.File]::Replace($tmp,$statePath,$null)}
+        if(Test-Path -LiteralPath $statePath -PathType Leaf){[IO.File]::Replace($tmp,$statePath,[System.Management.Automation.Language.NullString]::Value)}
         else{[IO.File]::Move($tmp,$statePath)}
     }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}}
 }
