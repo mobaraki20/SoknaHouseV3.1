@@ -23,7 +23,15 @@ Need ((Hash $lockPath)-ceq'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd
 $lock=Get-Content $lockPath -Raw|ConvertFrom-Json
 foreach($a in $lock.artifacts){
  $dst=Join-Path $kit $a.filename
- if($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
+ if($env:SOKNA_C82_ACTIVATION-eq'YES'){
+  # All four vendor inputs are exact locked bytes from the existing offline kit.
+  # The 1.0.29 installer itself is NOT used or qualified by this fixture.
+  $input=@(Get-ChildItem exact1029-inputs -Recurse -File -Filter $a.filename)
+  Need ($input.Count-eq1) ('C82_OFFLINE_INPUT_UNIQUE_'+$a.dependency)
+  Need ((Get-Item $input[0].FullName).Length-eq$a.size -and (Hash $input[0].FullName)-ceq$a.sha256) ('C82_OFFLINE_INPUT_PIN_'+$a.dependency)
+  Copy-Item $input[0].FullName $dst
+ }
+ elseif($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  elseif($a.dependency-eq'vc_runtime'){Copy-Item (Get-ChildItem vc-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
  elseif($a.dependency-eq'php' -and $a.filename-ceq'php-8.5.13-Win32-vs17-x64.zip'){
   Need ($a.size-eq36539776 -and $a.sha256-ceq'792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475') 'C65_PHP_LOCK_DRIFT'
