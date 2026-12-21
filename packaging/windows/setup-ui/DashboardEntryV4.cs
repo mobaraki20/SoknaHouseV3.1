@@ -23,10 +23,15 @@ internal static class DashboardEntryV4
         Application.SetCompatibleTextRenderingDefault(false);
         if (args.Length == 1 && args[0].Equals("--disaster-recovery", StringComparison.OrdinalIgnoreCase))
         {
-            var owned=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
-            if(!string.Equals(Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar),Path.GetFullPath(owned),StringComparison.OrdinalIgnoreCase))return 96;
             using var identity=System.Security.Principal.WindowsIdentity.GetCurrent();
             if(!new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))return 97;
+            try{DisasterRecoveryWorkflow.ConfigureInstalledRoots();}
+            catch(Exception ex)
+            {
+                var code=ex is InvalidOperationException&&System.Text.RegularExpressions.Regex.IsMatch(ex.Message,"^[A-Z_]{1,90}$")?ex.Message:"RECOVERY_WINDOWS_ROOT_UNVERIFIED";
+                MessageBox.Show("مسیر و هویت نصب بازیابی قابل تأیید نیست. هیچ سرویس یا داده‌ای تغییر نکرده است. گزارش عیب‌یابی نصب را بررسی کنید.\r\n"+code,"بازیابی مسدود شد",MessageBoxButtons.OK,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button1,MessageBoxOptions.RtlReading|MessageBoxOptions.RightAlign);
+                return 96;
+            }
             Application.Run(new DisasterRecoveryDialog());return 0;
         }
         if (args.Length == 2 && args[0].Equals("--c58-disaster-gui-native", StringComparison.OrdinalIgnoreCase))

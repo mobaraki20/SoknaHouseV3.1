@@ -22,15 +22,19 @@ internal static class DisasterRecoveryWorkflow
     const string BoundTree = "c7fcbac5fe0172330ae1025328d99336e65b155014c302f9a550727f01165638";
     const string BoundProtocol = "sokna-bound-disaster-commit-v1";
     static readonly string[] Writers = ["SoknaMaintenanceSupervisor","SoknaRuntime","SoknaPrintWorker","SoknaPrintAgent6","SoknaApache"];
-    static readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-    static string JournalDir => Path.Combine(ProgramData,"SOKNA","Installer","disaster-v1");
+    static readonly string DefaultDataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"SOKNA");
+    static readonly string DefaultServicesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
+    static string DataRoot = DefaultDataRoot;
+    static string ServicesRoot = DefaultServicesRoot;
+    static bool rootsConfigured;
+    static bool CustomRoots => !Eq(DataRoot,DefaultDataRoot)||!Eq(ServicesRoot,DefaultServicesRoot);
+    static string JournalDir => Path.Combine(DataRoot,"Installer","disaster-v1");
     static string JournalPath => Path.Combine(JournalDir,"current.json");
-    static string Queue => Path.Combine(ProgramData,"SOKNA","print-worker");
-    static string ServicesRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
+    static string Queue => Path.Combine(DataRoot,"print-worker");
     record Service(string Name,string Image,int Start,uint State);
     internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId,bool BoundCommit);
     internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null,string? AgentChoices=null);
-    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null,string? ActivationAuditHighwater=null,string? ActivationProjectionHighwater=null,string? ActivationReportsTarget=null);
+    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null,string? ActivationAuditHighwater=null,string? ActivationProjectionHighwater=null,string? ActivationReportsTarget=null,string? WindowsInstallRoot=null,string? WindowsDataRoot=null);
     static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
     static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static bool Under(string path,string root)=>Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
@@ -52,6 +56,57 @@ internal static class DisasterRecoveryWorkflow
     {
         using var id=WindowsIdentity.GetCurrent();
         Need(new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator),"ADMINISTRATOR_SESSION_REQUIRED");
+    }
+    // The existing rebind trust model: a custom path is not a trusted
+    // installation simply because its name matches. No ACL is relaxed.
+    static void ProtectedCustomPath(string path)
+    {
+        path=InstallationAdmission.Canonical(path);
+        Need(WindowsOperationGate.MarkerExists(path),"RECOVERY_CUSTOM_PATH_MISSING");
+        var drive=new DriveInfo(Path.GetPathRoot(path)!);
+        Need(drive.DriveType==DriveType.Fixed&&drive.DriveFormat=="NTFS","RECOVERY_NTFS_REQUIRED");
+        using var id=WindowsIdentity.GetCurrent();
+        var trusted=new[]{id.User!.Value,"S-1-5-18","S-1-5-32-544"};
+        var ancestors=trusted.Append("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464").ToArray();
+        const FileSystemRights replace=FileSystemRights.DeleteSubdirectoriesAndFiles|FileSystemRights.Delete|FileSystemRights.ChangePermissions|FileSystemRights.TakeOwnership;
+        const FileSystemRights write=replace|FileSystemRights.WriteData|FileSystemRights.AppendData|FileSystemRights.WriteExtendedAttributes|FileSystemRights.WriteAttributes;
+        for(string? p=path;p!=null;p=Path.GetDirectoryName(p))
+        {
+            bool ancestor=!Eq(p,path);
+            var acl=(File.GetAttributes(p)&FileAttributes.Directory)!=0
+                ? (FileSystemSecurity)new DirectoryInfo(p).GetAccessControl(AccessControlSections.Owner|AccessControlSections.Access)
+                : new FileInfo(p).GetAccessControl(AccessControlSections.Owner|AccessControlSections.Access);
+            var allow=ancestor?ancestors:trusted;var mask=ancestor?replace:write;
+            Need(acl.AreAccessRulesCanonical&&allow.Contains(acl.GetOwner(typeof(SecurityIdentifier)).Value),"RECOVERY_CUSTOM_OWNER_UNVERIFIED");
+            foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier)))
+                Need(rule.AccessControlType!=AccessControlType.Allow||allow.Contains(rule.IdentityReference.Value)||(rule.PropagationFlags&PropagationFlags.InheritOnly)!=0||(rule.FileSystemRights&mask)==0,"RECOVERY_CUSTOM_UNTRUSTED_WRITER");
+        }
+    }
+    static void VerifyInstalledRoots()
+    {
+        var proof=InstallationAdmission.Inspect(ServicesRoot,true,false);
+        Need(proof.Allowed&&proof.Existing&&proof.Paired.HasValue&&Eq(proof.InstallRoot,ServicesRoot)&&Eq(proof.DataRoot,DataRoot),"RECOVERY_WINDOWS_ROOT_UNVERIFIED");
+        InstallationAdmission.AssertOperationalRoots(proof);
+        if(!Eq(DataRoot,DefaultDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(DefaultDataRoot,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_ROOT_CONFLICT");
+        if(CustomRoots)
+        {
+            foreach(var path in new[]{ServicesRoot,DataRoot,Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
+            foreach(var rel in new[]{"setup","runtime","Installer","Installer\\disaster-v1","print-worker","Maintenance"})
+            {
+                var path=Path.Combine(DataRoot,rel);
+                if(WindowsOperationGate.MarkerExists(path))ProtectedCustomPath(path);
+            }
+        }
+    }
+    internal static void ConfigureInstalledRoots()
+    {
+        Admin();
+        var proof=InstallationAdmission.Inspect(InstallationAdmission.Canonical(AppContext.BaseDirectory),true,false);
+        Need(proof.Allowed&&proof.Existing&&proof.Paired.HasValue,"RECOVERY_WINDOWS_ROOT_UNVERIFIED");
+        InstallationAdmission.AssertOperationalRoots(proof);
+        ServicesRoot=proof.InstallRoot;DataRoot=proof.DataRoot;
+        VerifyInstalledRoots();
+        rootsConfigured=true;
     }
     static DirectorySecurity PrivateAcl()
     {
@@ -83,6 +138,7 @@ internal static class DisasterRecoveryWorkflow
     static bool Same(Dictionary<string,string>a,Dictionary<string,string>b)=>a.Count==b.Count&&a.All(x=>b.TryGetValue(x.Key,out var h)&&h==x.Value);
     static Bound Bind(string root)
     {
+        if(rootsConfigured)VerifyInstalledRoots();
         root=Path.GetFullPath(root).TrimEnd('\\');SafePath(root);
         var web=Path.Combine(root,"Web");var php=Path.Combine(root,"Infrastructure","PHP","php.exe");var ini=Path.Combine(root,"Infrastructure","PHP","php.ini");
         foreach(var p in new[]{web,php,ini,Path.Combine(root,"Data"),Path.Combine(root,"config.php"),Path.Combine(root,"install.lock")})SafePath(p);
@@ -160,13 +216,13 @@ internal static class DisasterRecoveryWorkflow
     }
     internal static Result Inspect(string root,string manifest,string pass)
     {
-        Admin();using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        Admin();using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(DataRoot);
         var b=Bind(root);var (_,x)=Authenticate(b,manifest,pass);
         return new("AUTHENTICATED_SCHEMA3",true,B(x,"target_ready"),false,false,manifest);
     }
     internal static Result Export(string root,string destination,string pass)
     {
-        Admin();Password(pass);using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        Admin();Password(pass);using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(DataRoot);
         var b=Bind(root);destination=Path.GetFullPath(destination);SafePath(destination);
         Need(Directory.Exists(destination)&&!Under(destination,b.Root)&&!Eq(destination,b.Root),"BACKUP_DESTINATION_MUST_BE_OUTSIDE_INSTALLATION");
         Need(!File.Exists(JournalPath),"UNRESOLVED_RECOVERY_JOURNAL");
@@ -204,6 +260,13 @@ internal static class DisasterRecoveryWorkflow
             _=>Under(exe,ServicesRoot)
         };
         Need(owned,"SERVICE_OWNERSHIP_MISMATCH");
+        if(CustomRoots&&name is "SoknaRuntime" or "SoknaPrintWorker" or "SoknaMaintenanceSupervisor")
+        {
+            var id=name=="SoknaRuntime"?"runtime":name=="SoknaPrintWorker"?"print-agent":"maintenance";
+            Need(InstallationAdmission.RegistrationMatches(id,image,exe,DataRoot),"RECOVERY_CUSTOM_SERVICE_BINDING_MISMATCH");
+            Need(Convert.ToString(k.GetValue("ObjectName")) is "LocalSystem" or "NT AUTHORITY\\SYSTEM","RECOVERY_CUSTOM_SERVICE_ACCOUNT_UNVERIFIED");
+            ProtectedCustomPath(exe);
+        }
         return new(name,exe,Convert.ToInt32(k.GetValue("Start")),State(name));
     }
     static void Sc(params string[] args)
@@ -226,14 +289,36 @@ internal static class DisasterRecoveryWorkflow
         }
         Need(Probe("SoknaMariaDB",b.Root)?.State==4,"DATABASE_NOT_RUNNING_AFTER_FENCE");
     }
+    static void VerifyJournalRoots(Journal j)
+    {
+        // Old journals belong only to the historic default roots.
+        if(j.WindowsInstallRoot==null&&j.WindowsDataRoot==null){Need(!CustomRoots,"RECOVERY_JOURNAL_WINDOWS_ROOT_UNVERIFIED");return;}
+        Need(j.WindowsInstallRoot!=null&&j.WindowsDataRoot!=null&&Eq(j.WindowsInstallRoot,ServicesRoot)&&Eq(j.WindowsDataRoot,DataRoot),"RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT");
+    }
+    static Journal ReadJournal()
+    {
+        SafePath(JournalPath);
+        if(CustomRoots)ProtectedCustomPath(JournalPath);
+        var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+        VerifyJournalRoots(j);return j;
+    }
     static void WriteJournal(Journal j)
     {
+        j=j with{WindowsInstallRoot=ServicesRoot,WindowsDataRoot=DataRoot};
         var tmp=JournalPath+"."+Guid.NewGuid().ToString("N")+".tmp";
         using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))
         {JsonSerializer.Serialize(f,j);f.Flush(true);}
         File.Move(tmp,JournalPath,true);
     }
-    internal static bool JournalExists()=>File.Exists(JournalPath);
+    internal static bool JournalExists(string? selectedData=null)
+    {
+        try
+        {
+            return new[]{selectedData??DataRoot,DefaultDataRoot}.Distinct(StringComparer.OrdinalIgnoreCase)
+                .Any(root=>WindowsOperationGate.MarkerExists(Path.Combine(root,"Installer","disaster-v1","current.json")));
+        }
+        catch{return true;} // unreadable or reparse journal is never proof of absence
+    }
     static void VerifyArchivedQueue(Journal j,bool allowNewQueue=false,bool queueStopped=true)
     {
         Need(System.Text.RegularExpressions.Regex.IsMatch(j.Transaction,"^[a-f0-9]{32}$"),"JOURNAL_TRANSACTION_INVALID");
@@ -270,11 +355,11 @@ internal static class DisasterRecoveryWorkflow
     internal static Result VerifyPairingPending(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
-        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(DataRoot);
         var b=Bind(root);PrivateDirectory(JournalDir);
         using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         Need(File.Exists(JournalPath),"RECOVERY_JOURNAL_MISSING");SafePath(JournalPath);
-        var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+        var j=ReadJournal();
         Need(b.BoundCommit&&ProtocolMatches(b,j)&&Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase=="local_restore_committed_pairing_pending","RECOVERY_PAIRING_NOT_ADMITTED");
         Need(System.Text.RegularExpressions.Regex.IsMatch(j.RestoreOperation??"","^[a-f0-9]{16}$"),"RESTORE_OPERATION_UNVERIFIED");
         FenceWriters(b);VerifyArchivedQueue(j);
@@ -291,7 +376,6 @@ internal static class DisasterRecoveryWorkflow
     // Offline pairing adapter. The backup engine remains authoritative for
     // restore proof; Local's ordinary Auth/Pairing/Printing domains own all
     // credential changes. No Apache or Public intake is opened during pairing.
-    static string DataRoot => Path.Combine(ProgramData,"SOKNA");
     static string ServicesState => Path.Combine(DataRoot,"setup","windows-services-state.json");
     static string PairingCheckpoint => Path.Combine(DataRoot,"setup","pairing-resume-v1","checkpoint.dpapi");
     static void CheckRecoveryPayload()
@@ -301,7 +385,7 @@ internal static class DisasterRecoveryWorkflow
         foreach(var name in new[]{"pair-windows-services.ps1","recovery-pairing-bridge.php"})
         {
             var rows=manifest.GetProperty("files").EnumerateArray().Where(x=>S(x,"path")==name).ToArray();
-            var path=Path.Combine(ServicesRoot,name);SafePath(path);
+            var path=Path.Combine(ServicesRoot,name);SafePath(path);if(CustomRoots)ProtectedCustomPath(path);
             Need(rows.Length==1&&Hash(path)==S(rows[0],"sha256")&&new FileInfo(path).Length==rows[0].GetProperty("size").GetInt64(),"RECOVERY_PAIRING_PAYLOAD_UNVERIFIED");
         }
     }
@@ -382,7 +466,7 @@ internal static class DisasterRecoveryWorkflow
         using(WindowsOperationGate.Acquire())
         {
             b=Bind(root);CheckRecoveryPayload();RequireRecoveryComponents(b);
-            j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+            j=ReadJournal();
             Need(b.BoundCommit&&ProtocolMatches(b,j)&&Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase is "local_restore_committed_pairing_pending" or "activation_prepared" or "activation_pairing","RECOVERY_PAIRING_NOT_ADMITTED");
             var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
             FenceWriters(b);
@@ -439,7 +523,7 @@ internal static class DisasterRecoveryWorkflow
         using var operation=WindowsOperationGate.Acquire();
         using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         var b=Bind(root);CheckRecoveryPayload();RequireRecoveryComponents(b);
-        var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+        var j=ReadJournal();
         Need(b.BoundCommit&&ProtocolMatches(b,j)&&Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase is "activation_ready" or "activation_authorized" or "activation_complete","RECOVERY_ACTIVATION_NOT_ADMITTED");
         var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
         CheckPairingState(j);VerifyArchivedQueue(j,true,false);
@@ -475,11 +559,11 @@ internal static class DisasterRecoveryWorkflow
     internal static Result ReconcileInterrupted(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
-        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(DataRoot);
         var b=Bind(root);PrivateDirectory(JournalDir);
         using var gate=new FileStream(Path.Combine(JournalDir,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         Need(File.Exists(JournalPath),"RECOVERY_JOURNAL_MISSING");SafePath(JournalPath);
-        var j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+        var j=ReadJournal();
         Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.Phase=="restore_started"&&ProtocolMatches(b,j),"RECONCILIATION_NOT_ADMITTED");
         FenceWriters(b);VerifyArchivedQueue(j);
         var first=Authenticate(b,manifest,pass);Need(first.check.Sha256==j.SourceSha,"BACKUP_IDENTITY_OR_HASH_CHANGED");
@@ -533,7 +617,7 @@ internal static class DisasterRecoveryWorkflow
     internal static Result RestorePrepared(string root,string manifest,string pass,bool confirmed)
     {
         Admin();Need(confirmed,"OPERATOR_CONFIRMATION_REQUIRED");Password(pass);
-        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(Path.Combine(ProgramData,"SOKNA"));
+        using var operation=WindowsOperationGate.Acquire();WindowsOperationGate.AssertNoPairing(DataRoot);
         var b=Bind(root);var (check,auth)=Authenticate(b,manifest,pass);
         Need(B(auth,"target_ready"),"TARGET_NOT_PRISTINE_NO_OVERWRITE");
         PrivateDirectory(JournalDir);
@@ -541,7 +625,7 @@ internal static class DisasterRecoveryWorkflow
         Journal j;
         if(File.Exists(JournalPath))
         {
-            j=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(JournalPath))??throw new InvalidOperationException("JOURNAL_INVALID");
+            j=ReadJournal();
             Need(Eq(j.Root,b.Root)&&j.TargetId==b.TargetId&&j.SourceSha==check.Sha256&&ProtocolMatches(b,j),"OTHER_RECOVERY_PENDING");
             Need(j.Phase is "prepared" or "writers_fenced" or "archive_planned" or "queue_archived","COMMIT_UNKNOWN_OR_RESTORE_ALREADY_DONE");
             Need(Eq(j.ArchivePath,Path.Combine(JournalDir,j.Transaction,"print-worker")),"JOURNAL_ARCHIVE_INVALID");
@@ -550,7 +634,7 @@ internal static class DisasterRecoveryWorkflow
         {
             var tx=Guid.NewGuid().ToString("N");var dir=Path.Combine(JournalDir,tx);PrivateDirectory(dir);
             var original=Writers.Select(n=>Probe(n,b.Root)).Where(s=>s!=null).ToDictionary(s=>s!.Name,s=>s!.Start);
-            j=new(tx,b.Root,b.TargetId,check.Sha256,"prepared",Path.Combine(dir,"print-worker"),new(),original,b.BoundCommit?BoundProtocol:null);WriteJournal(j);
+            j=new(tx,b.Root,b.TargetId,check.Sha256,"prepared",Path.Combine(dir,"print-worker"),new(),original,b.BoundCommit?BoundProtocol:null,WindowsInstallRoot:ServicesRoot,WindowsDataRoot:DataRoot);WriteJournal(j);
         }
         FenceWriters(b);
         var fresh=Authenticate(b,manifest,pass);Need(fresh.check.Sha256==j.SourceSha&&B(fresh.authenticated,"target_ready"),"TARGET_CHANGED_AFTER_FENCE");

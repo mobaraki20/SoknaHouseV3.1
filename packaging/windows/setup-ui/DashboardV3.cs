@@ -306,7 +306,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         if (!RefreshAdmission(true)) return;
         try { InstallationAdmission.AssertOperationalRoots(admission!); }
         catch (InvalidOperationException e) { ShowError(InstallationAdmission.Explain(e.Message)); return; }
-        if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
+        if (DisasterRecoveryWorkflow.JournalExists(dataRoot)) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         ComponentPlanSnapshot current;
         try { current = mode == "rebind" ? ComponentUpdatePlanner.BuildRegistrationRecovery(shellRoot, installRoot, dataRoot) : ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
         catch (Exception e) { ShowError(e.Message); return; }
@@ -341,7 +341,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private async Task RunUninstallAsync()
     {
         if (!RefreshAdmission(true)) return;
-        if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
+        if (DisasterRecoveryWorkflow.JournalExists(dataRoot)) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         if (MessageBox.Show(this, "Runtime، Print و Maintenance حذف می‌شوند؛ داده‌ها و Local Web باقی می‌مانند. ادامه می‌دهید؟", "حذف سرویس‌ها", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
         var telemetry = InstallerTelemetry.Start("setup_uninstall_requested");
         ComponentPlanSnapshot current; try { current = ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot); } catch { current = TestFixtures.EmptyPlan(); }
@@ -352,7 +352,8 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunPairingAsync()
     {
-        if (DisasterRecoveryWorkflow.JournalExists())
+        if (!RefreshAdmission(false)) return;
+        if (DisasterRecoveryWorkflow.JournalExists(dataRoot))
         {
             // Keep the ordinary pairing guard. Navigate to the recovery owner,
             // where the exact committed journal can be re-proven without writers.
@@ -360,7 +361,6 @@ internal sealed class WindowsServicesDashboardV3 : Form
             catch(Exception e){ShowError(e.Message);} finally{SetBusy(false);}
             return;
         }
-        if (!RefreshAdmission(false)) return;
         try { InstallationAdmission.AssertOperationalRoots(admission!); }
         catch (InvalidOperationException e) { ShowError(InstallationAdmission.Explain(e.Message)); return; }
         var code = pairingCode.Text.Trim();

@@ -317,12 +317,41 @@ function Assert-NoDisasterRecovery([string]$data,[string]$defaultData=(Join-Path
         if(Test-Path -LiteralPath $path -ErrorAction Stop){throw 'DISASTER_RECOVERY_PENDING'}
     }
 }
+# Same trusted-owner and write/ancestor-replace checks as retained SCM rebind.
+function Assert-RecoveryCustomPath([string]$path){
+    Assert-PairingLocalPath $path
+    $path=[IO.Path]::GetFullPath($path).TrimEnd('\')
+    if(-not(Test-Path -LiteralPath $path)){throw 'RECOVERY_CUSTOM_PATH_MISSING'}
+    $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
+    if($drive.DriveType-ne'Fixed'-or$drive.DriveFormat-ne'NTFS'){throw 'RECOVERY_NTFS_REQUIRED'}
+    $trusted=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    $ancestors=@($trusted)+@('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    $write=[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
+    $replace=[Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
+    for($q=$path;$q;){
+        $acl=Get-Acl -LiteralPath $q
+        $first=$q.Equals($path,[StringComparison]::OrdinalIgnoreCase)
+        $allow=if($first){$trusted}else{$ancestors};$mask=if($first){$write}else{$replace}
+        if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-notin$allow){throw 'RECOVERY_CUSTOM_OWNER_UNVERIFIED'}
+        foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+            if($rule.AccessControlType-eq'Allow'-and$rule.IdentityReference.Value-notin$allow-and($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($rule.FileSystemRights-band$mask)-ne0){throw 'RECOVERY_CUSTOM_UNTRUSTED_WRITER'}
+        }
+        $next=[IO.Path]::GetDirectoryName($q);if(!$next-or$next-eq$q){break};$q=$next
+    }
+}
 # Privileged offline recovery uses the same Local pairing/printing service
 # methods through the exact HN5 CLI bridge; Apache remains fenced throughout.
 function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data){
     $ownedInstall=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SOKNA Windows Services'
     $ownedData=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
-    if($tx-notmatch'^[a-f0-9]{32}$'-or-not$install.Equals($ownedInstall,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
+    if($tx-notmatch'^[a-f0-9]{32}$'-or-not$install.Equals([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
+    $custom=-not$install.Equals($ownedInstall,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)
+    if($custom){
+        if($install.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$install.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
+        if(-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)-and(Test-Path -LiteralPath (Join-Path $ownedData 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_ROOT_CONFLICT'}
+        foreach($path in @($install,$data,(Join-Path $install 'pair-windows-services.ps1'),(Join-Path $install 'recovery-pairing-bridge.php'),(Join-Path $data 'setup\windows-services-state.json'))){Assert-RecoveryCustomPath $path}
+        $null=Read-PairingAdmission (Join-Path $data 'setup\windows-services-state.json') $install $data -AllowCheckpoint:(Test-Path -LiteralPath (Join-Path $data 'setup\pairing-resume-v1\checkpoint.dpapi'))
+    }
     $dir=Join-Path $data 'Installer\disaster-v1'
     $journal=Join-Path $dir 'current.json'
     Assert-PairingLocalPath $journal
@@ -351,6 +380,8 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data)
         if($null-eq$e-or($e.HResult-band0xffff)-notin@(32,33)){throw}
     }
     $j=Get-Content -LiteralPath $journal -Raw|ConvertFrom-Json
+    $hasRoots=($j.PSObject.Properties.Name-contains'WindowsInstallRoot')-and($j.PSObject.Properties.Name-contains'WindowsDataRoot')-and$null-ne$j.WindowsInstallRoot-and$null-ne$j.WindowsDataRoot
+    if(($custom-and-not$hasRoots)-or($hasRoots-and(-not$install.Equals([string]$j.WindowsInstallRoot,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals([string]$j.WindowsDataRoot,[StringComparison]::OrdinalIgnoreCase)))){throw 'RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT'}
     if($j.Transaction-cne$tx-or$j.Phase-cne'activation_pairing'-or$j.CommitProtocol-cne'sokna-bound-disaster-commit-v1'-or[string]$j.RestoreOperation-notmatch'^[a-f0-9]{16}$'-or[string]$j.SourceSha-notmatch'^[a-f0-9]{64}$'-or[string]$j.ActivationPairingId-notmatch'^wsp-[a-f0-9]{24}$'-or[int]$j.ActivationAgentId-lt1-or-not(Is-LoopbackOrigin ([string]$j.ActivationOrigin))){throw 'RECOVERY_PAIRING_JOURNAL_INVALID'}
     foreach($name in @('SoknaApache','SoknaMaintenanceSupervisor','SoknaPrintAgent6')){
         $svc=Get-Service $name -ErrorAction SilentlyContinue
