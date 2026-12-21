@@ -341,7 +341,7 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   fenced=c82_scm()
   assert all(fenced[n]['State']=='Stopped' and fenced[n]['StartMode']=='Disabled' for n in ('SoknaApache','SoknaMaintenanceSupervisor','SoknaRuntime','SoknaPrintWorker'))
   token_before=query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)
-  c82_click(installed_ui,manifest,'pair','ci-c58-admin','wrong-disposable-admin-password','RECOVERY_BRIDGE',True)
+  c82_click(installed_ui,manifest,'pair','ci-c58-admin','wrong-disposable-admin-password','BACKUP_ENGINE_EXPORT_EXIT_1',True)
   assert query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)==token_before
   assert c82_scm()['SoknaApache']['State']=='Stopped'
   c82_click(installed_ui,manifest,'pair','ci-c58-admin','C82-synthetic-admin-'+source_run,'عامل بازیابی‌شده و سرویس‌ها احراز شدند.')
