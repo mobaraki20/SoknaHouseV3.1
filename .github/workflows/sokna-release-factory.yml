@@ -3369,3 +3369,125 @@ jobs:
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: ${{ runner.temp }}/c81-1133/
           if-no-files-found: error
+
+  publish-windows-1133-exact:
+    name: Publish accepted exact Windows Services 1.1.33 and offline suite
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-windows-1133]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Require exact accepted build and acceptance job identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,subprocess
+          prefix='repos/mobaraki20/SoknaHouseV3.1/actions/'
+          def api(p):return json.loads(subprocess.check_output(['gh','api',prefix+p],text=True))
+          spec=json.loads('''[{"run":50761845732,"head":"0ec2187df9f69772d5029898afac9df3d4e1e3e4","artifact":17419774471,"digest":"6c7858671c5c1ef9418e6ac10b665748e71dd6363df27ef327ebd68b568fb51a","name":"SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL","path":"release-input/build","job":156642911124},{"run":50757752851,"head":"bf5f3a65575eeaef259b1cf134249911b8208a8f","artifact":17419653173,"digest":"9a9f15249d95fde2793d57d35b34115458c5eeebe7ce6c4f61382cb9f01b8486","name":"SCM-OPS-C70-HN5-PAIRING-ADMISSION-RECEIPT-ONLY","path":"release-input/recovery","job":156631807901},{"run":50760196628,"head":"8cb64f7cc0475d552223760dbf877fcac1e94d47","artifact":17420043610,"digest":"1afd577f01d652d83e362c3a2ccc8baf4e5d26ba0f227f70eb914258087743fc","name":"SOKNA-C83-NATIVE-REGISTRATION-RECOVERY-PROOF","path":"release-input/rebind","job":156637427028},{"run":50761845732,"head":"0ec2187df9f69772d5029898afac9df3d4e1e3e4","artifact":17421745694,"digest":"34a545e6b837424ec64cbf82882b01d5042bdda252aa8ae67a40dfbe3cb31de7","name":"SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY","path":"release-input/upgrade","job":156645417689},{"run":50763082076,"head":"1fe3e9af8250f620819f38f51ef573c13ec9cb11","artifact":17421687715,"digest":"a7ef0f6fa26b432d2de7fcabff47764d35b7d81d9d0edd20d91189e26ec70458","name":"SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY","path":"release-input/rollback","job":156647029867},{"run":50747014228,"head":"ea3f84c367d6226a0870dec4e79540c06e1510d1","artifact":17415100657,"digest":"7ee5a61f19eff5693fb8beeb6fd2bc0da75b5c82b4e739dbea318c359e3a25e3","name":"SOKNA-Prerequisites-1.0.29-FINAL-ONLINE-OFFLINE","path":"release-input/prereq","job":null}]''')
+          for s in spec:
+           r=api('runs/'+str(s['run']));assert r['status']=='completed' and r['head_sha']==s['head'],'PRODUCER_RUN_MISMATCH'
+           if s['job'] is not None:
+            j=api('jobs/'+str(s['job']));assert j['run_id']==s['run'] and j['conclusion']=='success','ACCEPTANCE_JOB_NOT_SUCCESS'
+           a=api('artifacts/'+str(s['artifact']));assert a['id']==s['artifact'] and a['name']==s['name'] and not a['expired'] and a['digest']=='sha256:'+s['digest'] and a['workflow_run']['id']==s['run'] and a['workflow_run']['head_sha']==s['head'],'ARTIFACT_PROVENANCE_MISMATCH'
+          print('PASS exact build and independent native acceptance sources')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50761845732
+          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
+          path: release-input/build
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50757752851
+          name: SCM-OPS-C70-HN5-PAIRING-ADMISSION-RECEIPT-ONLY
+          path: release-input/recovery
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50760196628
+          name: SOKNA-C83-NATIVE-REGISTRATION-RECOVERY-PROOF
+          path: release-input/rebind
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50761845732
+          name: SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY
+          path: release-input/upgrade
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50763082076
+          name: SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY
+          path: release-input/rollback
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50747014228
+          name: SOKNA-Prerequisites-1.0.29-FINAL-ONLINE-OFFLINE
+          path: release-input/prereq
+      - name: Stage and readback exact already accepted offline suite
+        run: |
+          python packaging/windows/scripts/stage-windows-1133-final.py --build release-input/build --prereq release-input/prereq --recovery release-input/recovery --rebind release-input/rebind --upgrade release-input/upgrade --rollback release-input/rollback --source 0ec2187df9f69772d5029898afac9df3d4e1e3e4 --installer-sha b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d --out release-windows-1133
+          cd release-windows-1133
+          sha256sum -c SHA256SUMS.txt
+          echo '2da561a86c209db064f37fb0b3536b0e21c871d14a8b70232ffedb68950bc7ca  SOKNA-Windows-Services-1.1.33-OFFLINE-SUITE.zip' | sha256sum -c -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-Windows-Services-1.1.33-OFFLINE-SUITE-FINAL
+          path: |
+            release-windows-1133/SOKNA-Windows-Services-1.1.33-OFFLINE-SUITE.zip
+            release-windows-1133/RELEASE-NOTES-FA.md
+            release-windows-1133/RELEASE-ACCEPTANCE.json
+            release-windows-1133/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-Windows-Services-1.1.33-INSTALLER-FINAL
+          path: |
+            release-windows-1133/SOKNA-Windows-Services-Setup-1.1.33.exe
+            release-windows-1133/RELEASE-NOTES-FA.md
+            release-windows-1133/RELEASE-ACCEPTANCE.json
+            release-windows-1133/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish verified official release without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,pathlib,subprocess,os
+          repo='mobaraki20/SoknaHouseV3.1';tag='sokna-windows-services-v1.1.33';target='0ec2187df9f69772d5029898afac9df3d4e1e3e4'
+          assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_REPOSITORY')==repo
+          prefix='repos/'+repo
+          def api(p):return json.loads(subprocess.check_output(['gh','api',p],text=True))
+          def digest(p):
+              with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          out=pathlib.Path('release-windows-1133');files=sorted(out.iterdir())
+          assert {p.name for p in files}=={'SOKNA-Windows-Services-Setup-1.1.33.exe','SOKNA-Windows-Services-1.1.33-OFFLINE-SUITE.zip','RELEASE-NOTES-FA.md','RELEASE-ACCEPTANCE.json','SHA256SUMS.txt'}
+          assert not any(r['tag_name']==tag for r in api(prefix+'/releases?per_page=100')),'EXISTING_RELEASE_REFUSED'
+          subprocess.run(['gh','release','create',tag,'--repo',repo,'--target',target,'--draft','--latest=false','--title','SOKNA Windows Services 1.1.33 — offline suite','--notes-file',str(out/'RELEASE-NOTES-FA.md'),*[str(p) for p in files]],check=True)
+          def verify(draft):
+              rs=[r for r in api(prefix+'/releases?per_page=100') if r['tag_name']==tag]
+              assert len(rs)==1 and rs[0]['draft'] is draft and rs[0]['prerelease'] is False
+              assets=api(prefix+'/releases/'+str(rs[0]['id'])+'/assets?per_page=100');by={a['name']:a for a in assets}
+              assert len(by)==len(assets)==len(files) and set(by)=={p.name for p in files}
+              for p in files:
+                  a=by[p.name];assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['digest']=='sha256:'+digest(p)
+              return rs[0]['html_url']
+          verify(True)
+          subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--latest=false'],check=True)
+          print('PASS published and verified official release '+verify(False))
+          PY
