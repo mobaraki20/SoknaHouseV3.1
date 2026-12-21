@@ -49,6 +49,21 @@ final class RoutinePublicUpdateService
         if($hooks!==0&&$hooks!==3)throw new \InvalidArgumentException('complete lab hooks required');
     }
 
+    /** Same runtime wiring for the ordinary and first-hop owners. The optional
+     * launcher pin grants only preflight route recognition, not mutation rights. */
+    public static function fromInstallation(string $root,string $storage,\Sokna\PublicEdge\Core\Config $config,\Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider $provider,callable $health,callable $migrate,callable $pending,?string $firstHopEntrySha=null):self
+    {
+        return new self($root,$storage,$root.'/resources/update-trust-v1.json',$health,$migrate,null,$pending,
+            labDrain:fn(string $tx,callable $work):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->drain($tx,$work)),
+            labBackup:fn(array $ctx):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->prepare($ctx)),
+            labVerify:fn(array $ctx):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->verify($ctx)),
+            environmentPreflight:function(string $phase,int $bytes,array $files,array $deletes,string $source)use($root,$storage,$provider,$config,$firstHopEntrySha):array {
+                if(!class_exists(PublicUpdatePreflight::class,false))require_once $root.'/src/Update/PublicUpdatePreflight.php';
+                return PublicUpdatePreflight::inspect($root,$storage,$config->string('app.base_path'),$phase,$bytes,$files,$deletes,fn():array=>$provider->inspect(['source_version'=>$source]),$firstHopEntrySha);
+            },
+            labAbortRestore:fn(array $ctx,bool $drained):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->abortRestore($ctx,$drained)));
+    }
+
     /** Only the fresh Setup path may establish an initial ledger. The manifest
      * is emitted by the clean release factory, not generated from host files.
      * This is package consistency, not a substitute for trusted distribution. */
@@ -206,7 +221,7 @@ final class RoutinePublicUpdateService
             if($http)throw new PublicUpdateException('public_update_preflight_missing','Update environment inspector is unavailable.',503);
             return null;
         }
-        require_once __DIR__.'/PublicUpdatePreflight.php';
+        if(!class_exists(PublicUpdatePreflight::class,false))require_once __DIR__.'/PublicUpdatePreflight.php';
         $receipt=($this->environmentPreflight)($phase,$size,$files,$deletes,$this->currentVersion());
         if(!is_array($receipt))throw new PublicUpdateException('public_update_preflight_missing','Update environment receipt is unavailable.',503);
         PublicUpdatePreflight::assertReady($receipt);
@@ -1044,6 +1059,26 @@ final class RoutinePublicUpdateService
             if($bind()!==$binding||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])$reject('first_hop_evidence_changed');
             return ['target'=>$proof,'stage_key'=>$version.'/'.$trustedSha,'private_stage_verified'=>true,'reused'=>$reused,
                 'activation_pointer_published'=>false,'mutation_authorized'=>false,'scope'=>'private_stage_only'];
+        });
+    }
+
+    /** Pre-activation environment receipt. This is intentionally read-only:
+     * an idle, exact private stage and successful DB inspection are not a
+     * verified backup, a writer fence or a license to activate. */
+    public function inspectFirstHopActivationEnvironment(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$package,$trustedSha):array {
+            [$proof,$wire]=$this->firstHopPackageWire($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
+            $m=$wire['manifest'];$stage=$this->stageDir($m['version'],$trustedSha);
+            // Prepare is idempotent on a completed stage; refuse to create a stage here.
+            if(!is_file($stage.'/package.json'))throw new PublicUpdateException('first_hop_stage_required','Prepare the exact private package first.',409);
+            $prepared=$this->prepareFirstHopStage($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
+            if(($prepared['reused']??false)!==true)throw new PublicUpdateException('first_hop_stage_required','Prepare the exact private package first.',409);
+            if($this->environmentPreflight===null)throw new PublicUpdateException('public_update_preflight_missing','Update environment inspector is unavailable.',503);
+            $receipt=($this->environmentPreflight)('activate_prepare',(int)filesize($package),(array)$m['files'],(array)$m['deletes'],$this->currentVersion());
+            if(!is_array($receipt))throw new PublicUpdateException('public_update_preflight_missing','Update environment receipt is unavailable.',503);
+            if($this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])throw new PublicUpdateException('first_hop_evidence_changed','Origin changed during environment inspection.',409);
+            return ['environment'=>$receipt,'target'=>$proof,'mutation_authorized'=>false,'scope'=>'activation_environment_only','release_ready'=>false];
         });
     }
 

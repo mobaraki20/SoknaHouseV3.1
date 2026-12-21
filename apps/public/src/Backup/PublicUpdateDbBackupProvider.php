@@ -5,6 +5,9 @@ use Closure;
 use PDO;
 use RuntimeException;
 use Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage;
+use Sokna\PublicEdge\Core\Config;
+use Sokna\PublicEdge\Core\Database;
+use Sokna\PublicEdge\Core\Migrations;
 /** Activation/Commit owner holds the drain and lifecycle locks. */
 final class PublicUpdateDbBackupProvider
 {
@@ -21,6 +24,51 @@ final class PublicUpdateDbBackupProvider
     ) {
         if ($archiveLimit<1024 || $archiveLimit>536870912)
             throw new RuntimeException('db_update_backup_limit_invalid');
+    }
+    /** Shared owner wiring for normal Routine, Emergency and the temporary entry.
+     * Explicit roots refer to the installed source, never to the bundled PHP file. */
+    public static function fromInstallation(string $root,string $storage,Config $config):self
+    {
+        $lock=$storage.'/routine-update-v2';
+        $profile=function(array $ctx)use($root,$config):array {
+            $profilePath=$root.'/resources/public-db-backup-profile-v1.json';
+            if(is_link($profilePath)||!is_file($profilePath)||filesize($profilePath)>65536)throw new \RuntimeException('db_update_backup_catalog_not_qualified');
+            $p=json_decode((string)file_get_contents($profilePath),true,64,JSON_THROW_ON_ERROR);
+            if(($p['format']??null)!=='sokna-public-db-backup-profile-v1'||!is_array($p['tables']??null)||!is_array($p['sql_sha256']??null)||
+               trim((string)file_get_contents($root.'/VERSION.txt'))!==($ctx['source_version']??null))throw new \RuntimeException('db_update_backup_source_unqualified');
+            $migrations=new Migrations(Database::connect($config),$root.'/database/migrations');
+            $versions=$migrations->verifiedAppliedVersions();$catalog=$migrations->catalog();$sha=$p['sql_sha256'];ksort($sha,SORT_STRING);
+            if(array_keys($catalog)!==array_keys($sha)||$versions!==array_keys($sha))throw new \RuntimeException('db_update_backup_catalog_mismatch');
+            foreach($catalog as $version=>$file){
+                if(is_link($file)||!is_string($sha[$version])||!hash_equals($sha[$version],(string)hash_file('sha256',$file)))throw new \RuntimeException('db_update_backup_sql_pin_mismatch');
+            }
+            return ['tables'=>$p['tables'],'versions'=>$versions,'migration_directory'=>$root.'/database/migrations','sql_sha256'=>$sha];
+        };
+        return new self(
+            new \Sokna\PublicEdge\Backup\PublicDatabaseWriteGate($lock.'/writer.lock',$lock.'/activation.lock'),
+            new \Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage($root,$storage),
+            fn(): PDO=>Database::connect($config),$profile,
+            function()use($config):string {
+                // Derive a separate archive key from the existing persistent encryption root.
+                // A missing root fails closed. Never generate a replacement on a resumed transaction.
+                $bytes=base64_decode($config->requiredString('relay.secret_encryption_key_base64'),true);
+                if(!is_string($bytes)||strlen($bytes)!==32)throw new \RuntimeException('db_update_backup_key_unavailable');
+                try{return hash_hkdf('sha256',$bytes,32,'sokna-public-db-update-backup-v1');}
+                finally{if(function_exists('sodium_memzero'))sodium_memzero($bytes);}
+            },
+            restoreTarget: $config->string('db.restore_scratch_name')===''?null:function()use($config,$storage):PDO {
+                // The deployment must already own an exclusive, private, empty
+                // scratch schema on the SAME endpoint and principal. No CREATE
+                // DATABASE privilege, guessing, alternate host or request input.
+                $scratch=$config->requiredString('db.restore_scratch_name');
+                if($scratch===$config->requiredString('db.name')||!preg_match('/\\A(?:[A-Za-z0-9_]+_)?sokna_restore_[a-f0-9]{16}\\z/D',$scratch))throw new \RuntimeException('db_restore_scratch_invalid');
+                return Database::connect(Config::fromArray(['app'=>['storage_dir'=>$storage],'db'=>[
+                    'host'=>$config->requiredString('db.host'),'port'=>$config->string('db.port','3306'),
+                    'name'=>$scratch,'charset'=>$config->string('db.charset','utf8mb4'),
+                    'user'=>$config->requiredString('db.user'),'pass'=>$config->string('db.pass')]]));
+            },
+            allowNamespace: true
+        );
     }
     public function drain(string $transaction, callable $work): mixed
     {

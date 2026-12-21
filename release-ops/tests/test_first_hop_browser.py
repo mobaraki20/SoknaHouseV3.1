@@ -43,7 +43,7 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
@@ -62,7 +62,14 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             (storage/'routine-update-v2').mkdir(mode=0o700)
             (storage/'public-update-lifecycle.lock').touch()
             cfg={'app': {'storage_dir':str(storage),'base_path':base}}
+            if database_preflight and not expect_missing_zip and base:
+                # CI-only synthetic DB provisioned by this job, no owner data.
+                cfg['db']={'host':'127.0.0.1','port':'33306','name':'scm_first_hop_qa','user':'scm_first_hop_qa','pass':'scm-fixture-only-password','charset':'utf8mb4'}
+                cfg['relay']={'secret_encryption_key_base64':base64.b64encode(b'Q'*32).decode()}
             (root/'config.php').write_text('<?php return '+subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',json.dumps(cfg)],text=True)+';')
+            if database_preflight and not expect_missing_zip and base:
+                bootstrap=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Core/Migrations.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$m=new \Sokna\PublicEdge\Core\Migrations($db,$root.'/database/migrations');$m->migrate();if(count($m->verifiedAppliedVersions())!==13)throw new RuntimeException('fixture schema');$db->exec("INSERT INTO installations(installation_id,display_name) VALUES('fixture-installation','fixture sentinel')");'''
+                subprocess.run(['php','-r',bootstrap,str(root)],check=True)
             jsonwrite(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-'+('child' if base else 'root')})
             state=storage/'routine-update-v2/state.json'
             jsonwrite(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':VERSION,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':CANON,'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
@@ -108,7 +115,46 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 try: j=r.json()
                 except ValueError: raise AssertionError((r.status_code,r.text[:300]))
                 return r,j
-            if private_stage:
+            if database_preflight:
+                assert target_cases is not None
+                root,base,_,storage,state=fixtures[0]
+                url=f'https://127.0.0.1:{tls}{base}/sokna-first-hop.php';s=client()
+                before=tree(root);statebytes=state.read_bytes()
+                r,j=post(s,url,action='preflight',csrf='0'*64);check('preflight CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
+                r,j=post(s,url,action='preflight',code='wrong');check('preflight credential rejected',r.status_code==403 and j['code']=='access_denied')
+                r,j=post(s,url,action='preflight')
+                if expect_missing_zip:
+                    check('preflight fails before ZIP or DB when ZipArchive unavailable',r.status_code==409 and j['code']=='zip_unavailable')
+                else:
+                    check('preflight requires exact prepared stage',r.status_code==409 and j['code']=='first_hop_stage_required')
+                    r,j=post(s,url,action='prepare');check('private stage prepared for changed shared wiring',r.status_code==200 and j['preparation']['private_stage_verified'])
+                    r,j=post(s,url,action='preflight')
+                    if r.status_code!=200:raise AssertionError((r.status_code,j))
+                    checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
+                    check('actual HTTP preflight accepts only exact temporary route and owner',all(checks[n]['status']=='pass' for n in ('document_root','request_route','https','private_storage','filesystem_atomic')))
+                    check('actual MariaDB profile, grants and isolated namespace readiness',all(checks[n]['status']=='pass' for n in ('database_profile','db_write_grants','db_restore_target')) and checks['database_profile']['observed']['restore_target_mode']=='isolated_namespace')
+                    check('read-only preflight not a verified restore or mutation license',checks['database_profile']['observed']['restore_verified'] is False and j['mutation_authorized'] is False and j['preflight']['mutation_authorized'] is False)
+                    # No product/ledger mutation and no backup artifacts created by preflight.
+                    check('preflight made no backup or activation journal',not (storage/'maintenance-v4/public-db-recovery-v1').exists() and not (storage/'routine-update-v2/activation.lock').exists())
+                    # Independently exercise the exact shared provider using an explicit
+                    # disposable lab transaction, NOT a new public backup endpoint.
+                    # Provision the existing writer marker only in this test fixture.
+                    assert repo is not None
+                    target=repo/'apps/public/src';ctx=json.loads((target_cases/'expectations.json').read_text());tx='20261221-120000-0123456789'
+                    context={'transaction_id':tx,'source_version':VERSION,'target_version':ctx['target_version'],'source_tree':CANON,'target_tree':ctx['target_tree'],'package_sha256':ctx['cases']['valid']['sha256'],'file_recovery_id':'fixture-recovery','restore_proof_required':True}
+                    marker=storage/'routine-update-v2/activation.lock';jsonwrite(marker,{'transaction_id':tx});os.chown(marker,user.pw_uid,user.pw_gid)
+                    script=r'''$src=$argv[1];$root=$argv[2];$storage=$argv[3];$ctx=json_decode($argv[4],true,32,JSON_THROW_ON_ERROR);foreach(['Core/Config','Core/Database','Core/Migrations','Maintenance/MaintenanceException','Maintenance/PublicMaintenanceStorage','Backup/PublicDatabaseWriteGate','Backup/PublicDatabaseRecovery','Backup/PublicBackupEnvelope','Backup/ActivationBackupReceipt','Backup/PublicRestoreNamespace','Backup/PublicUpdateDbBackupProvider'] as $name)require_once $src.'/'.$name.'.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');\Sokna\PublicEdge\Core\PublicLifecycleAdmission::enter($storage,true,true);$out=\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,function()use($root,$storage,$c,$ctx){$p=\Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider::fromInstallation($root,$storage,$c);return $p->drain($ctx['transaction_id'],function()use($p,$c,$ctx){$p->prepare($ctx);$p->verify($ctx);$proof=$p->inspect(['source_version'=>$ctx['source_version']]);$db=\Sokna\PublicEdge\Core\Database::connect($c);$proof['fixture_data_preserved']=$db->query("SELECT display_name FROM installations WHERE installation_id='fixture-installation'")->fetchColumn()==='fixture sentinel';return $proof;});});echo json_encode($out,JSON_THROW_ON_ERROR);'''
+                    try:
+                        # GitHub checkout is not necessarily traversable by www-data.
+                        # Copy exact class bytes into a read-only traversable test path.
+                        runtime=t/'trusted-target-src';shutil.copytree(target,runtime);runtime.chmod(0o755)
+                        proof=json.loads(subprocess.check_output(['runuser','-u','www-data','--','php','-r',script,str(runtime),str(root),str(storage),json.dumps(context)],text=True,timeout=120))
+                        check('existing shared provider creates and verifies real encrypted isolated restore',proof['restore_verified'] is True and re.fullmatch('[a-f0-9]{64}',proof['restore_proof_sha256']) is not None)
+                        check('source fixture row preserved and shadow namespace removed',proof['fixture_data_preserved'] is True and proof['ok'] is True)
+                        check('private authenticated backup receipt retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file())
+                    finally:marker.unlink()
+                check('preflight and lab DB proof leave live product and JX ledger unchanged',before==tree(root) and statebytes==state.read_bytes() and not (storage/'routine-update-v2/activation.lock').exists())
+            elif private_stage:
                 assert target_cases is not None
                 expected=json.loads((target_cases/'expectations.json').read_text())
                 root,base,_,storage,state=fixtures[0]
@@ -235,8 +281,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
-    jsonwrite(out,{'scope':('private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('shared runtime DB preflight and disposable isolated restore; no activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo)

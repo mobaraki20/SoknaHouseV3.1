@@ -7,7 +7,7 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-require_once __DIR__ . '/ResumablePublicSchema.php';
+if(!class_exists(ResumablePublicSchema::class,false))require_once __DIR__ . '/ResumablePublicSchema.php';
 
 final class Migrations
 {

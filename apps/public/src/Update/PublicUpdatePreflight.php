@@ -76,7 +76,7 @@ final class PublicUpdatePreflight
         }
         return true;
     }
-    public static function inspect(string $root,string $storage,string $basePath,string $phase,int $packageBytes,array $files,array $deletes,\Closure $database):array
+    public static function inspect(string $root,string $storage,string $basePath,string $phase,int $packageBytes,array $files,array $deletes,\Closure $database,?string $firstHopEntrySha=null):array
     {
         $checks=[];
         $add=static function(string $id,?bool $ok,mixed $observed,string $required,string $reason)use(&$checks):void{
@@ -97,7 +97,13 @@ final class PublicUpdatePreflight
         $add('max_execution_time',ini_get('max_execution_time')===false?null:((int)ini_get('max_execution_time')===0||(int)ini_get('max_execution_time')>=30),(int)ini_get('max_execution_time'),'unlimited or >= 30 seconds','حداقل زمان پردازش؛ آزمون قطع/Resume همچنان لازم است');
         $r=self::canonicalDir($root);$s=self::canonicalDir($storage);$d=self::canonicalDir((string)($_SERVER['DOCUMENT_ROOT']??''));
         $script=(string)($_SERVER['SCRIPT_FILENAME']??'');$scriptReal=$script!==''?realpath($script):false;
-        $rootOk=$r!==null&&$d!==null&&self::within($r,$d)&&is_string($scriptReal)&&$scriptReal===$script&&in_array($scriptReal,[$r.'/index.php',$r.'/emergency.php',$r.'/emergency-next.php'],true);
+        $firstHop=false;
+        if($firstHopEntrySha!==null&&preg_match('/\A[a-f0-9]{64}\z/D',$firstHopEntrySha)&&$r!==null&&$s!==null&&$script===$r.'/sokna-first-hop.php'&&$scriptReal===$script&&($_SERVER['REQUEST_METHOD']??'')==='POST'){
+            try{$firstHop=\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($s,static function()use($script,$firstHopEntrySha):bool{
+                $st=@lstat($script);return is_array($st)&&($st['mode']&0170000)===0100000&&$st['nlink']===1&&hash_equals($firstHopEntrySha,(string)hash_file('sha256',$script));
+            });}catch(Throwable){}
+        }
+        $rootOk=$r!==null&&$d!==null&&self::within($r,$d)&&is_string($scriptReal)&&$scriptReal===$script&&($firstHop||in_array($scriptReal,[$r.'/index.php',$r.'/emergency.php',$r.'/emergency-next.php'],true));
         $add('document_root',$rootOk,['canonical_component'=>$r!==null,'canonical_document_root'=>$d!==null,'script_in_component'=>$rootOk],'canonical root under document root; known entrypoint','مسیر واقعی بدون alias');
         $paths=array_merge(array_column($files,'path'),$deletes);
         $pathsOk=$r!==null&&is_writable($r)&&is_executable($r)&&self::writableTargets($r,$paths);
@@ -113,7 +119,7 @@ final class PublicUpdatePreflight
         $uri=parse_url((string)($_SERVER['REQUEST_URI']??''),PHP_URL_PATH);
         $base=rtrim($basePath,'/');
         $routeOk=is_string($uri)&&!str_contains($uri,'%')&&!str_contains($uri,'//')&&
-            (preg_match('~\A'.preg_quote($base,'~').'/api/v1/local/update/(?:status|stage|activate|repair|rollback|v[23]/(?:upload/(?:start|chunk|finish)|activate|commit|rollback))/?\z~D',$uri)===1||$uri===$base.'/emergency.php');
+            (preg_match('~\A'.preg_quote($base,'~').'/api/v1/local/update/(?:status|stage|activate|repair|rollback|v[23]/(?:upload/(?:start|chunk|finish)|activate|commit|rollback))/?\z~D',$uri)===1||$uri===$base.'/emergency.php'||($firstHop&&$uri===$base.'/sokna-first-hop.php'&&($_SERVER['REQUEST_URI']??null)===$uri));
         $add('request_route',$routeOk,$routeOk?'recognized update route':'unrecognized','actual request path at configured base','تطبیق مسیر همین درخواست؛ اثبات همه مسیرها جداگانه لازم است');
         $probeOk=false;
         if($safe&&$s!==null&&is_writable($s))try{$probeOk=self::probe($s);}catch(Throwable){}

@@ -42,8 +42,15 @@ def build(repo, origin, output, target=None):
             'Emergency/PublicUpdateException.php', 'Emergency/EmergencyAccessService.php',
             'Core/PublicLifecycleAdmission.php', 'Maintenance/MaintenanceException.php',
             'Maintenance/PublicMaintenanceStorage.php')]
-    source.extend((repo / 'apps/public/src/Update' / name).read_bytes() for name in (
-        'PublicHostHandler.php', 'RoutinePublicUpdateService.php'))
+    # Bundle the exact target runtime classes, not an alternate backup engine.
+    # Database/Migrations retain their regular-file bootstrap for ordinary use;
+    # their class-exists guards avoid loading installed duplicates here.
+    source.extend((repo / 'apps/public/src' / name).read_bytes() for name in (
+        'Core/Config.php', 'Core/Database.php', 'Core/ResumablePublicSchema.php', 'Core/Migrations.php',
+        'Backup/PublicDatabaseWriteGate.php', 'Backup/PublicDatabaseRecovery.php',
+        'Backup/PublicBackupEnvelope.php', 'Backup/ActivationBackupReceipt.php',
+        'Backup/PublicRestoreNamespace.php', 'Backup/PublicUpdateDbBackupProvider.php',
+        'Update/PublicHostHandler.php', 'Update/PublicUpdatePreflight.php', 'Update/RoutinePublicUpdateService.php'))
     source.append((repo / 'release-ops/first-hop/browser-entry.php').read_bytes())
     out = '<?php\ndeclare(strict_types=1);\n' + '\n'.join(body(raw) for raw in source)
     args = ["base64_decode('" + base64.b64encode(ref).decode('ascii') + "',true)",

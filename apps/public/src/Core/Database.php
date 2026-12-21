@@ -5,7 +5,7 @@ namespace Sokna\PublicEdge\Core;
 
 use PDO;
 
-require_once __DIR__.'/PublicLifecycleAdmission.php';
+if(!class_exists(PublicLifecycleAdmission::class,false))require_once __DIR__.'/PublicLifecycleAdmission.php';
 PublicLifecycleAdmission::emergencyEntry(dirname(__DIR__,2));
 
 final class Database

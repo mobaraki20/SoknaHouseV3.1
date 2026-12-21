@@ -3,6 +3,10 @@ declare(strict_types=1);
 namespace Sokna\PublicEdge\FirstHop;
 
 use Sokna\PublicEdge\Core\PublicLifecycleAdmission;
+use Sokna\PublicEdge\Core\Config;
+use Sokna\PublicEdge\Core\Database;
+use Sokna\PublicEdge\Core\Migrations;
+use Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider;
 use Sokna\PublicEdge\Emergency\EmergencyAccessService;
 use Sokna\PublicEdge\Emergency\PublicUpdateException;
 use Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage;
@@ -71,13 +75,13 @@ final class BrowserEntry
         if($method==='GET'){
             $csrf=htmlspecialchars($_SESSION['csrf'],ENT_QUOTES,'UTF-8');
             header('Content-Type: text/html; charset=utf-8');
-            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد. آماده‌سازی فقط در فضای خصوصی انجام می‌شود.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button></form></html>';
+            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد. آماده‌سازی فقط در فضای خصوصی انجام می‌شود.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button><button type="submit" name="action" value="preflight">بررسی پیش‌نیازهای ارتقا</button></form></html>';
             exit;
         }
         if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password','action'])!==[])self::finish(400,'request_fields_unqualified');
         $action=$_POST['action']??'inspect';
-        if(!in_array($action,['inspect','prepare'],true))self::finish(400,'request_fields_unqualified');
-        if($action==='prepare'&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
+        if(!in_array($action,['inspect','prepare','preflight'],true))self::finish(400,'request_fields_unqualified');
+        if($action!=='inspect'&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
         $csrf=$_POST['csrf']??null;$password=$_POST['password']??null;
         if(!is_string($csrf)||!hash_equals($_SESSION['csrf'],$csrf))self::finish(403,'csrf_invalid');
         // Single-use CSRF. A fresh request must have the existing owner credential again.
@@ -120,6 +124,13 @@ final class BrowserEntry
             // The original engine, now invoked only under owner authentication
             // and its existing request-lifetime exclusive lease. Never call stage/activate.
             $routine=new RoutinePublicUpdateService($root,$storage,$root.'/resources/update-trust-v1.json');
+            if($action==='preflight'){
+                $config=Config::fromArray($cfg);$provider=PublicUpdateDbBackupProvider::fromInstallation($root,$storage,$config);
+                $routine=RoutinePublicUpdateService::fromInstallation($root,$storage,$config,$provider,
+                    static function()use($config):bool{try{return (int)Database::connect($config)->query('SELECT 1')->fetchColumn()===1;}catch(\Throwable){return false;}},
+                    static fn():array=>(new Migrations(Database::connect($config),$root.'/database/migrations'))->migrate(),
+                    static fn():array=>(new Migrations(Database::connect($config),$root.'/database/migrations'))->pendingVersions(),$entrySha);
+            }
             if($packageBase64!==null||$packageSha!==null){
                 // The exact package and its pin are embedded by the existing
                 // release builder, never provided by POST or uploaded by a visitor.
@@ -134,11 +145,15 @@ final class BrowserEntry
                 try{
                     if(!@chmod($path,0600)||fwrite($f,$bytes)!==strlen($bytes)||!fflush($f)||!function_exists('fsync')||!fsync($f))throw new \RuntimeException('package_scratch_unqualified');
                     fclose($f);$f=null;unset($bytes,$packageBase64);
-                    $proof=$action==='prepare'?$routine->prepareFirstHopStage($reference,$baseline,$entrySha,$path,$packageSha):$routine->inspectFirstHopPackage($reference,$baseline,$entrySha,$path,$packageSha);
+                    $proof=match($action){
+                        'prepare'=>$routine->prepareFirstHopStage($reference,$baseline,$entrySha,$path,$packageSha),
+                        'preflight'=>$routine->inspectFirstHopActivationEnvironment($reference,$baseline,$entrySha,$path,$packageSha),
+                        default=>$routine->inspectFirstHopPackage($reference,$baseline,$entrySha,$path,$packageSha)};
                 }finally{
                     if(is_resource($f))fclose($f);
                     if(!@unlink($path))throw new \RuntimeException('package_scratch_cleanup_failed');
                 }
+                if($action==='preflight')self::finish(($proof['environment']['ok']??false)===true?200:409,($proof['environment']['ok']??false)===true?'environment_inspected':'public_update_preflight_failed',['preflight'=>$proof]);
                 if($action==='prepare')self::finish(200,'private_stage_prepared',['preparation'=>$proof,'scope'=>'private_stage_only','release_ready'=>false]);
                 self::finish(200,'target_inspected',['target'=>$proof,'scope'=>'target_plan_only','release_ready'=>false]);
             }
