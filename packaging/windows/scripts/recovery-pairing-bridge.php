@@ -16,11 +16,24 @@ function archivedDigest(PDO $pdo):string{
     $ctx=hash_init('sha256');foreach($queries as $sql){$q=$pdo->query($sql);hash_update($ctx,$sql."\0");while($r=$q->fetch(PDO::FETCH_ASSOC))hash_update($ctx,serialize($r)."\n");$q->closeCursor();}
     return hash_final($ctx);
 }
-function digest(PDO $pdo):string{
-    // These three tables are deliberately written by Local's existing login
-    // and token-rotation APIs. All other rows are compared, with only the
-    // three explicitly rotated Print Agent fields and their automatic updated_at excluded.
-    $skip=['audit_log','auth_login_rate_limits','remote_user_credentials'];
+function validAuditDelta(array $r,int $id):bool{
+    return $id>0&&(string)$r['entity_id']===(string)$id&&$r['entity_type']==='print_agent'&&in_array($r['action'],['printing.agent_token_rotation_prepared','printing.agent_token_rotated'],true)&&(int)$r['actor_user_id']>0&&$r['role']==='admin'&&(int)$r['active']===1;
+}
+function validProjectionDelta(array $r):bool{
+    return $r['event_type']==='audit_log.insert'&&$r['aggregate_type']==='audit_log'&&$r['aggregate_id']==='*'&&$r['model_keys']==='reports'&&(int)$r['attempt_count']===0&&$r['last_attempt_at']===null&&$r['delivered_at']===null;
+}
+function checkAuditProjectionDelta(PDO $pdo,string $auditHi,string $outboxHi,int $id):void{
+    $q=$pdo->prepare('SELECT a.action,a.entity_type,a.entity_id,a.actor_user_id,u.role,u.active FROM audit_log a LEFT JOIN users u ON u.id=a.actor_user_id WHERE a.id>CAST(? AS UNSIGNED) ORDER BY a.id');$q->execute([$auditHi]);$n=0;
+    while($r=$q->fetch(PDO::FETCH_ASSOC)){need(validAuditDelta($r,$id),'RECOVERY_UNEXPECTED_AUDIT_DELTA');$n++;}$q->closeCursor();
+    $q=$pdo->prepare('SELECT event_type,aggregate_type,aggregate_id,model_keys,attempt_count,last_attempt_at,delivered_at FROM public_projection_outbox WHERE sequence_id>CAST(? AS UNSIGNED) ORDER BY sequence_id');$q->execute([$outboxHi]);$m=0;
+    while($r=$q->fetch(PDO::FETCH_ASSOC)){need(validProjectionDelta($r),'RECOVERY_UNEXPECTED_PROJECTION_DELTA');$m++;}$q->closeCursor();
+    need($m===$n,'RECOVERY_AUDIT_PROJECTION_COUNT_MISMATCH');
+}
+function digest(PDO $pdo,string $auditHi,string $outboxHi):string{
+    // HN5 migration 0053 appends report invalidations for audit inserts.
+    // Every historical audit and projection row remains in the fingerprint.
+    foreach([$auditHi,$outboxHi] as $pin)need(preg_match('/^(0|[1-9][0-9]{0,18})$/D',$pin)===1,'RECOVERY_FINGERPRINT_PIN_INVALID');
+    $skip=['auth_login_rate_limits','remote_user_credentials'];
     $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);sort($tables,SORT_STRING);
     $out=hash_init('sha256');
     foreach($tables as $t){
@@ -32,7 +45,8 @@ function digest(PDO $pdo):string{
         $order=$pk?array_column($pk,'Column_name'):$cols;
         foreach($order as $col)need(is_string($col)&&preg_match('/^[A-Za-z0-9_]+$/D',$col)===1,'RECOVERY_COLUMN_INVALID');
         need(count($order)>0,'RECOVERY_TABLE_INVALID');
-        $q=$pdo->query("SELECT * FROM `$t` ORDER BY `".implode('`,`',$order).'`');
+        $where=$t==='audit_log'?' WHERE id<='.$auditHi:($t==='public_projection_outbox'?' WHERE sequence_id<='.$outboxHi:'');
+        $q=$pdo->query("SELECT * FROM `$t`".$where.' ORDER BY `'.implode('`,`',$order).'`');
         hash_update($out,$t."\0");$n=0;
         while($row=$q->fetch(PDO::FETCH_ASSOC)){
             if($t==='print_agents')unset($row['token_hash'],$row['token_hint'],$row['last_error'],$row['updated_at']);
@@ -83,8 +97,17 @@ try{
     $base=rtrim($base,'/').'/';
     if($action==='snapshot'){
         $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$pdo->beginTransaction();
-        $fingerprint=digest($pdo);$archive=archivedDigest($pdo);$pdo->commit();
-        echo json_encode(['success'=>true,'fingerprint'=>$fingerprint,'archive_digest'=>$archive,'agents'=>array_map(static fn($a)=>['id'=>(int)$a['id'],'name'=>(string)$a['name'],'reenrollment_required'=>$a['last_error']==='disaster_reenrollment_required'],$agents),'local_base_url'=>$base],JSON_THROW_ON_ERROR);exit;
+        if(($in['audit_hi']??null)===null&&($in['outbox_hi']??null)===null){
+            need($id===0,'RECOVERY_FINGERPRINT_BASELINE_REQUIRED');
+            $auditHi=(string)$pdo->query('SELECT COALESCE(MAX(id),0) FROM audit_log')->fetchColumn();
+            $outboxHi=(string)$pdo->query('SELECT COALESCE(MAX(sequence_id),0) FROM public_projection_outbox')->fetchColumn();
+        }else{
+            $auditHi=req($in,'audit_hi','/^(0|[1-9][0-9]{0,18})$/D');$outboxHi=req($in,'outbox_hi','/^(0|[1-9][0-9]{0,18})$/D');
+            need($id>0,'RECOVERY_AGENT_INVALID');
+        }
+        checkAuditProjectionDelta($pdo,$auditHi,$outboxHi,$id);
+        $fingerprint=digest($pdo,$auditHi,$outboxHi);$archive=archivedDigest($pdo);$pdo->commit();
+        echo json_encode(['success'=>true,'fingerprint'=>$fingerprint,'archive_digest'=>$archive,'audit_hi'=>$auditHi,'outbox_hi'=>$outboxHi,'agents'=>array_map(static fn($a)=>['id'=>(int)$a['id'],'name'=>(string)$a['name'],'reenrollment_required'=>$a['last_error']==='disaster_reenrollment_required'],$agents),'local_base_url'=>$base],JSON_THROW_ON_ERROR);exit;
     }
     need(is_array($agent),'RECOVERY_AGENT_NOT_ACTIVE');$pair=$core->windowsServicesPairing();$printing=$core->printing();
     $tickets=[];

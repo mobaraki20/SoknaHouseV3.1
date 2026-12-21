@@ -388,6 +388,8 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   fenced=c82_scm()
   assert all(fenced[n]['State']=='Stopped' and fenced[n]['StartMode']=='Disabled' for n in ('SoknaApache','SoknaMaintenanceSupervisor','SoknaRuntime','SoknaPrintWorker'))
   token_before=query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)
+  audit_hi=int(query('SELECT COALESCE(MAX(id),0) FROM audit_log',target))
+  projection_hi=int(query('SELECT COALESCE(MAX(sequence_id),0) FROM public_projection_outbox',target))
   c82_click(installed_ui,manifest,'pair','ci-c58-admin','wrong-disposable-admin-password','BACKUP_ENGINE_EXPORT_EXIT_1',True)
   assert query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)==token_before
   assert c82_scm()['SoknaApache']['State']=='Stopped'
@@ -401,6 +403,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
    raise
   paired=json.loads(journal.read_text(encoding='utf-8-sig'))
   assert paired['Phase']=='activation_ready' and paired['ActivationAgentId']==agent
+  assert paired['ActivationAuditHighwater']==str(audit_hi) and paired['ActivationProjectionHighwater']==str(projection_hi)
+  assert query(f"SELECT COUNT(*) FROM audit_log WHERE id>{audit_hi} AND entity_type='print_agent' AND entity_id='{agent}' AND action IN ('printing.agent_token_rotation_prepared','printing.agent_token_rotated')",target)=='2'
+  assert query(f"SELECT COUNT(*) FROM audit_log WHERE id>{audit_hi}",target)=='2'
+  assert query(f"SELECT COUNT(*) FROM public_projection_outbox WHERE sequence_id>{projection_hi} AND event_type='audit_log.insert' AND aggregate_type='audit_log' AND aggregate_id='*' AND model_keys='reports' AND attempt_count=0 AND delivered_at IS NULL AND last_attempt_at IS NULL",target)=='2'
+  assert query(f"SELECT COUNT(*) FROM public_projection_outbox WHERE sequence_id>{projection_hi}",target)=='2'
   assert query(f"SELECT COUNT(*) FROM print_agents WHERE id={agent} AND active=1 AND retired_at IS NULL AND token_hash<>'{token_before}'",target)=='1'
   services=c82_scm()
   assert services['SoknaApache']['State']=='Stopped' and services['SoknaMaintenanceSupervisor']['State']=='Stopped'
