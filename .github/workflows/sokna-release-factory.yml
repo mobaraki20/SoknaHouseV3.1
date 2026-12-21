@@ -3185,7 +3185,14 @@ jobs:
           do {
             $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/50755013565' | ConvertFrom-Json
             if($LASTEXITCODE-ne0 -or $r.head_sha-ne'383545a73b983bbef8570ad52566be14ec2a9efd'){throw 'C82_BUILD_IDENTITY_UNVERIFIED'}
-            if($r.status-eq'completed'){if($r.conclusion-ne'success'){throw 'C82_BUILD_FAILED'};break}
+            if($r.status-eq'completed'){
+              # The recovery job can fail independently of the already verified build.
+              $j=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/jobs/156620444399' | ConvertFrom-Json
+              if($LASTEXITCODE-ne0 -or $j.run_id-ne50755013565 -or $j.conclusion-ne'success'){throw 'C82_BUILD_FAILED'}
+              $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17418940268' | ConvertFrom-Json
+              if($LASTEXITCODE-ne0 -or $a.expired -or $a.digest-ne'sha256:94d9ce532f834d1b779b868fddfc41443a5e0efc91b570c0d80737ce6903beb2'){throw 'C82_BUILD_ARTIFACT_UNVERIFIED'}
+              break
+            }
             if((Get-Date)-ge$deadline){throw 'C82_BUILD_NOT_COMPLETED'}
             Start-Sleep -Seconds 10
           }while($true)
