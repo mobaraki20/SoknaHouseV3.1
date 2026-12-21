@@ -2751,8 +2751,8 @@ jobs:
           $key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}_is1'
           if((Test-Path $key) -or (Get-Service SoknaApache,SoknaMariaDB -ErrorAction SilentlyContinue)){throw 'EXISTING_INSTALL_REFUSED'}
           $setup=(Get-ChildItem legacy -Recurse -File -Filter $env:EXE|Select-Object -First 1).FullName
-          function H($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
-          if((H $setup)-cne$env:PIN){throw 'EXACT_LEGACY_OUTER_PIN'}
+          function HashLegacyFile($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+          if((HashLegacyFile $setup)-cne$env:PIN){throw 'EXACT_LEGACY_OUTER_PIN'}
           $target=Join-Path $env:RUNNER_TEMP 'f09-original-legacy-shell'
           $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$target+'"'),'/TASKS=""') -Wait -PassThru
           if($p.ExitCode-ne0){throw 'LEGACY_SHELL_INSTALL_FAILED'}
@@ -2760,9 +2760,9 @@ jobs:
           $lock=Join-Path $target 'release-lock.json'
           $v=(Get-Item $helper).VersionInfo
           $r=Get-ItemProperty $key
-          if($r.InstallLocation.TrimEnd('\')-ine$target -or (H $lock)-cne'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b'){throw 'LEGACY_ORIGINAL_IDENTITY_MISMATCH'}
+          if($r.InstallLocation.TrimEnd('\')-ine$target -or (HashLegacyFile $lock)-cne'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b'){throw 'LEGACY_ORIGINAL_IDENTITY_MISMATCH'}
           $proof=Join-Path $env:RUNNER_TEMP 'f09-legacy-identity';New-Item $proof -ItemType Directory|Out-Null
-          [ordered]@{status='PASS_EXACT_HISTORICAL_SHELL_IDENTITY_READBACK';source_commit=$env:GITHUB_SHA;origin=$env:ORIGIN;outer_sha256=H $setup;helper_sha256=H $helper;lock_sha256=H $lock;file_version=$v.FileVersion;product_version=$v.ProductVersion;file_version_fixed=("$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)");registry_version=$r.DisplayVersion;service_mutation=$false;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/identity.json" -Encoding utf8
+          [ordered]@{status='PASS_EXACT_HISTORICAL_SHELL_IDENTITY_READBACK';source_commit=$env:GITHUB_SHA;origin=$env:ORIGIN;outer_sha256=HashLegacyFile $setup;helper_sha256=HashLegacyFile $helper;lock_sha256=HashLegacyFile $lock;file_version=$v.FileVersion;product_version=$v.ProductVersion;file_version_fixed=("$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)");registry_version=$r.DisplayVersion;service_mutation=$false;production_authorized=$false}|ConvertTo-Json|Set-Content "$proof/identity.json" -Encoding utf8
           Get-Content "$proof/identity.json"
       - uses: actions/upload-artifact@v4
         if: success()
