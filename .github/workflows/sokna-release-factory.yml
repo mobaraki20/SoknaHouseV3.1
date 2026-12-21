@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -243,3 +243,62 @@ jobs:
           persist-credentials: false
       - name: Run isolated BCL-only discovery method tests
         run: python3 release-ops/tests/test_local_health_discovery.py
+
+  local-c81-native-source:
+    name: Registered Local C81 software-only browser and MariaDB QA (not private Clean)
+    needs: select
+    if: needs.select.outputs.route == 'local-c81-native-source'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+      SOKNA_QA_C81_SOURCE_ONLY: 'YES'
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, gd, curl, zip, sodium
+          coverage: none
+      - name: Export and admit exact registered software-only source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,pathlib
+          q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
+          assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
+          assert q['route']=='local-c81-native-source' and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
+          assert q['source_tree']=='e6ca69b5cfd80a0dcbf83d57638bd37806373c94'
+          PY
+          mkdir -p "$RUNNER_TEMP/c79-local-receipt"
+          python release-ops/export_source.py --repo . --component local --out "$RUNNER_TEMP/c81-source"
+          SOURCE="$RUNNER_TEMP/c81-source/SOKNA-LOCAL-SCM-OPS-C81-SOFTWARE-ONLY.zip"
+          python release-ops/source_gate.py --source "$SOURCE" --checkpoint SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221 --component local --report "$RUNNER_TEMP/c79-local-receipt/source-admission.json"
+          python release-ops/db_gate.py --source "$SOURCE" --checkpoint SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221 --component local --report "$RUNNER_TEMP/c79-local-receipt/db-static.json"
+      - name: Native order draft identity, ACK recovery, and real cash settlement
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright
+          python release-ops/tests/local-c81-native/local-native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT
+          path: ${{ runner.temp }}/c79-local-receipt/
+          if-no-files-found: warn
+          retention-days: 90

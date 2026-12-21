@@ -1,5 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-health-source-selfcheck"
+  "route": "local-c81-native-source",
+  "checkpoint": "SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221",
+  "source_tree": "e6ca69b5cfd80a0dcbf83d57638bd37806373c94"
 }

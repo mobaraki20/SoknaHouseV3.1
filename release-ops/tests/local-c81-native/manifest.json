@@ -1,0 +1,70 @@
+{
+  "checkpoint": "SCM-OPS-LOCAL-C81-draft-identity-20261221",
+  "scope": "source delta QA only NOT INSTALL",
+  "base_C80_archive_sha256": "647d94a4095877247b8d2f8e9eebe324bb740408e06847f3f12d13cc71928f6d",
+  "base_clean_sha256": "817a5e065663c5b3ea514d1bc4629efebdc6dcbcc67f388597b9c1523034b24b",
+  "candidate_files": 640,
+  "migrations_preserved": 100,
+  "changes": {
+    "public/assets/staff-app/order-draft-workspace.js": {
+      "before": "f318cd106c982a3d85d8865573a5df13eb5d476c109009cb419821e5f096cd17",
+      "after": "06eccd4086ab2bd6c9795c30ef47128ea9af279a2bb93ee20ae658d6959bb471"
+    },
+    "src/Domain/Orders/TableDraftService.php": {
+      "before": "e9a5e52129bfedf67bc7c6e271c0037d1ca40df6a21e029551d2cbaa1d4c6081",
+      "after": "934f2807468cae259933430e815bde7e2e3ad60b69c4caf2a42953fb0eebb2bd"
+    }
+  },
+  "cumulative_changes": {
+    "public/assets/staff-app/hall-workspace.js": {
+      "before": "a78a3c5c073335157ea1dd9856e5c8fb928aa2e00af0af65b3d7b267631cb472",
+      "after": "567f26ccf285d9c9c7e00f93bd7d06c5117c1e4e75c025052b42d19f9b30d0aa"
+    },
+    "public/assets/staff-app/local-runtime-adapter.js": {
+      "before": "b5ba72a37b7500a3b21aa84c10e3d12cfa97535f08b8fae837cfc864ae634b56",
+      "after": "63cf02bf109d0b3b60424cc78770de69980f9239228f579aeecb9b3e2740931b"
+    },
+    "public/assets/staff-app/order-draft-workspace.js": {
+      "before": "96489b0d933c5142d2df0bc9ebd33d6cffa7a1694e5ae98d9caad6cfdcb37bd4",
+      "after": "06eccd4086ab2bd6c9795c30ef47128ea9af279a2bb93ee20ae658d6959bb471"
+    },
+    "public/assets/staff-workspace.js": {
+      "before": "51e9d219e20a659e2c40f4b933846b455ca1c05afeae6c62700fb1868aa51c23",
+      "after": "f0eb43191382b3c3c865b840ef4b47710b1087947f4d2d4ec961381923f6da66"
+    },
+    "public/staff/api.php": {
+      "before": "0afb8da17ab3da11cd4aefc612c0fcbbf94e538801cbb221a7a183ae7d30bef8",
+      "after": "ca701cd6db3e2b7717b0e48d540a493afef445d1ffb410bea6c849fcd3b4b038"
+    },
+    "public/staff/index.php": {
+      "before": "08ddcb2804afaaf413eb9a5bb4ff64dbac6ece214f4bd4ecd8a4b6aea870a529",
+      "after": "7012f6f261c6f8dd88e712ce28cc00bd73a11ff869435bfcffe573558cba6a15"
+    },
+    "src/Core/Bootstrap.php": {
+      "before": "a2933963179a00186ca9ff66adeb0ff7c296cd9f38153e3569af4fd3f6c94f2b",
+      "after": "47a405087334bf15cf97e55f23a61769ff1d2ec5552e59c581f781cd684f7b4d"
+    },
+    "src/Domain/Orders/TableDraftService.php": {
+      "before": "fd957399a4ab6d4ad5a5dca7b140998f1ad867aa91d510565b751db4414e6f43",
+      "after": "934f2807468cae259933430e815bde7e2e3ad60b69c4caf2a42953fb0eebb2bd"
+    },
+    "src/Domain/PublicEdge/PublicEdgeRelayService.php": {
+      "before": "b24d4b508694d545a16371d8aeb744c2e015aa2b8744448ebc31ab84e1d6e5cb",
+      "after": "d8358d04391ee1988c22241af5310ed86ae6a2cfdc7c96b262ff8981e8be6a87"
+    },
+    "src/Domain/System/SupportBundleWriter.php": {
+      "before": "c5d400cabb06abcea04f2a7bc2d0d465151b2f37d139b8427b32f52b3f9322f2",
+      "after": "39b2a869f2e276a090c4a80106cc5f87ba4ba5dfee95ab92a34f3ca4bbf7c41b"
+    }
+  },
+  "patch_replay": "PASS_640_ALL",
+  "C80_unchanged": 638,
+  "baseline_PHP_failed_expected": 3,
+  "PHP_component_pass": 8,
+  "Chromium_mocked_pass": 3,
+  "actual_native": "NOT_RUN",
+  "source_approved": false,
+  "production_authorized": false,
+  "installer_created": false,
+  "target_repo": "mobaraki20/SoknaHouseV3.1"
+}
