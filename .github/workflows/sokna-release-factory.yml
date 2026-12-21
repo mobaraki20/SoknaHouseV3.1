@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[c68-pairing-order]') && !contains(github.event.head_commit.message, '[c69-hn5-reconnect-db]') && !contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]') && !contains(github.event.head_commit.message, '[c79-state-admission]') && !contains(github.event.head_commit.message, '[c80-native-pairing-resume]') && !contains(github.event.head_commit.message, '[publish-print-6213-exact]') && !contains(github.event.head_commit.message, '[c81-compose]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[c68-pairing-order]') && !contains(github.event.head_commit.message, '[c69-hn5-reconnect-db]') && !contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]') && !contains(github.event.head_commit.message, '[c79-state-admission]') && !contains(github.event.head_commit.message, '[c80-native-pairing-resume]') && !contains(github.event.head_commit.message, '[publish-print-6213-exact]') && !contains(github.event.head_commit.message, '[c81-compose]') && !contains(github.event.head_commit.message, '[c82-target-only]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -3121,7 +3121,7 @@ jobs:
   c70-hn5-pairing-admission:
     needs: c70-pairing-source
     name: C70 native HN5 recovery pairing admission
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]')
+    if: always() && github.event_name == 'push' && ((contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.result == 'success') || contains(github.event.head_commit.message, '[c82-target-only]'))
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -3130,7 +3130,9 @@ jobs:
       SOKNA_C65_HN5: 'YES'
       SOKNA_C59_CROSS_MACHINE: target
       SOKNA_C82_ACTIVATION: ${{ contains(github.event.head_commit.message, '[c82-activation]') && 'YES' || 'NO' }}
-      SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ needs.c70-pairing-source.outputs.receipt_sha }}
+      SOKNA_C82_TARGET_ONLY: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && 'YES' || 'NO' }}
+      SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && '50745759567' || github.run_id }}
+      SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -3168,13 +3170,29 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
+          run-id: ${{ env.SOKNA_C59_CROSS_SOURCE_RUN_ID }}
           name: SCM-OPS-C70-SYNTHETIC-TRANSFER-NOT-OPERATOR-DATA
           path: cross-transfer
+      # Reuse the exact already-started product build; never regenerate the source backup.
+      - name: Require existing C81 correction build to succeed
+        if: env.SOKNA_C82_TARGET_ONLY == 'YES'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $deadline=(Get-Date).AddMinutes(15)
+          do {
+            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/50746663396' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0 -or $r.head_sha-ne'ae8a185b09b44be498a692e8343f91909c35c900'){throw 'C82_BUILD_IDENTITY_UNVERIFIED'}
+            if($r.status-eq'completed'){if($r.conclusion-ne'success'){throw 'C82_BUILD_FAILED'};break}
+            if((Get-Date)-ge$deadline){throw 'C82_BUILD_NOT_COMPLETED'}
+            Start-Sleep -Seconds 10
+          }while($true)
       - uses: actions/download-artifact@v4
         if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
           github-token: ${{ github.token }}
-          run-id: 50697557235
+          run-id: ${{ env.SOKNA_C82_TARGET_ONLY == 'YES' && '50746663396' || '50697557235' }}
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1133
       - name: Install existing Windows UI automation dependency
@@ -3188,6 +3206,7 @@ jobs:
           name: SOKNA-PREREQUISITES-1.0.29-C76-OFFLINE-KIT-QA-NOT-INSTALL
           path: exact1029-inputs
       - name: Build existing Setup UI with schema3 recovery integration
+        if: env.SOKNA_C82_ACTIVATION != 'YES'
         shell: pwsh
         run: dotnet build packaging/windows/setup-ui/Sokna.SetupUi.csproj -c Release -p:SelfContained=false -p:PublishSingleFile=false -o "$env:RUNNER_TEMP/c58-ui"
       - name: Prepare disposable owned infrastructure and exercise actual recovery GUI

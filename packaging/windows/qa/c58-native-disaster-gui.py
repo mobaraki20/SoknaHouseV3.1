@@ -30,9 +30,16 @@ def c82_install():
  shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.33.exe'))
  assert len(shells)==1
  shell=shells[0]
- assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
  comp=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
- assert comp['source']=='6b9e02d7b0874e66e3c3885713aaf06e00f2d056' and comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
+ if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES':
+  assert comp['source']=='ae8a185b09b44be498a692e8343f91909c35c900'
+  idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
+  assert idx['package_version']=='1.1.33' and idx['distributable_sha256']==sha(shell)
+  assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
+ else:
+  assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
+  assert comp['source']=='6b9e02d7b0874e66e3c3885713aaf06e00f2d056'
+ assert comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
  data=Path(os.environ['ProgramData'])/'SOKNA'
  logs=data/'Installer'/'logs'
  before=set(logs.glob('*/install-result.json'))
@@ -189,7 +196,8 @@ def query(sql,db):
 def gui(phase,manifest=''):
  d=out/phase;d.mkdir()
  env=dict(os.environ,SOKNA_C58_NATIVE='YES',SOKNA_C58_PHASE=phase,SOKNA_C58_QA_MANIFEST=manifest,SOKNA_C58_QA_BACKUP_PASSWORD=passphrase)
- exe=tmp/'c58-ui/SoknaSetupUi.exe';p=subprocess.run([str(exe),'--c58-disaster-gui-native',str(d)],env=env,timeout=1100)
+ exe=installed_ui if os.environ.get('SOKNA_C82_ACTIVATION')=='YES' and cross=='target' else tmp/'c58-ui/SoknaSetupUi.exe'
+ p=subprocess.run([str(exe),'--c58-disaster-gui-native',str(d)],env=env,timeout=1100)
  if p.returncode:raise RuntimeError('C58_NATIVE_GUI_EXIT_'+str(p.returncode))
  j=json.loads((d/'gui-receipt.json').read_text(encoding='utf-8-sig'));assert j['status']=='PASS' and all(j['checks'].values()) and not j['operational_ready']
  return d
@@ -260,7 +268,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  checks={'source_receipt_status':proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY','distinct_machine_guid_sha256':proof['source_machine_sha256']!=machine_pin,'exact_source_web_sha256':proof['source_web_sha256']==source_web_sha,'exact_target_web_sha256':sha(candidate[0])==target_web_sha,'source_preserved':proof['source_unchanged'] is True}
  if hn5:
   expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
-  if os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES' and source_run==os.environ['GITHUB_RUN_ID']:
+  if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES':
+   assert source_run=='50745759567'
+   expected_receipt='333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
+   assert os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']==expected_receipt
+  elif os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES' and source_run==os.environ['GITHUB_RUN_ID']:
    expected_receipt=os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']
    assert len(expected_receipt)==64 and all(c in '0123456789abcdef' for c in expected_receipt)
   checks['exact_source_receipt_sha256']=sha(transfer/'source-receipt.json')==expected_receipt
