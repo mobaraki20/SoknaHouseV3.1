@@ -2388,7 +2388,7 @@ jobs:
 
   prerequisites-c77-offline:
     name: C77 exact 1.0.29 truly disconnected native clean install (${{ matrix.case }})
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c77-offline]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-1029-owner-release]')
     runs-on: windows-2022
     timeout-minutes: 35
     strategy:
@@ -2423,13 +2423,15 @@ jobs:
           if-no-files-found: warn
 
   prerequisites-1029-publish:
-    name: Publish exact 1.0.29 after complete native acceptance
+    name: Publish exact 1.0.29 after native acceptance or explicit owner deferral of absent-runtime only
     needs: prerequisites-c77-offline
     if: >-
+      always() && !cancelled() &&
       github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' &&
       contains(github.event.head_commit.message, '[prereq-c77-offline]') &&
       contains(github.event.head_commit.message, '[prereq-1029-publish]') &&
-      needs.prerequisites-c77-offline.result == 'success'
+      ((needs.prerequisites-c77-offline.result == 'success' && !contains(github.event.head_commit.message, '[prereq-1029-owner-release]')) ||
+      (needs.prerequisites-c77-offline.result == 'skipped' && contains(github.event.head_commit.message, '[prereq-1029-owner-release]')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -2461,14 +2463,19 @@ jobs:
           name: SCM-OPS-C77-EXACT-1029-OFFLINE-network-only-RECEIPTS
           path: release-input/network
       - uses: actions/download-artifact@v4
+        if: ${{ !contains(github.event.head_commit.message, '[prereq-1029-owner-release]') }}
         with:
           name: SCM-OPS-C77-EXACT-1029-OFFLINE-absent-runtime-RECEIPTS
           path: release-input/absent
       - name: Verify all exact inputs and acceptance receipts
         shell: bash
+        env:
+          OWNER_DEFER: ${{ contains(github.event.head_commit.message, '[prereq-1029-owner-release]') }}
         run: |
           set -euo pipefail
-          python3 packaging/prerequisites/qa/verify-1029-release.py release-input "$GITHUB_SHA" packaging/prerequisites/README_FA.md release-output
+          args=()
+          if [[ "$OWNER_DEFER" == 'true' ]]; then args+=(--owner-defer-absent-runtime); fi
+          python3 packaging/prerequisites/qa/verify-1029-release.py release-input "$GITHUB_SHA" packaging/prerequisites/README_FA.md release-output "${args[@]}"
           cd release-output
           sha256sum -c SHA256SUMS.txt
       - name: Publish immutable installer and offline kit

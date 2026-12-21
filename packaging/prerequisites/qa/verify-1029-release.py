@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release assembly only after real, exact C76 and C77 receipts; no product rebuild."""
+"""Exact-byte release assembly; explicit owner authorization can defer only the absent-runtime test."""
 import hashlib
 import json
 from pathlib import Path
@@ -51,7 +51,7 @@ def clean(r, case, source):
     else:
         need(r['vc_missing_at_start'] is False and r['vc_compatible_preserved'] is True and r['vc_vendor_process_executed'] is False and before==after, 'network-only scope')
 
-def verify(kit, upgrade, network, absent, current_source, guide, out):
+def verify(kit, upgrade, network, absent, current_source, guide, out, owner_deferred=False):
     need(sha(kit/'kit-manifest.json')==MANIFEST_HASH and sha(upgrade)==UPGRADE_HASH and sha(network)==NETWORK_HASH,'immutable prior evidence')
     guide_bytes=guide.read_bytes()
     need(hashlib.sha1(b'blob '+str(len(guide_bytes)).encode()+b'\0'+guide_bytes).hexdigest()==GUIDE_BLOB,'approved guide blob')
@@ -73,18 +73,47 @@ def verify(kit, upgrade, network, absent, current_source, guide, out):
     u=read(upgrade)
     need(u['status']=='PASS_C76_REAL_SCM_MISSING_METADATA_AND_UI_UPGRADE_FROM_1026' and u['source_commit']==SOURCE and u['origin_shell']=='1.0.26' and u['target_shell']=='1.0.29' and u['helper_sha256']==HELPER and u['exact_installed_1029_helper'] is True and u['release_lock_changed'] is False and u['qa_lock_overlay_only'] is False and u['production_authorized'] is False and exact_flags(u,UPGRADE_CHECKS),'C76 acceptance')
     clean(read(network),'network-only',NETWORK_SOURCE)
-    clean(read(absent),'absent-runtime',current_source)
+    if owner_deferred:
+        need(absent is None, 'owner-deferred mode cannot accept a purported absent-runtime receipt')
+    else:
+        need(absent is not None, 'actual absent runtime receipt required')
+        clean(read(absent),'absent-runtime',current_source)
     out.mkdir(parents=True,exist_ok=False)
     # Preserve the original QA manifest and receipts separately, never rewrite their statuses.
-    evidence={'ORIGINAL-QA-KIT-MANIFEST.json':kit/'kit-manifest.json','ORIGINAL-QA-README_FA.md':kit/'README_FA.md','C76-UPGRADE.json':upgrade,'C77-NETWORK.json':network,'C77-ABSENT-RUNTIME.json':absent}
+    evidence={'ORIGINAL-QA-KIT-MANIFEST.json':kit/'kit-manifest.json','ORIGINAL-QA-README_FA.md':kit/'README_FA.md','C76-UPGRADE.json':upgrade,'C77-NETWORK.json':network}
+    scope={'version':'1.0.29','installer_sha256':EXE_HASH,'source_commit':SOURCE,'release_factory_commit':current_source,'release_status':'FINAL_INDEPENDENT_RELEASE','native_upgrade':'PASS_C76_1026_TO_1029','native_offline_compatible_runtime':'PASS_C77_NETWORK_ONLY','native_absent_runtime':'NOT_RUN_FIXTURE_BLOCKED_OWNER_ACCEPTED' if owner_deferred else 'PASS','owner_release_exception':owner_deferred,'owner_decision_date':'2026-12-21' if owner_deferred else None,'last_absent_fixture_run':50594388213 if owner_deferred else None,'last_absent_fixture_error':'VC_RUNTIME_NOT_GENUINELY_ABSENT' if owner_deferred else None,'owner_machine_acceptance':'NOT_RUN','historical_apache_2_4_71_upgrade':'NOT_RUN','live_install_performed':False,'original_qa_receipts_modified':False}
+    if absent is not None:
+        evidence['C77-ABSENT-RUNTIME.json']=absent
     with zipfile.ZipFile(out/'RELEASE-EVIDENCE.zip','w',zipfile.ZIP_DEFLATED) as z:
         for n,p in evidence.items(): z.write(p,n)
+        z.writestr('RELEASE-SCOPE.json',json.dumps(scope,indent=2)+'\n')
     (out/EXE).write_bytes((kit/EXE).read_bytes())
+    vc_note = ('نصب خودکار Visual C++ Runtime روی ویندوز واقعاً فاقد آن در محیط GitHub قابل اثبات نبود؛ آخرین اجرا پیش از شروع نصب در پیش‌شرط محیط متوقف شد. مالک در ۲۱ دسامبر ۲۰۲۶ صریحاً انتشار نهایی با این محدودیت و آزمون میدانی بعدی را مجاز کرد. این سناریو موفق اعلام نمی‌شود.' if owner_deferred else 'نصب خودکار Visual C++ Runtime روی ویندوز واقعاً فاقد آن نیز طبق رسید واقعی همراه پذیرفته شده است.')
+    notes = (
+        '# SOKNA Prerequisites 1.0.29 — انتشار مستقل نهایی\n\n'
+        '## دو مسیر نصب با یک نصاب یکسان\n'
+        '- آنلاین: فایل SOKNA-Prerequisites-Setup-1.0.29.exe را اجرا کنید. دریافت وابستگی‌ها، بررسی هش و امضای لازم از داخل رابط اصلی انجام می‌شود. در صورت عدم دسترسی به منابع دانلود، از بسته آفلاین استفاده کنید.\n'
+        '- آفلاین: SOKNA-Prerequisites-1.0.29-OFFLINE.zip را کامل در یک پوشه استخراج کنید؛ EXE را اجرا و همان پوشه را در گزینه «انتخاب پوشه آفلاین» معرفی کنید. هر چهار وابستگی کنار نصاب هستند؛ نصب دستی جداگانه لازم نیست.\n\n'
+        '## اصلاحات و دامنه پذیرش\n'
+        'نسخه 1.0.29، PHP 8.5.13، Apache 2.4.72، MariaDB 11.4.14 LTS و VC Runtime x64 14.51.36247.0. ارتقای واقعی مستقیم 1.0.26 به 1.0.29 با مسیر سفارشی، اطلاعات Uninstall حذف‌شده، مالکیت واقعی SCM و حفظ داده، تنظیمات، حساب و مجوز DB، مسیر Web و LAN در آزمایشگاه موفق بوده است. مسیر پیش‌فرض موازی ایجاد نشده است. نصب جدید با شبکه قطع‌شده و Runtime سازگار موجود نیز موفق بوده و Runtime جدیدتر حفظ شده است.\n\n'
+        + vc_note + '\n\n'
+        'پذیرش میدانی روی سیستم مالک، علت دقیق خطای تشخیص نسخه روی آن دستگاه و ارتقای تاریخی Apache 2.4.71 هنوز احراز نشده‌اند. شواهد مراحل قدیمی تعمیر، بازیابی، rollback و resume محفوظ‌اند؛ همه سناریوها با بایت نهایی 1.0.29 تکرار نشده‌اند. انتشار به معنای اجرای نصب روی سیستم واقعی نیست.\n\n'
+        '## پیش از ارتقا\n'
+        'نسخه پشتیبان معتبر و مستقل از اطلاعات و تنظیمات را حفظ کنید. در پیش‌نمایش، ریشه نصب واقعی، نسخه‌های موجود و مقصد و عملیات پیشنهادی را کنترل کنید. اگر ریشه یا هویت نامشخص است یا ابزار نصب جدید را برای سیستم دارای داده پیشنهاد می‌کند، تأیید نکنید؛ گزارش پشتیبانی را از خود ابزار تهیه کنید. نصب قبلی، سرویس، رجیستری یا دیتابیس را دستی پاک یا تغییر ندهید. کنترل عدم downgrade و تشخیص تعارض حفظ شده است.\n\n'
+        'اصل بایت‌های نصاب و چهار وابستگی تغییر نکرده است. رسیدهای قبلی و دامنه دقیق در RELEASE-EVIDENCE.zip و هش فایل‌ها در SHA256SUMS.txt قرار دارند. README_FA.md راهنمای فنی چهار وابستگی است؛ وضعیت انتشار و پذیرش میدانی را همین یادداشت مشخص می‌کند.\n'
+    )
+    (out/'RELEASE-NOTES-FA.md').write_text(notes,encoding='utf-8')
     with zipfile.ZipFile(out/'SOKNA-Prerequisites-1.0.29-OFFLINE.zip','w',zipfile.ZIP_DEFLATED) as z:
         for n in sorted(expected-{'README_FA.md'}): z.write(kit/n,n)
         z.writestr('README_FA.md',guide_bytes)
-    (out/'RELEASE-NOTES-FA.md').write_text('# SOKNA Prerequisites 1.0.29\nبسته مستقل آفلاین با چهار وابستگی قفل‌شده و نصاب اصلی بدون تغییر. ارتقای واقعی 1.0.26 و نصب آفلاین آزمایشگاهی با و بدون VC Runtime طبق رسیدهای همراه پذیرفته شده‌اند. نصب روی سامانه واقعی مالک انجام نشده است. اصل رسیدهای QA بدون تغییر حفظ شده‌اند. راهنمای چهار وابستگی در بسته به‌روزرسانی شده است: ZIP را کامل استخراج کنید، نصاب را اجرا و پوشه آفلاین را انتخاب کنید. ارتقای Apache تاریخی 2.4.71 و نصب میدانی آزموده نشده‌اند؛ دامنه پذیرش دقیق در رسیدهای همراه مشخص است.\n',encoding='utf-8')
+        z.writestr('RELEASE-NOTES-FA.md',notes.encode('utf-8'))
     (out/'SHA256SUMS.txt').write_text(''.join(f'{sha(p)}  {p.name}\n' for p in sorted(out.iterdir())),encoding='utf-8')
 
 if __name__=='__main__':
-    root=Path(sys.argv[1]); verify(root/'kit',one(root/'upgrade','c29-native-transaction-receipt.json'),one(root/'network','c72-vc-native-receipt.json'),one(root/'absent','c72-vc-native-receipt.json'),sys.argv[2],Path(sys.argv[3]),Path(sys.argv[4]))
+    need(len(sys.argv) in (5,6), 'usage: verify-1029-release.py INPUT SOURCE GUIDE OUTPUT [--owner-defer-absent-runtime]')
+    deferred=len(sys.argv)==6
+    need(not deferred or sys.argv[5]=='--owner-defer-absent-runtime', 'unknown release authorization')
+    root=Path(sys.argv[1])
+    need(not deferred or not (root/'absent').exists(), 'unexpected absent-runtime input in deferred mode')
+    absent=None if deferred else one(root/'absent','c72-vc-native-receipt.json')
+    verify(root/'kit',one(root/'upgrade','c29-native-transaction-receipt.json'),one(root/'network','c72-vc-native-receipt.json'),absent,sys.argv[2],Path(sys.argv[3]),Path(sys.argv[4]),deferred)
