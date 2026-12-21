@@ -1272,6 +1272,7 @@ final class RoutinePublicUpdateService
         if(!hash_equals('14a5035cefc222c1f33e3508a9d4b15cceef62b06bb40e83f0b49456c44a4b89',hash('sha256',$reference))||!hash_equals('82d438b07ca26f4a70afc9537464035bb8754e30b716b361d4d6ec21b4c8e335',hash('sha256',$baselineHtaccess)))$reject();
         $ref=json_decode($reference,true,64,JSON_THROW_ON_ERROR);$origin=array_column($ref['files'],'sha256','path');$protected=array_column($ref['protected_files'],'sha256','path');
         $dir=$this->root().'/recovery-points/'.$recovery['id'];$old=$this->firstHopExactBytes($dir.'/payload/.htaccess',4096);
+        if(!class_exists(PublicHostHandler::class,false))require_once __DIR__.'/PublicHostHandler.php';
         $host=PublicHostHandler::classify($baselineHtaccess,hash('sha256',$baselineHtaccess),$old);$origin['.htaccess']=$host['actual_sha256'];
         if($this->treeDigest($origin)!==$binding['origin']['raw_tree_sha256'])$reject();
         $target=$origin;foreach($manifest['deletes'] as $rel)unset($target[$rel]);foreach($manifest['files'] as $e)$target[$e['path']]=$e['sha256'];
