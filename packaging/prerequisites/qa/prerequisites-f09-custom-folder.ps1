@@ -59,60 +59,93 @@ try{
  Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
  Add-Type -AssemblyName System.Windows.Forms
  $AE=[System.Windows.Automation.AutomationElement];$TS=[System.Windows.Automation.TreeScope]
- # Interact only with windows belonging to the exact installer process or its descendants.
+ # Interact only with native windows of the exact setup process or its descendants.
+ Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class F09NativeWindows {
+ private delegate bool EnumProc(IntPtr h,IntPtr p);
+ [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb,IntPtr p);
+ [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr h,EnumProc cb,IntPtr p);
+ [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(IntPtr h,uint msg,IntPtr wp,StringBuilder lp,uint flags,uint timeout,out IntPtr result);
+ [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h,uint msg,IntPtr wp,IntPtr lp);
+ public class Row { public IntPtr Handle;public uint Pid;public string Class;public string Text;public bool Visible;public bool Enabled; }
+ private static Row Read(IntPtr h){uint pid;GetWindowThreadProcessId(h,out pid);var cls=new StringBuilder(256);var title=new StringBuilder(2048);GetClassName(h,cls,cls.Capacity);GetWindowText(h,title,title.Capacity);if(title.Length==0){IntPtr ignored;SendMessageTimeout(h,0x000D,(IntPtr)title.Capacity,title,2,1000,out ignored);}return new Row{Handle=h,Pid=pid,Class=cls.ToString(),Text=title.ToString(),Visible=IsWindowVisible(h),Enabled=IsWindowEnabled(h)};}
+ public static Row[] Top(){var r=new List<Row>();EnumWindows(delegate(IntPtr h,IntPtr p){if(IsWindowVisible(h))r.Add(Read(h));return true;},IntPtr.Zero);return r.ToArray();}
+ public static Row[] Children(IntPtr h){var r=new List<Row>();EnumChildWindows(h,delegate(IntPtr c,IntPtr p){if(IsWindowVisible(c))r.Add(Read(c));return true;},IntPtr.Zero);return r.ToArray();}
+ public static bool SetText(IntPtr h,string text){IntPtr result;return IsWindowVisible(h)&&IsWindowEnabled(h)&&SendMessageTimeout(h,0x000C,IntPtr.Zero,new StringBuilder(text),2,2000,out result)!=IntPtr.Zero;}
+ public static bool Click(IntPtr h){return IsWindowVisible(h)&&IsWindowEnabled(h)&&PostMessage(h,0x00F5,IntPtr.Zero,IntPtr.Zero);}
+}
+'@
  $uiLog=Join-Path $proof 'interactive-recovery.log'
  $proc=Start-Process $setup -ArgumentList @('/SP-','/NORESTART','/NOICONS',('/LOG="'+$uiLog+'"')) -PassThru
- function OwnedWindows {
+ function OwnedNativeWindows {
    $ids=@($proc.Id); $all=@(Get-CimInstance Win32_Process)
+   # Inno's extracted setup.tmp command line contains the exact original path.
+   $ids+=@($all|Where-Object {$_.CommandLine -and $_.CommandLine.IndexOf($setup,[StringComparison]::OrdinalIgnoreCase)-ge0 -and $_.Name -match '\.(exe|tmp)$' -and $_.Name -notmatch 'powershell|pwsh'}|ForEach-Object {[int]$_.ProcessId})
    for($n=0;$n-lt4;$n++){$ids=@($ids+@($all|Where-Object {$_.ParentProcessId -in $ids}|ForEach-Object {[int]$_.ProcessId})|Sort-Object -Unique)}
-   @($AE::RootElement.FindAll($TS::Children,[System.Windows.Automation.Condition]::TrueCondition)|Where-Object {$_.Current.ProcessId -in $ids})
+   @([F09NativeWindows]::Top()|Where-Object {$_.Pid -in $ids})
+ }
+ function DumpWindows {
+   $rows=@(foreach($w in [F09NativeWindows]::Top()){[ordered]@{pid=$w.Pid;class=$w.Class;title=$w.Text;children=@([F09NativeWindows]::Children($w.Handle)|ForEach-Object {[ordered]@{pid=$_.Pid;class=$_.Class;text=$_.Text;enabled=$_.Enabled}})}})
+   $rows|ConvertTo-Json -Depth 8|Set-Content "$proof/native-window-inventory.json" -Encoding utf8
  }
  function WaitElement([scriptblock]$probe,[int]$sec,[string]$why){
    $end=(Get-Date).AddSeconds($sec)
    do { try {$v=&$probe;if($v){return $v}}catch [System.Windows.Automation.ElementNotAvailableException]{};Start-Sleep -Milliseconds 500 }while((Get-Date)-lt$end)
-   throw $why
+   DumpWindows;throw $why
  }
  function Controls($win,$type){$condition=New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty,$type);@($win.FindAll($TS::Descendants,$condition))}
- function Buttons($win){@(Controls $win ([System.Windows.Automation.ControlType]::Button)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen})}
- function InvokeButton($btn){$btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
- function ClickNamed($pattern,$seconds=60){$b=WaitElement {foreach($w in OwnedWindows){foreach($b in Buttons $w){if($b.Current.Name.Replace('&','') -match $pattern){return $b}}}} $seconds ('BUTTON_MISSING_'+$pattern);InvokeButton $b}
+ function ButtonsNative($win){@([F09NativeWindows]::Children($win.Handle)|Where-Object {$_.Class -match 'Button' -and $_.Enabled})}
+ function ClickNative($b){Need ([F09NativeWindows]::Click($b.Handle)) 'VISIBLE_NATIVE_BUTTON_CLICK_FAILED'}
  try {
-   $dlg=WaitElement {foreach($w in OwnedWindows){$ed=@(Controls $w ([System.Windows.Automation.ControlType]::Edit)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen});$tr=@(Controls $w ([System.Windows.Automation.ControlType]::Tree));if(($ed.Count -eq 1 -or $tr.Count -ge 1) -and @(Buttons $w|Where-Object {$_.Current.Name -eq 'OK'}).Count -eq 1){return $w}}} 60 'FOLDER_SELECTION_DIALOG_NOT_FOUND'
-   $ed=@(Controls $dlg ([System.Windows.Automation.ControlType]::Edit)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen})
+   $dlg=WaitElement {foreach($w in OwnedNativeWindows){$children=@([F09NativeWindows]::Children($w.Handle));if(@($children|Where-Object {$_.Class -match 'SysTreeView32|Edit'}).Count -ge 1 -and @($children|Where-Object {$_.Class -match 'Button' -and $_.Text.Replace('&','') -eq 'OK'}).Count -eq 1){return $w}}} 60 'FOLDER_SELECTION_DIALOG_NOT_FOUND'
+   DumpWindows
+   $children=@([F09NativeWindows]::Children($dlg.Handle));$ed=@($children|Where-Object {$_.Class -eq 'Edit' -and $_.Enabled})
    if($ed.Count-eq1){
-     $edit=$ed[0];$edit.SetFocus();$edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($custom)
-     Need ($edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq $custom) 'FOLDER_SELECTION_TEXT_NOT_SET'
+     Need ([F09NativeWindows]::SetText($ed[0].Handle,$custom)) 'FOLDER_SELECTION_TEXT_NOT_SET'
    }else{
+     $tree=@($children|Where-Object {$_.Class -eq 'SysTreeView32'})
+     Need ($tree.Count-eq1) 'FOLDER_NATIVE_TREE_NOT_UNIQUE'
+     $treeRoot=$AE::FromHandle($tree[0].Handle)
      function TreeItems($parent){@(Controls $parent ([System.Windows.Automation.ControlType]::TreeItem))}
      function ExpandTree($item){$pattern=$null;if($item.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern) -and $pattern.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Collapsed){$pattern.Expand()}}
      $drive=[IO.Path]::GetPathRoot($custom).TrimEnd('\')
      $driveRegex='\('+[regex]::Escape($drive)+'\)'
-     $node=WaitElement {foreach($item in TreeItems $dlg){if($item.Current.Name -match $driveRegex -or $item.Current.Name -eq $drive){return $item};if($item.Current.Name -match '^(Desktop|This PC|Computer|My Computer)$'){ExpandTree $item}}} 45 'FOLDER_DRIVE_NODE_MISSING'
+     $node=WaitElement {foreach($item in TreeItems $treeRoot){if($item.Current.Name -match $driveRegex -or $item.Current.Name -eq $drive){return $item};if($item.Current.Name -match '^(Desktop|This PC|Computer|My Computer)$'){ExpandTree $item}}} 45 'FOLDER_DRIVE_NODE_MISSING'
      foreach($part in $custom.Substring(3).Split('\')){
        ExpandTree $node
        $node=WaitElement {foreach($child in TreeItems $node){if($child.Current.Name -eq $part){return $child}}} 30 ('FOLDER_NODE_MISSING_'+$part)
      }
      $node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
    }
-   $ok=@(Buttons $dlg|Where-Object {$_.Current.Name -eq 'OK'})[0];InvokeButton $ok
+   $ok=WaitElement {foreach($b in ButtonsNative $dlg){if($b.Text.Replace('&','')-eq'OK'){return $b}}} 20 'FOLDER_OK_NOT_ENABLED';ClickNative $ok
    $checks.actual_folder_dialog_selected_custom_path=$true
    # Advance visible normal wizard controls; no silent path override.
    $installed=$false;$end=(Get-Date).AddSeconds(180)
    do{
-     $wins=@(OwnedWindows)
+     $wins=@(OwnedNativeWindows)
      foreach($w in $wins){
-       $bs=@(Buttons $w)
-       $finish=@($bs|Where-Object {$_.Current.Name.Replace('&','') -eq 'Finish'})
+       $bs=@(ButtonsNative $w)
+       $finish=@($bs|Where-Object {$_.Text.Replace('&','') -eq 'Finish'})
        if($finish.Count-eq1){
-         foreach($c in @(Controls $w ([System.Windows.Automation.ControlType]::CheckBox))){if($c.Current.IsEnabled -and !$c.Current.IsOffscreen){$tp=$null;if($c.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern,[ref]$tp) -and $tp.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On){$tp.Toggle()}}}
-         InvokeButton $finish[0];$installed=$true;break
+         $el=$AE::FromHandle($w.Handle)
+         foreach($c in @(Controls $el ([System.Windows.Automation.ControlType]::CheckBox))){if($c.Current.IsEnabled -and !$c.Current.IsOffscreen){$tp=$null;if($c.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern,[ref]$tp) -and $tp.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On){$tp.Toggle()}}}
+         ClickNative $finish[0];$installed=$true;break
        }
-       $go=@($bs|Where-Object {$_.Current.Name.Replace('&','') -match '^(Next\s*>|Install)$'})
-       if($go.Count-eq1){InvokeButton $go[0];Start-Sleep -Milliseconds 800;break}
+       $go=@($bs|Where-Object {$_.Text.Replace('&','') -match '^(Next\s*>|Install)$'})
+       if($go.Count-eq1){ClickNative $go[0];Start-Sleep -Milliseconds 800;break}
      }
      if($installed){break};Start-Sleep -Milliseconds 500
    }while((Get-Date)-lt$end)
-   Need $installed 'WIZARD_DID_NOT_COMPLETE'
+   if(!$installed){DumpWindows;throw 'WIZARD_DID_NOT_COMPLETE'}
    Need ($proc.WaitForExit(30000) -and $proc.ExitCode-eq0) 'INTERACTIVE_SETUP_EXIT'
  }finally{if(!$proc.HasExited){$null=$proc.CloseMainWindow()}}
  $reg=Get-ItemProperty $key
