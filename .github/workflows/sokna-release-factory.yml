@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -2623,3 +2623,39 @@ jobs:
           subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--latest=false'],check=True)
           print('PASS published and verified release '+verify(False)['html_url'])
           PY
+
+  prerequisites-field-f09-custom:
+    name: F09 exact 1.0.30 unknown custom folder through native UI
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-custom]')
+    runs-on: windows-2022
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50768287655
+          name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1030
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49182943300
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1026
+      - name: Verify native recovery of unknown folder with no parallel shell or service changes
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          & packaging/prerequisites/qa/prerequisites-f09-custom-folder.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-F09-EXACT-1030-CUSTOM-FOLDER-RECEIPTS
+          path: ${{ runner.temp }}/f09-custom-folder-proof/
+          if-no-files-found: warn

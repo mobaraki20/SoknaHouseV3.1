@@ -1,0 +1,123 @@
+﻿# Native shell admission only, using the exact previously qualified EXE.
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+$proof=Join-Path $env:RUNNER_TEMP 'f09-custom-folder-proof'
+New-Item $proof -ItemType Directory -Force|Out-Null
+$key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}_is1'
+$default=Join-Path $env:ProgramFiles 'SOKNA Prerequisites'
+$root=Join-Path $env:RUNNER_TEMP 'f09-service-and-data-root'
+$custom=Join-Path $env:RUNNER_TEMP 'f09 unknown shell location'
+function Need($ok,$code){if(!$ok){throw $code}}
+function Hash($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+Need (!(Test-Path $key) -and !(Test-Path $default) -and !(Test-Path $root) -and !(Test-Path $custom) -and !(Get-Service SoknaApache,SoknaMariaDB -ErrorAction SilentlyContinue)) 'RUNNER_NOT_CLEAN'
+$setup=(Resolve-Path 'exact1030/SOKNA-Prerequisites-Setup-1.0.30.exe').Path
+$old=(Get-ChildItem exact1026 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.26.exe'|Select-Object -First 1).FullName
+Need ((Hash $setup)-ceq'd0dd57a79a5e56c84e8b4aa6218f158e9a03e156686161fcf01edbb26fa7c2d6') 'EXACT_1030_PIN'
+Need ((Hash $old)-ceq'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3') 'EXACT_1026_PIN'
+$helper=Join-Path $custom 'SoknaPrerequisitesSetup.exe'
+$lock=Join-Path $custom 'release-lock.json'
+$checks=[ordered]@{}
+$p=Start-Process $old -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$custom+'"'),'/TASKS=""') -PassThru -Wait
+Need ($p.ExitCode-eq0 -and (Hash $helper)-ceq'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902' -and (Hash $lock)-ceq'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754') 'ORIGIN_IDENTITY'
+Need ((Get-ItemProperty $key).InstallLocation.TrimEnd('\')-ieq$custom) 'ORIGIN_LOCATION'
+# Real vendor executables and actual SCM registrations, deliberately stopped:
+# this is an admission-only test, not a second DB upgrade test.
+$apZip=(Resolve-Path 'exact1030/httpd-2.4.72-261209-Win64-VS18.zip').Path
+$msi=(Resolve-Path 'exact1030/mariadb-11.4.14-winx64.msi').Path
+Need ((Hash $apZip)-ceq'12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2' -and (Hash $msi)-ceq'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c') 'VENDOR_INPUT_PIN'
+$ap=Join-Path $root 'Infrastructure\Apache';$mdb=Join-Path $root 'Infrastructure\MariaDB';$data=Join-Path $root 'Data\MariaDB'
+New-Item (Split-Path $ap),$data -ItemType Directory -Force|Out-Null
+Expand-Archive $apZip "$root/apache-dist"
+Move-Item "$root/apache-dist/Apache24" $ap
+$p=Start-Process msiexec.exe -ArgumentList @('/i',('"'+$msi+'"'),('INSTALLDIR="'+$mdb+'"'),'ADDLOCAL=MYSQLSERVER,Client,SharedLibraries','REMOVE=DBInstance,DEVEL,HeidiSQL','/qn','/norestart',('/l*v "'+$proof+'\vendor-msi.log"')) -Wait -PassThru
+Need ($p.ExitCode-eq0) 'FIXTURE_VENDOR_INSTALL'
+$httpd=Join-Path $ap 'bin\httpd.exe';$conf=Join-Path $ap 'conf\httpd.conf';$ini=Join-Path $data 'my.ini'
+$maria=(Get-ChildItem "$mdb/bin" -File|Where-Object Name -in @('mysqld.exe','mariadbd.exe')|Select-Object -First 1).FullName
+Need ((Test-Path $httpd) -and (Test-Path $maria)) 'NATIVE_EXECUTABLES_MISSING'
+$aps=$ap.Replace('\','/')
+@("ServerRoot `"$aps`"",'Listen 127.0.0.1:18080','ServerName 127.0.0.1:18080','LoadModule authz_core_module modules/mod_authz_core.so',"DocumentRoot `"$aps/htdocs`"", "ErrorLog `"$aps/logs/error.log`"")|Set-Content $conf -Encoding ascii
+Set-Content $ini "[mysqld]`r`ndatadir=$($data.Replace('\','/'))`r`nport=3306" -Encoding ascii
+$sentinel=Join-Path $data 'qa-retained-data.txt';Set-Content $sentinel 'retained, not a database' -Encoding ascii
+New-Service -Name SoknaApache -BinaryPathName ('"'+$httpd+'" -k runservice -n SoknaApache -f "'+$conf+'"') -StartupType Manual|Out-Null
+New-Service -Name SoknaMariaDB -BinaryPathName ('"'+$maria+'" --defaults-file="'+$ini+'" SoknaMariaDB') -StartupType Manual|Out-Null
+$before=@{};foreach($f in @($httpd,$maria,$conf,$ini,$sentinel)){$before[$f]=Hash $f}
+$beforeScm=@(Get-CimInstance Win32_Service|Where-Object Name -in @('SoknaApache','SoknaMariaDB')|Sort-Object Name|ForEach-Object {$_.PathName})
+$checks.native_service_registrations=$true
+function Preserved {
+ foreach($f in $before.Keys){Need ((Hash $f)-ceq$before[$f]) ('PROTECTED_FILE_CHANGED:'+ $f)}
+ $afterScm=@(Get-CimInstance Win32_Service|Where-Object Name -in @('SoknaApache','SoknaMariaDB')|Sort-Object Name|ForEach-Object {$_.PathName})
+ Need (($beforeScm -join "`n")-ceq($afterScm -join "`n") -and (Get-Service SoknaApache).Status-eq'Stopped' -and (Get-Service SoknaMariaDB).Status-eq'Stopped') 'SERVICE_STATE_CHANGED'
+ Need (!(Test-Path "$root/SoknaPrerequisitesSetup.exe") -and !(Test-Path $default)) 'PARALLEL_SHELL_CREATED'
+}
+try{
+ Remove-Item $key -Recurse -Force
+ $log=Join-Path $proof 'silent-no-location.log'
+ $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+$log+'"')) -PassThru -Wait
+ Need ($p.ExitCode-ne0 -and (Get-Content $log -Raw)-match 'SCM_HELPER_LOCATION_UNRESOLVED') 'SILENT_LOCATION_REFUSAL_NOT_PROVEN'
+ Need (!(Test-Path $key) -and (Hash $helper)-ceq'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902') 'SILENT_REFUSAL_MUTATED'
+ Preserved; $checks.unknown_location_silent_safe_refusal=$true
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+ Add-Type -AssemblyName System.Windows.Forms
+ $AE=[System.Windows.Automation.AutomationElement];$TS=[System.Windows.Automation.TreeScope]
+ # Interact only with windows belonging to the exact installer process or its descendants.
+ $uiLog=Join-Path $proof 'interactive-recovery.log'
+ $proc=Start-Process $setup -ArgumentList @('/SP-','/NORESTART','/NOICONS',('/LOG="'+$uiLog+'"')) -PassThru
+ function OwnedWindows {
+   $ids=@($proc.Id); $all=@(Get-CimInstance Win32_Process)
+   for($n=0;$n-lt4;$n++){$ids=@($ids+@($all|Where-Object {$_.ParentProcessId -in $ids}|ForEach-Object {[int]$_.ProcessId})|Sort-Object -Unique)}
+   @($AE::RootElement.FindAll($TS::Children,[System.Windows.Automation.Condition]::TrueCondition)|Where-Object {$_.Current.ProcessId -in $ids})
+ }
+ function WaitElement([scriptblock]$probe,[int]$sec,[string]$why){
+   $end=(Get-Date).AddSeconds($sec)
+   do { try {$v=&$probe;if($v){return $v}}catch [System.Windows.Automation.ElementNotAvailableException]{};Start-Sleep -Milliseconds 500 }while((Get-Date)-lt$end)
+   throw $why
+ }
+ function Controls($win,$type){$condition=New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty,$type);@($win.FindAll($TS::Descendants,$condition))}
+ function Buttons($win){@(Controls $win ([System.Windows.Automation.ControlType]::Button)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen})}
+ function InvokeButton($btn){$btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
+ function ClickNamed($pattern,$seconds=60){$b=WaitElement {foreach($w in OwnedWindows){foreach($b in Buttons $w){if($b.Current.Name.Replace('&','') -match $pattern){return $b}}}} $seconds ('BUTTON_MISSING_'+$pattern);InvokeButton $b}
+ try {
+   $dlg=WaitElement {foreach($w in OwnedWindows){$ed=@(Controls $w ([System.Windows.Automation.ControlType]::Edit)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen});$tr=@(Controls $w ([System.Windows.Automation.ControlType]::Tree));if(($ed.Count -eq 1 -or $tr.Count -ge 1) -and @(Buttons $w|Where-Object {$_.Current.Name -eq 'OK'}).Count -eq 1){return $w}}} 60 'FOLDER_SELECTION_DIALOG_NOT_FOUND'
+   $ed=@(Controls $dlg ([System.Windows.Automation.ControlType]::Edit)|Where-Object {$_.Current.IsEnabled -and !$_.Current.IsOffscreen})
+   if($ed.Count-eq1){
+     $edit=$ed[0];$edit.SetFocus();$edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($custom)
+     Need ($edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq $custom) 'FOLDER_SELECTION_TEXT_NOT_SET'
+   }else{
+     function TreeItems($parent){@(Controls $parent ([System.Windows.Automation.ControlType]::TreeItem))}
+     function ExpandTree($item){$pattern=$null;if($item.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern) -and $pattern.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Collapsed){$pattern.Expand()}}
+     $drive=[IO.Path]::GetPathRoot($custom).TrimEnd('\')
+     $driveRegex='\('+[regex]::Escape($drive)+'\)'
+     $node=WaitElement {foreach($item in TreeItems $dlg){if($item.Current.Name -match $driveRegex -or $item.Current.Name -eq $drive){return $item};if($item.Current.Name -match '^(Desktop|This PC|Computer|My Computer)$'){ExpandTree $item}}} 45 'FOLDER_DRIVE_NODE_MISSING'
+     foreach($part in $custom.Substring(3).Split('\')){
+       ExpandTree $node
+       $node=WaitElement {foreach($child in TreeItems $node){if($child.Current.Name -eq $part){return $child}}} 30 ('FOLDER_NODE_MISSING_'+$part)
+     }
+     $node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+   }
+   $ok=@(Buttons $dlg|Where-Object {$_.Current.Name -eq 'OK'})[0];InvokeButton $ok
+   $checks.actual_folder_dialog_selected_custom_path=$true
+   # Advance visible normal wizard controls; no silent path override.
+   $installed=$false;$end=(Get-Date).AddSeconds(180)
+   do{
+     $wins=@(OwnedWindows)
+     foreach($w in $wins){
+       $bs=@(Buttons $w)
+       $finish=@($bs|Where-Object {$_.Current.Name.Replace('&','') -eq 'Finish'})
+       if($finish.Count-eq1){
+         foreach($c in @(Controls $w ([System.Windows.Automation.ControlType]::CheckBox))){if($c.Current.IsEnabled -and !$c.Current.IsOffscreen){$tp=$null;if($c.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern,[ref]$tp) -and $tp.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On){$tp.Toggle()}}}
+         InvokeButton $finish[0];$installed=$true;break
+       }
+       $go=@($bs|Where-Object {$_.Current.Name.Replace('&','') -match '^(Next\s*>|Install)$'})
+       if($go.Count-eq1){InvokeButton $go[0];Start-Sleep -Milliseconds 800;break}
+     }
+     if($installed){break};Start-Sleep -Milliseconds 500
+   }while((Get-Date)-lt$end)
+   Need $installed 'WIZARD_DID_NOT_COMPLETE'
+   Need ($proc.WaitForExit(30000) -and $proc.ExitCode-eq0) 'INTERACTIVE_SETUP_EXIT'
+ }finally{if(!$proc.HasExited){$null=$proc.CloseMainWindow()}}
+ $reg=Get-ItemProperty $key
+ Need ($reg.DisplayVersion-ceq'1.0.30' -and $reg.InstallLocation.TrimEnd('\')-ieq$custom -and (Hash $helper)-ceq'a5c4ae9ca3ebf3eb0206de592d7befbdd48c84b4d15526287b2bee014498c154' -and (Hash $lock)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'RECOVERED_CUSTOM_ROOT_READBACK'
+ Need ((Get-Content $uiLog -Raw)-match 'SOKNA_F09_SCM_ROOT_OBSERVED=') 'CUSTOM_ADMISSION_WITNESS'
+ Preserved;$checks.exact_custom_shell_upgrade_and_no_mutation=$true
+ [ordered]@{status='PASS_F09_EXACT_1030_CUSTOM_FOLDER_UI';source_commit=$env:GITHUB_SHA;product_source='e1037e149c4c64bc61c332677951672b8fb53832';installer_sha256=Hash $setup;helper_sha256=Hash $helper;checks=$checks;actual_service_registration=$true;services_started=$false;database_upgrade_tested=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$proof/custom-folder-receipt.json" -Encoding utf8
+}finally{foreach($s in @('SoknaApache','SoknaMariaDB')){if(Get-Service $s -ErrorAction SilentlyContinue){& sc.exe delete $s|Out-Null}}}
