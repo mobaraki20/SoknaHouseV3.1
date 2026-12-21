@@ -12,6 +12,23 @@ def patch(raw):
         nonlocal s
         if s.count(a)!=1: raise ValueError('F09_CORE_ANCHOR '+a[:90])
         s=s.replace(a,b)
+    # The elevated Host already admits the same discovered roots; retain all
+    # pristine/no-service/no-marker checks and require independent persistent
+    # Print Agent root proof for custom data before initial provisioning.
+    a=r"""    if(-not$shell.Equals($install,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals((Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'),[StringComparison]::OrdinalIgnoreCase)){return $false}"""
+    b=r"""    if(-not$shell.Equals($install,[StringComparison]::OrdinalIgnoreCase)-or$shell.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$shell.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($shell+'\',[StringComparison]::OrdinalIgnoreCase)){return $false}
+    $default=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
+    if(-not$data.Equals($default,[StringComparison]::OrdinalIgnoreCase)){
+      $proof=$false;$expectedPrint=Join-Path $data 'print-worker'
+      $hive=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,[Microsoft.Win32.RegistryView]::Registry64)
+      try{foreach($key in @('SOFTWARE\Sokna\Local\PrintWorker','SOFTWARE\Sokna\PrintAgent')){
+        $k=$hive.OpenSubKey($key);if($null-eq$k){continue}
+        try{$v=[string]$k.GetValue('DataRoot');if($v){if(-not[IO.Path]::GetFullPath($v).TrimEnd('\').Equals($expectedPrint,[StringComparison]::OrdinalIgnoreCase)){return $false};$proof=$true}}finally{$k.Dispose()}
+      }}finally{$hive.Dispose()}
+      if(-not$proof){return $false}
+      foreach($rel in @('setup\windows-services-state.json','setup\maintenance-only-component-receipt-v1.json','runtime\runtime-config.json','print-worker\secret.dat','print-worker\config.json','setup\pairing-resume-v1\checkpoint.dpapi','Installer\disaster-v1\current.json')){if(Test-Path -LiteralPath (Join-Path $default $rel) -ErrorAction Stop){return $false}}
+    }"""
+    rep(a,b)
     a="$statePath=Join-Path $DataRoot 'setup\\windows-services-state.json';$oldState=$null;if(Test-Path $statePath){try{$oldState=Get-Content $statePath -Raw|ConvertFrom-Json}catch{}};$paired=[bool](Prop $oldState 'paired' $false)"
     b=r'''$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;$oldStateBytes=$null;$oldStateSha='';$stateCommitted=$false;$committedStateSha=''
 function StateBytesSha([byte[]]$bytes){$h=[Security.Cryptography.SHA256]::Create();try{return ([BitConverter]::ToString($h.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$h.Dispose()}}

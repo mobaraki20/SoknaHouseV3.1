@@ -123,8 +123,11 @@ internal static class ComponentUpdatePlanner
         try
         {
             if (!string.Equals(shellRoot.TrimEnd(Path.DirectorySeparatorChar), installRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(dataRoot.TrimEnd(Path.DirectorySeparatorChar), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA"), StringComparison.OrdinalIgnoreCase) ||
                 rows.Count != 5 || rows.Any(x => !x.Required || x.InstalledSha256.Length != 0 || x.CurrentVersion != "—" || x.TargetSha256.Length != 64)) return false;
+            var admission = InstallationAdmission.Inspect(installRoot);
+            if (!admission.Allowed || admission.Existing || admission.Paired != false ||
+                !string.Equals(InstallationAdmission.Canonical(dataRoot), admission.DataRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            InstallationAdmission.AssertOperationalRoots(admission);
             var recovery = rows.Single(x => x.ComponentId == "maintenance-recovery-console");
             if (recovery.Action != ComponentAction.Blocked || recovery.UpdateState != "blocked_recovery_lifecycle" ||
                 rows.Where(x => x.ComponentId != recovery.ComponentId).Any(x => x.Action != ComponentAction.Install)) return false;

@@ -101,7 +101,7 @@ if($UniversalAdmission){
   Need ($m.files.Count-eq36-and@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'F09_PAYLOAD_COUNT'
   $coreDst=Join-Path $shell 'setup-windows-components-core-v5.ps1'
   & python ./packaging/windows/scripts/patch-core-f09.py $coreDst
-  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49') 'F09_CORE_PIN'
+  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'2e6ba88e8325f6e064c725ea05830ca2fe61b75c4e5ef958349cbe78c7a91095') 'F09_CORE_PIN'
   $c.package_version=$nextVersion
   $c|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'windows-services-component-manifest-v2.json') -Encoding UTF8
   Set-Content (Join-Path $shell 'WINDOWS_SERVICES_VERSION.txt') $nextVersion -Encoding UTF8
