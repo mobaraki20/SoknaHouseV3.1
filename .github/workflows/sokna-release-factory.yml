@@ -3131,7 +3131,7 @@ jobs:
       SOKNA_C59_CROSS_MACHINE: target
       SOKNA_C82_ACTIVATION: ${{ contains(github.event.head_commit.message, '[c82-activation]') && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && 'YES' || 'NO' }}
-      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[c81-compose]') && github.sha || 'ae8a185b09b44be498a692e8343f91909c35c900' }}
+      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[c81-compose]') && github.sha || '383545a73b983bbef8570ad52566be14ec2a9efd' }}
       SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && '50745759567' || github.run_id }}
       SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
@@ -3183,8 +3183,8 @@ jobs:
         run: |
           $deadline=(Get-Date).AddMinutes(15)
           do {
-            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/50746663396' | ConvertFrom-Json
-            if($LASTEXITCODE-ne0 -or $r.head_sha-ne'ae8a185b09b44be498a692e8343f91909c35c900'){throw 'C82_BUILD_IDENTITY_UNVERIFIED'}
+            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/50755013565' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0 -or $r.head_sha-ne'383545a73b983bbef8570ad52566be14ec2a9efd'){throw 'C82_BUILD_IDENTITY_UNVERIFIED'}
             if($r.status-eq'completed'){if($r.conclusion-ne'success'){throw 'C82_BUILD_FAILED'};break}
             if((Get-Date)-ge$deadline){throw 'C82_BUILD_NOT_COMPLETED'}
             Start-Sleep -Seconds 10
@@ -3193,7 +3193,7 @@ jobs:
         if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50746663396' || '50697557235') }}
+          run-id: ${{ contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50755013565' || '50697557235') }}
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1133
       - name: Install existing Windows UI automation dependency

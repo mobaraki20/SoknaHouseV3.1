@@ -146,6 +146,42 @@ def c82_install():
 def c82_scm():
  raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB') } | Select-Object Name,State,StartMode | ConvertTo-Json -Compress"],text=True)
  return {x['Name']:x for x in json.loads(raw)}
+def c82_database_diagnostic(audit_hi,projection_hi):
+ # Disposable synthetic DB only, no row contents or hashes leave the runner.
+ code=r'''
+$cfg=require $argv[1].'/config.php';$d=$cfg['db'];
+if($d['name']!=='sokna_ci_c58_target'||!in_array($d['host'],['127.0.0.1','localhost'],true)||(string)$d['port']!=='3306')exit(4);
+$pdo=new PDO('mysql:host=127.0.0.1;port=3306;dbname='.$d['name'].';charset=utf8mb4',$d['user'],$d['pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$a=(string)$argv[2];$o=(string)$argv[3];foreach([$a,$o] as $n)if(!preg_match('/^(0|[1-9][0-9]{0,18})$/D',$n))exit(5);
+$pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$pdo->exec('START TRANSACTION READ ONLY');
+$tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);sort($tables,SORT_STRING);$out=[];
+foreach($tables as $t){
+ if(!preg_match('/^[A-Za-z0-9_]+$/D',$t))exit(6);
+ $cols=$pdo->query("SHOW COLUMNS FROM `$t`")->fetchAll(PDO::FETCH_COLUMN);
+ $pk=$pdo->query("SHOW KEYS FROM `$t` WHERE Key_name='PRIMARY'")->fetchAll(PDO::FETCH_ASSOC);usort($pk,static fn($a,$b)=>(int)$a['Seq_in_index']<=>(int)$b['Seq_in_index']);
+ $order=$pk?array_column($pk,'Column_name'):$cols;foreach($cols as $c)if(!preg_match('/^[A-Za-z0-9_]+$/D',$c))exit(7);
+ $where=$t==='audit_log'?' WHERE id<='.$a:($t==='public_projection_outbox'?' WHERE sequence_id<='.$o:'');
+ $q=$pdo->query("SELECT * FROM `$t`".$where.' ORDER BY `'.implode('`,`',$order).'`');
+ $hashes=[];foreach($cols as $c)$hashes[$c]=hash_init('sha256');$count=0;
+ while($r=$q->fetch(PDO::FETCH_ASSOC)){foreach($r as $k=>$v)hash_update($hashes[$k],serialize($v)."\n");$count++;}
+ $q->closeCursor();$out[$t]=['count'=>$count,'cols'=>array_map('hash_final',$hashes)];
+}
+$pdo->exec('ROLLBACK');echo json_encode($out,JSON_THROW_ON_ERROR);
+'''
+ return json.loads(php_run(code,(root,audit_hi,projection_hi)))
+
+def c82_report_delta(before,after_wrong,after_correct):
+ def delta(a,b):
+  result={}
+  for name in sorted(set(a)|set(b)):
+   old=a.get(name,{'count':-1,'cols':{}});new=b.get(name,{'count':-1,'cols':{}})
+   cols=[c for c in sorted(set(old['cols'])|set(new['cols'])) if old['cols'].get(c)!=new['cols'].get(c)]
+   if old['count']!=new['count'] or cols:result[name]={'before_rows':old['count'],'after_rows':new['count'],'changed_columns':cols}
+  return result
+ j={'status':'DIAGNOSTIC_ONLY','wrong_admin_delta':delta(before,after_wrong),'correct_admin_delta':delta(after_wrong,after_correct),'total_delta':delta(before,after_correct),'production_authorized':False}
+ (out/'c82-database-delta.json').write_text(json.dumps(j,indent=2))
+ print('C82_DATABASE_DELTA '+json.dumps(j),flush=True)
+
 def c82_child_failure_diagnostic(exe):
  # Diagnostic only, after the exact shipped GUI has refused. No acceptance
  # is granted by a retry; retain the original failure and never copy secrets.
@@ -390,17 +426,21 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   token_before=query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)
   audit_hi=int(query('SELECT COALESCE(MAX(id),0) FROM audit_log',target))
   projection_hi=int(query('SELECT COALESCE(MAX(sequence_id),0) FROM public_projection_outbox',target))
+  db_before=c82_database_diagnostic(audit_hi,projection_hi)
   c82_click(installed_ui,manifest,'pair','ci-c58-admin','wrong-disposable-admin-password','BACKUP_ENGINE_EXPORT_EXIT_1',True)
   assert query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)==token_before
   assert c82_scm()['SoknaApache']['State']=='Stopped'
+  db_wrong=c82_database_diagnostic(audit_hi,projection_hi)
   try:
    c82_click(installed_ui,manifest,'pair','ci-c58-admin','C82-synthetic-admin-'+source_run,'عامل بازیابی‌شده و سرویس‌ها احراز شدند.')
   except RuntimeError as err:
+   c82_report_delta(db_before,db_wrong,c82_database_diagnostic(audit_hi,projection_hi))
    if 'RECOVERY_PAIRING_CHILD_REFUSED' in str(err):
     try:c82_child_failure_diagnostic(installed_ui)
     except Exception as diagnostic:
      (out/'c82-pairing-child-diagnostic-failure.json').write_text(json.dumps({'type':type(diagnostic).__name__,'acceptance':False}))
    raise
+  c82_report_delta(db_before,db_wrong,c82_database_diagnostic(audit_hi,projection_hi))
   paired=json.loads(journal.read_text(encoding='utf-8-sig'))
   assert paired['Phase']=='activation_ready' and paired['ActivationAgentId']==agent
   assert paired['ActivationAuditHighwater']==str(audit_hi) and paired['ActivationProjectionHighwater']==str(projection_hi)
