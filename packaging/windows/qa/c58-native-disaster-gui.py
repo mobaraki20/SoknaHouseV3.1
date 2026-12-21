@@ -448,6 +448,7 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   assert query(f"SELECT COUNT(*) FROM audit_log WHERE id>{audit_hi}",target)=='2'
   assert query(f"SELECT COUNT(*) FROM public_projection_outbox WHERE sequence_id>{projection_hi} AND event_type='audit_log.insert' AND aggregate_type='audit_log' AND aggregate_id='*' AND model_keys='reports' AND attempt_count=0 AND delivered_at IS NULL AND last_attempt_at IS NULL",target)=='2'
   assert query(f"SELECT COUNT(*) FROM public_projection_outbox WHERE sequence_id>{projection_hi}",target)=='2'
+  assert query(f"SELECT COUNT(*) FROM public_projection_model_targets t JOIN public_projection_outbox o ON t.last_sequence=o.sequence_id WHERE t.model_key='reports' AND o.sequence_id=(SELECT MAX(sequence_id) FROM public_projection_outbox WHERE sequence_id>{projection_hi}) AND t.updated_at=o.created_at",target)=='1'
   assert query(f"SELECT COUNT(*) FROM print_agents WHERE id={agent} AND active=1 AND retired_at IS NULL AND token_hash<>'{token_before}'",target)=='1'
   services=c82_scm()
   assert services['SoknaApache']['State']=='Stopped' and services['SoknaMaintenanceSupervisor']['State']=='Stopped'

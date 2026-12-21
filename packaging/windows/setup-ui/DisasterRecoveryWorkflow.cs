@@ -30,7 +30,7 @@ internal static class DisasterRecoveryWorkflow
     record Service(string Name,string Image,int Start,uint State);
     internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId,bool BoundCommit);
     internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null,string? AgentChoices=null);
-    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null,string? ActivationAuditHighwater=null,string? ActivationProjectionHighwater=null);
+    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null,string? ActivationAuditHighwater=null,string? ActivationProjectionHighwater=null,string? ActivationReportsTarget=null);
     static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
     static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static bool Under(string path,string root)=>Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
@@ -307,14 +307,14 @@ internal static class DisasterRecoveryWorkflow
     }
     static JsonElement Bridge(Bound b,Journal j,string action,Dictionary<string,object?>? fields=null)
     {
-        var args=new Dictionary<string,object?>{{"action",action},{"transaction",j.Transaction},{"restore_operation",j.RestoreOperation},{"target",j.TargetId},{"source_sha",j.SourceSha},{"agent_id",j.ActivationAgentId},{"pairing_id",j.ActivationPairingId},{"audit_hi",j.ActivationAuditHighwater},{"outbox_hi",j.ActivationProjectionHighwater}};
+        var args=new Dictionary<string,object?>{{"action",action},{"transaction",j.Transaction},{"restore_operation",j.RestoreOperation},{"target",j.TargetId},{"source_sha",j.SourceSha},{"agent_id",j.ActivationAgentId},{"pairing_id",j.ActivationPairingId},{"audit_hi",j.ActivationAuditHighwater},{"outbox_hi",j.ActivationProjectionHighwater},{"reports_target",j.ActivationReportsTarget}};
         if(fields!=null)foreach(var x in fields)args[x.Key]=x.Value;
         var result=RunPhp(b,JsonSerializer.Serialize(args),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),b.Root);
         Need(B(result,"success"),"RECOVERY_PAIRING_BRIDGE_UNVERIFIED");return result;
     }
     static void CheckSnapshot(JsonElement snap,Journal j)
     {
-        Need(S(snap,"audit_hi")==j.ActivationAuditHighwater&&S(snap,"outbox_hi")==j.ActivationProjectionHighwater&&S(snap,"fingerprint")==j.ActivationFingerprint&&S(snap,"archive_digest")==j.ActivationArchiveDigest,"RECOVERY_BUSINESS_OR_ARCHIVE_CHANGED");
+        Need(S(snap,"audit_hi")==j.ActivationAuditHighwater&&S(snap,"outbox_hi")==j.ActivationProjectionHighwater&&S(snap,"reports_target")==j.ActivationReportsTarget&&S(snap,"fingerprint")==j.ActivationFingerprint&&S(snap,"archive_digest")==j.ActivationArchiveDigest,"RECOVERY_BUSINESS_OR_ARCHIVE_CHANGED");
         Need(snap.GetProperty("agents").EnumerateArray().Count(a=>a.GetProperty("id").GetInt32()==j.ActivationAgentId)==1,"RECOVERY_AGENT_ID_MISMATCH");
     }
     static void CheckPairingState(Journal j)
@@ -395,7 +395,7 @@ internal static class DisasterRecoveryWorkflow
                 var ids=snap.GetProperty("agents").EnumerateArray().Where(x=>B(x,"reenrollment_required")).Select(x=>x.GetProperty("id").GetInt32()).ToArray();
                 int selected=requestedAgent==0&&ids.Length==1?ids[0]:requestedAgent;
                 Need(selected>0&&ids.Contains(selected),"RECOVERY_SELECT_RESTORED_AGENT_ID");
-                j=j with{Phase="activation_prepared",ActivationAgentId=selected,ActivationFingerprint=S(snap,"fingerprint"),ActivationArchiveDigest=S(snap,"archive_digest"),ActivationAuditHighwater=S(snap,"audit_hi"),ActivationProjectionHighwater=S(snap,"outbox_hi")};
+                j=j with{Phase="activation_prepared",ActivationAgentId=selected,ActivationFingerprint=S(snap,"fingerprint"),ActivationArchiveDigest=S(snap,"archive_digest"),ActivationAuditHighwater=S(snap,"audit_hi"),ActivationProjectionHighwater=S(snap,"outbox_hi"),ActivationReportsTarget=S(snap,"reports_target")};
                 WriteJournal(j); // proof BEFORE login or token rotation
             }
             else Need(requestedAgent==0||requestedAgent==j.ActivationAgentId,"RECOVERY_AGENT_ID_MISMATCH");
