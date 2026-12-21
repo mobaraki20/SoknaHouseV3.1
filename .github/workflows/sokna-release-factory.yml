@@ -3213,6 +3213,28 @@ jobs:
             if((Get-Date)-ge$deadline){throw 'C82_BUILD_NOT_COMPLETED'}
             Start-Sleep -Seconds 10
           }while($true)
+      - name: Require exact custom F09 build before artifact download
+        if: env.SOKNA_F09_CUSTOM_RECOVERY == 'YES'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $deadline=(Get-Date).AddMinutes(15)
+          do {
+            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/50792126049' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0 -or $r.head_sha-ne$env:SOKNA_C82_BUILD_SHA){throw 'F09_CUSTOM_BUILD_IDENTITY_UNVERIFIED'}
+            if($r.status-eq'completed'){
+              if($r.conclusion-ne'success'){throw 'F09_CUSTOM_BUILD_FAILED'}
+              $j=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/jobs/156744715045' | ConvertFrom-Json
+              if($LASTEXITCODE-ne0-or$j.run_id-ne50792126049-or$j.conclusion-ne'success'){throw 'F09_CUSTOM_BUILD_JOB_FAILED'}
+              $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/50792126049/artifacts' | ConvertFrom-Json
+              $rows=@($a.artifacts|Where-Object{$_.name-eq'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL'-and-not$_.expired})
+              if($LASTEXITCODE-ne0-or$rows.Count-ne1-or$rows[0].digest-notmatch'^sha256:[a-f0-9]{64}$'){throw 'F09_CUSTOM_BUILD_ARTIFACT_UNVERIFIED'}
+              break
+            }
+            if((Get-Date)-ge$deadline){throw 'F09_CUSTOM_BUILD_NOT_COMPLETED'}
+            Start-Sleep -Seconds 10
+          }while($true)
       - uses: actions/download-artifact@v4
         if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
