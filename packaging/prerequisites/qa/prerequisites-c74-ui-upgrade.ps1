@@ -301,7 +301,29 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
    $checks.missing_uninstall_recovered_from_running_real_scm=$true
    $checks.no_parallel_default_root=$true
    if($SplitRoot){$checks.split_root_missing_registration_recovered=$true}
-   if($FieldFix){$checks.field_fix_exact_shell=$true}
+   if($FieldFix){
+    $checks.field_fix_exact_shell=$true
+    # Disposable fixture only: a missing lock must refuse and produce an actionable diagnostic without touching the service/data root.
+    $missingLock="$helper/release-lock.json"; $heldLock="$helper/release-lock.qa-held.json"
+    $diagLog="$shellProof/diagnostic-missing-lock.log"
+    $beforeDiagHelper=HashFile "$helper/SoknaPrerequisitesSetup.exe"
+    Move-Item -LiteralPath $missingLock -Destination $heldLock
+    try{
+     $p=Start-Process $newShell -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+$diagLog+'"')) -Wait -PassThru
+     $logText=Get-Content $diagLog -Raw
+     if($p.ExitCode-eq0 -or $logText-notmatch 'SCM_SHELL_IDENTITY_UNVERIFIED' -or $logText-notmatch 'SOKNA_SHELL_LOCK_MISSING' -or $logText-notmatch 'SOKNA_F09_DIAGNOSTIC_REPORT='){throw 'F09_ACTIONABLE_REFUSAL_NOT_PROVEN'}
+     $line=(Get-Content $diagLog|Where-Object {$_ -match 'SOKNA_F09_DIAGNOSTIC_REPORT='}|Select-Object -Last 1)
+     $diagPath=($line -split 'SOKNA_F09_DIAGNOSTIC_REPORT=',2)[1].Trim()
+     if(!(Test-Path -LiteralPath $diagPath)){throw 'F09_DIAGNOSTIC_FILE_MISSING'}
+     $diag=Get-Content -LiteralPath $diagPath -Raw -Encoding UTF8
+     if(!$diag.Contains('راهکار:') -or !$diag.Contains('release-lock.json') -or !$diag.Contains($helper) -or !$diag.Contains($r)){throw 'F09_DIAGNOSTIC_CONTENT_MISSING'}
+     Copy-Item -LiteralPath $diagPath -Destination "$shellProof/preflight-diagnostic.txt"
+     if((HashFile "$helper/SoknaPrerequisitesSetup.exe")-cne$beforeDiagHelper -or (Test-Path $missingLock) -or (Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'F09_REFUSAL_MUTATED_INSTALLATION'}
+     foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw 'F09_REFUSAL_MUTATED_PROTECTED_FILE'}}
+     $checks.missing_lock_actionable_report_and_no_mutation=$true
+    }finally{Move-Item -LiteralPath $heldLock -Destination $missingLock}
+    if((HashFile $missingLock)-cne(HashFile $targetLock)){throw 'F09_DISPOSABLE_LOCK_RESTORE'}
+   }
    $checks.exact_target_installed_from_current_factory=$true
   }
   $exe="$helper/SoknaPrerequisitesSetup.exe"

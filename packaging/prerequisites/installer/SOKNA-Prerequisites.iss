@@ -60,7 +60,8 @@ Filename: "{app}\SoknaPrerequisitesSetup.exe"; Parameters: "--source-directory "
 
 [Code]
 var
-  DetectedScmRoot, DetectedShellRoot: String;
+  DetectedScmRoot, DetectedShellRoot, RecoveryShellRoot: String;
+  ObservedApacheRoot, ObservedMariaRoot, ShellEvidence: String;
 
 function DefaultInstallDir(Param: String): String;
 begin
@@ -140,12 +141,12 @@ end;
 function ReadExactVersion(const Location: String; var Actual: String): Boolean;
 var Helper, Lock, Digest, LockDigest, Fv: String; Packed, Expected: Int64;
 begin
-  Result := False;
-  if not LocalShellPath(Location) then begin Log('SOKNA_SHELL_PATH_UNVERIFIED'); Exit; end;
+  Result := False; ShellEvidence := '';
+  if not LocalShellPath(Location) then begin ShellEvidence := 'مسیر معتبر نیست'; Log('SOKNA_SHELL_PATH_UNVERIFIED'); Exit; end;
   Helper := AddBackslash(Location) + 'SoknaPrerequisitesSetup.exe';
   Lock := AddBackslash(Location) + 'release-lock.json';
-  if not FileExists(Helper) then begin Log('SOKNA_SHELL_HELPER_MISSING'); Exit; end;
-  if not FileExists(Lock) then begin Log('SOKNA_SHELL_LOCK_MISSING'); Exit; end;
+  if not FileExists(Helper) then begin ShellEvidence := 'فایل SoknaPrerequisitesSetup.exe پیدا نشد'; Log('SOKNA_SHELL_HELPER_MISSING'); Exit; end;
+  if not FileExists(Lock) then begin ShellEvidence := 'فایل release-lock.json پیدا نشد'; Log('SOKNA_SHELL_LOCK_MISSING'); Exit; end;
   if not LocalShellPath(Helper) or not LocalShellPath(Lock) then Exit;
   try
     LockDigest := GetSHA256OfFile(Lock);
@@ -159,11 +160,12 @@ begin
     else if (CompareText(Digest, 'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb') = 0) and
              (CompareText(LockDigest, 'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') = 0) then Actual := '1.0.29'
     else if (CompareText(Digest, '{#CurrentHelperSha256}') = 0) and (CompareText(LockDigest, '{#CurrentLockSha256}') = 0) then Actual := '{#ProductVersion}'
-    else begin Log('SOKNA_SHELL_HASH_PAIR_UNKNOWN'); Exit; end;
-    if not GetVersionNumbersString(Helper, Fv) then begin Log('SOKNA_SHELL_FILE_VERSION_UNREADABLE'); Exit; end;
+    else begin ShellEvidence := 'هش فایل اجرایی و قفل نسخه در فهرست معتبر نیست'; Log('SOKNA_SHELL_HASH_PAIR_UNKNOWN'); Exit; end;
+    if not GetVersionNumbersString(Helper, Fv) then begin ShellEvidence := 'نسخه فایل اجرایی خوانده نشد'; Log('SOKNA_SHELL_FILE_VERSION_UNREADABLE'); Exit; end;
     if not StrictVersion(Fv, Packed) or not StrictVersion(Actual, Expected) then Exit;
     Result := ComparePackedVersion(Packed, Expected) = 0;
-    if not Result then Log('SOKNA_SHELL_FILE_VERSION_CONFLICT');
+    if Result then ShellEvidence := 'نسخه معتبر: ' + Actual
+    else begin ShellEvidence := 'نسخه فایل با هویت معتبر یکسان نیست: ' + Fv; Log('SOKNA_SHELL_FILE_VERSION_CONFLICT'); end;
   except
     Result := False;
   end;
@@ -317,6 +319,7 @@ begin
      not RootFromServiceImage(MariaImage, '\Infrastructure\MariaDB\bin\mariadbd.exe', MariaRoot) then begin
     Failure := 'SCM_MARIADB_OWNER_UNVERIFIED'; Exit;
   end;
+  ObservedApacheRoot := ApacheRoot; ObservedMariaRoot := MariaRoot;
   if CompareText(RemoveBackslashUnlessRoot(ApacheRoot), RemoveBackslashUnlessRoot(MariaRoot)) <> 0 then begin
     Failure := 'SCM_ROOT_CONFLICT'; Exit;
   end;
@@ -361,6 +364,7 @@ begin
     end;
     if ScmHelper then ShellRoot := ScmRoot
     else if DefaultHelper then ShellRoot := DefaultRoot
+    else if RecoveryShellRoot <> '' then ShellRoot := RecoveryShellRoot
     else begin Failure := 'SCM_HELPER_LOCATION_UNRESOLVED'; Exit; end;
   end;
   if not ReadExactVersion(ShellRoot, Actual) then begin
@@ -374,6 +378,7 @@ function ReadAdmission(var ShellRoot, ScmRoot, Failure: String; var Registered: 
 var ScmFound: Boolean; ShellRootResolved, Actual: String;
 begin
   Result := False; ShellRoot := ''; ScmRoot := ''; Failure := ''; Previous := '';
+  ObservedApacheRoot := ''; ObservedMariaRoot := ''; ShellEvidence := '';
   Registered := RegKeyExists(HKLM64, UninstallKey);
   if RegKeyExists(HKLM32, UninstallKey) then begin Failure := 'UNEXPECTED_32BIT_REGISTRATION'; Exit; end;
   ScmFound := ObserveScmRoot(ScmRoot, Failure);
@@ -385,7 +390,7 @@ begin
   end;
   if ScmFound then begin
     { Do not alias the output to the const argument in Pascal Script. }
-    if not ResolveScmShell(ScmRoot, ShellRoot, ShellRootResolved, Failure) then Exit;
+    if not ResolveScmShell(ScmRoot, ShellRoot, ShellRootResolved, Failure) then begin ShellRoot := ShellRootResolved; Exit; end;
     ShellRoot := ShellRootResolved;
   end else if Registered and (ShellRoot = '') then begin
     ShellRoot := ExpandConstant('{autopf}\SOKNA Prerequisites');
@@ -395,14 +400,81 @@ begin
   Result := Failure = '';
 end;
 
-function InitializeSetup(): Boolean;
-var Previous, Failure: String; Registered: Boolean;
+function FailureAdvice(const Failure: String): String;
 begin
-  DetectedScmRoot := ''; DetectedShellRoot := '';
+  Result := 'علت توقف در گزارش مشخص شده است. پیش از هر تغییر در نصب موجود، گزارش را بررسی کنید.';
+  if Failure = 'SCM_SERVICE_SET_INCOMPLETE' then Result := 'فقط یکی از سرویس‌های Apache و MariaDB سکنا شناسایی شد.' + #13#10 + 'راهکار: نصب جدید انجام ندهید. اگر زیرساخت و داده قبلی باقی مانده‌اند، از مسیر تعمیر یا بازیابی استاندارد برنامه موجود استفاده کنید؛ اگر برنامه باز نمی‌شود، گزارش تشخیصی را ارسال کنید.'
+  else if Failure = 'SCM_APACHE_IMAGEPATH_MISSING' then Result := 'مسیر ثبت‌شده سرویس Apache قابل خواندن نیست.' + #13#10 + 'راهکار: از حذف یا ثبت دستی سرویس خودداری کنید؛ گزارش را برای بررسی مسیر تعمیر ارسال کنید.'
+  else if Failure = 'SCM_MARIADB_IMAGEPATH_MISSING' then Result := 'مسیر ثبت‌شده سرویس MariaDB قابل خواندن نیست.' + #13#10 + 'راهکار: از تغییر سرویس یا پوشه داده خودداری کنید؛ گزارش را برای بررسی بازیابی ارسال کنید.'
+  else if Failure = 'SCM_APACHE_OWNER_UNVERIFIED' then Result := 'مسیر اجرایی Apache با ساختار معتبر سکنا تطبیق ندارد.' + #13#10 + 'راهکار: اگر پوشه جابه‌جا شده، مسیر قبلی و گزارش را بررسی کنید؛ نصب جدید یا کپی دستی فایل‌ها انجام ندهید.'
+  else if Failure = 'SCM_MARIADB_OWNER_UNVERIFIED' then Result := 'مسیر اجرایی MariaDB با ساختار معتبر سکنا تطبیق ندارد.' + #13#10 + 'راهکار: پوشه داده را دست نزنید؛ مسیر واقعی را با گزارش تشخیصی بررسی کنید.'
+  else if Failure = 'SCM_ROOT_CONFLICT' then Result := 'Apache و MariaDB به دو ریشه متفاوت اشاره می‌کنند.' + #13#10 + 'راهکار: هیچ‌کدام را حذف یا جابه‌جا نکنید. ابتدا مالکیت و مسیر واقعی هر دو سرویس از گزارش بررسی شود.'
+  else if Failure = 'SCM_APACHE_CONFIG_OWNER_CONFLICT' then Result := 'فایل تنظیم فعال Apache به مسیر معتبر آن تطبیق داده نشد.' + #13#10 + 'راهکار: گزارش مسیر سرویس را بررسی کنید؛ تنظیم فعال Apache را دستی تغییر ندهید.'
+  else if Failure = 'SCM_MARIADB_CONFIG_OWNER_CONFLICT' then Result := 'مسیر تنظیم فعال MariaDB با ریشه سرویس تطبیق ندارد.' + #13#10 + 'راهکار: گزارش را برای بررسی تعمیر یا بازیابی ارسال کنید؛ فایل my.ini یا Data را تغییر ندهید.'
+  else if Failure = 'SCM_MULTIPLE_HELPER_LOCATIONS' then Result := 'بیش از یک محل برای برنامه Prerequisites پیدا شد.' + #13#10 + 'راهکار: از حذف هیچ‌کدام خودداری کنید. مسیرهای گزارش باید با نصب فعال تطبیق داده شوند.'
+  else if Failure = 'SCM_HELPER_LOCATION_UNRESOLVED' then Result := 'سرویس‌ها شناسایی شدند، اما پوشه برنامه Prerequisites پیدا نشد.' + #13#10 + 'راهکار: اگر محل قبلی برنامه را می‌دانید، در اجرای عادی پوشه آن را انتخاب کنید. اگر پیدا نشد، گزارش تشخیصی را ارسال کنید.'
+  else if Failure = 'SCM_SHELL_IDENTITY_UNVERIFIED' then Result := 'فایل برنامه یا مشخصات نسخه آن قابل احراز نیست.' + #13#10 + 'راهکار: از جایگزینی فایل‌ها خودداری کنید. اگر نسخه اصلی را دارید، ابتدا هویت آن با گزارش تطبیق داده شود؛ سپس مسیر تعمیر معتبر مشخص می‌شود.'
+  else if Failure = 'TARGET_VERSION_INVALID' then Result := 'نسخه خود نصاب معتبر نیست.' + #13#10 + 'راهکار: از نسخه رسمی صحیح استفاده کنید؛ نصب فعلی را تغییر ندهید.'
+  else if Failure = 'LOCATION_UNVERIFIED' then Result := 'محل برنامه نصب موجود معتبر یا قابل خواندن نیست.' + #13#10 + 'راهکار: دسترسی به درایو و پوشه قبلی را بررسی کنید؛ گزارش را برای تشخیص مسیر ارسال کنید.'
+  else if Failure = 'DOWNGRADE_REGISTRY' then Result := 'نسخه ثبت‌شده جدیدتر از این نصاب است.' + #13#10 + 'راهکار: این نسخه را نصب نکنید؛ از همان نسخه موجود یا نسخه رسمی جدیدتر استفاده کنید.'
+  else if Failure = 'DOWNGRADE_FILE' then Result := 'نسخه فایل برنامه موجود جدیدتر از نصاب است.' + #13#10 + 'راهکار: نسخه فعلی را حفظ کنید و از نصاب هم‌نسخه یا جدیدتر استفاده کنید.'
+  else if Failure = 'HELPER_PATH_UNVERIFIED' then Result := 'مسیر فایل اجرایی برنامه قابل اعتماد نیست.' + #13#10 + 'راهکار: از انتقال یا تغییر دستی فایل خودداری کنید؛ مسیرهای گزارش را بررسی کنید.'
+  else if Failure = 'HELPER_VERSION_UNKNOWN' then Result := 'نسخه فایل اجرایی برنامه قابل خواندن نیست.' + #13#10 + 'راهکار: فایل اصلی نصب قبلی و گزارش را برای بررسی تعمیر نگه دارید.'
+  else if Failure = 'VERSION_CONFLICT' then Result := 'نسخه فایل اجرایی و نسخه ثبت‌شده در Windows یکسان نیستند.' + #13#10 + 'راهکار: گزارش را برای تشخیص نسخه واقعی ارسال کنید؛ رجیستری را دستی تغییر ندهید.'
+  else if Failure = 'UNREGISTERED_HELPER_UNVERIFIED' then Result := 'برنامه‌ای بدون ثبت معتبر نصب پیدا شد که هویت آن تأیید نشد.' + #13#10 + 'راهکار: فایل اصلی و گزارش را نگه دارید؛ نصب موازی انجام ندهید.'
+  else if Failure = 'UNKNOWN_REGISTERED_VERSION' then Result := 'نسخه نصب ثبت‌شده از منابع موجود قابل احراز نیست.' + #13#10 + 'راهکار: گزارش و نسخه نصاب قبلی را برای تشخیص مسیر تعمیر نگه دارید.'
+  else if Failure = 'UNKNOWN_REGISTERED_LABEL' then Result := 'برچسب نسخه ثبت‌شده با فایل معتبر برنامه ناسازگار است.' + #13#10 + 'راهکار: گزارش را برای تشخیص ناسازگاری ارسال کنید؛ برچسب نسخه را دستی تغییر ندهید.'
+  else if Failure = 'UNREGISTERED_NONEMPTY_DIRECTORY' then Result := 'پوشه مقصد خالی نیست و نصب معتبر در آن احراز نشد.' + #13#10 + 'راهکار: برای نصب واقعاً جدید، پوشه خالی دیگری انتخاب کنید؛ اگر این پوشه نصب قبلی است، گزارش را بررسی کنید و فایل‌ها را حذف نکنید.'
+  else if Failure = 'UNEXPECTED_32BIT_REGISTRATION' then Result := 'ثبت ۳۲ بیتی دیگری برای این برنامه پیدا شد.' + #13#10 + 'راهکار: ابتدا هویت و نسخه هر ثبت با گزارش مشخص شود؛ ثبت‌ها را حذف نکنید.'
+  else if Failure = 'SCM_IDENTITY_CHANGED' then Result := 'مسیر سرویس‌ها پس از پیش‌بررسی تغییر کرده است.' + #13#10 + 'راهکار: عملیات دیگر نصب یا تعمیر را کامل کنید و نصاب را مجدداً باز کنید.'
+  else if Failure = 'SHELL_ROOT_CHANGED' then Result := 'مسیر برنامه پس از پیش‌بررسی تغییر کرده است.' + #13#10 + 'راهکار: نصاب را ببندید و پس از پایان عملیات دیگر، دوباره اجرا کنید.'
+  else if Failure = 'SHELL_IDENTITY_CHANGED' then Result := 'نصب دیگری در فاصله پیش‌بررسی و اجرا شناسایی شد.' + #13#10 + 'راهکار: نصب موازی را ادامه ندهید؛ نصاب را پس از پایان عملیات دیگر دوباره باز کنید.'
+  else if Failure = 'HELPER_BUSY' then Result := 'برنامه آماده‌سازی زیرساخت باز است یا وضعیت آن قابل احراز نیست.' + #13#10 + 'راهکار: اگر عملیاتی در جریان است اجازه دهید تمام شود؛ سپس برنامه را عادی ببندید و دوباره تلاش کنید. در صورت تکرار، گزارش را بررسی کنید.';
+end;
+
+function AdmissionMessage(const Failure, ShellRoot, ScmRoot, Previous: String): String;
+var Items: TArrayOfString; ReportDir, ReportPath, Evidence: String; Saved: Boolean;
+begin
+  Evidence := 'مسیر برنامه: ' + ShellRoot + #13#10 + 'ریشه سرویس‌ها: ' + ScmRoot + #13#10 + 'نسخه ثبت‌شده: ' + Previous;
+  if ObservedApacheRoot <> '' then Evidence := Evidence + #13#10 + 'مسیر Apache: ' + ObservedApacheRoot;
+  if ObservedMariaRoot <> '' then Evidence := Evidence + #13#10 + 'مسیر MariaDB: ' + ObservedMariaRoot;
+  if ShellEvidence <> '' then Evidence := Evidence + #13#10 + 'شاهد هویت: ' + ShellEvidence;
+  Result := FailureAdvice(Failure) + #13#10#13#10 + Evidence + #13#10 + 'کد پشتیبانی: ' + Failure;
+  Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
+  Log('SOKNA_F09_DIAGNOSTIC_SHELL=' + ShellRoot + ' SCM=' + ScmRoot + ' VERSION=' + Previous + ' EVIDENCE=' + ShellEvidence);
+  Saved := False;
+  try
+    ReportDir := ExpandConstant('{localappdata}\SOKNA\Prerequisites\Diagnostics');
+    ReportPath := AddBackslash(ReportDir) + 'Setup-' + GetDateTimeString('yyyymmdd-hhnnss', '-', ':') + '.txt';
+    SetArrayLength(Items, 4);
+    Items[0] := 'SOKNA Prerequisites {#ProductVersion} - preflight only';
+    Items[1] := Failure;
+    Items[2] := Result;
+    Items[3] := 'No service command arguments, configuration contents, passwords or database records collected.';
+    if ForceDirectories(ReportDir) then Saved := SaveStringsToUTF8File(ReportPath, Items, False);
+  except
+    Log('SOKNA_F09_DIAGNOSTIC_WRITE_FAILED');
+  end;
+  if Saved then begin
+    Log('SOKNA_F09_DIAGNOSTIC_REPORT=' + ReportPath);
+    Result := Result + #13#10#13#10 + 'گزارش تشخیصی: ' + ReportPath;
+  end else Result := Result + #13#10#13#10 + 'گزارش جداگانه ذخیره نشد؛ کد پشتیبانی و تصویر را نگه دارید.';
+end;
+
+function InitializeSetup(): Boolean;
+var Previous, Failure, SelectedFolder: String; Registered: Boolean;
+begin
+  DetectedScmRoot := ''; DetectedShellRoot := ''; RecoveryShellRoot := '';
   Result := ReadAdmission(DetectedShellRoot, DetectedScmRoot, Failure, Registered, Previous);
+  if not Result and (Failure = 'SCM_HELPER_LOCATION_UNRESOLVED') and not WizardSilent then begin
+    SelectedFolder := ExpandConstant('{autopf}');
+    if BrowseForFolder('پوشه برنامه Prerequisites نصب قبلی را انتخاب کنید؛ پوشه داده را انتخاب نکنید.', SelectedFolder, False) then begin
+      RecoveryShellRoot := RemoveBackslashUnlessRoot(SelectedFolder);
+      Result := ReadAdmission(DetectedShellRoot, DetectedScmRoot, Failure, Registered, Previous);
+    end;
+  end;
   if not Result then begin
-    Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
-    SuppressibleMsgBox('هویت یا مسیر نصب موجود احراز نشد. برای جلوگیری از جایگزینی نادرست نصب متوقف شد. کد: ' + Failure, mbCriticalError, MB_OK, IDOK);
+    SuppressibleMsgBox(AdmissionMessage(Failure, DetectedShellRoot, DetectedScmRoot, Previous), mbCriticalError, MB_OK, IDOK);
     Exit;
   end;
   { A clean install may select a new destination; a verified existing shell may not. }
@@ -415,18 +487,17 @@ begin
   Result := '';
   if ExistingHelperOpen() then begin
     Log('SOKNA_SETUP_BLOCKED_HELPER_OPEN_OR_UNVERIFIED');
-    Result := 'برنامه آماده‌سازی زیرساخت سکنا را ببندید. اگر عملیاتی در حال انجام است، ابتدا اجازه دهید کامل شود.'; Exit;
+    Result := AdmissionMessage('HELPER_BUSY', DetectedShellRoot, DetectedScmRoot, ''); Exit;
   end;
   if not ReadAdmission(ShellRoot, ScmRoot, Failure, Registered, Previous) then begin
-    Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
-    Result := 'هویت نصب موجود احراز نشد. کد: ' + Failure; Exit;
+    Result := AdmissionMessage(Failure, ShellRoot, ScmRoot, Previous); Exit;
   end;
-  if CompareText(ScmRoot, DetectedScmRoot) <> 0 then begin Result := 'هویت سرویس‌ها پس از بررسی تغییر کرده است. کد: SCM_IDENTITY_CHANGED'; Exit; end;
+  if CompareText(ScmRoot, DetectedScmRoot) <> 0 then begin Result := AdmissionMessage('SCM_IDENTITY_CHANGED', ShellRoot, ScmRoot, Previous); Exit; end;
   if DetectedShellRoot <> '' then begin
     if (CompareText(ShellRoot, DetectedShellRoot) <> 0) or (CompareText(ShellRoot, RemoveBackslashUnlessRoot(WizardDirValue)) <> 0) then begin
-      Result := 'مسیر برنامه نصب قبلی تغییر کرده است. کد: SHELL_ROOT_CHANGED'; Exit;
+      Result := AdmissionMessage('SHELL_ROOT_CHANGED', ShellRoot, ScmRoot, Previous); Exit;
     end;
-  end else if Registered or (ScmRoot <> '') then begin Result := 'نصب دیگری پس از بررسی شناسایی شد. کد: SHELL_IDENTITY_CHANGED'; Exit; end;
+  end else if Registered or (ScmRoot <> '') then begin Result := AdmissionMessage('SHELL_IDENTITY_CHANGED', ShellRoot, ScmRoot, Previous); Exit; end;
   Failure := CheckShell(WizardDirValue, Previous, Registered);
-  if Failure <> '' then begin Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure); Result := 'هویت مقصد احراز نشد. کد: ' + Failure; end;
+  if Failure <> '' then Result := AdmissionMessage(Failure, WizardDirValue, ScmRoot, Previous);
 end;
