@@ -14,6 +14,8 @@ import pwd
 import re
 import shutil
 import socket
+import signal
+import threading
 import subprocess
 import tempfile
 import time
@@ -43,7 +45,7 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
@@ -54,6 +56,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         doc=t/'web'; doc.mkdir(); child=doc/'public'; child.mkdir()
         # Two separate vhosts (root and subdirectory placement), no cross-scope data.
         doc2=t/'rootweb'; doc2.mkdir()
+        tls, tls2, plain=port(),port(),port()
         fixtures=[]
         for root, base, webroot in [(child,'/public',doc),(doc2,'',doc2)]:
             with zipfile.ZipFile(origin) as z: z.extractall(root)
@@ -61,7 +64,9 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             (storage/'emergency').mkdir(mode=0o700)
             (storage/'routine-update-v2').mkdir(mode=0o700)
             (storage/'public-update-lifecycle.lock').touch()
-            cfg={'app': {'storage_dir':str(storage),'base_path':base}}
+            cfg={'app': {'storage_dir':str(storage),'base_path':base,'base_url':f'https://127.0.0.1:{tls if base else tls2}{base}'}}
+            if file_apply and base:
+                ht=root/'.htaccess';ht.write_bytes(ht.read_bytes()+MODPHP_SUFFIX)
             if database_preflight and not expect_missing_zip and base:
                 # CI-only synthetic DB provisioned by this job, no owner data.
                 cfg['db']={'host':'127.0.0.1','port':'33306','name':'scm_first_hop_qa','user':'scm_first_hop_qa','pass':'scm-fixture-only-password','charset':'utf8mb4'}
@@ -81,7 +86,6 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         sess=t/'sessions';sess.mkdir(mode=0o700);os.chown(sess,user.pw_uid,user.pw_gid)
         cert=t/'cert.pem';key=t/'key.pem'
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
-        tls, tls2, plain=port(),port(),port()
         modules={'mpm_prefork':'mpm_prefork_module','authz_core':'authz_core_module','dir':'dir_module','rewrite':'rewrite_module','headers':'headers_module','ssl':'ssl_module','socache_shmcb':'socache_shmcb_module','mime':'mime_module','env':'env_module'}
         conf=t/'httpd.conf';log=t/'error.log'
         text='ServerRoot /etc/apache2\nServerName localhost\n'+''.join(f'LoadModule {mod} /usr/lib/apache2/modules/mod_{name}.so\n' for name,mod in modules.items())
@@ -89,7 +93,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         text+=f'LoadModule php_module /usr/lib/apache2/modules/libphp{php_version}.so\n'+f'PidFile {t}/httpd.pid\nErrorLog {log}\nLogLevel warn\nUser www-data\nGroup www-data\nTypesConfig /etc/mime.types\nServerTokens Prod\n'
         for p in [tls,tls2,plain]:text+=f'Listen 127.0.0.1:{p}\n'
         for p,dr,secure in [(tls,doc,True),(tls2,doc2,True),(plain,doc,False)]:
-            text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\nSetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable Off\n'
+            text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\nSetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable Off\nphp_value openssl.cafile "{cert}"\n'
             if secure:text+=f'SSLEngine on\nSSLCertificateFile {cert}\nSSLCertificateKeyFile {key}\n'
             text+='</VirtualHost>\n'
         conf.write_text(text)
@@ -111,7 +115,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 if csrf is None:csrf,_=get(s,url)
                 data={'csrf':csrf,'password':code}
                 if action is not None:data['action']=action
-                r=s.post(url,data=data,timeout=120 if action in ('backup','abort') else 10)
+                r=s.post(url,data=data,timeout=120 if action in ('backup','abort','apply','rollback') else 10)
                 try: j=r.json()
                 except ValueError: raise AssertionError((r.status_code,r.text[:300]))
                 return r,j
@@ -126,6 +130,23 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 if expect_missing_zip:
                     check('preflight fails before ZIP or DB when ZipArchive unavailable',r.status_code==409 and j['code']=='zip_unavailable')
                     r,j=post(s,url,action='backup');check('backup without ZIP fails closed',r.status_code==409 and j['code']=='zip_unavailable')
+                    if file_apply:
+                        r,j=post(s,url,action='apply');check('no application without authenticated prepared transaction',r.status_code==409 and j['code']=='first_hop_preapply_unqualified')
+                        # Exercise the actual rule generator and probe on Apache
+                        # in Workspace; this is a fixture-only modification, not
+                        # execution of the protected activation operation.
+                        php=r'''require $argv[1].'/apps/public/src/Update/RoutinePublicUpdateService.php';$r=new \Sokna\PublicEdge\Update\RoutinePublicUpdateService($argv[2],$argv[3],$argv[2].'/resources/update-trust-v1.json');$_SERVER['SCRIPT_NAME']='/public/sokna-first-hop.php';$j=['first_hop_web_fence'=>['token'=>str_repeat('a',48),'base_path'=>'/public']];$m=new ReflectionMethod($r,'firstHopFenceBytes');echo $m->invoke($r,file_get_contents($argv[2].'/.htaccess'),$j);'''
+                        ht=root/'.htaccess';orig=ht.read_bytes();fence=subprocess.check_output(['php','-r',php,str(repo),str(root),str(storage)])
+                        try:
+                            ht.write_bytes(fence)
+                            for path in ('/','/index.php','/health','/emergency.php','/recovery.php','/setup/index.php','/setup/api.php','/assets/product-ui.css','/src/Core/Database.php','/.htaccess','/.htaccess.sokna-v2-test'):
+                                q=s.get(url.rsplit('/',1)[0]+path,timeout=10);check('real Apache fence '+path,q.status_code==503 and 'SOKNA-FENCE-'+'a'*48 in q.text)
+                            get(s,url);check('temporary entry remains accessible while fence active',True)
+                            probe=r'''require $argv[1].'/apps/public/src/Update/RoutinePublicUpdateService.php';$r=new \Sokna\PublicEdge\Update\RoutinePublicUpdateService($argv[2],$argv[3],$argv[2].'/resources/update-trust-v1.json');$_SERVER['HTTP_HOST']=$argv[4];$j=['first_hop_web_fence'=>['token'=>str_repeat('a',48),'base_path'=>'/public']];$m=new ReflectionMethod($r,'firstHopProbeFence');$m->invoke($r,'https://'.$argv[4].'/public',$j,['temporary_paths'=>['.htaccess'=>'.htaccess.sokna-v2-test']]);'''
+                            subprocess.run(['php','-d','openssl.cafile='+str(cert),'-r',probe,str(repo),str(root),str(storage),f'127.0.0.1:{tls}'],check=True,timeout=60)
+                            check('actual PHP TLS self-probe verifies every denied route',True)
+                        finally:ht.write_bytes(orig)
+
                 else:
                     check('preflight requires exact prepared stage',r.status_code==409 and j['code']=='first_hop_stage_required')
                     r,j=post(s,url,action='prepare');check('private stage prepared for changed shared wiring',r.status_code==200 and j['preparation']['private_stage_verified'])
@@ -146,8 +167,57 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                     check('exact JX ledger and protected recovery entry preimages retained', (recovery/'origin-state.json').read_bytes()==statebytes and hashlib.sha256((recovery/'manifest.json').read_bytes()).hexdigest()==journal['recovery_owner_manifest_sha256'] and all((recovery/'payload'/p).read_bytes()==(root/p).read_bytes() for p in ('.htaccess','recovery.php','src/Recovery/StableRecoveryService.php')))
                     check('real backup receipt and owned marker retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file() and json.loads(marker.read_text())['transaction_id']==tx)
                     check('preapply product untouched and original identity retained',before==tree(root) and all(json.loads(opened)[k]==json.loads(statebytes)[k] for k in ('active_version','active_product_tree_sha256','active_managed_tree_sha256')))
-                    r,j=post(s,url,action='abort',code='wrong');check('abort requires existing credential',r.status_code==403 and state.read_bytes()==opened and marker.exists())
-                    r,j=post(s,url,action='abort');check('authenticated abort restores byte-identical JX ledger',r.status_code==200 and j['result']['aborted'] is True and state.read_bytes()==statebytes and not marker.exists())
+                    if file_apply:
+                        r,j=post(s,url,action='apply',csrf='0'*64);check('apply CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
+                        r,j=post(s,url,action='apply',code='wrong');check('apply existing credential required',r.status_code==403 and j['code']=='access_denied')
+                        r,j=post(s,url,action='apply')
+                        if r.status_code!=200:raise AssertionError((r.status_code,j,state.read_text()[-3000:]))
+                        result=j['result'];journal=json.loads(state.read_text())['activation_journal'];check('actual fenced file application completed',result['files_applied'] and journal['phase']=='first_hop_applied' and marker.exists())
+                        exp=json.loads((target_cases/'expectations.json').read_text());check('exact target with preserved host handler',result['target_tree_without_temporary_fence']==exp['target_raw_handler_tree'])
+                        with zipfile.ZipFile(target_cases/'valid/qa-target.zip') as z:
+                            manifest=json.loads(z.read('manifest.json'));check('every target payload member actually installed except fenced host rules',all((root/e['path']).read_bytes()==z.read('payload/'+e['path']) for e in manifest['files'] if e['path']!='.htaccess'))
+                        for path in ('/','/health','/emergency.php','/recovery.php','/setup/index.php','/assets/product-ui.css'):
+                            q=s.get(url.rsplit('/',1)[0]+path,timeout=10);check('fenced target route '+path,q.status_code==503 and 'SOKNA-FENCE-' in q.text)
+                        check('existing configuration and installation identity remain exact',all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
+                        r,j=post(s,url,action='apply');check('applied transaction not replayed',r.status_code==409 and j['code']=='first_hop_apply_unqualified')
+                        r,j=post(s,url,action='rollback',code='wrong');check('rollback requires owner credential',r.status_code==403 and marker.exists())
+                        r,j=post(s,url,action='rollback')
+                        if r.status_code!=200:raise AssertionError((r.status_code,j,state.read_text()[-3000:]))
+                        check('actual full file apply rollback restores exact JX bytes and handler',j['result']['rolled_back'] and tree(root)==before and state.read_bytes()==statebytes and not marker.exists())
+                        # A real worker termination while a subsequent application
+                        # is in progress, not an edited journal fixture. Apache
+                        # parent and database remain alive; only disposable workers
+                        # are terminated. Observe phase and at least one changed file.
+                        r,j=post(s,url,action='backup');assert r.status_code==200,(r.status_code,j)
+                        sj=json.loads(state.read_text());rid=sj['activation_journal']['recovery_id'];rec=json.loads((storage/'routine-update-v2/recovery-points'/rid/'manifest.json').read_text());staged=storage/'routine-update-v2/staged'/sj['staged']['version']/sj['staged']['package_sha256'];delta=json.loads((staged/'manifest.json').read_text());first=next(e['path'] for e in delta['files'] if e['path'] not in ('.htaccess','index.php','bootstrap.php','src/Core/Bootstrap.php','src/Update/RoutinePublicUpdateService.php'))
+                        cut=[]
+                        def cut_worker():
+                            until=time.monotonic()+80
+                            while time.monotonic()<until:
+                                try:
+                                    j=json.loads(state.read_text())['activation_journal'];p=root/first
+                                    if j['phase']=='first_hop_apply' and p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()!=before.get(first):
+                                        workers=pathlib.Path(f'/proc/{server.pid}/task/{server.pid}/children').read_text().split()
+                                        for pid in workers:
+                                            try:os.kill(int(pid),signal.SIGKILL)
+                                            except ProcessLookupError:pass
+                                        cut.append(True);return
+                                except (OSError,ValueError,TypeError,KeyError):pass
+                                time.sleep(.001)
+                        monitor=threading.Thread(target=cut_worker,daemon=True);monitor.start()
+                        try:post(s,url,action='apply')
+                        except (requests.RequestException,AssertionError):pass
+                        monitor.join(timeout=85)
+                        check('actual Apache worker cut observed during file application',cut==[True] and json.loads(state.read_text())['activation_journal']['phase']=='first_hop_apply' and marker.exists())
+                        check('interrupted tree differs from original while web fence persists',tree(root)!=before and 'SOKNA-FENCE-' in (root/'.htaccess').read_text())
+                        # New HTTP session after process death. It may have left
+                        # its PHP session file locked; the OS releases worker locks.
+                        s=client();r,j=post(s,url,action='rollback')
+                        if r.status_code!=200:raise AssertionError((r.status_code,j,state.read_text()[-3000:]))
+                        check('authenticated recovery after actual worker cut restores exact JX bytes and ledger',j['result']['rolled_back'] and tree(root)==before and state.read_bytes()==statebytes and not marker.exists())
+                    else:
+                        r,j=post(s,url,action='abort',code='wrong');check('abort requires existing credential',r.status_code==403 and state.read_bytes()==opened and marker.exists())
+                        r,j=post(s,url,action='abort');check('authenticated abort restores byte-identical JX ledger',r.status_code==200 and j['result']['aborted'] is True and state.read_bytes()==statebytes and not marker.exists())
                     script=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);echo $db->query("SELECT display_name FROM installations WHERE installation_id='fixture-installation'")->fetchColumn();'''
                     check('database sentinel preserved after real abort',subprocess.check_output(['php','-r',script,str(root)],text=True,timeout=30)=='fixture sentinel')
 
@@ -279,8 +349,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
-    jsonwrite(out,{'scope':('real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply)
