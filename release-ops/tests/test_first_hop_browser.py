@@ -91,20 +91,29 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
         modules={'mpm_prefork':'mpm_prefork_module','authz_core':'authz_core_module','dir':'dir_module','rewrite':'rewrite_module','headers':'headers_module','ssl':'ssl_module','socache_shmcb':'socache_shmcb_module','mime':'mime_module','env':'env_module'}
         if fpm: modules.update({'proxy':'proxy_module','proxy_fcgi':'proxy_fcgi_module'})
-        conf=t/'httpd.conf';log=t/'error.log';fpm_server=None
+        conf=t/'httpd.conf';log=t/'error.log';fpm_server=None;cache_server=None
         text='ServerRoot /etc/apache2\nServerName localhost\n'+''.join(f'LoadModule {mod} /usr/lib/apache2/modules/mod_{name}.so\n' for name,mod in modules.items())
         php_version=subprocess.check_output(['php','-r','echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;'],text=True).strip()
         if not fpm:text+=f'LoadModule php_module /usr/lib/apache2/modules/libphp{php_version}.so\n'
         text+=f'PidFile {t}/httpd.pid\nErrorLog {log}\nLogLevel warn\nUser www-data\nGroup www-data\nTypesConfig /etc/mime.types\nServerTokens Prod\n'
-        for p in [tls,tls2,plain]:text+=f'Listen 127.0.0.1:{p}\n'
+        separate_cache=runtime_proof and not fpm
+        base_conf=text
+        for p in ([tls,plain] if separate_cache else [tls,tls2,plain]):text+=f'Listen 127.0.0.1:{p}\n'
+        cache_vhost=None
         for p,dr,secure in [(tls,doc,True),(tls2,doc2,True),(plain,doc,False)]:
-            text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\n'
+            parent=text;text='';text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\n'
             if fpm:text+=f'SetHandler "proxy:unix:{t}/fpm.sock|fcgi://localhost/"\n</FilesMatch>\n'
             else:
                 cache='On' if runtime_proof and p==tls2 else 'Off'
                 text+=f'SetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable {cache}\nphp_value openssl.cafile "{cert}"\n'
             if secure:text+=f'SSLEngine on\nSSLCertificateFile {cert}\nSSLCertificateKeyFile {key}\n'
             text+='</VirtualHost>\n'
+            if separate_cache and p==tls2:cache_vhost=text;text=parent
+            else:text=parent+text
+        if separate_cache:
+            cache_conf=t/'cache-httpd.conf';cache_log=t/'cache-error.log'
+            cache_conf.write_text(base_conf.replace(str(t/'httpd.pid'),str(t/'cache-httpd.pid')).replace(str(log),str(cache_log))+f'Listen 127.0.0.1:{tls2}\n'+cache_vhost)
+            subprocess.run(['apache2','-f',str(cache_conf),'-t'],check=True,capture_output=True)
         if fpm:
             fc=t/'fpm.conf';fc.write_text(f'''[global]
 error_log = {t}/fpm.log
@@ -142,10 +151,16 @@ php_admin_value[openssl.cafile] = {cert}
             apache_env.update(LD_PRELOAD=str(so),SCM_QA_CUT_CONTROL=str(cut_control),SCM_QA_CUT_WITNESS=str(cut_witness))
         server=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,env=apache_env)
         try:
+            if separate_cache:cache_server=subprocess.Popen(['apache2','-f',str(cache_conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
             for _ in range(50):
                 try:
                     with socket.create_connection(('127.0.0.1',tls),timeout=.1):break
                 except OSError:time.sleep(.1)
+            if separate_cache:
+                for _ in range(50):
+                    try:
+                        with socket.create_connection(('127.0.0.1',tls2),timeout=.1):break
+                    except OSError:time.sleep(.1)
             def check(name, cond):
                 if not cond: raise AssertionError(name)
                 results.append(name);print('PASS',name,flush=True)
@@ -165,6 +180,13 @@ php_admin_value[openssl.cafile] = {cert}
                 assert target_cases is not None
                 root,base,_,storage,state=fixtures[0]
                 url=f'https://127.0.0.1:{tls}{base}/sokna-first-hop.php';s=client()
+                if fpm:
+                    # Observe the actual FastCGI route variables in the synthetic
+                    # vhost, before the pinned source-tree test. No production probe.
+                    probe=root/'scm-fixture-route.php';probe.write_text('<?php header("Content-Type: application/json");echo json_encode(array_intersect_key($_SERVER,array_flip(["SCRIPT_NAME","SCRIPT_FILENAME","REQUEST_URI","DOCUMENT_ROOT","PATH_INFO","HTTPS"])));')
+                    try:
+                        q=s.get(url.rsplit('/',1)[0]+'/scm-fixture-route.php',timeout=10);print('FPM fixture route:',q.status_code,q.text[:1000],flush=True)
+                    finally:probe.unlink()
                 before=tree(root);statebytes=state.read_bytes()
                 if runtime_proof:
                     r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
@@ -516,11 +538,18 @@ php_admin_value[openssl.cafile] = {cert}
                         finally:browser.close()
 
         except Exception:
-            print(log.read_text(errors='replace')[-6000:]);raise
+            print(log.read_text(errors='replace')[-6000:]);
+            if separate_cache and cache_log.exists():print(cache_log.read_text(errors='replace')[-3000:])
+            if fpm and (t/'fpm.log').exists():print((t/'fpm.log').read_text(errors='replace')[-3000:])
+            raise
         finally:
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
+            if cache_server is not None:
+                cache_server.terminate()
+                try:cache_server.wait(timeout=5)
+                except subprocess.TimeoutExpired:cache_server.kill();cache_server.wait()
             if fpm_server is not None:
                 fpm_server.terminate()
                 try:fpm_server.wait(timeout=5)
