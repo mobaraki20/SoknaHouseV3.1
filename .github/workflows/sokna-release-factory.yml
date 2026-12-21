@@ -76,7 +76,7 @@ permissions:
 jobs:
   public-first-hop-target-admission:
     if: ${{ github.event_name == 'push' }}
-    name: Public JX shared owner runtime - native DB / ZIP / HTTPS - no deployment
+    name: Public JX journal-bound preapply and abort - native DB / ZIP / HTTPS - no deployment
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -134,7 +134,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-FIRST-HOP-SHARED-DB-RUNTIME-RECEIPT-ONLY
+          name: SOKNA-PUBLIC-FIRST-HOP-TRANSACTION-PREAPPLY-RECEIPT-ONLY
           path: ${{ runner.temp }}/first-hop-target-proof/
           if-no-files-found: warn
           retention-days: 30

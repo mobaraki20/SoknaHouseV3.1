@@ -111,7 +111,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 if csrf is None:csrf,_=get(s,url)
                 data={'csrf':csrf,'password':code}
                 if action is not None:data['action']=action
-                r=s.post(url,data=data,timeout=10)
+                r=s.post(url,data=data,timeout=120 if action in ('backup','abort') else 10)
                 try: j=r.json()
                 except ValueError: raise AssertionError((r.status_code,r.text[:300]))
                 return r,j
@@ -125,6 +125,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 r,j=post(s,url,action='preflight')
                 if expect_missing_zip:
                     check('preflight fails before ZIP or DB when ZipArchive unavailable',r.status_code==409 and j['code']=='zip_unavailable')
+                    r,j=post(s,url,action='backup');check('backup without ZIP fails closed',r.status_code==409 and j['code']=='zip_unavailable')
                 else:
                     check('preflight requires exact prepared stage',r.status_code==409 and j['code']=='first_hop_stage_required')
                     r,j=post(s,url,action='prepare');check('private stage prepared for changed shared wiring',r.status_code==200 and j['preparation']['private_stage_verified'])
@@ -136,24 +137,21 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                     check('read-only preflight not a verified restore or mutation license',checks['database_profile']['observed']['restore_verified'] is False and j['mutation_authorized'] is False and j['preflight']['mutation_authorized'] is False)
                     # No product/ledger mutation and no backup artifacts created by preflight.
                     check('preflight made no backup or activation journal',not (storage/'maintenance-v4/public-db-recovery-v1').exists() and not (storage/'routine-update-v2/activation.lock').exists())
-                    # Independently exercise the exact shared provider using an explicit
-                    # disposable lab transaction, NOT a new public backup endpoint.
-                    # Provision the existing writer marker only in this test fixture.
-                    assert repo is not None
-                    target=repo/'apps/public/src';ctx=json.loads((target_cases/'expectations.json').read_text());tx='20261221-120000-0123456789'
-                    context={'transaction_id':tx,'source_version':VERSION,'target_version':ctx['target_version'],'source_tree':CANON,'target_tree':ctx['target_tree'],'package_sha256':ctx['cases']['valid']['sha256'],'file_recovery_id':'fixture-recovery','restore_proof_required':True}
-                    marker=storage/'routine-update-v2/activation.lock';jsonwrite(marker,{'transaction_id':tx});os.chown(marker,user.pw_uid,user.pw_gid)
-                    script=r'''$src=$argv[1];$root=$argv[2];$storage=$argv[3];$ctx=json_decode($argv[4],true,32,JSON_THROW_ON_ERROR);foreach(['Core/Config','Core/Database','Core/Migrations','Maintenance/MaintenanceException','Maintenance/PublicMaintenanceStorage','Backup/PublicDatabaseWriteGate','Backup/PublicDatabaseRecovery','Backup/PublicBackupEnvelope','Backup/ActivationBackupReceipt','Backup/PublicRestoreNamespace','Backup/PublicUpdateDbBackupProvider'] as $name)require_once $src.'/'.$name.'.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');\Sokna\PublicEdge\Core\PublicLifecycleAdmission::enter($storage,true,true);$out=\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,function()use($root,$storage,$c,$ctx){$p=\Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider::fromInstallation($root,$storage,$c);return $p->drain($ctx['transaction_id'],function()use($p,$c,$ctx){$p->prepare($ctx);$p->verify($ctx);$proof=$p->inspect(['source_version'=>$ctx['source_version']]);$db=\Sokna\PublicEdge\Core\Database::connect($c);$proof['fixture_data_preserved']=$db->query("SELECT display_name FROM installations WHERE installation_id='fixture-installation'")->fetchColumn()==='fixture sentinel';return $proof;});});echo json_encode($out,JSON_THROW_ON_ERROR);'''
-                    try:
-                        # GitHub checkout is not necessarily traversable by www-data.
-                        # Copy exact class bytes into a read-only traversable test path.
-                        runtime=t/'trusted-target-src';shutil.copytree(target,runtime);runtime.chmod(0o755)
-                        proof=json.loads(subprocess.check_output(['runuser','-u','www-data','--','php','-r',script,str(runtime),str(root),str(storage),json.dumps(context)],text=True,timeout=120))
-                        check('existing shared provider creates and verifies real encrypted isolated restore',proof['restore_verified'] is True and re.fullmatch('[a-f0-9]{64}',proof['restore_proof_sha256']) is not None)
-                        check('source fixture row preserved and shadow namespace removed',proof['fixture_data_preserved'] is True and proof['ok'] is True)
-                        check('private authenticated backup receipt retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file())
-                    finally:marker.unlink()
-                check('preflight and lab DB proof leave live product and JX ledger unchanged',before==tree(root) and statebytes==state.read_bytes() and not (storage/'routine-update-v2/activation.lock').exists())
+                    marker=storage/'routine-update-v2/activation.lock'
+                    r,j=post(s,url,action='backup')
+                    if r.status_code!=200:raise AssertionError((r.status_code,j))
+                    result=j['result'];tx=result['transaction_id'];rid=result['recovery_id'];opened=state.read_bytes();journal=json.loads(opened)['activation_journal']
+                    check('HTTPS real journal-bound backup and restore verified',result['backup_verified'] is True and result['restore_verified'] is True and journal['lab_db_backup_verified'] is True and journal['phase']=='db_backup_prepare')
+                    recovery=storage/'routine-update-v2/recovery-points'/rid
+                    check('exact JX ledger and protected recovery entry preimages retained', (recovery/'origin-state.json').read_bytes()==statebytes and hashlib.sha256((recovery/'manifest.json').read_bytes()).hexdigest()==journal['recovery_owner_manifest_sha256'] and all((recovery/'payload'/p).read_bytes()==(root/p).read_bytes() for p in ('.htaccess','recovery.php','src/Recovery/StableRecoveryService.php')))
+                    check('real backup receipt and owned marker retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file() and json.loads(marker.read_text())['transaction_id']==tx)
+                    check('preapply product untouched and original identity retained',before==tree(root) and all(json.loads(opened)[k]==json.loads(statebytes)[k] for k in ('active_version','active_product_tree_sha256','active_managed_tree_sha256')))
+                    r,j=post(s,url,action='abort',code='wrong');check('abort requires existing credential',r.status_code==403 and state.read_bytes()==opened and marker.exists())
+                    r,j=post(s,url,action='abort');check('authenticated abort restores byte-identical JX ledger',r.status_code==200 and j['result']['aborted'] is True and state.read_bytes()==statebytes and not marker.exists())
+                    script=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);echo $db->query("SELECT display_name FROM installations WHERE installation_id='fixture-installation'")->fetchColumn();'''
+                    check('database sentinel preserved after real abort',subprocess.check_output(['php','-r',script,str(root)],text=True,timeout=30)=='fixture sentinel')
+
+                check('preapply and abort leave live product and JX ledger unchanged',before==tree(root) and statebytes==state.read_bytes() and not (storage/'routine-update-v2/activation.lock').exists())
             elif private_stage:
                 assert target_cases is not None
                 expected=json.loads((target_cases/'expectations.json').read_text())
@@ -281,7 +279,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
-    jsonwrite(out,{'scope':('shared runtime DB preflight and disposable isolated restore; no activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':

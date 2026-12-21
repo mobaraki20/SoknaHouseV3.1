@@ -13,7 +13,7 @@ use Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage;
 use Sokna\PublicEdge\Update\RoutinePublicUpdateService;
 
 /** Temporary browser adapter, bundled into one file by the existing release tooling.
- * It has no new credential, no activation method and no independent lifecycle.
+ * It has no new credential, no live activation method and no independent lifecycle.
  * This revision is INTERNAL QA ONLY: private preparation never authorizes live product mutation.
  */
 final class BrowserEntry
@@ -75,12 +75,12 @@ final class BrowserEntry
         if($method==='GET'){
             $csrf=htmlspecialchars($_SESSION['csrf'],ENT_QUOTES,'UTF-8');
             header('Content-Type: text/html; charset=utf-8');
-            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد. آماده‌سازی فقط در فضای خصوصی انجام می‌شود.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button><button type="submit" name="action" value="preflight">بررسی پیش‌نیازهای ارتقا</button></form></html>';
+            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد. آماده‌سازی فقط در فضای خصوصی انجام می‌شود.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button><button type="submit" name="action" value="preflight">بررسی پیش‌نیازهای ارتقا</button><button type="submit" name="action" value="backup">آماده‌سازی تراکنش و پشتیبان آزمایشی</button><button type="submit" name="action" value="abort">لغو آماده‌سازی تراکنش</button></form></html>';
             exit;
         }
         if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password','action'])!==[])self::finish(400,'request_fields_unqualified');
         $action=$_POST['action']??'inspect';
-        if(!in_array($action,['inspect','prepare','preflight'],true))self::finish(400,'request_fields_unqualified');
+        if(!in_array($action,['inspect','prepare','preflight','backup','abort'],true))self::finish(400,'request_fields_unqualified');
         if($action!=='inspect'&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
         $csrf=$_POST['csrf']??null;$password=$_POST['password']??null;
         if(!is_string($csrf)||!hash_equals($_SESSION['csrf'],$csrf))self::finish(403,'csrf_invalid');
@@ -103,7 +103,7 @@ final class BrowserEntry
             // Do not create the lifecycle lock or a substitute credential on a broken install.
             $lock=$storage.'/public-update-lifecycle.lock';$ls=@lstat($lock);
             if(!is_array($ls)||($ls['mode']&0170000)!==0100000||$ls['nlink']!==1||realpath($lock)!==$lock)throw new \RuntimeException('lock_unqualified');
-            PublicLifecycleAdmission::enter($storage,true,false);
+            PublicLifecycleAdmission::enter($storage,true,$action==='abort');
             $cred=json_decode(self::exactFile($storage.'/emergency/access.json',65536),true,16,JSON_THROW_ON_ERROR);
             if(($cred['format']??null)!=='sokna-public-emergency-access-v1'||!is_string($cred['password_hash']??null)||!password_get_info($cred['password_hash'])['algo'])throw new \RuntimeException('credential_unqualified');
             $throttle=$storage.'/emergency/login-throttle.json';
@@ -124,7 +124,7 @@ final class BrowserEntry
             // The original engine, now invoked only under owner authentication
             // and its existing request-lifetime exclusive lease. Never call stage/activate.
             $routine=new RoutinePublicUpdateService($root,$storage,$root.'/resources/update-trust-v1.json');
-            if($action==='preflight'){
+            if(in_array($action,['preflight','backup','abort'],true)){
                 $config=Config::fromArray($cfg);$provider=PublicUpdateDbBackupProvider::fromInstallation($root,$storage,$config);
                 $routine=RoutinePublicUpdateService::fromInstallation($root,$storage,$config,$provider,
                     static function()use($config):bool{try{return (int)Database::connect($config)->query('SELECT 1')->fetchColumn()===1;}catch(\Throwable){return false;}},
@@ -137,6 +137,10 @@ final class BrowserEntry
                 if(!is_string($packageBase64)||!is_string($packageSha)||strlen($packageBase64)>11184812||!preg_match('/\A[a-f0-9]{64}\z/D',$packageSha))throw new \RuntimeException('package_binding_unqualified');
                 $bytes=base64_decode($packageBase64,true);
                 if(!is_string($bytes)||strlen($bytes)<1||strlen($bytes)>self::MAX_EMBEDDED_PACKAGE||!hash_equals($packageSha,hash('sha256',$bytes)))throw new \RuntimeException('package_binding_unqualified');
+                if($action==='abort'){
+                    $proof=$routine->abortFirstHopPreparation($reference,$baseline,$entrySha,$packageSha);
+                    self::finish(200,'first_hop_preparation_aborted',['result'=>$proof,'release_ready'=>false]);
+                }
                 // Do not create even a private package scratch file when the
                 // required native reader is absent. No alternate ZIP engine.
                 if(!class_exists(\ZipArchive::class))self::finish(409,'zip_unavailable');
@@ -148,11 +152,13 @@ final class BrowserEntry
                     $proof=match($action){
                         'prepare'=>$routine->prepareFirstHopStage($reference,$baseline,$entrySha,$path,$packageSha),
                         'preflight'=>$routine->inspectFirstHopActivationEnvironment($reference,$baseline,$entrySha,$path,$packageSha),
+                        'backup'=>$routine->prepareFirstHopActivation($reference,$baseline,$entrySha,$path,$packageSha),
                         default=>$routine->inspectFirstHopPackage($reference,$baseline,$entrySha,$path,$packageSha)};
                 }finally{
                     if(is_resource($f))fclose($f);
                     if(!@unlink($path))throw new \RuntimeException('package_scratch_cleanup_failed');
                 }
+                if($action==='backup')self::finish(200,'first_hop_backup_prepared',['result'=>$proof,'release_ready'=>false]);
                 if($action==='preflight')self::finish(($proof['environment']['ok']??false)===true?200:409,($proof['environment']['ok']??false)===true?'environment_inspected':'public_update_preflight_failed',['preflight'=>$proof]);
                 if($action==='prepare')self::finish(200,'private_stage_prepared',['preparation'=>$proof,'scope'=>'private_stage_only','release_ready'=>false]);
                 self::finish(200,'target_inspected',['target'=>$proof,'scope'=>'target_plan_only','release_ready'=>false]);
