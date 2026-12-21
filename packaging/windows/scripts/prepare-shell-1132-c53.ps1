@@ -1,4 +1,5 @@
-param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission)
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$AuditWrapper)
+if($AuditWrapper-and-not$UniversalAdmission){throw 'F09_AUDIT_REQUIRES_EXACT_R6'}
 $Version=if($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
 $ExpectedExe=if($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore=if($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
@@ -86,6 +87,25 @@ CheckServicesAbsent
 
 if($UniversalAdmission){
   Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
+  if($AuditWrapper){
+    $audit=Join-Path $env:RUNNER_TEMP 'f09-wrapper-audit';New-Item $audit -ItemType Directory -Force|Out-Null
+    $files=@()
+    foreach($name in @('setup-windows-services.ps1','setup-windows-components-v4.ps1')){
+      $rows=@($m.files|Where-Object path -ceq $name)
+      Need ($rows.Count-eq1) ('F09_WRAPPER_MANIFEST_'+$name)
+      $p=Join-Path $original $name
+      Need ((Get-ExactSha $p)-ceq$rows[0].sha256-and(Get-Item $p).Length-eq[long]$rows[0].size-and((Get-Item $p -Force).Attributes-band[IO.FileAttributes]::ReparsePoint)-eq0) ('F09_WRAPPER_PIN_'+$name)
+      $tokens=$null;$errors=$null
+      $null=[System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$tokens,[ref]$errors)
+      Need ($errors.Count-eq0) ('F09_WRAPPER_PARSE_'+$name)
+      Copy-Item -LiteralPath $p -Destination $audit
+      $files+=@([ordered]@{path=$name;sha256=(Get-ExactSha $p);size=(Get-Item $p).Length})
+    }
+    CheckServicesAbsent
+    Copy-Item -LiteralPath $mp -Destination $audit
+    [ordered]@{status='EXACT_R6_WRAPPERS_ACQUIRED_READ_ONLY';source=$idx.source_git_sha;installer_sha256=(Get-ExactSha $ExactExe);manifest_sha256=(Get-ExactSha $mp);files=$files;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $audit 'receipt.json') -Encoding utf8
+    return
+  }
   $nextVersion='1.1.34'
   Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'F09_TARGET_VERSION'
   $shell=Join-Path $lab 'f09-shell';New-Item $shell -ItemType Directory|Out-Null

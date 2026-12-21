@@ -3562,15 +3562,17 @@ jobs:
 
   f09-compose:
     name: Compose F09 admission and state changes using exact accepted R6 component bytes
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-compose]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[f09-compose]') || contains(github.event.head_commit.message, '[f09-wrapper-audit]'))
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
+        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         with:
           dotnet-version: '8.0.x'
       - uses: actions/setup-python@v5
+        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
@@ -3579,13 +3581,25 @@ jobs:
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1132
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Audit exact packaged wrappers, without lifecycle or rebuild
+        if: contains(github.event.head_commit.message, '[f09-wrapper-audit]')
+        shell: pwsh
+        run: ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission -AuditWrapper
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[f09-wrapper-audit]')
+        with:
+          name: SOKNA-F09-EXACT-R6-WRAPPERS-AUDIT-ONLY
+          path: ${{ runner.temp }}/f09-wrapper-audit/
+          if-no-files-found: error
       - name: Build the changed shell, not components
+        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
           if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
           ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission
       - uses: actions/upload-artifact@v4
+        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         with:
           name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
           path: ${{ runner.temp }}/f09-1134/
