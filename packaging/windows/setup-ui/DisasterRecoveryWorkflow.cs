@@ -366,7 +366,11 @@ internal static class DisasterRecoveryWorkflow
             using var p=Process.Start(psi)??throw new InvalidOperationException("RECOVERY_PAIRING_START_FAILED");
             var o=p.StandardOutput.ReadToEndAsync();var e=p.StandardError.ReadToEndAsync();
             p.WaitForExit();Task.WaitAll(o,e);
-            Need(p.ExitCode==0,"RECOVERY_PAIRING_CHILD_REFUSED");
+            if(p.ExitCode!=0)
+            {
+                var diagnostic=System.Text.RegularExpressions.Regex.Match(e.Result,@"(?m)^SOKNA_PAIRING_DIAG ([A-Za-z][A-Za-z0-9]{0,60}) ([0-9]{1,6}) ((?:RECOVERY|PAIRING)_[A-Z0-9_]{1,90}|UNCLASSIFIED)\r?$");
+                throw new InvalidOperationException("RECOVERY_PAIRING_CHILD_REFUSED"+(diagnostic.Success?"_"+diagnostic.Groups[1].Value+"_"+diagnostic.Groups[2].Value+"_"+diagnostic.Groups[3].Value:""));
+            }
         }
         finally{File.Delete(plan);}
     }

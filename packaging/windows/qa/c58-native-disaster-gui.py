@@ -32,7 +32,7 @@ def c82_install():
  shell=shells[0]
  comp=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
  if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES':
-  assert comp['source']=='ae8a185b09b44be498a692e8343f91909c35c900'
+  assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']=='1.1.33' and idx['distributable_sha256']==sha(shell)
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')

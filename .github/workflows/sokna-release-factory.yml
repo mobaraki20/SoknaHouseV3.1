@@ -3119,9 +3119,9 @@ jobs:
           retention-days: 1
 
   c70-hn5-pairing-admission:
-    needs: c70-pairing-source
+    needs: [c70-pairing-source, c81-compose]
     name: C70 native HN5 recovery pairing admission
-    if: always() && github.event_name == 'push' && ((contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.result == 'success') || contains(github.event.head_commit.message, '[c82-target-only]'))
+    if: always() && github.event_name == 'push' && ((contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.result == 'success') || (contains(github.event.head_commit.message, '[c82-target-only]') && (!contains(github.event.head_commit.message, '[c81-compose]') || needs.c81-compose.result == 'success')))
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -3131,6 +3131,7 @@ jobs:
       SOKNA_C59_CROSS_MACHINE: target
       SOKNA_C82_ACTIVATION: ${{ contains(github.event.head_commit.message, '[c82-activation]') && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && 'YES' || 'NO' }}
+      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[c81-compose]') && github.sha || 'ae8a185b09b44be498a692e8343f91909c35c900' }}
       SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && '50745759567' || github.run_id }}
       SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ contains(github.event.head_commit.message, '[c82-target-only]') && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
@@ -3175,7 +3176,7 @@ jobs:
           path: cross-transfer
       # Reuse the exact already-started product build; never regenerate the source backup.
       - name: Require existing C81 correction build to succeed
-        if: env.SOKNA_C82_TARGET_ONLY == 'YES'
+        if: env.SOKNA_C82_TARGET_ONLY == 'YES' && !contains(github.event.head_commit.message, '[c81-compose]')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -3192,7 +3193,7 @@ jobs:
         if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.SOKNA_C82_TARGET_ONLY == 'YES' && '50746663396' || '50697557235' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50746663396' || '50697557235') }}
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1133
       - name: Install existing Windows UI automation dependency

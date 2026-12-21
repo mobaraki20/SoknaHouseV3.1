@@ -6,6 +6,24 @@ $RuntimeService='SoknaRuntime'
 $PrintService='SoknaPrintWorker'
 $script:recovery=$null
 
+# The shipped GUI invokes the system Windows PowerShell, not pwsh.
+# A caller can inherit the PowerShell 7 module path (C53/C82). Load the
+# inbox Windows modules from this engine's own directory, never a caller-
+# supplied or user-writable module path during an elevated transaction.
+if($PSVersionTable.PSEdition-eq'Desktop'){
+    $nativeModules=[IO.Path]::Combine($PSHOME,'Modules')
+    $env:PSModulePath=$nativeModules
+    try{
+        foreach($module in @('Microsoft.PowerShell.Management','Microsoft.PowerShell.Utility','Microsoft.PowerShell.Security','CimCmdlets')){
+            $manifest=[IO.Path]::Combine($nativeModules,$module,($module+'.psd1'))
+            if(-not[IO.File]::Exists($manifest)){throw 'PAIRING_NATIVE_MODULE_MISSING'}
+            Import-Module -Name $manifest -ErrorAction Stop
+        }
+        $null=Get-Command -Name Get-Acl -Module Microsoft.PowerShell.Security -ErrorAction Stop
+        $null=Get-Command -Name Get-CimInstance -Module CimCmdlets -ErrorAction Stop
+    }catch{throw 'PAIRING_NATIVE_MODULE_UNAVAILABLE'}
+}
+
 # This script is launched elevated from the Windows Services GUI. Keep the implementation
 # console hidden; all user-visible status belongs to the Dashboard and logs remain intact.
 try {
@@ -324,7 +342,14 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data)
     Assert-PairingLocalPath $lock
     if(-not(Test-Path -LiteralPath $lock -PathType Leaf)){throw 'RECOVERY_COORDINATOR_LOCK_MISSING'}
     try{$f=[IO.File]::Open($lock,'Open','ReadWrite','None');$f.Dispose();throw 'RECOVERY_COORDINATOR_NOT_ACTIVE'}
-    catch [IO.IOException]{if(($_.Exception.HResult-band0xffff)-notin@(32,33)){throw}}
+    catch{
+        # Windows PowerShell wraps File.Open's IOException in a method
+        # invocation exception. Only the original sharing/lock violation
+        # proves another process holds the exclusive coordinator lock.
+        $e=$_.Exception
+        while($null-ne$e-and$e-isnot[IO.IOException]){$e=$e.InnerException}
+        if($null-eq$e-or($e.HResult-band0xffff)-notin@(32,33)){throw}
+    }
     $j=Get-Content -LiteralPath $journal -Raw|ConvertFrom-Json
     if($j.Transaction-cne$tx-or$j.Phase-cne'activation_pairing'-or$j.CommitProtocol-cne'sokna-bound-disaster-commit-v1'-or[string]$j.RestoreOperation-notmatch'^[a-f0-9]{16}$'-or[string]$j.SourceSha-notmatch'^[a-f0-9]{64}$'-or[string]$j.ActivationPairingId-notmatch'^wsp-[a-f0-9]{24}$'-or[int]$j.ActivationAgentId-lt1-or-not(Is-LoopbackOrigin ([string]$j.ActivationOrigin))){throw 'RECOVERY_PAIRING_JOURNAL_INVALID'}
     foreach($name in @('SoknaApache','SoknaMaintenanceSupervisor','SoknaPrintAgent6')){
@@ -362,7 +387,11 @@ function Invoke-RecoveryBridge([string]$action,$fields){
         $output=$proc.StandardOutput.ReadToEndAsync();$errorOutput=$proc.StandardError.ReadToEndAsync()
         $proc.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$proc.StandardInput.BaseStream.Flush();$proc.StandardInput.Close()
         if(-not$proc.WaitForExit(60000)){try{$proc.Kill()}catch{};throw 'RECOVERY_PAIRING_BRIDGE_TIMEOUT'}
-        if($proc.ExitCode-ne0){throw 'RECOVERY_PAIRING_BRIDGE_REFUSED'}
+        if($proc.ExitCode-ne0){
+            $diagnostic=$errorOutput.GetAwaiter().GetResult().Trim()
+            if($diagnostic-match'^RECOVERY_[A-Z0-9_]{1,90}$'){throw $diagnostic}
+            throw 'RECOVERY_PAIRING_BRIDGE_REFUSED'
+        }
         return ($output.GetAwaiter().GetResult()|ConvertFrom-Json -ErrorAction Stop)
     }finally{[Array]::Clear($bytes,0,$bytes.Length);$proc.Dispose()}
 }
@@ -772,6 +801,16 @@ try{
     [ordered]@{success=$true;mode='pair';paired=$true;pairing_lifecycle='independent-v1';service_reinstall=$false;payload_replacement=$false;runtime_started=$startWhenPaired;print_agent_started=$true}|ConvertTo-Json -Compress
 }
 catch{
+    # Only emit a bounded error type, source line and internal error code;
+    # never forward native output, credentials, command arguments or paths.
+    if($plan.PSObject.Properties.Name-contains'recovery_transaction'){
+        $kind=$_.Exception.GetType().Name
+        $line=[int]$_.InvocationInfo.ScriptLineNumber
+        $code=[string]$_.Exception.Message
+        if($kind-notmatch'^[A-Za-z][A-Za-z0-9]{0,60}$'){$kind='UnknownException'}
+        if($code-notmatch'^(RECOVERY|PAIRING)_[A-Z0-9_]{1,90}$'){$code='UNCLASSIFIED'}
+        [Console]::Error.WriteLine(('SOKNA_PAIRING_DIAG {0} {1} {2}' -f $kind,$line,$code))
+    }
     # Before the first mutation the original stable state and SCM are intact.
     # After it, never cancel or roll back only half a credential rotation.
     # The protected stage remains the authority for a retry of the SAME ticket.
