@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using Sokna.WindowsServices;
 
 namespace Sokna.SetupUi;
 
@@ -80,7 +81,8 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private readonly InstallerTelemetry? startupTelemetry;
     private readonly string shellRoot = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     private readonly string installRoot;
-    private readonly string dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
+    private string dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
+    private InstallationAdmission.Result? admission;
     private ComponentPlanSnapshot? plan;
 
     private readonly Label packageState = ValueLabel();
@@ -224,9 +226,36 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private async Task RefreshAsync()
     {
         SetBusy(true, "در حال بررسی componentها…");
-        try { plan = await Task.Run(() => ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot)); Render(plan); footer.Text = "وضعیت componentها بررسی شد."; }
-        catch (Exception e) { footer.Text = "بررسی کامل نشد."; ShowError(e.Message); }
+        try
+        {
+            admission = await Task.Run(() => InstallationAdmission.Inspect(installRoot, true, false));
+            if (!admission.Allowed) { ShowAdmissionBlocked(); return; }
+            dataRoot = admission.DataRoot;
+            plan = await Task.Run(() => ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot));
+            Render(plan); footer.Text = "مسیر واقعی نصب و اجزا بررسی شد.";
+        }
+        catch (Exception e) { plan = null; primary.Visible = repair.Visible = uninstall.Visible = false; footer.Text = "بررسی کامل نشد."; ShowError(e.Message); }
         finally { SetBusy(false); }
+    }
+
+    private bool RefreshAdmission(bool stable)
+    {
+        admission = InstallationAdmission.Inspect(installRoot, true, stable);
+        if (!admission.Allowed) { ShowAdmissionBlocked(); return false; }
+        dataRoot = admission.DataRoot;
+        return true;
+    }
+
+    private void ShowAdmissionBlocked()
+    {
+        plan = null; primary.Visible = repair.Visible = uninstall.Visible = false;
+        pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = false;
+        while (componentRows.Controls.Count > 4) componentRows.Controls.RemoveAt(componentRows.Controls.Count - 1);
+        packageState.Text = "نصب نیازمند بررسی"; serviceState.Text = "نامشخص"; connectionState.Text = "نامشخص";
+        packageState.ForeColor = serviceState.ForeColor = connectionState.ForeColor = SetupPalette.Warning;
+        actionTitle.Text = "نصب موجود نیازمند بررسی است";
+        actionText.Text = admission?.Detail ?? "مسیر نصب قابل تأیید نیست.";
+        footer.Text = (admission?.Code ?? "INSTALL_INSPECTION_FAILED") + " • گزارش عیب‌یابی در دسترس است.";
     }
 
     private void Render(ComponentPlanSnapshot p)
@@ -248,12 +277,12 @@ internal sealed class WindowsServicesDashboardV3 : Form
         repair.Text = needsRegistrationRecovery ? "بازیابی ثبت سرویس‌ها" : "تعمیر نصب";
         primary.Text = prim.Any(x => x.Action == ComponentAction.Install) ? "نصب اجزای لازم" : "اجرای به‌روزرسانی";
         if (needsRegistrationRecovery) { actionTitle.Text = "ثبت سرویس‌ها نیاز به بازیابی دارد"; actionText.Text = "بازیابی فقط با هویت دقیق فایل‌های موجود و دادهٔ حفاظت‌شده انجام می‌شود. هیچ فایل اجرایی جایگزین یا سرویسی خودکار فعال نمی‌شود."; }
-        else if (p.IsBlocked) { actionTitle.Text = "ادامه نصب ایمن نیست"; actionText.Text = "حداقل یک component ناسازگار یا جدیدتر از release هدف تشخیص داده شد. هیچ mutation انجام نمی‌شود."; }
+        else if (p.IsBlocked) { actionTitle.Text = "ادامه نصب ایمن نیست"; actionText.Text = p.Rows.First(x => x.Action == ComponentAction.Blocked).Reason + " گزارش عیب‌یابی را بررسی کنید؛ اجزا جایگزین نمی‌شوند."; }
         else if (p.HasMutation) { actionTitle.Text = "برنامه تغییرات آماده است"; actionText.Text = "قبل از اجرا، برنامه دقیق هر component نمایش داده می‌شود. اجزای سالم بدون توقف و جایگزینی باقی می‌مانند."; }
         else if (p.Rows.Any(x => x.UpdateState == "independent_compatible_keep"))
         {
             actionTitle.Text = "Maintenance مستقل به‌روز است";
-            actionText.Text = "نسخه 0.3.10 با رسید نصب مستقل، هش دو جزء و سلامت سرویس تأیید شده و بدون تغییر باقی می‌ماند.";
+            actionText.Text = "نسخه " + p.Rows.First(x => x.ComponentId == "maintenance").CurrentVersion + " با رسید نصب مستقل و هش اجزا تأیید شده و بدون تغییر باقی می‌ماند.";
         }
         else { actionTitle.Text = "همه اجزا با release هدف یکسان‌اند"; actionText.Text = "نسخه، fingerprint و ثبت سرویس‌ها بررسی شده است. در صورت مشکل عملیاتی می‌توانید تعمیر نصب یا بسته عیب‌یابی را اجرا کنید."; }
         var vc = ReadVcRuntime(); prereqText.Text = vc.ready ? $"پیش‌نیاز ویندوز آماده است • Visual C++ {vc.version}" : "پیش‌نیاز Visual C++ آماده نیست؛ mutation مسدود می‌شود."; prereqText.ForeColor = vc.ready ? SetupPalette.Good : SetupPalette.Danger;
@@ -264,6 +293,9 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunLifecycleAsync(string mode, bool forceRepair)
     {
+        if (!RefreshAdmission(true)) return;
+        if (mode == "rebind" && (!string.Equals(installRoot, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SOKNA Windows Services"), StringComparison.OrdinalIgnoreCase) || !string.Equals(dataRoot, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA"), StringComparison.OrdinalIgnoreCase)))
+        { ShowError("بازیابی ثبت سرویس‌ها در این چیدمان سفارشی هنوز تأیید نشده است. بسته عیب‌یابی را تهیه کنید؛ فایل یا داده حذف نکنید."); return; }
         if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         ComponentPlanSnapshot current;
         try { current = mode == "rebind" ? ComponentUpdatePlanner.BuildRegistrationRecovery(shellRoot, installRoot, dataRoot) : ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
@@ -297,6 +329,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RunUninstallAsync()
     {
+        if (!RefreshAdmission(true)) return;
         if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         if (MessageBox.Show(this, "Runtime، Print و Maintenance حذف می‌شوند؛ داده‌ها و Local Web باقی می‌مانند. ادامه می‌دهید؟", "حذف سرویس‌ها", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
         var telemetry = InstallerTelemetry.Start("setup_uninstall_requested");
@@ -316,6 +349,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
             catch(Exception e){ShowError(e.Message);} finally{SetBusy(false);}
             return;
         }
+        if (!RefreshAdmission(false)) return;
         var code = pairingCode.Text.Trim();
         if (code.Length == 0)
         {
@@ -336,7 +370,13 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private async Task BuildDiagnosticsAsync()
     {
         var outDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SOKNA-Diagnostics"); Directory.CreateDirectory(outDir); var script = Path.Combine(shellRoot, File.Exists(Path.Combine(shellRoot, "collect-support-v2.ps1")) ? "collect-support-v2.ps1" : "collect-support.ps1"); var ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        try { SetBusy(true, "در حال ساخت بسته عیب‌یابی…"); var code = await RunElevatedAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Q(script)} -DataRoot {Q(dataRoot)} -OutputRoot {Q(outDir)}"); if (code != 0) throw new InvalidOperationException($"ساخت بسته عیب‌یابی با کد {code} متوقف شد."); OpenFolder(outDir); }
+        try
+        {
+            admission = InstallationAdmission.Inspect(installRoot, true, false);
+            File.WriteAllText(Path.Combine(outDir, "installation-admission.txt"), admission.Message);
+            if (!admission.Allowed) { OpenFolder(outDir); return; }
+            dataRoot = admission.DataRoot;
+            SetBusy(true, "در حال ساخت بسته عیب‌یابی…"); var code = await RunElevatedAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Q(script)} -DataRoot {Q(dataRoot)} -OutputRoot {Q(outDir)}"); if (code != 0) throw new InvalidOperationException($"ساخت بسته عیب‌یابی با کد {code} متوقف شد."); OpenFolder(outDir); }
         catch (Exception e) { ShowError(e.Message); } finally { SetBusy(false); }
     }
 
@@ -372,7 +412,20 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private bool ReadPaired() { try { var p = Path.Combine(dataRoot, "setup", "windows-services-state.json"); if (!File.Exists(p)) return false; using var d = JsonDocument.Parse(File.ReadAllText(p)); return d.RootElement.TryGetProperty("paired", out var x) && x.ValueKind == JsonValueKind.True; } catch { return false; } }
     private static (bool ready, string version) ReadVcRuntime() { try { using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"); if (k is null) return (false, "—"); var installed = Convert.ToInt32(k.GetValue("Installed", 0)) == 1; return (installed, Convert.ToString(k.GetValue("Version")) ?? "—"); } catch { return (false, "—"); } }
-    private void SetBusy(bool busy, string text = "") { progress.Visible = busy; foreach (var b in Descendants<Button>(this)) b.Enabled = !busy; if (busy) footer.Text = text; UseWaitCursor = busy; }
+    private void SetBusy(bool busy, string text = "")
+    {
+        progress.Visible = busy; foreach (var b in Descendants<Button>(this)) b.Enabled = !busy;
+        if (busy) footer.Text = text;
+        else
+        {
+            bool usable = admission?.Allowed == true && plan != null;
+            primary.Enabled = usable && plan!.HasMutation && !plan.IsBlocked;
+            repair.Enabled = usable; uninstall.Enabled = usable && !plan!.IsBlocked;
+            pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = usable && !plan!.IsBlocked && plan.PrimaryRows.All(x => x.CurrentVersion != "—");
+            logs.Enabled = admission?.Allowed == true;
+        }
+        UseWaitCursor = busy;
+    }
     private static async Task<int> RunElevatedAsync(string file, string args) { var psi = new ProcessStartInfo(file) { UseShellExecute = true, Verb = "runas", Arguments = args, WorkingDirectory = AppContext.BaseDirectory }; using var p = Process.Start(psi) ?? throw new InvalidOperationException("فرآیند Administrator اجرا نشد."); await p.WaitForExitAsync(); return p.ExitCode; }
     private static string Q(string s) => "\"" + s.Replace("\"", "\\\"") + "\"";
     private static void OpenFolder(string path) { try { Directory.CreateDirectory(path); Process.Start(new ProcessStartInfo("explorer.exe", Q(path)) { UseShellExecute = true }); } catch { } }

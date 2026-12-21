@@ -67,15 +67,25 @@ internal static class ProgramV4
                 }
             }
             if (args.Length == 1 && args[0].Equals("--host-self-test", StringComparison.OrdinalIgnoreCase)) { SelfTest(); Console.WriteLine("SOKNA Setup Host v4 self-test PASS"); return 0; }
+            if (args.Length == 1 && args[0] == "--admission-self-test") { InstallationAdmission.SelfTest(); return 0; }
+            if (args.Length == 3 && args[0] == "--inspect-installation" && args[2] is "discover" or "admit")
+                return InspectInstallation(args[1], args[2] == "admit");
             var sourcePlanPath = ReadPlanArgument(args);
             var plan = LoadAndValidate(sourcePlanPath);
             activePlan = plan;
+            // Do not create a transaction directory on a guessed data root.
+            using var operation = WindowsOperationGate.Acquire();
+            var admission = InstallationAdmission.Inspect(plan.install_root);
+            if (!admission.Allowed) throw new HostPlanException(admission.Message);
+            if (!string.Equals(InstallationAdmission.Canonical(plan.data_root), admission.DataRoot, StringComparison.OrdinalIgnoreCase))
+                throw new HostPlanException(InstallationAdmission.Explain("INSTALL_DATA_ROOT_CONFLICT"));
+            if (!string.Equals(InstallationAdmission.Canonical(plan.shell_root), InstallationAdmission.Canonical(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
+                throw new HostPlanException("مسیر بسته با Host اجراشده یکسان نیست.");
             systemDir = Path.Combine(plan.data_root, "Installer", "logs", plan.transaction_id);
             Directory.CreateDirectory(systemDir);
             CopyBootstrapEvidence(sourcePlanPath, plan);
             Event("setup_host_started", "started", new { process_id = Environment.ProcessId, mode = plan.mode, package_version = plan.package_version });
-            // The elevated entry point, not just the UI, must enforce exclusion.
-            using var operation = WindowsOperationGate.Acquire();
+            // Recheck the existing gates before launching the lifecycle.
             WindowsOperationGate.AssertNoDisaster(plan.data_root);
             WindowsOperationGate.AssertNoPairing(plan.data_root);
             VerifyPackage(plan);
@@ -94,6 +104,25 @@ internal static class ProgramV4
             WriteResultBestEffort("failed", e.Message, "—", "Setup Host", false, false, 2);
             return FailConsole("عملیات سرویس‌های سکنا کامل نشد: " + e.Message, 2);
         }
+    }
+
+    private static int InspectInstallation(string selected, bool requireSelected)
+    {
+        // Called by elevated Inno, before [Files] or [InstallDelete].
+        // Reports are confined to the extracted Host's own temporary directory.
+        var r = InstallationAdmission.Inspect(selected, requireSelected);
+        var directory = AppContext.BaseDirectory;
+        void Save(string name, string content)
+        {
+            var path = Path.Combine(directory, name);
+            _ = WindowsOperationGate.MarkerExists(path);
+            File.WriteAllText(path, content);
+        }
+        Save("sokna-admission.txt", r.Message);
+        Save("sokna-admission.json", JsonSerializer.Serialize(new { allowed = r.Allowed, code = r.Code, install_root = r.InstallRoot, data_root = r.DataRoot, existing = r.Existing, paired = r.Paired, version = r.Version, evidence = r.Evidence }, Json));
+        Save("sokna-admission.root", r.Allowed ? r.InstallRoot : "");
+        Save("sokna-admission.data", r.Allowed ? r.DataRoot : "");
+        return r.Allowed ? 0 : 64;
     }
 
     private static string ReadPlanArgument(string[] args)

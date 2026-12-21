@@ -33,12 +33,9 @@ CloseApplications=no
 RestartApplications=no
 SetupIconFile={#SourceRoot}\Sokna.ico
 
-[InstallDelete]
-; Remove target-payload locations used by package 1.0.x. Installed Runtime/PrintAgent/Maintenance roots are deliberately untouched.
-Type: files; Name: "{app}\SoknaRuntimeService.exe"
-Type: filesandordirs; Name: "{app}\print-worker"
-
+; Legacy root entries are retained until their ownership is established by lifecycle repair.
 [Files]
+Source: "{#SourceRoot}\SoknaSetupHost.exe"; Flags: dontcopy noencryption
 Source: "{#SourceRoot}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
@@ -58,6 +55,7 @@ var
   InstallModeText: String;
   PreviousVersionComparison: Integer;
   BootstrapTransaction: String;
+  AdmittedDataRoot: String;
 
 function CompareInstalledToCurrent(const InstalledVersion: String): Integer;
 var InstalledPacked, CurrentPacked: Int64;
@@ -99,8 +97,42 @@ begin
   Log('SOKNA_PREVIOUS_VERSION=' + PreviousInstalledVersion); Log('SOKNA_INSTALL_MODE=' + InstallModeText); Result := True;
 end;
 
+function ReadAdmissionFile(const Name: String): String;
+var S: AnsiString;
+begin
+  Result := '';
+  if LoadStringFromFile(ExpandConstant('{tmp}\') + Name, S) then Result := Utf8Decode(S);
+end;
+
+function InspectInstallation(const Selected, Mode: String): String;
+var Code: Integer; Host: String;
+begin
+  Result := 'بررسی اولیه نصب اجرا نشد؛ هیچ فایلی جایگزین نمی‌شود. گزارش نصب را بررسی کنید.';
+  try
+    Host := ExpandConstant('{tmp}\SoknaSetupHost.exe');
+    if not FileExists(Host) then ExtractTemporaryFile('SoknaSetupHost.exe');
+    DeleteFile(ExpandConstant('{tmp}\sokna-admission.txt'));
+    DeleteFile(ExpandConstant('{tmp}\sokna-admission.root'));
+    DeleteFile(ExpandConstant('{tmp}\sokna-admission.data'));
+    if Exec(Host, '--inspect-installation "' + Selected + '" ' + Mode, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) then begin
+      Log('SOKNA_INSTALLATION_ADMISSION_EXIT=' + IntToStr(Code));
+      if ReadAdmissionFile('sokna-admission.txt') <> '' then begin
+        Log(ReadAdmissionFile('sokna-admission.txt'));
+        if Code = 0 then begin
+          AdmittedDataRoot := ReadAdmissionFile('sokna-admission.data');
+          if (AdmittedDataRoot <> '') and (ReadAdmissionFile('sokna-admission.root') <> '') then Result := '';
+        end else Result := ReadAdmissionFile('sokna-admission.txt');
+      end;
+    end;
+  except
+    Log('SOKNA_INSTALLATION_ADMISSION_EXCEPTION');
+  end;
+end;
+
 procedure InitializeWizard();
 begin
+  if InspectInstallation(WizardDirValue, 'discover') = '' then
+    WizardForm.DirEdit.Text := ReadAdmissionFile('sokna-admission.root');
   WizardForm.Caption := 'سکنا | ' + InstallModeText;
   if PreviousInstalledVersion = '' then begin
     WizardForm.WelcomeLabel1.Caption := 'نصب SOKNA Windows Services {#ProductVersion}';
@@ -121,9 +153,10 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var MarkerDir, MarkerPath, TxPath: String;
 begin
   if CurStep = ssPostInstall then begin
-    MarkerDir := ExpandConstant('{commonappdata}\SOKNA\setup'); ForceDirectories(MarkerDir);
+    if AdmittedDataRoot = '' then Exit;
+    MarkerDir := AdmittedDataRoot + '\setup'; ForceDirectories(MarkerDir);
     MarkerPath := MarkerDir + '\previous-windows-services-version.txt';
-    if PreviousInstalledVersion <> '' then SaveStringToFile(MarkerPath, PreviousInstalledVersion, False) else if FileExists(MarkerPath) then DeleteFile(MarkerPath);
+    if PreviousInstalledVersion <> '' then SaveStringToFile(MarkerPath, PreviousInstalledVersion, False);
     if BootstrapTransaction <> '' then begin TxPath := MarkerDir + '\last-bootstrap-transaction.txt'; SaveStringToFile(TxPath, BootstrapTransaction, False); end;
   end;
 end;
@@ -149,5 +182,8 @@ begin
   if ExistingServicesSetupOpen() then begin
     Log('SOKNA_SETUP_BLOCKED_DASHBOARD_OPEN_OR_UNVERIFIED');
     Result := 'پنجره مدیریت سرویس‌های ویندوز سکنا را ببندید و سپس دوباره نصب را اجرا کنید. اگر عملیاتی در حال اجراست ابتدا اجازه دهید کامل شود.';
+    Exit;
   end;
+  AdmittedDataRoot := '';
+  Result := InspectInstallation(WizardDirValue, 'admit');
 end;

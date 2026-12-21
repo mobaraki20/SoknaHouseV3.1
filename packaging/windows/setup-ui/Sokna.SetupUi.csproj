@@ -32,4 +32,5 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../../../windows/shared/IranPresentation.cs" Link="Shared/IranPresentation.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../shared/WindowsOperationGate.cs" Link="Shared/WindowsOperationGate.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../shared/InstallationAdmission.cs" Link="Shared/InstallationAdmission.cs" /></ItemGroup>
 </Project>
