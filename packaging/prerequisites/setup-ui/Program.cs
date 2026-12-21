@@ -492,10 +492,12 @@ internal sealed partial class MainForm : Form
         _artifactSummary.Font=SetupPalette.Font(12f,FontStyle.Bold);_artifactSummary.AutoEllipsis=false;
         _artifactByteSummary.Font=SetupPalette.Font(10f);summary.Controls.Add(_artifactByteSummary,0,0);summary.Controls.Add(_artifactSummary,1,0);outer.Controls.Add(summary,0,0);
         outer.Controls.Add(_artifactTotal,0,1);
-        var toolbar=Table(2,1);toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,420));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        var toolsRow=Flow(_downloadAll,_offlineFolder);toolsRow.WrapContents=false;toolsRow.AutoSize=false;toolbar.Controls.Add(toolsRow,0,0);
-        var help=Caption("دریافت فایل مستقل از نصب است. توقف، فایل ناقص را برای ادامه حفظ می‌کند.");help.AutoEllipsis=false;
-        toolbar.Controls.Add(help,1,0);outer.Controls.Add(toolbar,0,2);
+        var toolbar=Table(3,1);toolbar.RowStyles.Add(new RowStyle(SizeType.Absolute,46));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,180));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,180));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        foreach(var button in new[]{_downloadAll,_offlineFolder}){button.Dock=DockStyle.Fill;button.Margin=new Padding(3,3,3,3);}
+        toolbar.Controls.Add(_offlineFolder,0,0);toolbar.Controls.Add(_downloadAll,1,0);
+        var help=Caption("توقف دانلود، فایل ناقص را حفظ می‌کند.");help.AutoEllipsis=false;
+        toolbar.Controls.Add(help,2,0);outer.Controls.Add(toolbar,0,2);
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Surface,Margin=new Padding(0,4,0,0)};
         var list=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=3,RowCount=5,RightToLeft=RightToLeft.No,BackColor=SetupPalette.Surface,Padding=new Padding(5)};
         list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,212));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
@@ -730,7 +732,7 @@ internal sealed partial class MainForm : Form
         }
 
         var artifact=Artifact(dependency);
-        if(percent==0){_artifactBytes[dependency]=ReadArtifactBytes(artifact);if(!File.Exists(Path.Combine(PrerequisiteCacheRoot(),artifact.FileName)))_verifiedArtifactFiles.Remove(dependency);}
+        if(percent==0){_artifactBytes[dependency]=ReadArtifactBytes(artifact);_verifiedArtifactFiles.Remove(dependency);}
         long bytes=Math.Clamp(_artifactBytes.GetValueOrDefault(dependency),0,artifact.Size);
         int actual=artifact.Size<=0?0:(int)(bytes*100L/artifact.Size);
         if (_artifactProgressBars.TryGetValue(dependency, out var progress))progress.Value=actual;
