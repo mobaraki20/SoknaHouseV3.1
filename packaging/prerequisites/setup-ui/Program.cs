@@ -426,7 +426,7 @@ internal sealed partial class MainForm : Form
         _run.Click += async (_, _) => await RunAsync();
         _logs.Click += (_, _) => OpenLogs();
         _support.Click += async (_, _) => await CreateSupportBundleAsync();
-        _cancel.Click += (_, _) => _operationCts?.Cancel();
+        _cancel.Click += (_, _) => {if(_operationCts is null)return;_cancel.Enabled=false;_progressText.Text="درخواست توقف ثبت شد؛ در نقطه امن متوقف می‌شود.";_operationCts.Cancel();};
         _offlineFolder.Click += async (_, _) => await SelectOfflineFolderAsync();
         _downloadAll.Click += async (_, _) => await DownloadOnlyAsync(DownloadDependencies);
         _showPassword.CheckedChanged += (_, _) => _password.UseSystemPasswordChar = _password2.UseSystemPasswordChar = !_showPassword.Checked;
@@ -644,7 +644,7 @@ internal sealed partial class MainForm : Form
         }
         catch (OperationCanceledException) when (_operationCts.IsCancellationRequested)
         {
-            _status.AppendText("\nدانلود متوقف شد. برای ادامه دوباره دریافت را انتخاب کنید.\n");
+            AppendStatus("\nدانلود متوقف شد. برای ادامه دوباره دریافت را انتخاب کنید.\n");
         }
         catch (Exception ex) { ShowError(ex); }
         finally
@@ -960,7 +960,7 @@ internal sealed partial class MainForm : Form
         return Path.Combine(root, "SOKNA");
     }
 
-    private int ApachePort() => (int)_apachePort.Value;
+    private int ApachePort() => _workerInputs.Value?.Port??(int)_apachePort.Value;
 
     private string LocalWebUrl() => $"http://127.0.0.1:{ApachePort()}/";
 
@@ -984,7 +984,30 @@ internal sealed partial class MainForm : Form
         catch { }
     }
 
-    private string RootPath() => Path.GetFullPath(Environment.ExpandEnvironmentVariables(_root.Text.Trim()));
+
+    private sealed record WorkerInputs(string Root,int Port,string Password,string Password2);
+    private readonly AsyncLocal<WorkerInputs?> _workerInputs=new();
+    private WorkerInputs FreezeInputs()=>_workerInputs.Value??new(RootPath(),ApachePort(),_password.Text,_password2.Text);
+    private Task<T> RunWorkerAsync<T>(Func<T> work)
+    {
+        var input=FreezeInputs();
+        return Task.Run(()=>{var prior=_workerInputs.Value;_workerInputs.Value=input;try{return work();}finally{_workerInputs.Value=prior;}});
+    }
+    private Task RunWorkerAsync(Action work)=>RunWorkerAsync(()=>{work();return true;});
+    private Task RunWorkerTaskAsync(Func<Task> work)
+    {
+        var input=FreezeInputs();
+        return Task.Run(async()=>{var prior=_workerInputs.Value;_workerInputs.Value=input;try{await work();}finally{_workerInputs.Value=prior;}});
+    }
+    private string OperationPassword()=>_workerInputs.Value?.Password??_password.Text;
+    private string OperationPassword2()=>_workerInputs.Value?.Password2??_password2.Text;
+    private void AppendStatus(string message)
+    {
+        if(InvokeRequired){BeginInvoke(new Action(()=>AppendStatus(message)));return;}
+        _status.AppendText(message);
+    }
+
+    private string RootPath() => _workerInputs.Value?.Root??Path.GetFullPath(Environment.ExpandEnvironmentVariables(_root.Text.Trim()));
     private string InfraPath() => Path.Combine(RootPath(), "Infrastructure");
     private string PhpPath() => Path.Combine(InfraPath(), "PHP");
     private string ApachePath() => Path.Combine(InfraPath(), "Apache");
@@ -1084,60 +1107,58 @@ internal sealed partial class MainForm : Form
             if(!_install.Checked&&!_repair.Checked&&!_recover.Checked)
                 throw new InvalidOperationException("ابتدا عملیات مجاز را انتخاب کنید.");
             var mode = SelectedMode();
-            ValidateInputs(mode);
-            var plan=PrerequisiteInspection.Inspect(RootPath());
+            var plan=await RunWorkerAsync(()=>ValidateInputs(mode));
             if(!_visualTest)
             {
                 using var confirm=BuildPlanDialog(mode,plan);
                 if(confirm.ShowDialog(this)!=DialogResult.OK)return;
             }
-            ValidateInputs(mode);
+            await RunWorkerAsync(()=>ValidateInputs(mode));
             // Standard confirmed operation, before starting vendor executables or changing app services.
             await EnsureVcRuntimeAsync(token);
-            ValidateInputs(mode);
+            await RunWorkerAsync(()=>ValidateInputs(mode));
             if(plan.RetainedServiceRecovery)
             {
                 if(mode!=OperationMode.Recover)throw new InvalidOperationException("RETAINED_RECOVERY_MODE_REQUIRED");
-                await RecoverRetainedServicesAsync(plan,token);
+                await RunWorkerTaskAsync(()=>RecoverRetainedServicesAsync(plan,token));
                 return;
             }
 
             RetainedServiceRecovery.RequireNoPending(RootPath());
             RetainedRepairJournal.RequireNoPending(InfraPath());
-            ValidateExistingVendorVersions();
+            await RunWorkerAsync(ValidateExistingVendorVersions);
 
-            if(NeedsUpgradeTransaction(mode,plan))
+            if(await RunWorkerAsync(()=>NeedsUpgradeTransaction(mode,plan)))
             {
                 await StageRequiredArtifactsAsync(token);
-                AssertRequiredArtifactsStaged();
+                await RunWorkerAsync(AssertRequiredArtifactsStaged);
                 using var upgradeLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade");
                 AssertSharedLease(upgradeLease);
                 using var upgradeLanGuard=LanAccess.Lock(InfraPath());
-                var upgradePlan=PrerequisiteInspection.Inspect(RootPath());
-                if(!string.Equals(UpgradeIdentity(plan),UpgradeIdentity(upgradePlan),StringComparison.Ordinal))
+                var upgradePlan=await RunWorkerAsync(()=>PrerequisiteInspection.Inspect(RootPath()));
+                if(!await RunWorkerAsync(()=>string.Equals(UpgradeIdentity(plan),UpgradeIdentity(upgradePlan),StringComparison.Ordinal)))
                     throw new InvalidOperationException("PREREQUISITE_UPGRADE_IDENTITY_CHANGED_AFTER_STAGING");
                 StartLog(mode);
-                await UpgradeExistingAsync(plan,token);
+                await RunWorkerTaskAsync(()=>UpgradeExistingAsync(plan,token));
                 return;
             }
 
             if(plan.RetainedLinkedRepair)
             {
                 if(mode!=OperationMode.Repair)throw new InvalidOperationException("RETAINED_WEB_REPAIR_MODE_REQUIRED");
-                await RepairRetainedLinkedWebAsync(plan,token);
+                await RunWorkerTaskAsync(()=>RepairRetainedLinkedWebAsync(plan,token));
                 return;
             }
 
             await StageRequiredArtifactsAsync(token);
             using var mutationLease = PrerequisiteMutationScope.Acquire("prerequisites-full");
-            ValidateInputs(mode);
-            var stagedPlan = PrerequisiteInspection.Inspect(RootPath());
+            var stagedPlan=await RunWorkerAsync(()=>ValidateInputs(mode));
             if (!PrerequisiteInspection.ReplacementPlanUnchanged(plan, stagedPlan))
                 throw new InvalidOperationException("INFRASTRUCTURE_PLAN_CHANGED_AFTER_STAGING");
             RetainedRepairJournal.RequireNoPending(InfraPath());
-            AssertRequiredArtifactsStaged();
+            await RunWorkerAsync(AssertRequiredArtifactsStaged);
             _progressText.Text = "شروع عملیات...";
-            PreparePersistentLayout(mode);
+            await RunWorkerAsync(()=>PreparePersistentLayout(mode));
             StartLog(mode);
 
             Log($"Mode={mode}; Root={RootPath()}");
@@ -1148,21 +1169,23 @@ internal sealed partial class MainForm : Form
             using var lanGuard = LanAccess.Lock(InfraPath());
             RetainedServiceRecovery.RequireNoPending(RootPath());
             var savedLan = LanAccess.Load(InfraPath());
-            PrepareLanForInfrastructure(savedLan);
-            await InstallPhpAsync(token);
-            await InstallApacheAsync(token);
-            await InstallMariaAsync(mode, token);
-            await ValidateHealthAsync(token);
+            await RunWorkerTaskAsync(async()=>{
+                PrepareLanForInfrastructure(savedLan);
+                await InstallPhpAsync(token);
+                await InstallApacheAsync(token);
+                await InstallMariaAsync(mode,token);
+                await ValidateHealthAsync(token);
+            });
             if (savedLan.Enabled && InstalledLocalWeb())
-                ApplyLanPolicy(savedLan, persist: true);
+                await RunWorkerAsync(()=>ApplyLanPolicy(savedLan,persist:true));
             else if(savedLan.Enabled)
                 Log("Saved LAN policy retained; not re-enabled because installed Web identity was not established.");
             WriteState(mode);
 
             SetProgress(100, "زیرساخت آماده است.");
-            _status.AppendText("\n✓ زیرساخت آماده شد.\n");
+            AppendStatus("\n✓ زیرساخت آماده شد.\n");
             _lastResult="عملیات زیرساخت با موفقیت پایان یافت؛ پذیرش Web و شبکه جداست.";
-            var after=PrerequisiteInspection.Inspect(RootPath());
+            var after=await RunWorkerAsync(()=>PrerequisiteInspection.Inspect(RootPath()));
             var next=after.Web.State=="installed"?"نسخه Web موجود حفظ شد. از آدرس محلی وارد سامانه شوید.":after.Web.State=="new"?"Local Web را فقط اگر نصب جدید است، جداگانه در مسیر Web قرار دهید.":"وضعیت نصب Web نیازمند بررسی است. نصب مجدد یا بازنویسی داده انجام ندهید.";
             ShowNotice("زیرساخت آماده شد",next+"\n"+Technical(LocalWebUrl()),false);
         }
@@ -1170,7 +1193,7 @@ internal sealed partial class MainForm : Form
         {
             _lastResult="عملیات لغو شد؛ وضعیت اجزا دوباره بررسی شود.";
             Log("Operation cancelled by user.");
-            _status.AppendText("\nعملیات توسط کاربر لغو شد.\n");
+            AppendStatus("\nعملیات توسط کاربر لغو شد.\n");
         }
         catch (Exception ex)
         {
@@ -1394,7 +1417,7 @@ internal sealed partial class MainForm : Form
         var path=await DownloadVerifiedAsync(artifact,ct);
         // Keep the verified original bytes open until the official vendor process exits.
         using var pin=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
-        if(!VerifyFile(path,artifact))throw new InvalidOperationException("VC_RUNTIME_INPUT_PIN_OR_SIGNATURE_INVALID");
+        if(!await Task.Run(()=>VerifyFile(path,artifact),ct))throw new InvalidOperationException("VC_RUNTIME_INPUT_PIN_OR_SIGNATURE_INVALID");
         using var lease=PrerequisiteMutationScope.Acquire("prerequisites-vc-runtime");
         AssertSharedLease(lease);
         ct.ThrowIfCancellationRequested();
@@ -1425,7 +1448,7 @@ internal sealed partial class MainForm : Form
 
     private async Task StageRequiredArtifactsAsync(CancellationToken ct)
     {
-        var required = RequiredReplacementArtifacts().ToArray();
+        var required = await RunWorkerAsync(()=>RequiredReplacementArtifacts().ToArray());
         foreach (var dependency in required)
         {
             var artifact = Artifact(dependency);
@@ -1470,7 +1493,7 @@ internal sealed partial class MainForm : Form
         return file.Name;
     }
 
-    private void ValidateInputs(OperationMode mode)
+    private InstallObservation ValidateInputs(OperationMode mode)
     {
         var root = RootPath();
         if (string.IsNullOrWhiteSpace(root) || Path.GetPathRoot(root) is null) throw new InvalidOperationException("مسیر ریشه معتبر نیست.");
@@ -1479,11 +1502,12 @@ internal sealed partial class MainForm : Form
         if(mode!=OperationMode.Install&&(observation.ActualPort??observation.SavedPort) is int actual&&actual!=ApachePort())throw new InvalidOperationException("پورت موجود را حفظ کنید؛ انتقال آدرس از مسیر تعمیر مجاز نیست.");
         if (mode == OperationMode.Install && !MariaDataInitialized())
         {
-            if (_password.Text.Length < 10) throw new InvalidOperationException("برای نصب جدید، رمز root ماریا‌دی‌بی حداقل ۱۰ نویسه باشد.");
-            if (_password.Text.Contains('"') || _password.Text.Contains('\r') || _password.Text.Contains('\n'))
+            if (OperationPassword().Length < 10) throw new InvalidOperationException("برای نصب جدید، رمز root ماریا‌دی‌بی حداقل ۱۰ نویسه باشد.");
+            if (OperationPassword().Contains('"') || OperationPassword().Contains('\r') || OperationPassword().Contains('\n'))
                 throw new InvalidOperationException("رمز root نباید شامل علامت نقل‌قول یا خط جدید باشد.");
-            if (_password.Text != _password2.Text) throw new InvalidOperationException("رمز و تکرار آن یکسان نیستند.");
+            if (OperationPassword() != OperationPassword2()) throw new InvalidOperationException("رمز و تکرار آن یکسان نیستند.");
         }
+        return observation;
     }
 
     private void PreparePersistentLayout(OperationMode mode)
@@ -1878,7 +1902,9 @@ internal sealed partial class MainForm : Form
     }
     private void ApplyLanPolicy(LanPolicy requested,bool persist)
     {
-        _apachePort.Value=ExecuteLanPolicy(RootPath(),requested,persist,null);
+        int port=ExecuteLanPolicy(RootPath(),requested,persist,null);
+        if(_workerInputs.Value is { } frozen)_workerInputs.Value=frozen with{Port=port};
+        if(InvokeRequired)Invoke(new Action(()=>_apachePort.Value=port));else _apachePort.Value=port;
     }
     private async Task ApplyLanPolicyAsync(string root,LanPolicy requested,IProgress<string> progress)
     {
@@ -2150,7 +2176,7 @@ DirectoryIndex index.php index.html
             {
                 var template = Path.Combine(templateDir, "my.ini");
                 File.WriteAllText(template, "[mysqld]\r\nbind-address=127.0.0.1\r\n", new UTF8Encoding(false));
-                var args = $"--datadir=\"{DataPath()}\" --service=SoknaMariaDB --password=\"{_password.Text}\" --port=3306 --config=\"{template}\" --silent";
+                var args = $"--datadir=\"{DataPath()}\" --service=SoknaMariaDB --password=\"{OperationPassword()}\" --port=3306 --config=\"{template}\" --silent";
                 var safe = $"--datadir=\"{DataPath()}\" --service=SoknaMariaDB --password=<redacted> --port=3306 --config=\"{template}\" --silent";
                 var r = RunProcess(init, args, safe, timeoutMs: 180000);
                 if (r.ExitCode != 0) throw new InvalidOperationException("Initialize اولیه MariaDB ناموفق بود: " + r.Error + r.Output);
@@ -2843,7 +2869,7 @@ DirectoryIndex index.php index.html
         _browse.Enabled = !busy;
         _lan.Enabled = !busy;
         _cancel.Enabled = busy && _operationCts is not null;
-        _cancel.Text = _downloadOnly ? "توقف دانلود" : "لغو عملیات";
+        _cancel.Text = _downloadOnly ? "توقف دانلود" : "درخواست توقف امن";
         _downloadAll.Enabled = !busy;
         foreach (var button in _downloadButtons) button.Enabled = !busy;
         _offlineFolder.Enabled = !busy;
@@ -2856,7 +2882,7 @@ DirectoryIndex index.php index.html
         _useDetectedRoot.Enabled=!busy&&_observed?.DetectedRoot!=null&&!PrerequisiteInspection.Same(_observed.DetectedRoot,_observed.SelectedRoot);
         foreach (var button in _artifactSelectButtons.Values) button.Enabled = !busy;
         _progressText.Text = message;
-        UseWaitCursor = busy;
+        UseWaitCursor = false;
     }
 
     private void SetProgress(int value, string text)
@@ -2864,7 +2890,7 @@ DirectoryIndex index.php index.html
         if (InvokeRequired) { BeginInvoke(new Action(() => SetProgress(value, text))); return; }
         _progress.Value = Math.Clamp(value, 0, 100);
         _progressText.Text = text;
-        _status.AppendText(text + Environment.NewLine);
+        AppendStatus(text + Environment.NewLine);
         Log(text);
     }
 
@@ -2947,7 +2973,7 @@ DirectoryIndex index.php index.html
         if(_visualTest)_qaLastError=ex.ToString();
         _lastResult="آخرین عملیات ناموفق بود؛ نوع خطا: "+ex.GetType().Name;
         Log("ERROR: " + ex);
-        _status.AppendText($"\nخطا: {ex.Message}\n");
+        AppendStatus($"\nخطا: {ex.Message}\n");
         var logPath = !string.IsNullOrWhiteSpace(_currentLog) ? _currentLog : _sessionLog;
         ShowNotice(
             "خطای آماده‌سازی زیرساخت",
@@ -2957,6 +2983,7 @@ DirectoryIndex index.php index.html
 
     private void ShowNotice(string title,string message,bool isError)
     {
+        if(InvokeRequired){Invoke(new Action(()=>ShowNotice(title,message,isError)));return;}
         if(_visualTest){Log("QA_NOTICE "+(isError?"ERROR ":"")+title+": "+message);return;}
         using var dialog=BuildNotice(title,message,isError);
         dialog.ShowDialog(this);

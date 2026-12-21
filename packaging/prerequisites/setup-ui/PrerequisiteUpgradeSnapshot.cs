@@ -166,8 +166,8 @@ internal static class PrerequisiteUpgradeSnapshot
         if(!Directory.Exists(source)||!Directory.Exists(destination))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_ACL_SOURCE_OR_DESTINATION_MISSING");
         CopyAclTree(source,destination);
-        var before=Tree("acl-source",source);
-        var after=Tree("acl-stage",destination).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
+        var before=Tree("acl-source",source,includeContent:false);
+        var after=Tree("acl-stage",destination,includeContent:false).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         foreach(var item in before)
             if(!after.TryGetValue(item.Path,out var staged)||item.Acl!=staged.Acl||item.Owner!=staged.Owner||
                item.Group!=staged.Group||item.Dacl!=staged.Dacl)
@@ -526,7 +526,7 @@ internal static class PrerequisiteUpgradeSnapshot
         finally{try{if(Directory.Exists(root))Directory.Delete(root,true);}catch{}try{if(Directory.Exists(independent))Directory.Delete(independent,true);}catch{}}
     }
 
-    private static PrerequisiteSnapshotWitness[] Tree(string area,string root)
+    private static PrerequisiteSnapshotWitness[] Tree(string area,string root,bool includeContent=true)
     {
         Physical(root);
         var rows=new List<PrerequisiteSnapshotWitness>();
@@ -543,7 +543,7 @@ internal static class PrerequisiteUpgradeSnapshot
                     var file=(FileInfo)entry;
                     if(file.Extension.Equals(".isl",StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("PREREQUISITE_UPGRADE_EXTERNAL_TABLESPACE_UNSUPPORTED");
-                    rows.Add(FileWitness(area,Path.GetRelativePath(root,file.FullName),file.FullName));
+                    rows.Add(FileWitness(area,Path.GetRelativePath(root,file.FullName),file.FullName,includeContent));
                 }
             }
         }
@@ -567,12 +567,12 @@ internal static class PrerequisiteUpgradeSnapshot
             (int)dir.Attributes,dir.LastWriteTimeUtc.Ticks);
     }
 
-    private static PrerequisiteSnapshotWitness FileWitness(string area,string relative,string path)
+    private static PrerequisiteSnapshotWitness FileWitness(string area,string relative,string path,bool includeContent=true)
     {
         Physical(path);
         var file=new FileInfo(path);
-        using var stream=file.OpenRead();
-        var hash=Convert.ToHexString(SHA256.HashData(stream));
+        string hash="";
+        if(includeContent){using var stream=file.OpenRead();hash=Convert.ToHexString(SHA256.HashData(stream));}
         var descriptor=Descriptor(file.GetAccessControl(Sections));
         return new(area,relative,file.Length,hash,descriptor.Acl,descriptor.Owner,descriptor.Group,descriptor.Dacl,
             (int)file.Attributes,file.LastWriteTimeUtc.Ticks);

@@ -167,6 +167,8 @@ begin
              (CompareText(LockDigest, 'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') = 0) then Actual := '1.0.28'
     else if (CompareText(Digest, 'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb') = 0) and
              (CompareText(LockDigest, 'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') = 0) then Actual := '1.0.29'
+    else if (CompareText(Digest, '2df392c78e0d50a62f75f3ec81da3b3d38b580d03bf232aa6f77aa1f076b38b9') = 0) and
+             (CompareText(LockDigest, '59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229') = 0) then Actual := '1.0.30'
     else if (CompareText(Digest, '{#CurrentHelperSha256}') = 0) and (CompareText(LockDigest, '{#CurrentLockSha256}') = 0) then Actual := '{#ProductVersion}'
     else begin ShellEvidence := 'هش فایل اجرایی و قفل نسخه در فهرست معتبر نیست'; Log('SOKNA_SHELL_HASH_PAIR_UNKNOWN'); Exit; end;
     if not GetVersionNumbersString(Helper, Fv) then begin ShellEvidence := 'نسخه فایل اجرایی خوانده نشد'; Log('SOKNA_SHELL_FILE_VERSION_UNREADABLE'); Exit; end;

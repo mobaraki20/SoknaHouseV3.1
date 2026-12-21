@@ -157,14 +157,23 @@ internal sealed partial class MainForm
         try
         {
             Directory.CreateDirectory(journal.StagePath);
-            var candidates=PrepareUpgradeCandidates(journal,token);
+            SetProgress(12,"مرحله ۱ از ۶: بررسی فایل‌های معتبر و فضای آزاد");
             PrerequisiteUpgradeSnapshot.EnsureFreeSpace(root);
             token.ThrowIfCancellationRequested();
 
+            // Installed trees include live Apache logs. Never copy or hash their
+            // contents while the owned services are running. Durable stop intent
+            // precedes stop; no live file replacement precedes the cold snapshot.
+            SetProgress(24,"مرحله ۲ از ۶: توقف کنترل‌شده سرویس‌های متعلق به نصب");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stop_intent");
             StopUpgradeServices();
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stopped");
-
+            token.ThrowIfCancellationRequested();
+            SetProgress(36,"مرحله ۳ از ۶: آماده‌سازی نسخه‌ها و حفظ فایل‌های موجود");
+            var candidates=PrepareUpgradeCandidates(journal,token);
+            PrerequisiteUpgradeSnapshot.EnsureFreeSpace(root);
+            token.ThrowIfCancellationRequested();
+            SetProgress(48,"مرحله ۴ از ۶: پشتیبان سرد و کنترل کامل هش و مجوزها");
             var backupHash=PrerequisiteUpgradeSnapshot.Capture(root,journal,webRoot);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"backup_ready",backupHash);
             journal=PrerequisiteUpgradeTransaction.Read(root)
@@ -173,6 +182,8 @@ internal sealed partial class MainForm
                 throw new InvalidDataException("PREREQUISITE_UPGRADE_BACKUP_JOURNAL_READBACK_MISMATCH");
             PrerequisiteUpgradeSnapshot.VerifyBackup(root,journal,backupHash);
 
+            token.ThrowIfCancellationRequested();
+            SetProgress(62,"مرحله ۵ از ۶: جایگزینی کنترل‌شده اجزا و ارتقای پایگاه داده");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"php_swap_intent");
             if(candidates.Php is not null)SwapUpgradeDirectory(PhpPath(),candidates.Php,journal.StagePath,"php");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"php_swapped");
@@ -201,6 +212,7 @@ internal sealed partial class MainForm
             else
                 journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"database_not_required");
 
+            SetProgress(82,"مرحله ۶ از ۶: راه‌اندازی و کنترل سلامت سامانه");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_start_intent");
             await StartAndVerifyUpgradeServicesAsync(journal,token);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_started");
@@ -210,7 +222,7 @@ internal sealed partial class MainForm
 
             SetProgress(100,"ارتقای تراکنشی پیش‌نیازها با موفقیت پایان یافت.");
             _lastResult="ارتقای PHP، Apache و MariaDB با حفظ داده و تنظیمات تأیید شد.";
-            _status.AppendText("\n✓ ارتقای تراکنشی پیش‌نیازها تأیید شد.\n");
+            AppendStatus("\n✓ ارتقای تراکنشی پیش‌نیازها تأیید شد.\n");
             ShowNotice("ارتقای پیش‌نیازها تکمیل شد","نسخه‌ها، سرویس‌ها، اتصال HTTP و هویت Web بررسی شدند. پشتیبان سرد مستقل حفظ شده است.",false);
         }
         catch(Exception failure)
@@ -223,7 +235,7 @@ internal sealed partial class MainForm
             }
             try
             {
-                await RollbackUpgradeAsync(latest,CancellationToken.None);
+                await RollbackUpgradeAsync(latest,CancellationToken.None,showNotice:false);
             }
             catch(Exception rollback)
             {
@@ -283,6 +295,9 @@ internal sealed partial class MainForm
             var candidateConf=Path.Combine(apacheCandidate,"conf");
             if(!Directory.Exists(oldConf))throw new InvalidOperationException("PREREQUISITE_UPGRADE_APACHE_CONFIG_MISSING");
             CopyDirectory(oldConf,candidateConf);
+            // Preserve historical logs even if a vendor archive contains a same-name log.
+            var oldLogs=Path.Combine(ApachePath(),"logs");
+            if(Directory.Exists(oldLogs))CopyDirectory(oldLogs,Path.Combine(apacheCandidate,"logs"));
             PrerequisiteUpgradeSnapshot.ApplyExistingAcl(ApachePath(),apacheCandidate);
             ValidateApacheUpgradeCandidate(apacheCandidate,phpCandidate??PhpPath(),journal.StagePath);
             DeleteUpgradeStage(extract);
@@ -624,7 +639,7 @@ internal sealed partial class MainForm
         ShowNotice("ادامه ارتقا تکمیل شد","نسخه MariaDB، سرویس‌ها و پاسخ HTTP بررسی شدند.",false);
     }
 
-    private async Task RollbackUpgradeAsync(PrerequisiteUpgradeJournal journal,CancellationToken token)
+    private async Task RollbackUpgradeAsync(PrerequisiteUpgradeJournal journal,CancellationToken token,bool showNotice=true)
     {
         if(journal.DatabaseForwardIntent)
             throw new InvalidOperationException("PREREQUISITE_DATABASE_FORWARD_ONLY");
@@ -661,7 +676,7 @@ internal sealed partial class MainForm
         DeleteUpgradeStage(journal.StagePath);
         _lastResult=hasBackup?"ارتقای پیش از مرز دیتابیس ناموفق بود؛ نسخه قبلی و تنظیمات از پشتیبان سرد بازیابی شدند.":
             "ارتقا پیش از ایجاد پشتیبان سرد متوقف شد؛ هیچ بازیابی دیتابیس انجام نشد.";
-        ShowNotice("بازگشت امن انجام شد",hasBackup?"تغییرات پیش از مرز دیتابیس بازگردانی شدند. پشتیبان سرد حفظ شده است.":
+        if(showNotice)ShowNotice("بازگشت امن انجام شد",hasBackup?"تغییرات پیش از مرز دیتابیس بازگردانی شدند. پشتیبان سرد حفظ شده است.":
             "توقف پیش از Snapshot جبران شد؛ داده یا موتور دیتابیس از پشتیبان بازیابی نشده است.",false);
     }
 
