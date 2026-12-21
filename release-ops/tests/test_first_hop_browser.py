@@ -102,16 +102,22 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         cache_vhost=None
         for p,dr,secure in [(tls,doc,True),(tls2,doc2,True),(plain,doc,False)]:
             parent=text;text='';text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\n'
-            if fpm:text+=f'SetHandler "proxy:unix:{t}/fpm.sock|fcgi://localhost/"\n</FilesMatch>\n'
+            if fpm:text+=f'SetHandler "proxy:unix:{t}/fpm.sock|fcgi://localhost"\n</FilesMatch>\n'
             else:
                 cache='On' if runtime_proof and p==tls2 else 'Off'
                 text+=f'SetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable {cache}\nphp_value openssl.cafile "{cert}"\n'
             if secure:text+=f'SSLEngine on\nSSLCertificateFile {cert}\nSSLCertificateKeyFile {key}\n'
             text+='</VirtualHost>\n'
-            if separate_cache and p==tls2:cache_vhost=text;text=parent
+            if separate_cache and p==tls2:cache_vhost=text.replace('php_flag opcache.enable On\n','');text=parent
             else:text=parent+text
         if separate_cache:
             cache_conf=t/'cache-httpd.conf';cache_log=t/'cache-error.log'
+            # Native runner may ship a global cache-disable ini. Set the cache
+            # at startup in this isolated Apache process, never per request.
+            cache_scan=t/'cache-ini';cache_scan.mkdir();native_scan=pathlib.Path('/etc/php')/php_version/'apache2/conf.d'
+            for ini in sorted(native_scan.glob('*.ini')):shutil.copyfile(ini,cache_scan/ini.name)
+            (cache_scan/'zzzz-scm-cache-fixture.ini').write_text('opcache.enable=1\nopcache.preload=\nopcache.file_cache=\n')
+            cache_env=os.environ.copy();cache_env['PHP_INI_SCAN_DIR']=str(cache_scan)
             cache_conf.write_text(base_conf.replace(str(t/'httpd.pid'),str(t/'cache-httpd.pid')).replace(str(log),str(cache_log))+f'Listen 127.0.0.1:{tls2}\n'+cache_vhost)
             subprocess.run(['apache2','-f',str(cache_conf),'-t'],check=True,capture_output=True)
         if fpm:
@@ -151,7 +157,7 @@ php_admin_value[openssl.cafile] = {cert}
             apache_env.update(LD_PRELOAD=str(so),SCM_QA_CUT_CONTROL=str(cut_control),SCM_QA_CUT_WITNESS=str(cut_witness))
         server=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,env=apache_env)
         try:
-            if separate_cache:cache_server=subprocess.Popen(['apache2','-f',str(cache_conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+            if separate_cache:cache_server=subprocess.Popen(['apache2','-f',str(cache_conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,env=cache_env)
             for _ in range(50):
                 try:
                     with socket.create_connection(('127.0.0.1',tls),timeout=.1):break
