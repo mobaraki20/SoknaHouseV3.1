@@ -22,6 +22,7 @@ ORIGIN = '3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
 ORIGIN_SHA = '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
 CANON = '020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
 SUFFIX = b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
+FPM_SUFFIX = b'\n# php -- BEGIN cPanel-generated handler, do not edit\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n'
 
 # These primitives follow the existing R8 fixture producer exactly.
 def tree(d):
@@ -82,11 +83,25 @@ def prepare(repo, origin, out):
     # owner package. It preserves all protected paths and the Recovery entry.
     successor_version='3.0.0-g3.6-workspace.36p-successor-qa'
     successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
+    # Deliberately change executable managed owners, not just version metadata.
+    # These are disposable contract witnesses, NEVER production features.
+    def change(path, old, new):
+        data=successor[path];assert data.count(old)==1,(path,old);successor[path]=data.replace(old,new)
+    change('src/Update/RoutinePublicUpdateService.php',b"'unified_full_v1_supported'=>true,",b"'unified_full_v1_supported'=>true,'qa_successor_routine_contract'=>'executed',")
+    change('src/Update/IndependentEmergencyRoutineBridge.php',b"$snapshot['channel'] = 'emergency_independent_routine_v2';",b"$snapshot['channel'] = 'emergency_independent_routine_v2';$snapshot['qa_successor_emergency_contract']='executed';")
+    change('src/Maintenance/PublicMaintenanceKernel.php',b'public const PROTOCOL_MINOR=4;',b'public const PROTOCOL_MINOR=5;')
+    change('src/Recovery/StableRecoveryService.php',b"'format'=>'sokna-stable-recovery-snapshot-v1',",b"'format'=>'sokna-stable-recovery-snapshot-v1','qa_successor_recovery_contract'=>'executed',")
+    change('src/Update/PublicUpdatePreflight.php',b"'scope'=>'first_hop_file_fence_only'",b"'scope'=>'first_hop_file_fence_only','qa_successor_preflight_contract'=>'executed'")
+    migration='0014_qa_successor_additive'
+    sql=b'CREATE TABLE IF NOT EXISTS scm_qa_successor_marker (id INT NOT NULL PRIMARY KEY) ENGINE=InnoDB;\n'
+    successor['database/migrations/'+migration+'.sql']=sql
+    name='resources/public-db-backup-profile-v1.json';bp=json.loads(successor[name]);bp['tables'].append('scm_qa_successor_marker');bp['tables'].sort();bp['sql_sha256'][migration]=H(sql);successor[name]=J(bp)
+    assert all(successor[n]==v for n,v in managed.items() if n.startswith('database/migrations/'))
     name='src/Update/emergency-owner-v1.json';o=json.loads(successor[name]);o['release_version']=successor_version;successor[name]=J(o)
-    name='resources/release-identity-v1.json';i=json.loads(successor[name]);i.update(version=successor_version,release_set_id='sokna-36p-successor-qa-not-install');i['baseline']['source_versions']=[V];ex=set(i['source']['digest_excludes']);i['source']['canonical_tree_sha256']=canon(successor,ex);successor[name]=J(i)
+    name='resources/release-identity-v1.json';i=json.loads(successor[name]);i.update(version=successor_version,release_set_id='sokna-36p-successor-qa-not-install');i['baseline']['source_versions']=[V];ex=set(i['source']['digest_excludes']);i['source'].update(canonical_tree_sha256=canon(successor,ex),canonical_file_count=len(set(successor)-ex),managed_file_count=len(successor));successor[name]=J(i)
     name='resources/build-provenance.json';p=json.loads(successor[name]);p.update(version=successor_version,release_set_id=i['release_set_id'],consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope='ordinary successor fixture only');successor[name]=J(p)
     sm=deepcopy(manifest);sm.update(version=successor_version,files=rows(successor),target_managed_tree_sha256=tree(successor));sm['compatibility']['supported_baselines']=[{'version':V,'managed_tree_sha256':tree(managed),'product_htaccess_base64':base64.b64encode(managed['.htaccess']).decode('ascii')}]
-    sha=pack(out/'qa-successor.zip',{'manifest.json':J(sm)}|{'payload/'+n:b for n,b in successor.items()});successor_info={'version':successor_version,'package_sha256':sha,'target_tree':tree(successor),'target_raw_handler_tree':tree(successor|{'.htaccess':successor['.htaccess']+SUFFIX})}
+    sha=pack(out/'qa-successor.zip',{'manifest.json':J(sm)}|{'payload/'+n:b for n,b in successor.items()});successor_info={'version':successor_version,'package_sha256':sha,'target_tree':tree(successor),'target_raw_handler_tree':tree(successor|{'.htaccess':successor['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(successor|{'.htaccess':successor['.htaccess']+FPM_SUFFIX}),'migration':migration,'functional_changes':sorted(n for n,v in successor.items() if managed.get(n)!=v and n not in ('VERSION.txt','resources/release-identity-v1.json','resources/build-provenance.json','src/Update/emergency-owner-v1.json'))}
     case('bad-baseline',managed,lambda m:m['compatibility']['supported_baselines'][0].update(managed_tree_sha256='0'*64))
     case('no-host-policy',managed,lambda m:m['compatibility'].pop('host_handler_policy'))
     case('bad-target-tree',managed,lambda m:m.update(target_managed_tree_sha256='0'*64))
@@ -103,7 +118,7 @@ def prepare(repo, origin, out):
         for n,b in sorted(data.items()):
             x=zipfile.ZipInfo(n,(2026,12,20,0,0,0));x.compress_type=zipfile.ZIP_DEFLATED;x.external_attr=(0o120777 if n=='payload/index.php' else 0o100644)<<16;a.writestr(x,b)
     builder.build(repo,origin,d/'sokna-first-hop.php',z);cases['special-member']={'sha256':H(z.read_bytes()),'entry_sha256':H((d/'sokna-first-hop.php').read_bytes())}
-    (out/'expectations.json').write_bytes(J({'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'successor':successor_info,'release_ready':False}))
+    (out/'expectations.json').write_bytes(J({'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'successor':successor_info,'release_ready':False}))
 
 
 if __name__=='__main__':

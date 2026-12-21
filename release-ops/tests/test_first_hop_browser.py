@@ -28,6 +28,7 @@ PASS = 'fixture-owner-only-strong-password'
 # Apache fixture uses mod_php; classifier-only handler tests use a separate
 # synthetic comment-free mod_php suffix so PHP remains executable.
 MODPHP_SUFFIX = b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
+FPM_SUFFIX = b'\n# php -- BEGIN cPanel-generated handler, do not edit\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n'
 
 
 def port():
@@ -45,10 +46,12 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False, runtime_proof=False, fpm=False, cleanup_cut=False):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
+    assert not (fpm and cleanup_cut), 'cut witness runs in disposable mod_php worker only'
+    if fpm or cleanup_cut: assert runtime_proof and handoff and file_apply and database_preflight
     user = pwd.getpwnam('www-data')
     results = []
     with tempfile.TemporaryDirectory(prefix='sokna-first-hop-') as td:
@@ -66,15 +69,15 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             (storage/'public-update-lifecycle.lock').touch()
             cfg={'app': {'storage_dir':str(storage),'base_path':base,'base_url':f'https://127.0.0.1:{tls if base else tls2}{base}'}}
             if file_apply and base:
-                ht=root/'.htaccess';ht.write_bytes(ht.read_bytes()+MODPHP_SUFFIX)
-            if database_preflight and not expect_missing_zip and base:
+                ht=root/'.htaccess';ht.write_bytes(ht.read_bytes()+(FPM_SUFFIX if fpm else MODPHP_SUFFIX))
+            if database_preflight and not expect_missing_zip and (base or runtime_proof):
                 # CI-only synthetic DB provisioned by this job, no owner data.
                 cfg['db']={'host':'127.0.0.1','port':'33306','name':'scm_first_hop_qa','user':'scm_first_hop_qa','pass':'scm-fixture-only-password','charset':'utf8mb4'}
                 cfg['relay']={'secret_encryption_key_base64':base64.b64encode(b'Q'*32).decode()}
             (root/'config.php').write_text('<?php return '+subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',json.dumps(cfg)],text=True)+';')
             if database_preflight and not expect_missing_zip and base:
-                bootstrap=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Core/Migrations.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$m=new \Sokna\PublicEdge\Core\Migrations($db,$root.'/database/migrations');$m->migrate();if(count($m->verifiedAppliedVersions())!==13)throw new RuntimeException('fixture schema');$db->exec("INSERT INTO installations(installation_id,display_name) VALUES('fixture-installation','fixture sentinel')");'''
-                subprocess.run(['php','-r',bootstrap,str(root)],check=True)
+                bootstrap=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Core/Migrations.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$m=new \Sokna\PublicEdge\Core\Migrations($db,$root.'/database/migrations');$m->migrate();if(count($m->verifiedAppliedVersions())!==13)throw new RuntimeException('fixture schema');$db->exec("INSERT INTO installations(installation_id,display_name) VALUES('fixture-installation','fixture sentinel')");require $root.'/src/Emergency/PublicUpdateException.php';require $root.'/src/Emergency/PairingSecretStore.php';$pair=new \Sokna\PublicEdge\Emergency\PairingSecretStore($db,$c->string('relay.secret_encryption_key_base64'));$pair->put('fixture-installation',str_repeat('P',48));echo hash('sha256',(string)$db->query("SELECT secret_ciphertext FROM installation_pairing_secrets WHERE installation_id='fixture-installation'")->fetchColumn());'''
+                pairing_sha=subprocess.check_output(['php','-r',bootstrap,str(root)],text=True,timeout=60).strip();assert re.fullmatch('[a-f0-9]{64}',pairing_sha)
             jsonwrite(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-'+('child' if base else 'root')})
             state=storage/'routine-update-v2/state.json'
             jsonwrite(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':VERSION,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':CANON,'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
@@ -87,18 +90,57 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         cert=t/'cert.pem';key=t/'key.pem'
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
         modules={'mpm_prefork':'mpm_prefork_module','authz_core':'authz_core_module','dir':'dir_module','rewrite':'rewrite_module','headers':'headers_module','ssl':'ssl_module','socache_shmcb':'socache_shmcb_module','mime':'mime_module','env':'env_module'}
-        conf=t/'httpd.conf';log=t/'error.log'
+        if fpm: modules.update({'proxy':'proxy_module','proxy_fcgi':'proxy_fcgi_module'})
+        conf=t/'httpd.conf';log=t/'error.log';fpm_server=None
         text='ServerRoot /etc/apache2\nServerName localhost\n'+''.join(f'LoadModule {mod} /usr/lib/apache2/modules/mod_{name}.so\n' for name,mod in modules.items())
         php_version=subprocess.check_output(['php','-r','echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;'],text=True).strip()
-        text+=f'LoadModule php_module /usr/lib/apache2/modules/libphp{php_version}.so\n'+f'PidFile {t}/httpd.pid\nErrorLog {log}\nLogLevel warn\nUser www-data\nGroup www-data\nTypesConfig /etc/mime.types\nServerTokens Prod\n'
+        if not fpm:text+=f'LoadModule php_module /usr/lib/apache2/modules/libphp{php_version}.so\n'
+        text+=f'PidFile {t}/httpd.pid\nErrorLog {log}\nLogLevel warn\nUser www-data\nGroup www-data\nTypesConfig /etc/mime.types\nServerTokens Prod\n'
         for p in [tls,tls2,plain]:text+=f'Listen 127.0.0.1:{p}\n'
         for p,dr,secure in [(tls,doc,True),(tls2,doc2,True),(plain,doc,False)]:
-            text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\nSetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable Off\nphp_value openssl.cafile "{cert}"\n'
+            text+=f'<VirtualHost 127.0.0.1:{p}>\nServerName localhost\nDocumentRoot "{dr}"\n<Directory "{dr}">\nAllowOverride All\nRequire all granted\n</Directory>\n<FilesMatch "\\.php$">\n'
+            if fpm:text+=f'SetHandler "proxy:unix:{t}/fpm.sock|fcgi://localhost/"\n</FilesMatch>\n'
+            else:
+                cache='On' if runtime_proof and p==tls2 else 'Off'
+                text+=f'SetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable {cache}\nphp_value openssl.cafile "{cert}"\n'
             if secure:text+=f'SSLEngine on\nSSLCertificateFile {cert}\nSSLCertificateKeyFile {key}\n'
             text+='</VirtualHost>\n'
+        if fpm:
+            fc=t/'fpm.conf';fc.write_text(f'''[global]
+error_log = {t}/fpm.log
+pid = {t}/fpm.pid
+daemonize = no
+[fixture]
+user = www-data
+group = www-data
+listen = {t}/fpm.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+pm = static
+pm.max_children = 5
+catch_workers_output = yes
+php_admin_flag[opcache.enable] = off
+php_admin_value[session.save_path] = {sess}
+php_admin_value[openssl.cafile] = {cert}
+''')
+            binary=f'/usr/sbin/php-fpm{php_version}'
+            subprocess.run([binary,'-y',str(fc),'-t'],check=True,capture_output=True)
+            fpm_server=subprocess.Popen([binary,'-y',str(fc),'-F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+            for _ in range(100):
+                if (t/'fpm.sock').is_socket():break
+                if fpm_server.poll() is not None:raise AssertionError((t/'fpm.log').read_text())
+                time.sleep(.05)
+            assert (t/'fpm.sock').is_socket()
         conf.write_text(text)
         subprocess.run(['apache2','-f',str(conf),'-t'],check=True,capture_output=True)
-        server=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        apache_env=os.environ.copy();cut_control=None;cut_witness=None
+        if cleanup_cut:
+            cut_dir=t/'cut-witness';cut_dir.mkdir(mode=0o700);os.chown(cut_dir,user.pw_uid,user.pw_gid)
+            cut_control=cut_dir/'control';cut_witness=cut_dir/'witness';so=t/'cut-unlink.so'
+            subprocess.run(['cc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-o',str(so),str(repo/'release-ops/tests/first_hop_cut_unlink.c'),'-ldl'],check=True)
+            apache_env.update(LD_PRELOAD=str(so),SCM_QA_CUT_CONTROL=str(cut_control),SCM_QA_CUT_WITNESS=str(cut_witness))
+        server=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,env=apache_env)
         try:
             for _ in range(50):
                 try:
@@ -124,6 +166,19 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 root,base,_,storage,state=fixtures[0]
                 url=f'https://127.0.0.1:{tls}{base}/sokna-first-hop.php';s=client()
                 before=tree(root);statebytes=state.read_bytes()
+                if runtime_proof:
+                    r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
+                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is True and before==tree(root) and statebytes==state.read_bytes())
+                    if not fpm:
+                        other,_,_,other_storage,other_state=fixtures[1];other_url=f'https://127.0.0.1:{tls2}/sokna-first-hop.php';sc=client();orig_other=tree(other);orig_other_state=other_state.read_bytes()
+                        r,j=post(sc,other_url,action='runtime');rt=j.get('runtime',{})
+                        check('actual active OPcache is identified, not accepted',r.status_code==200 and rt.get('sapi')=='apache2handler' and rt.get('opcache_disabled') is False and rt.get('qualified') is False)
+                        if not expect_missing_zip:
+                            r,j=post(sc,other_url,action='prepare');assert r.status_code==200,(r.status_code,j)
+                            r,j=post(sc,other_url,action='preflight');checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
+                            check('active OPcache rejected in read-only preflight',r.status_code==409 and checks['first_hop_file_runtime']['status']=='fail' and checks['database_profile']['status']=='unknown')
+                            r,j=post(sc,other_url,action='backup');check('unsupported cache cannot open backup journal or marker',r.status_code==409 and j['code']=='public_update_preflight_failed' and not (other_storage/'routine-update-v2/activation.lock').exists() and not (other_storage/'maintenance-v4/public-db-recovery-v1').exists())
+                        check('cache rejection preserves source and ledger',orig_other==tree(other) and orig_other_state==other_state.read_bytes())
                 r,j=post(s,url,action='preflight',csrf='0'*64);check('preflight CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
                 r,j=post(s,url,action='preflight',code='wrong');check('preflight credential rejected',r.status_code==403 and j['code']=='access_denied')
                 r,j=post(s,url,action='preflight')
@@ -158,11 +213,15 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                     if r.status_code!=200:raise AssertionError((r.status_code,j))
                     checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
                     check('actual HTTP preflight accepts only exact temporary route and owner',all(checks[n]['status']=='pass' for n in ('document_root','request_route','https','private_storage','filesystem_atomic')))
+                    if runtime_proof:check('first-hop preflight explicitly qualifies the actual SAPI before backup',checks['first_hop_file_runtime']['status']=='pass' and checks['first_hop_file_runtime']['observed']['sapi']==('fpm-fcgi' if fpm else 'apache2handler'))
                     check('actual MariaDB profile, grants and isolated namespace readiness',all(checks[n]['status']=='pass' for n in ('database_profile','db_write_grants','db_restore_target')) and checks['database_profile']['observed']['restore_target_mode']=='isolated_namespace')
                     check('read-only preflight not a verified restore or mutation license',checks['database_profile']['observed']['restore_verified'] is False and j['mutation_authorized'] is False and j['preflight']['mutation_authorized'] is False)
                     # No product/ledger mutation and no backup artifacts created by preflight.
                     check('preflight made no backup or activation journal',not (storage/'maintenance-v4/public-db-recovery-v1').exists() and not (storage/'routine-update-v2/activation.lock').exists())
                     marker=storage/'routine-update-v2/activation.lock'
+                    def pairing_exact():
+                        script=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Emergency/PublicUpdateException.php';require $root.'/src/Emergency/PairingSecretStore.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$pair=new \Sokna\PublicEdge\Emergency\PairingSecretStore($db,$c->string('relay.secret_encryption_key_base64'));if($pair->secret('fixture-installation')!==str_repeat('P',48))exit(2);echo hash('sha256',(string)$db->query("SELECT secret_ciphertext FROM installation_pairing_secrets WHERE installation_id='fixture-installation'")->fetchColumn());'''
+                        return subprocess.check_output(['php','-r',script,str(root)],text=True,timeout=30)==pairing_sha
                     r,j=post(s,url,action='backup')
                     if r.status_code!=200:raise AssertionError((r.status_code,j))
                     result=j['result'];tx=result['transaction_id'];rid=result['recovery_id'];opened=state.read_bytes();journal=json.loads(opened)['activation_journal']
@@ -186,7 +245,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                         r,j=post(s,url,action='backup');assert r.status_code==200,(r.status_code,j)
                         r,j=post(s,url,action='apply');assert r.status_code==200,(r.status_code,j)
                         r,j=post(s,url,action='handoff');assert r.status_code==200,(r.status_code,j)
-                        exp=json.loads((target_cases/'expectations.json').read_text());target=exp['target_version'];target_tree=exp['target_raw_handler_tree'];pending=json.loads(state.read_text())
+                        exp=json.loads((target_cases/'expectations.json').read_text());target=exp['target_version'];target_tree=exp['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'];pending=json.loads(state.read_text())
                         console=url.rsplit('/',1)[0]+'/emergency.php?ui=managed';normal=client()
                         page=normal.get(console,timeout=30);assert page.status_code==200,(page.status_code,page.text[:500])
                         csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
@@ -203,12 +262,50 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                             denied=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=60)
                             check('installed Commit rejects target drift and retains launcher',json.loads(state.read_text())==pending and marker.exists() and (root/'sokna-first-hop.php').exists())
                         finally:changed.write_bytes(saved)
+                        if cleanup_cut:
+                            def cut_commit(path,point):
+                                nonlocal normal,csrf
+                                cut_witness.unlink(missing_ok=True);cut_control.write_text(point+'\n'+str(path));cut_control.chmod(0o644)
+                                err=[]
+                                def send():
+                                    try:normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=45)
+                                    except requests.RequestException as e:err.append(type(e).__name__)
+                                thread=threading.Thread(target=send,daemon=True);thread.start();pid=None
+                                try:
+                                    until=time.monotonic()+40
+                                    while time.monotonic()<until:
+                                        if cut_witness.is_file():
+                                            v=cut_witness.read_text().strip()
+                                            if v.isdigit():
+                                                candidate=int(v);children=pathlib.Path(f'/proc/{server.pid}/task/{server.pid}/children').read_text().split()
+                                                status=pathlib.Path(f'/proc/{candidate}/status').read_text()
+                                                if str(candidate) in children and re.search(r'^State:\s*T',status,re.M):pid=candidate;break
+                                        if not thread.is_alive():break
+                                        time.sleep(.005)
+                                    assert pid is not None,('no exact native unlink cut',point,str(path),state.read_text()[-1200:],log.read_text()[-1200:])
+                                    os.kill(pid,signal.SIGKILL)
+                                finally:cut_control.unlink(missing_ok=True)
+                                thread.join(timeout=10);assert not thread.is_alive()
+                                # New authenticated request, not replay of the dead worker/session.
+                                normal=client();page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                                page=normal.post(console+'&action=login',data={'csrf':csrf,'emergency_password':PASS},timeout=30);assert page.status_code==200
+                                csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                            launcher_path=root/'sokna-first-hop.php'
+                            cut_commit(launcher_path,'before');st=json.loads(state.read_text())
+                            check('actual worker killed before launcher deletion',st['activation_journal']['phase']=='first_hop_cleanup' and launcher_path.exists() and marker.exists() and st['active_version']==VERSION)
+                            cut_commit(launcher_path,'after');st=json.loads(state.read_text())
+                            check('actual worker killed after launcher deletion',st['activation_journal']['phase']=='first_hop_cleanup' and not launcher_path.exists() and marker.exists() and st['active_version']==VERSION)
+                            cut_commit(marker,'before');st=json.loads(state.read_text())
+                            check('actual worker killed after committed ledger before marker release',st['active_version']==target and st['activation_journal'] is None and st.get('lab_db_backup_unlock_tx') and marker.exists() and not launcher_path.exists())
+                            cut_commit(marker,'after');st=json.loads(state.read_text())
+                            check('actual worker killed after marker deletion before final receipt clear',st['active_version']==target and st.get('lab_db_backup_unlock_tx') and not marker.exists() and not launcher_path.exists())
                         page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
                         final=json.loads(state.read_text())
                         if final.get('active_version')!=target or marker.exists():
                             errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                             raise AssertionError(('installed Commit did not finish',page.status_code,errors[:3],final.get('activation_journal',{}).get('phase') if final.get('activation_journal') else None,log.read_text()[-2000:]))
                         check('real installed owner commits exact target and removes launcher',final['active_version']==target and final['previous_version']==VERSION and final['active_product_tree_sha256']==target_tree and final['pending_verification'] is None and final['activation_journal'] is None and final['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+                        check('first-hop preserves exact encrypted pairing and usable secret',pairing_exact())
                         check('retained Recovery implementation pin exact',final['active_recovery_sha256']==hashlib.sha256((root/'src/Recovery/StableRecoveryService.php').read_bytes()).hexdigest() and final['lkg_recovery_id']=='')
                         check('original installation config and identity preserved',all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
                         check('commit health has no pending migrations or maintenance',not final.get('lab_db_backup_unlock_tx') and not final.get('lab_db_backup_unlock') and final['db_forward_fence'] is None)
@@ -233,8 +330,15 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                         csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=activate',data={'csrf':csrf,'confirmation':'activate'},timeout=120)
                         next_state=json.loads(state.read_text());assert isinstance(next_state.get('pending_verification'),dict),(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor activates with shared journal and DB backup',next_state['pending_verification']['version']==successor['version'] and next_state['activation_journal']['lab_db_backup_verified'] and marker.exists() and 'first_hop_v1' not in next_state['activation_journal'])
                         csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
-                        next_state=json.loads(state.read_text());assert next_state.get('active_version')==successor['version'],(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor commits exact new raw tree',next_state['previous_version']==target and next_state['active_product_tree_sha256']==successor['target_raw_handler_tree'] and next_state['pending_verification'] is None and next_state['activation_journal'] is None and next_state['staged'] is None and not marker.exists())
+                        next_state=json.loads(state.read_text());assert next_state.get('active_version')==successor['version'],(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor commits exact new raw tree',next_state['previous_version']==target and next_state['active_product_tree_sha256']==successor['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'] and next_state['pending_verification'] is None and next_state['activation_journal'] is None and next_state['staged'] is None and not marker.exists())
                         q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json();check('ordinary successor fresh health and original installation identity',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['pending_migrations']==0 and all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
+                        check('successor has actual additive schema and applied exact catalog',h['applied_migrations']==14 and h['catalog_migrations']==14 and next_state['last_db_forward_commit']['version']==successor['version'])
+                        page=normal.get(console,timeout=30);check('new Routine and managed Emergency executable behavior',page.status_code==200 and 'qa_successor_routine_contract' in page.text and 'qa_successor_emergency_contract' in page.text)
+                        page=rescue.get(recover_url,timeout=30);check('new exact Recovery implementation actually executes',page.status_code==200 and 'qa_successor_recovery_contract' in page.text and next_state['active_recovery_sha256']==hashlib.sha256(repair.read_bytes()).hexdigest())
+                        check('functional successor preserves exact encrypted pairing and usable secret',pairing_exact())
+                        script=r'''$r=$argv[1];require $r.'/src/Maintenance/MaintenanceException.php';require $r.'/src/Maintenance/PublicMaintenanceStorage.php';require $r.'/src/Maintenance/PublicMaintenanceKernel.php';$s=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage($r,$argv[2],$argv[3]);$k=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceKernel($r,$s);echo json_encode($k->health(),JSON_THROW_ON_ERROR);'''
+                        mh=json.loads(subprocess.check_output(['php','-r',script,str(root),str(storage),str(doc)],text=True,timeout=30));check('successor installed Maintenance kernel executes its updated protocol',mh['protocol_minor']==5 and mh['public_version']==successor['version'] and mh['storage']['ready'])
+                        check('functional successor preserves immutable independent loaders',all(tree(root)[n]==before[n] for n in ('emergency.php','src/Emergency/EmergencyAccessService.php','src/Emergency/PairingSecretStore.php','src/Emergency/PublicUpdateException.php')))
                     elif file_apply:
                         r,j=post(s,url,action='apply',csrf='0'*64);check('apply CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
                         r,j=post(s,url,action='apply',code='wrong');check('apply existing credential required',r.status_code==403 and j['code']=='access_denied')
@@ -417,8 +521,12 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
-    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+            if fpm_server is not None:
+                fpm_server.terminate()
+                try:fpm_server.wait(timeout=5)
+                except subprocess.TimeoutExpired:fpm_server.kill();fpm_server.wait()
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');p.add_argument('--runtime-proof',action='store_true');p.add_argument('--fpm',action='store_true');p.add_argument('--cleanup-cut',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff,a.runtime_proof,a.fpm,a.cleanup_cut)

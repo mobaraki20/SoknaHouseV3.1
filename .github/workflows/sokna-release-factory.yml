@@ -17,6 +17,7 @@ on:
       - 'release-ops/first-hop/**'
       - 'release-ops/tests/prepare_first_hop_target.py'
       - 'release-ops/tests/test_first_hop_browser.py'
+      - 'release-ops/tests/first_hop_cut_unlink.c'
   workflow_dispatch:
     inputs:
       track:
@@ -79,9 +80,13 @@ permissions:
 jobs:
   public-first-hop-target-admission:
     if: ${{ github.event_name == 'push' }}
-    name: Public JX installed-owner handoff and Commit - native DB / ZIP / HTTPS - no deployment
+    name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [mod_php, php_fpm]
     services:
       mariadb:
         image: mariadb:10.11
@@ -113,7 +118,7 @@ jobs:
       - name: Only missing native runtime dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-zip php8.3-mysql python3-requests
+          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-fpm php8.3-cli php8.3-zip php8.3-mysql python3-requests gcc
           sudo update-alternatives --set php /usr/bin/php8.3
           php -r 'if (!class_exists(ZipArchive::class) || !extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, PHP_EOL;'
       - name: Prepare exact current-source QA target and test original ZIP through shared verifier
@@ -130,14 +135,16 @@ jobs:
           php -l "$cases/valid/sokna-first-hop.php"
           sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
           python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
-          sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+          runtime_flags=(--runtime-proof)
+          if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
+          sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           cp "$cases/expectations.json" "$RUNNER_TEMP/first-hop-target-proof/expectations.json"
           git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
       - name: Store receipt only - no package or host data
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-FIRST-HOP-HANDOFF-COMMIT-RECEIPT-ONLY
+          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-${{ matrix.runtime }}-RECEIPT-ONLY
           path: ${{ runner.temp }}/first-hop-target-proof/
           if-no-files-found: warn
           retention-days: 30

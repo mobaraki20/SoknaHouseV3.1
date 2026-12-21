@@ -11,6 +11,7 @@ use Sokna\PublicEdge\Emergency\EmergencyAccessService;
 use Sokna\PublicEdge\Emergency\PublicUpdateException;
 use Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage;
 use Sokna\PublicEdge\Update\RoutinePublicUpdateService;
+use Sokna\PublicEdge\Update\PublicUpdatePreflight;
 
 /** Temporary browser adapter, bundled into one file by the existing release tooling.
  * It has no new credential and no independent lifecycle.
@@ -75,13 +76,13 @@ final class BrowserEntry
         if($method==='GET'){
             $csrf=htmlspecialchars($_SESSION['csrf'],ENT_QUOTES,'UTF-8');
             header('Content-Type: text/html; charset=utf-8');
-            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار فقط برای آزمون داخلی است؛ اعمال آزمایشی فایل‌ها در فنس موقت انجام می‌شود؛ تأیید نهایی فقط از مسیر اضطراری نصب‌شده است. انتشار مجاز نیست.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button><button type="submit" name="action" value="preflight">بررسی پیش‌نیازهای ارتقا</button><button type="submit" name="action" value="backup">آماده‌سازی تراکنش و پشتیبان آزمایشی</button><button type="submit" name="action" value="abort">لغو آماده‌سازی تراکنش</button><button type="submit" name="action" value="apply">اعمال آزمایشی فایل‌ها (بدون بازگشایی)</button><button type="submit" name="action" value="handoff">انتقال به تأیید اضطراری</button><button type="submit" name="action" value="rollback">بازیابی فایل‌های مبدأ</button></form></html>';
+            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار فقط برای آزمون داخلی است؛ اعمال آزمایشی فایل‌ها در فنس موقت انجام می‌شود؛ تأیید نهایی فقط از مسیر اضطراری نصب‌شده است. انتشار مجاز نیست.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="runtime">بررسی فقط‌خواندنی محیط PHP</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button><button type="submit" name="action" value="preflight">بررسی پیش‌نیازهای ارتقا</button><button type="submit" name="action" value="backup">آماده‌سازی تراکنش و پشتیبان آزمایشی</button><button type="submit" name="action" value="abort">لغو آماده‌سازی تراکنش</button><button type="submit" name="action" value="apply">اعمال آزمایشی فایل‌ها (بدون بازگشایی)</button><button type="submit" name="action" value="handoff">انتقال به تأیید اضطراری</button><button type="submit" name="action" value="rollback">بازیابی فایل‌های مبدأ</button></form></html>';
             exit;
         }
         if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password','action'])!==[])self::finish(400,'request_fields_unqualified');
         $action=$_POST['action']??'inspect';
-        if(!in_array($action,['inspect','prepare','preflight','backup','abort','apply','rollback','handoff'],true))self::finish(400,'request_fields_unqualified');
-        if($action!=='inspect'&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
+        if(!in_array($action,['inspect','runtime','prepare','preflight','backup','abort','apply','rollback','handoff'],true))self::finish(400,'request_fields_unqualified');
+        if(!in_array($action,['inspect','runtime'],true)&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
         $csrf=$_POST['csrf']??null;$password=$_POST['password']??null;
         if(!is_string($csrf)||!hash_equals($_SESSION['csrf'],$csrf))self::finish(403,'csrf_invalid');
         // Single-use CSRF. A fresh request must have the existing owner credential again.
@@ -121,6 +122,7 @@ final class BrowserEntry
             if(!$access->verify($password))self::finish(403,'access_denied');
             $access->recordLoginSuccess($client);unset($password,$_POST['password']);
             if(!session_regenerate_id(true))throw new \RuntimeException('session_rotation_failed');
+            if($action==='runtime')self::finish(200,'runtime_inspected',['runtime'=>PublicUpdatePreflight::firstHopFileRuntime(),'scope'=>'runtime_only','release_ready'=>false]);
             // The original engine, now invoked only under owner authentication
             // and its existing request-lifetime exclusive lease. No ordinary mutation bypass.
             $routine=new RoutinePublicUpdateService($root,$storage,$root.'/resources/update-trust-v1.json');

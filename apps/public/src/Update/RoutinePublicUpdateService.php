@@ -1102,6 +1102,12 @@ final class RoutinePublicUpdateService
         });
     }
 
+    private function firstHopFileRuntimeQualified():bool
+    {
+        if(!class_exists(PublicUpdatePreflight::class,false))require_once $this->componentRoot.'/src/Update/PublicUpdatePreflight.php';
+        return PublicUpdatePreflight::firstHopFileRuntime()['qualified']===true;
+    }
+
     /** Pre-activation environment receipt. This is intentionally read-only:
      * an idle, exact private stage and successful DB inspection are not a
      * verified backup, a writer fence or a license to activate. */
@@ -1313,7 +1319,7 @@ final class RoutinePublicUpdateService
         return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$trustedSha,$baseUrl,$basePath):array{
             // Until cache coherence across worker pools is qualified, never
             // perform a replacement with an active OPcache. Fail before writes.
-            if(PHP_SAPI!=='apache2handler'||!preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',(string)($_SERVER['SERVER_SOFTWARE']??''))||filter_var(ini_get('opcache.enable'),FILTER_VALIDATE_BOOLEAN)||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null)throw new PublicUpdateException('first_hop_runtime_unqualified','File activation requires qualified cache and writer runtime.',409);
+            if(!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null)throw new PublicUpdateException('first_hop_runtime_unqualified','File activation requires qualified cache and writer runtime.',409);
             $this->firstHopProbeOrigin($baseUrl,$basePath);
             [$s,$j,$binding,$rec]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha,true);
             if(!in_array($j['phase'],['db_backup_prepare','first_hop_fence'],true)||($j['lab_db_backup_verified']??false)!==true||!$this->labOwnedMarker($j['transaction_id']))throw new PublicUpdateException('first_hop_apply_unqualified','Only a verified pre-apply transaction may apply files.',409);
@@ -1370,7 +1376,7 @@ final class RoutinePublicUpdateService
     public function handoffFirstHopFiles(string $reference,string $baselineHtaccess,string $entrySha,string $trustedSha,string $baseUrl):array
     {
         return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$trustedSha,$baseUrl):array{
-            if(filter_var(ini_get('opcache.enable'),FILTER_VALIDATE_BOOLEAN)||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null)throw new PublicUpdateException('first_hop_runtime_unqualified','Shared runtime required.',409);
+            if(!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null)throw new PublicUpdateException('first_hop_runtime_unqualified','Shared runtime required.',409);
             [$s,$j]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha,true,true);
             if(!in_array($j['phase'],['first_hop_applied','first_hop_handoff','pending_external_verification'],true)||($j['lab_db_backup_verified']??false)!==true)throw new PublicUpdateException('first_hop_handoff_unqualified','Only an exact applied transaction can be handed off.',409);
             return ($this->labDrain)($j['transaction_id'],function()use($reference,$baselineHtaccess,$entrySha,$trustedSha,$baseUrl):array{
@@ -1418,7 +1424,7 @@ final class RoutinePublicUpdateService
     {
         $j=$s['activation_journal']??null;$st=$s['staged']??null;$b=$j['first_hop_v1']??null;
         $reject=static function():never{throw new PublicUpdateException('first_hop_owner_required','Exact authenticated installed-owner handoff is required.',409);};
-        if(!is_array($j)||!is_array($st)||!is_array($b)||($st['first_hop_v1']??null)!==$b||!in_array($j['phase']??null,['pending_external_verification','first_hop_cleanup'],true)||($j['lab_db_backup_verified']??false)!==true||!$this->labOwnedMarker((string)($j['transaction_id']??''))||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null||$this->health===null||filter_var(ini_get('opcache.enable'),FILTER_VALIDATE_BOOLEAN))$reject();
+        if(!is_array($j)||!is_array($st)||!is_array($b)||($st['first_hop_v1']??null)!==$b||!in_array($j['phase']??null,['pending_external_verification','first_hop_cleanup'],true)||($j['lab_db_backup_verified']??false)!==true||!$this->labOwnedMarker((string)($j['transaction_id']??''))||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null||$this->health===null||!$this->firstHopFileRuntimeQualified())$reject();
         if(!\Sokna\PublicEdge\Core\PublicLifecycleAdmission::isHttp()||($_SERVER['REQUEST_METHOD']??null)!=='POST'||($_GET['action']??null)!=='commit'||!in_array(realpath((string)($_SERVER['SCRIPT_FILENAME']??'')),[$this->componentRoot.'/emergency.php',$this->componentRoot.'/emergency-next.php'],true))$reject();
         $rid=$j['recovery_id']??null;if(!is_string($rid)||!preg_match('/\A[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z/D',$rid))$reject();
         $rd=$this->root().'/recovery-points/'.$rid;
@@ -1434,7 +1440,7 @@ final class RoutinePublicUpdateService
     public function rollbackFirstHopFiles(string $reference,string $baselineHtaccess,string $entrySha,string $trustedSha,string $baseUrl):array
     {
         return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$trustedSha,$baseUrl):array{
-            if(filter_var(ini_get('opcache.enable'),FILTER_VALIDATE_BOOLEAN)||$this->labDrain===null||$this->labAbortRestore===null||$this->migrationPending===null||$this->labVerify===null)throw new PublicUpdateException('first_hop_runtime_unqualified','Shared recovery and cache runtime required.',409);
+            if(!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labAbortRestore===null||$this->migrationPending===null||$this->labVerify===null)throw new PublicUpdateException('first_hop_runtime_unqualified','Shared recovery and cache runtime required.',409);
             [$s,$j,$binding,$rec,$raw]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha,true,true);
             if(!in_array($j['phase'],['first_hop_fence','first_hop_apply','first_hop_applied','first_hop_rollback','first_hop_handoff','first_hop_handoff_rollback','pending_external_verification'],true)||!$this->labOwnedMarker($j['transaction_id']))throw new PublicUpdateException('first_hop_rollback_unqualified','No exact fenced transaction to recover.',409);
             return ($this->labDrain)($j['transaction_id'],function()use($reference,$baselineHtaccess,$entrySha,$trustedSha,$baseUrl):array{

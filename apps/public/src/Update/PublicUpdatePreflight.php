@@ -27,6 +27,24 @@ final class PublicUpdatePreflight
         return ['server'=>$family,'handler'=>$handler,'identified'=>$known];
     }
 
+    /** First-hop uses an HTTP fence before the installed PHP owner is replaced.
+     * Generic ordinary-update handler recognition is not evidence that the
+     * special first-hop fence works. Keep this explicit and fail before backup.
+     * Do not change host configuration, globally reset caches, or infer a
+     * handler from a request header supplied by the operator. */
+    public static function firstHopFileRuntime(): array
+    {
+        $server=(string)($_SERVER['SERVER_SOFTWARE']??'');
+        $handler=self::handler($server,PHP_SAPI);
+        $opcache=ini_get('opcache.enable');
+        $cacheOff=!extension_loaded('Zend OPcache')||($opcache!==false&&filter_var($opcache,FILTER_VALIDATE_BOOLEAN,FILTER_NULL_ON_FAILURE)===false);
+        $preload=(string)ini_get('opcache.preload');
+        $qualified=PHP_VERSION_ID>=80300&&preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',$server)===1
+            &&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified']&&$cacheOff&&$preload==='';
+        return ['qualified'=>$qualified,'php_version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'server'=>$handler['server'],'handler'=>$handler['handler'],
+            'opcache_disabled'=>$cacheOff,'preload_disabled'=>$preload==='','scope'=>'first_hop_file_fence_only'];
+    }
+
     private static function within(string $p,string $r):bool
     {return $p===$r||str_starts_with($p,$r.'/');}
     private static function canonicalDir(string $p):?string
@@ -105,6 +123,7 @@ final class PublicUpdatePreflight
         }
         $rootOk=$r!==null&&$d!==null&&self::within($r,$d)&&is_string($scriptReal)&&$scriptReal===$script&&($firstHop||in_array($scriptReal,[$r.'/index.php',$r.'/emergency.php',$r.'/emergency-next.php'],true));
         $add('document_root',$rootOk,['canonical_component'=>$r!==null,'canonical_document_root'=>$d!==null,'script_in_component'=>$rootOk],'canonical root under document root; known entrypoint','مسیر واقعی بدون alias');
+        if($firstHop){$firstHopRuntime=self::firstHopFileRuntime();$add('first_hop_file_runtime',$firstHopRuntime['qualified'],$firstHopRuntime,'qualified Apache mod_php or PHP-FPM, no active OPcache/preload','سازگاری اجرای گذار پیش از پشتیبان‌گیری و قفل نگهداری بررسی می‌شود؛ تنظیمات میزبان تغییر نمی‌کنند');}
         $paths=array_merge(array_column($files,'path'),$deletes);
         $pathsOk=$r!==null&&is_writable($r)&&is_executable($r)&&self::writableTargets($r,$paths);
         $add('product_permissions',$pathsOk,['target_paths'=>count($paths)],'writable directories, regular files, no symlinks','مجوز و مسیرهای واقعی مقصد');
