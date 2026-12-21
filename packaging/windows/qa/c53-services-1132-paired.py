@@ -330,7 +330,9 @@ result.wrapper_object().close()
 result.wait_not('exists visible',timeout=30)
 dash.wrapper_object().close()
 dash.wait_not('exists visible',timeout=45)
-matches=list((temp/'services-1132').rglob('SOKNA-Windows-Services-Setup-1.1.33.exe'))
+f09=os.environ.get('SOKNA_F09_PAIRED')=='YES'
+target_version='1.1.34' if f09 else '1.1.33'
+matches=list((temp/'services-1132').rglob(f'SOKNA-Windows-Services-Setup-{target_version}.exe'))
 assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
 shell1130=matches[0]
 composition=json.loads((shell1130.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
@@ -338,7 +340,16 @@ assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition[
 patched=os.environ.get('SOKNA_C83_PATCHED_CORE')=='YES'
 idx=json.loads((shell1130.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
 assert idx['source_git_sha']==composition['source'] and idx['distributable_sha256']==sha(shell1130)
-if patched:
+if f09:
+ assert sha(shell1130)=='b8c906f840df9b227f45236518f42bc8c564e81866e249495824658dc6345014'
+ assert composition['version']=='1.1.34' and set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1'}
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49'
+ state_path=data/'setup/windows-services-state.json'
+ before_state=json.loads(state_path.read_text(encoding='utf-8-sig'))
+ assert before_state.get('paired') is True
+ protected_state_keys=('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','paired_at_utc')
+ old_pairing_fields={k:before_state[k] for k in protected_state_keys if k in before_state}
+elif patched:
  assert composition['changed_files']==['setup-windows-components-core-v5.ps1'] and composition['core_unchanged'] is False and composition['all_component_binaries_exact'] is True and composition['core_sha256']=='d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'
 else:
  assert sha(shell1130)=='80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'
@@ -373,7 +384,7 @@ if rollback_only:
  assert lock_handle not in (None,ctypes.c_void_p(-1).value),'C83_INJECTED_LOCK_NOT_ACQUIRED'
 before=set(logs.glob('*/install-result.json'))
 proc=subprocess.Popen([str(shell1130)])
-wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.33.*$',class_name='TWizardForm')
+wizard=desktop.window(title_re=r'^سکنا \| .*'+re.escape(target_version)+r'.*$',class_name='TWizardForm')
 wizard.wait('exists visible enabled',timeout=90)
 for i in range(12):
  if dash.exists(timeout=1):break
@@ -491,5 +502,12 @@ with sqlite3.connect(queue) as conn:
 assert local_call('status')==paired_before,'PAIRING_ASSOCIATION_DRIFT'
 newer_heartbeat(heartbeat_before)
 assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
-(evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
-print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1133 HN3 KD LINUX',flush=True)
+if f09:
+ after_state=json.loads(state_path.read_text(encoding='utf-8-sig'))
+ assert after_state['package_version']=='1.1.34' and after_state.get('paired') is True,'F09_STATE_COMMIT'
+ assert all(after_state.get(k)==v for k,v in old_pairing_fields.items()),'F09_PAIRING_STATE_DRIFT'
+ assert Path(after_state['install_root']).resolve()==installroot.resolve() and Path(after_state['data_root']).resolve()==data.resolve(),'F09_ROOTS_DRIFT'
+ (evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F09_EXACT_PAIRED_1129_TO_1134',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
+else:
+ (evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
+print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO '+target_version.replace('.','')+' HN3 KD LINUX',flush=True)

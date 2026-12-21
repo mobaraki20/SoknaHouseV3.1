@@ -2111,13 +2111,14 @@ jobs:
           if-no-files-found: warn
 
   c53-services-1132-paired:
-    name: Exact HN3 and Linux KD paired native Windows Services 1.1.29 to accepted 1.1.33
+    name: Exact HN3 and Linux KD paired native Windows Services 1.1.29 to pinned target Windows Services
     needs: c81-compose
-    if: always() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[c83-print-stop]') && needs.c81-compose.result == 'success') || ((contains(github.event.head_commit.message, '[c83-paired-native]') || contains(github.event.head_commit.message, '[c83-rollback]')) && !contains(github.event.head_commit.message, '[c83-print-stop]')))
+    if: always() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[c83-print-stop]') && needs.c81-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-paired]') || ((contains(github.event.head_commit.message, '[c83-paired-native]') || contains(github.event.head_commit.message, '[c83-rollback]')) && !contains(github.event.head_commit.message, '[c83-print-stop]')))
     env:
       SOKNA_C83_PATCHED_CORE: 'YES'
+      SOKNA_F09_PAIRED: ${{ contains(github.event.head_commit.message, '[f09-paired]') && 'YES' || 'NO' }}
       SOKNA_C83_ROLLBACK_ONLY: ${{ contains(github.event.head_commit.message, '[c83-rollback]') && 'YES' || 'NO' }}
-      SOKNA_C83_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[c83-print-stop]') && github.sha || '0ec2187df9f69772d5029898afac9df3d4e1e3e4' }}
+      SOKNA_C83_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[c83-print-stop]') && github.sha || (contains(github.event.head_commit.message, '[f09-paired]') && 'c900aff84af2ca0520d1e00975221dc2ffb2f332' || '0ec2187df9f69772d5029898afac9df3d4e1e3e4') }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -2167,9 +2168,9 @@ jobs:
           path: ${{ runner.temp }}/recovery-017
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[c83-print-stop]') && github.run_id || '50761845732' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[c83-print-stop]') && github.run_id || (contains(github.event.head_commit.message, '[f09-paired]') && '50779643009' || '50761845732') }}
           github-token: ${{ github.token }}
-          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
+          name: ${{ contains(github.event.head_commit.message, '[f09-paired]') && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           path: ${{ runner.temp }}/services-1132
       - uses: actions/download-artifact@v4
         with:
@@ -2199,7 +2200,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY
+          name: ${{ contains(github.event.head_commit.message, '[f09-paired]') && 'SOKNA-F09-WINDOWS-1134-PAIRED-RECEIPT-ONLY' || 'SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY' }}
           path: |
             ${{ runner.temp }}/clean-integration/*.json
             ${{ runner.temp }}/c36-proof/*.json
