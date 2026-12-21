@@ -35,6 +35,17 @@ final class LanStaffRealtimeReceiptService
      */
     public function dispatch(string $installationId,array $envelope,callable $handler,?int $trustedPublicNow=null): array
     {
+        return $this->dispatchNonAtomic($installationId,$envelope,$handler,$trustedPublicNow);
+    }
+
+    public function dispatchExternalSaga(string $installationId,array $envelope,callable $handler,?int $trustedPublicNow=null): array
+    {
+        if(!in_array((string)($envelope['kind']??''),['settlement.accommodation_prepare','settlement.accommodation_charge','settlement.accommodation_recover','settlement.accommodation_finalize'],true))throw new \LogicException('unsupported external saga');
+        return $this->dispatchNonAtomic($installationId,$envelope,$handler,$trustedPublicNow,true);
+    }
+
+    private function dispatchNonAtomic(string $installationId,array $envelope,callable $handler,?int $trustedPublicNow=null,bool $externalSaga=false): array
+    {
         $requestId=trim((string)($envelope['request_id']??''));
         if($installationId===''||$requestId===''||strlen($requestId)>96) return ['state'=>'rejected','result'=>[],'error_code'=>'invalid_request_id','idempotent'=>false];
         $hash=self::requestHash($envelope);$kind=trim((string)($envelope['kind']??''));$actor=trim((string)($envelope['actor_projection_id']??''));
@@ -50,7 +61,11 @@ final class LanStaffRealtimeReceiptService
             $q=$this->pdo->prepare("INSERT INTO lan_staff_realtime_receipts(installation_id,request_id,request_hash,kind,actor_projection_id,state,result_json,error_code) VALUES(?,?,?,?,?,'processing',NULL,NULL)");
             $q->execute([$installationId,$requestId,$hash,$kind,$actor]);$id=(int)$this->pdo->lastInsertId();$this->pdo->commit();
         }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
-        [$state,$result,$error]=$this->invoke($handler);
+        if($externalSaga){
+            try{$v=$handler();$state='committed';$result=is_array($v)?$v:[];$error='';
+                if(($result['success']??true)===false){$state='unknown_review';$error='accommodation_saga_unconfirmed';}
+            }catch(Throwable){$state='unknown_review';$result=['success'=>false,'code'=>'accommodation_saga_unconfirmed','message'=>'نتیجه انتقال را با همان شناسه اولیه بررسی کنید.'];$error='accommodation_saga_unconfirmed';}
+        }else{[$state,$result,$error]=$this->invoke($handler);}
         $result=self::attachTransportTrace($installationId,$requestId,$result,$state);
         $json=self::encode($result);
         $q=$this->pdo->prepare('UPDATE lan_staff_realtime_receipts SET state=?,result_json=?,error_code=?,completed_at=NOW() WHERE id=? AND state=\'processing\'');$q->execute([$state,$json,$error!==''?$error:null,$id]);

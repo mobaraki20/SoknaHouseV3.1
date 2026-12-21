@@ -82,7 +82,7 @@ final class ReportingService
     public function historicalStaffLedgerEntry(int $entryId): array
     {
         if($entryId<=0)throw new ReportingException('invalid_ledger_id','شناسه سند حساب پرسنل معتبر نیست.',422);
-        $q=$this->pdo->prepare('SELECT id,financial_period_id,consumption_id,entry_type,amount_delta,balance_after,related_entry_id,occurred_at FROM staff_account_ledger WHERE id=? LIMIT 1');
+        $q=$this->pdo->prepare('SELECT l.id,l.financial_period_id,COALESCE(l.consumption_id,c.consumption_id) consumption_id,l.entry_type,l.amount_delta,l.balance_after,l.related_entry_id,l.occurred_at FROM staff_account_ledger l LEFT JOIN staff_consumption_corrections c ON c.ledger_entry_id=l.id WHERE l.id=? LIMIT 1');
         $q->execute([$entryId]);$r=$q->fetch(PDO::FETCH_ASSOC);
         if(!$r)throw new ReportingException('ledger_not_found','سند حساب پرسنل در سوابق پیدا نشد.',404);
         return ['document'=>[
@@ -145,7 +145,7 @@ final class ReportingService
     public function historicalStaffConsumption(int $consumptionId): array
     {
         if($consumptionId<=0)throw new ReportingException('invalid_consumption_id','شناسه مصرف پرسنل معتبر نیست.',422);
-        $q=$this->pdo->prepare('SELECT id,order_id,status,menu_value_amount,benefit_amount,discount_amount,payable_amount,business_date,created_at FROM staff_consumptions WHERE id=? LIMIT 1');
+        $q=$this->pdo->prepare('SELECT sc.id,sc.order_id,sc.status,sc.menu_value_amount,sc.benefit_amount,sc.discount_amount,sc.payable_amount,sc.business_date,sc.created_at,c.id correction_id,c.disposition,COALESCE(c.corrected_payable_amount,sc.payable_amount) corrected_payable_amount FROM staff_consumptions sc LEFT JOIN staff_consumption_corrections c ON c.id=(SELECT MAX(cx.id) FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id) WHERE sc.id=? LIMIT 1');
         $q->execute([$consumptionId]);$r=$q->fetch(PDO::FETCH_ASSOC);
         if(!$r)throw new ReportingException('consumption_not_found','سند مصرف پرسنل در سوابق پیدا نشد.',404);
         return ['document'=>[
@@ -155,6 +155,9 @@ final class ReportingService
             'benefit_amount'=>(int)$r['benefit_amount'],
             'discount_amount'=>(int)$r['discount_amount'],
             'payable_amount'=>(int)$r['payable_amount'],
+            'corrected_payable_amount'=>(int)$r['corrected_payable_amount'],
+            'correction_id'=>$r['correction_id']===null?null:(int)$r['correction_id'],
+            'disposition'=>$r['disposition'],
             'business_date'=>(string)$r['business_date'],'created_at'=>(string)$r['created_at']
         ],'read_only'=>true,'status_basis'=>'current','currency'=>'IRT'];
     }
@@ -371,6 +374,68 @@ final class ReportingService
      * Stable item_id_snapshot keeps renamed products together; returns zeros for selected items without sales.
      * Quantities and amounts are net of reversal settlement documents.
      */
+    /** One financial line is attributed once; bundles spanning stations retain a
+     * distinct group rather than assigning fictional component prices.
+     * Same recognition date and reversal semantics as itemSalesReport().
+     * This domain candidate is not yet exposed over HTTP or projection.
+     */
+    public function departmentSalesReport(?string $from,?string $to,array $sections=[]): array
+    {
+        [$from,$to]=$this->range($from,$to);
+        $raw=$this->all("SELECT l.id line_id,l.item_id_snapshot item_id,l.quantity,l.gross_amount,l.discount_amount,l.tax_amount,l.final_amount,
+          r.status,oi.preparation_station,oi.bundle_distribution_origin_id,
+          b.station_list,b.component_count
+          FROM settlement_record_lines l JOIN settlement_records r ON r.id=l.settlement_id
+          JOIN table_sessions ts ON ts.id=r.session_id
+          LEFT JOIN order_items oi ON oi.id=l.order_item_id AND (oi.item_id=l.item_id_snapshot OR oi.item_id IS NULL)
+          LEFT JOIN (SELECT order_item_id,COUNT(*) component_count,
+              GROUP_CONCAT(DISTINCT preparation_station_snapshot ORDER BY preparation_station_snapshot SEPARATOR ',') station_list
+              FROM order_item_bundle_components GROUP BY order_item_id) b ON b.order_item_id=oi.id
+          WHERE ts.business_date BETWEEN ? AND ? AND r.status IN ('completed','reversal')",[$from,$to]);
+        return self::summarizeDepartmentSales($raw,$sections)+['range'=>['from'=>$from,'to'=>$to],
+            'basis'=>'completed_and_reversal_settlement_lines_session_open_day','currency'=>'IRT',
+            'bundle_allocation'=>'single_station_or_explicit_mixed_without_invented_component_prices'];
+    }
+
+    /** Pure aggregation: sections are mutually exclusive; the mixed bucket is
+     * included once for selected members, never charged to each member station. Unknown snapshots
+     * are separate, never silently attributed to today's catalogue.
+     */
+    public static function summarizeDepartmentSales(array $lines,array $sections=[]): array
+    {
+        $known=['kitchen','hot_bar','cold_bar','none','other','unknown'];
+        $allowed=array_merge($known,['mixed']);$selected=array_values(array_unique($sections));
+        foreach($selected as $key)if(!in_array($key,$allowed,true))throw new ReportingException('invalid_department','بخش فروش معتبر نیست.',422);
+        $empty=['quantity'=>0,'gross'=>0,'discount'=>0,'tax'=>0,'net_sales'=>0];
+        $totals=$empty;$all=$empty;$groups=[];$items=[];$membership=[];
+        foreach($lines as $l){
+            $normalize=static fn($v):string=>in_array($v,$known,true)?$v:'unknown';
+            if((int)($l['component_count']??0)>0){
+                $members=array_values(array_unique(array_map($normalize,explode(',',(string)($l['station_list']??'')))));sort($members);
+            }else{
+                $members=[!empty($l['bundle_distribution_origin_id'])?'unknown':$normalize($l['preparation_station']??null)];
+            }
+            $group=count($members)>1?'mixed':$members[0];
+            $sign=($l['status']??'')==='completed'?1:(($l['status']??'')==='reversal'?-1:0);
+            if($sign===0)continue;
+            $row=['quantity'=>$sign*(int)$l['quantity'],'gross'=>$sign*(int)$l['gross_amount'],
+              'discount'=>$sign*(int)$l['discount_amount'],'tax'=>$sign*(int)$l['tax_amount'],'net_sales'=>$sign*(int)$l['final_amount']];
+            foreach($row as $k=>$v)$all[$k]+=$v;
+            if($group==='mixed'){
+                $mk=implode('+',$members);
+                if(!isset($membership[$mk]))$membership[$mk]=['sections'=>$members]+$empty;
+                foreach($row as $k=>$v)$membership[$mk][$k]+=$v;
+            }
+            if($selected!==[]&&!in_array($group,$selected,true)&&!($group==='mixed'&&array_intersect($members,$selected)))continue;
+            if(!isset($groups[$group]))$groups[$group]=['section'=>$group]+$empty;
+            $item=(int)($l['item_id']??0);$itemKey=$group.':'.$item;
+            if(!isset($items[$itemKey]))$items[$itemKey]=['section'=>$group,'item_id'=>$item>0?$item:null]+$empty;
+            foreach($row as $k=>$v){$totals[$k]+=$v;$groups[$group][$k]+=$v;$items[$itemKey][$k]+=$v;}
+        }
+        ksort($groups);ksort($items);
+        return ['selected'=>$selected,'groups'=>array_values($groups),'items'=>array_values($items),'totals'=>$totals,'all_totals'=>$all,'mixed_membership'=>array_values($membership)];
+    }
+
     public function itemSalesReport(?string $from,?string $to,array $rawIds,int $maxItems=30): array
     {
         [$from,$to]=$this->range($from,$to);

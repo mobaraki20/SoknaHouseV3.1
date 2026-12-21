@@ -147,13 +147,15 @@ final class SettlementService
      * It must never allocate an invoice number, settle an item, change tax,
      * or touch payment/account state. Idempotency is print-queue only.
      */
-    public function printOpenAccount(int $sessionId,int $expectedRemainingTotal,string $expectedSignature,string $requestId,array $user): array
+    public function printOpenAccount(int $sessionId,int $expectedRemainingTotal,string $expectedSignature,string $requestId,array $user,bool $remotePrint=false): array
     {
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
             $actor=$this->assertCashier($user);
             if($sessionId<1)throw new SettlementException('invalid_session','حساب میز معتبر نیست.',422);
             $requestId=self::requestId($requestId);
+            // Serialize all preview admissions on the same session, before locking any job row.
+            $this->sessionTx($sessionId);
             // A lost response never creates a second paper job for the same request.
             $key='account:preview:session:'.$sessionId.':'.$requestId;
             $old=$this->pdo->prepare('SELECT id,status,entity_type,entity_id,requested_by_user_id FROM print_jobs WHERE idempotency_key=? LIMIT 1 FOR UPDATE');
@@ -169,7 +171,7 @@ final class SettlementService
             $this->assertExpected($account,$sessionId,$expectedRemainingTotal,$expectedSignature);
             if((int)$account['remaining_total']<1)throw new SettlementStateConflict('nothing_remaining','این حساب مانده‌ای برای صورتحساب اولیه ندارد.',409);
             if(!empty($account['session']['service_detached_at']))throw new SettlementStateConflict('followup_detached','این حساب از میز جدا شده و برای پیگیری مالی است.',409);
-            $job=$this->printing->enqueueOpenAccountPreviewTx($account,(int)$actor['id'],$requestId);
+            $job=$this->printing->enqueueOpenAccountPreviewTx($account,(int)$actor['id'],$requestId,$remotePrint);
             $this->audit('settlement.open_account_preview_requested','table_session',$sessionId,(int)$actor['id'],[
                 'request_id'=>$requestId,'job_id'=>$job['job_id']??null,'print_status'=>$job['status']??null,
                 'remaining_total'=>(int)$account['remaining_total'],'document_role'=>'account_preview'
@@ -179,12 +181,12 @@ final class SettlementService
         }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
 
-    public function reprintReceipt(int $settlementId,string $requestId,array $user): array
+    public function reprintReceipt(int $settlementId,string $requestId,array $user,bool $remotePrint=false): array
     {
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
             $actor=$this->assertCashier($user);if($settlementId<1)throw new SettlementException('invalid_settlement','فاکتور معتبر نیست.',422);
-            $requestId=self::requestId($requestId);$job=$this->printing->enqueueSettlementReprintTx($settlementId,(int)$actor['id'],$requestId);
+            $requestId=self::requestId($requestId);$job=$this->printing->enqueueSettlementReprintTx($settlementId,(int)$actor['id'],$requestId,$remotePrint);
             $this->audit('settlement.receipt_reprint_requested','settlement',$settlementId,(int)$actor['id'],['request_id'=>$requestId,'print_job_id'=>$job['job_id']??null,'print_status'=>$job['status']??null]);
             if($ownsTransaction)$this->pdo->commit();return $job;
         }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
@@ -195,6 +197,7 @@ final class SettlementService
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
             $actor=$this->assertCashier($user);
+            $this->assertNoPendingPartialExternalTx($sessionId);
             if($sessionId>0&&$this->hasActiveItemizedTx($sessionId)){
                 $result=$this->applyRemainingDiscountTx($sessionId,$type,$value,$actor,$expectedSignature);
             }else{
@@ -476,6 +479,7 @@ final class SettlementService
                     'grant_id'=>(int)$replay['grant_id'],'discount_amount'=>(int)$replay['discount_amount'],
                     'remaining_total_at_correction'=>(int)$replay['remaining_total_after']];
             }
+            $this->assertNoPendingPartialExternalTx($sessionId);
             if($this->isDiscountCorrectionAbandoned($sessionId,$requestId,true))
                 throw new SettlementStateConflict('discount_correction_abandoned','این درخواست اصلاحیه تعیین تکلیف و لغو شده است؛ ثبت آن مجاز نیست.',409);
             if(!preg_match('/^[0-9a-f]{64}$/D',$expectedSignature))
@@ -644,7 +648,7 @@ final class SettlementService
         }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
 
-    public function settle(array $data,array $user,bool $allowLegacyMissingTender=false): array
+    public function settle(array $data,array $user,bool $allowLegacyMissingTender=false,bool $allowItemizedSubscriber=false,bool $allowItemizedAccommodation=false): array
     {
         $printReceipt=!array_key_exists('print_receipt',$data)||filter_var($data['print_receipt'],FILTER_VALIDATE_BOOLEAN);
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
@@ -659,23 +663,10 @@ final class SettlementService
             $destination=(string)($data['destination']??'direct');
             if(!in_array($destination,['direct','subscriber','accommodation'],true))
                 throw new SettlementException('invalid_destination','مقصد تسویه معتبر نیست.',422,['destination'=>$destination]);
-            if($destination!=='accommodation'){
-                $acc=$this->pdo->prepare('SELECT * FROM accommodation_transfers WHERE session_id=? LIMIT 1 FOR UPDATE');
-                $acc->execute([$sessionId]);$pendingTransfer=$acc->fetch(PDO::FETCH_ASSOC);
-                if(is_array($pendingTransfer)&&empty($pendingTransfer['resolved_at'])){
-                    $status=(string)$pendingTransfer['status'];$ambiguous=(int)($pendingTransfer['suspicious_response']??0)===1;
-                    if(in_array($status,['pending','posted','void_pending','void_failed','voided'],true)||$ambiguous)
-                        throw new SettlementStateConflict('accommodation_transfer_open','این حساب به عملیات اقامتگاه در حال پیگیری متصل است؛ ابتدا همان انتقال را تعیین تکلیف کن.',409);
-                    if($status==='failed'){
-                        $this->pdo->prepare('UPDATE accommodation_transfers SET resolved_at=NOW(),resolved_by_user_id=?,resolution_method=? WHERE id=? AND resolved_at IS NULL')
-                            ->execute([(int)$actor['id'],$destination.'_settlement',(int)$pendingTransfer['id']]);
-                    }
-                }
-            }
             $mode=(string)($data['mode']??'full');
             if(!in_array($mode,['full','itemized'],true))
                 throw new SettlementException('invalid_mode','نوع تسویه معتبر نیست.',422);
-            if($destination!=='direct'&&$mode!=='full')
+            if($destination!=='direct'&&$mode!=='full'&&!($allowItemizedSubscriber&&$destination==='subscriber'&&$mode==='itemized')&&!($allowItemizedAccommodation&&$destination==='accommodation'&&$mode==='itemized'))
                 throw new SettlementException('adapter_requires_full','تسویه مشتری/اقامتگاه فقط روی کل مانده حساب انجام می‌شود.',409);
             $selection=$mode==='itemized'?self::normalizeSelection((array)($data['selection']??[])):[];
             $subscriberId=$destination==='subscriber'?(int)($data['subscriber_id']??0):0;
@@ -700,6 +691,19 @@ final class SettlementService
                 if($ownsTransaction)$this->pdo->commit();
                 return $result;
             }
+            if($destination!=='accommodation'){
+                $acc=$this->pdo->prepare('SELECT * FROM accommodation_transfers WHERE session_id=? AND resolved_at IS NULL LIMIT 1 FOR UPDATE');
+                $acc->execute([$sessionId]);$pendingTransfer=$acc->fetch(PDO::FETCH_ASSOC);
+                if(is_array($pendingTransfer)&&empty($pendingTransfer['resolved_at'])){
+                    $status=(string)$pendingTransfer['status'];$ambiguous=(int)($pendingTransfer['suspicious_response']??0)===1;
+                    if(in_array($status,['pending','posted','void_pending','void_failed','voided'],true)||$ambiguous)
+                        throw new SettlementStateConflict('accommodation_transfer_open','این حساب به عملیات اقامتگاه در حال پیگیری متصل است؛ ابتدا همان انتقال را تعیین تکلیف کن.',409);
+                    if($status==='failed'){
+                        $this->pdo->prepare('UPDATE accommodation_transfers SET resolved_at=NOW(),resolved_by_user_id=?,resolution_method=? WHERE id=? AND resolved_at IS NULL')
+                            ->execute([(int)$actor['id'],$destination.'_settlement',(int)$pendingTransfer['id']]);
+                    }
+                }
+            }
             // A zero-value invoice still closes a real accounted table; it needs no cash/card tender.
             // Determine eligibility from the locked, server-calculated lines below, never client amount.
 
@@ -711,6 +715,11 @@ final class SettlementService
                     throw new SettlementException('accommodation_transfer_not_found','انتقال اقامتگاه برای این حساب پیدا نشد.',404);
                 if((string)$accommodationTransfer['status']!=='posted')
                     throw new SettlementStateConflict('accommodation_not_posted','ثبت هزینه در اقامتگاه هنوز قطعی نشده است.',409);
+            }
+            if($destination==='accommodation'){
+                $partial=($accommodationTransfer['allocation_mode']??'legacy_full')==='itemized';
+                if($partial!==($mode==='itemized')||($partial&&(!$allowItemizedAccommodation||$requestId!=='accommodation-finalize-'.$accommodationTransferId||$selection!==self::normalizeSelection(json_decode((string)$accommodationTransfer['selection_json'],true,512,JSON_THROW_ON_ERROR)))))
+                    throw new SettlementStateConflict('accommodation_allocation_conflict','اقلام انتقال قطعی اقامتگاه قابل تغییر نیست.',409);
             }
             $account=$this->accountTx($sessionId);
             $this->assertExpected(
@@ -775,7 +784,7 @@ final class SettlementService
             $settlementId=(int)$this->pdo->lastInsertId();
             if($tenders)$this->insertTenderAllocationsTx($settlementId,$tenders);
             if($destination==='accommodation'){
-                $this->pdo->prepare('UPDATE accommodation_transfers SET local_finalize_pending=0 WHERE id=?')->execute([$accommodationTransferId]);
+                $this->pdo->prepare('UPDATE accommodation_transfers SET local_finalize_pending=0,resolved_at=CASE WHEN allocation_mode=\'itemized\' THEN NOW() ELSE resolved_at END,resolution_method=CASE WHEN allocation_mode=\'itemized\' THEN \'itemized_settled\' ELSE resolution_method END WHERE id=?')->execute([$accommodationTransferId]);
             }
             $lineStmt=$this->pdo->prepare(
                 'INSERT INTO settlement_record_lines(settlement_id,order_item_id,order_id,item_id_snapshot,item_name_snapshot,unit_price_snapshot,
@@ -842,6 +851,7 @@ final class SettlementService
     public function refundOrderPaymentsTx(int $orderId,int $sessionId,string $requestId,string $reason,array $actor,?array $quantities=null,bool $preview=false): array
     {
         if(!$this->pdo->inTransaction())throw new \LogicException('Order cancellation refund requires an existing transaction.');
+        $this->assertNoPendingPartialExternalTx($sessionId);
         $actorId=(int)($actor['id']??0);
         if($actorId<1||$orderId<1||$sessionId<1)throw new SettlementException('invalid_order_refund','مشخصات برگشت مالی معتبر نیست.',422);
         $stmt=$this->pdo->prepare("SELECT sr.* FROM settlement_records sr WHERE sr.session_id=? AND sr.status='completed'
@@ -1107,6 +1117,9 @@ final class SettlementService
             if($reason==='')throw new SettlementException('reason_required','دلیل برگشت رسید را ثبت کن.',422);
             $requestId=self::requestId($requestId);
 
+            $lookup=$this->pdo->prepare('SELECT session_id,accommodation_transfer_id FROM settlement_records WHERE id=?');
+            $lookup->execute([$settlementId]);$ref=$lookup->fetch(PDO::FETCH_ASSOC);
+            if(is_array($ref))$this->lockExternalSessionTx((int)$ref['session_id']);
             $stmt=$this->pdo->prepare('SELECT * FROM settlement_records WHERE id=? FOR UPDATE');
             $stmt->execute([$settlementId]);$record=$stmt->fetch(PDO::FETCH_ASSOC);
             if(!is_array($record)||$record['status']!=='completed')
@@ -1139,6 +1152,7 @@ final class SettlementService
                 return $result;
             }
 
+            $this->assertNoPendingPartialExternalTx((int)$record['session_id'],$externalConfirmed?(int)$record['accommodation_transfer_id']:null);
             $later=$this->pdo->prepare(
                 "SELECT 1 FROM settlement_records sr WHERE sr.session_id=? AND sr.id>? AND sr.status='completed'
                  AND NOT EXISTS(SELECT 1 FROM settlement_records rv WHERE rv.reverses_settlement_id=sr.id AND rv.status='reversal') LIMIT 1"
@@ -1223,7 +1237,7 @@ final class SettlementService
             }
 
             if((string)$record['destination']==='accommodation'&&(int)($record['accommodation_transfer_id']??0)>0){
-                $this->pdo->prepare('UPDATE accommodation_transfers SET local_reversal_pending=0 WHERE id=?')->execute([(int)$record['accommodation_transfer_id']]);
+                $this->pdo->prepare('UPDATE accommodation_transfers SET local_reversal_pending=0,resolved_at=CASE WHEN allocation_mode=\'itemized\' THEN NOW() ELSE resolved_at END,resolution_method=CASE WHEN allocation_mode=\'itemized\' THEN \'itemized_reversed\' ELSE resolution_method END WHERE id=?')->execute([(int)$record['accommodation_transfer_id']]);
             }
 
             $this->audit('settlement.reversed','settlement_record',$settlementId,(int)$actor['id'],[
@@ -1253,6 +1267,34 @@ final class SettlementService
             'account'=>$account,'review'=>$review,'issued'=>$issued,'issued_at'=>$issuedAt,
             'snapshot'=>$this->paymentSnapshot($account,$review,(string)$issued['invoice_number'],$issuedAt),
         ];
+    }
+
+    /** Server-calculated, immutable partial external invoice. Caller owns session lock and transaction. */
+    public function prepareExternalItemizedTx(int $sessionId,int $actorUserId,array $selection,array $expected): array
+    {
+        if(!$this->pdo->inTransaction())throw new \LogicException('External settlement preparation requires an open transaction.');
+        $account=$this->accountTx($sessionId);
+        $this->assertExpected($account,(int)($expected['expected_session_id']??0),(int)($expected['expected_remaining_total']??-1),(string)($expected['expected_signature']??''));
+        $review=$this->reviewSelection($account,self::normalizeSelection($selection));
+        if((int)$review['total']<1)throw new SettlementException('invalid_amount','مبلغ انتقال باید مثبت باشد.',409);
+        $issuedAt=date('Y-m-d H:i:s');
+        $issued=$this->periods->issueDocumentNumberTx($issuedAt,$actorUserId,'I');
+        return ['account'=>$account,'review'=>$review,'issued'=>$issued,'snapshot'=>$this->paymentSnapshot($account,$review,(string)$issued['invoice_number'],$issuedAt)];
+    }
+
+    /** Serialize external state transitions with the existing table-session lock. */
+    public function lockExternalSessionTx(int $sessionId): void
+    {
+        if(!$this->pdo->inTransaction())throw new \LogicException('External session lock requires transaction.');
+        $this->sessionTx($sessionId);
+    }
+
+    private function assertNoPendingPartialExternalTx(int $sessionId,?int $ownTransfer=null): void
+    {
+        $this->lockExternalSessionTx($sessionId);
+        $q=$this->pdo->prepare("SELECT id FROM accommodation_transfers WHERE session_id=? AND allocation_mode='itemized' AND resolved_at IS NULL LIMIT 1 FOR UPDATE");
+        $q->execute([$sessionId]);$id=$q->fetchColumn();
+        if($id!==false&&(int)$id!==$ownTransfer)throw new SettlementStateConflict('accommodation_transfer_open','ابتدا نتیجه انتقال اقامتگاه را تعیین تکلیف کن.',409);
     }
 
     public function accountTx(int $sessionId,bool $ignoreRemainingGrant=false): array
@@ -1878,6 +1920,7 @@ final class SettlementService
     public function rebaseRemainingDiscountAfterAdjustmentTx(int $sessionId,string $requestId,array $actor,bool $fullCancellation=false): void
     {
         if(!$this->pdo->inTransaction())throw new \LogicException('Order adjustment requires an open transaction.');
+        $this->assertNoPendingPartialExternalTx($sessionId);
         $q=$this->pdo->prepare('SELECT * FROM remaining_account_discount_grants WHERE session_id=? FOR UPDATE');
         $q->execute([$sessionId]);$grant=$q->fetch(PDO::FETCH_ASSOC);if(!is_array($grant))return;
         // Determine the receipt cohort without interpreting a stale grant after

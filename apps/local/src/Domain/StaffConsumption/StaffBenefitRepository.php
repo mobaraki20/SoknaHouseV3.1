@@ -9,6 +9,26 @@ final class StaffBenefitRepository
 {
     public function __construct(private readonly PDO $pdo) {}
 
+    public function dailyUsage(int $personnelId,string $businessDate): array
+    {
+        // Posting already owns the personnel row lock. A locking read avoids an
+        // earlier repeatable-read snapshot after a concurrent posting commits.
+        $q=$this->pdo->prepare("SELECT calculation_snapshot_json FROM staff_consumptions WHERE consumer_personnel_id=? AND business_date=? AND status='posted' ORDER BY id".($this->pdo->inTransaction()?' FOR UPDATE':''));
+        $q->execute([$personnelId,$businessDate]);$usage=[];
+        foreach($q->fetchAll(PDO::FETCH_COLUMN) as $raw){
+            $snapshot=json_decode((string)$raw,true,512,JSON_THROW_ON_ERROR);
+            if(!is_array($snapshot['lines']??null))throw new StaffConsumptionException('benefit_history_invalid','سابقه مصرف برای محاسبه سهمیه معتبر نیست.',500);
+            foreach($snapshot['lines'] as $line){
+                $alloc=$line['daily_allocations']??[['quantity'=>$line['quantity']??0,'benefit_amount'=>$line['benefit_amount']??0,'resolution'=>$line['benefit_resolution']??[]]];
+                foreach($alloc as $a){$r=$a['resolution']??[];$id=(int)($r['source_id']??0);$qty=(int)($a['quantity']??0);if(($r['source']??'')!=='policy_rule'||$id<1)continue;
+                    if($qty<1)throw new StaffConsumptionException('benefit_history_invalid','سابقه تعداد سهمیه معتبر نیست.',500);
+                    $usage[$id]['units']=($usage[$id]['units']??0)+$qty;$usage[$id]['benefited_units']=($usage[$id]['benefited_units']??0)+((int)($a['benefit_amount']??0)>0?$qty:0);
+                }
+            }
+        }
+        return $usage;
+    }
+
     public function policyById(int $policyId): ?array
     {
         if ($policyId < 1) return null;

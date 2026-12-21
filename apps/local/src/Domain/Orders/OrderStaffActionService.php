@@ -142,9 +142,22 @@ final class OrderStaffActionService
      */
     public function cancelWholeOrder(array $data,array $user,bool $financialRefundVerified=false,bool $grantRebaseScheduled=false): array
     {
+        return $this->cancelWholeOrderInternal($data,$user,$financialRefundVerified,$grantRebaseScheduled,false);
+    }
+
+    /** Internal entry point of the staff-consumption transaction only. */
+    public function cancelStaffConsumptionOrderTx(array $data,array $user): array
+    {
+        if(!$this->pdo->inTransaction())throw new \LogicException('Staff consumption cancellation requires an open transaction.');
+        return $this->cancelWholeOrderInternal($data,$user,false,false,true);
+    }
+
+    private function cancelWholeOrderInternal(array $data,array $user,bool $financialRefundVerified,bool $grantRebaseScheduled,bool $staffConsumption): array
+    {
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
-            $actor=$this->actor($user);$actorId=(int)$actor['id'];
+            $actor=$staffConsumption?$this->actorAny($user,['staff_consumption_proxy']):$this->actor($user);$actorId=(int)$actor['id'];
+            if($staffConsumption&&(!$this->capabilities->has('staff_account_manage',$actor)||!$this->capabilities->has('staff_consumption_reports',$actor)))throw new OrderStaffActionException('forbidden','دسترسی ابطال مصرف پرسنل فعال نیست.',403);
             $orderId=(int)($data['order_id']??0);
             $requestId=$this->requestId((string)($data['request_id']??''));
             $reason=self::cutText(trim((string)($data['reason']??'')),250);
@@ -157,12 +170,20 @@ final class OrderStaffActionService
             $probe->execute([$orderId]);$ids=$probe->fetch(PDO::FETCH_ASSOC);
             if(!is_array($ids))throw new OrderStaffActionException('not_found','سفارش پیدا نشد.',404);
             $tableId=(int)$ids['table_id'];$sessionId=(int)($ids['session_id']??0);
+            if($staffConsumption){
+                // The caller already holds the personnel and consumption document locks.
+                // Never admit a normal table order through the staff entry point.
+                $doc=$this->pdo->prepare("SELECT id,status FROM staff_consumptions WHERE id=? AND order_id=? AND consumer_personnel_id=? FOR UPDATE");
+                $doc->execute([(int)($data['consumption_id']??0),$orderId,(int)($data['personnel_id']??0)]);$consumption=$doc->fetch(PDO::FETCH_ASSOC);
+                if(!is_array($consumption)||$tableId!==0||$sessionId!==0||!in_array($consumption['status'],['posted','reversed'],true))throw new OrderStaffActionException('staff_consumption_identity_invalid','هویت سند مصرف معتبر نیست.',409);
+            }else{
             $table=$this->pdo->prepare('SELECT id FROM cafe_tables WHERE id=? FOR UPDATE');
             $table->execute([$tableId]);if($table->fetchColumn()===false)throw new OrderStaffActionException('table_missing','میز سفارش پیدا نشد.',409);
             $session=$this->pdo->prepare('SELECT id,table_id,status,live_table_guard FROM table_sessions WHERE id=? FOR UPDATE');
             $session->execute([$sessionId]);$sessionRow=$session->fetch(PDO::FETCH_ASSOC);
             if(!is_array($sessionRow)||(int)$sessionRow['table_id']!==$tableId)
                 throw new OrderStaffActionException('session_changed','حساب میز تغییر کرده یا بسته شده است.',409);
+            }
             $stmt=$this->pdo->prepare('SELECT id,status,order_context,accounting_origin,total_amount,session_id,table_id FROM orders WHERE id=? FOR UPDATE');
             $stmt->execute([$orderId]);$order=$stmt->fetch(PDO::FETCH_ASSOC);
             if(!is_array($order)||(int)$order['session_id']!==$sessionId||(int)$order['table_id']!==$tableId)
@@ -174,16 +195,22 @@ final class OrderStaffActionService
                 if((int)$old['order_id']!==$orderId||!hash_equals((string)$old['request_id'],$requestId))
                     throw new OrderStaffActionException('request_id_conflict','این سفارش با درخواست دیگری لغو شده یا شناسه تکراری است؛ وضعیت را تازه کنید.',409);
                 if(!hash_equals((string)$old['reason'],$reason))throw new OrderStaffActionException('request_id_conflict','این شناسه با دلیل متفاوت قبلاً ثبت شده است.',409);
+                if($staffConsumption&&($consumption['status']!=='reversed'||$order['status']!=='cancelled'||$order['order_context']!=='staff_consumption'))throw new OrderStaffActionException('staff_consumption_void_inconsistent','سابقه ابطال قابل تطبیق نیست.',409);
                 if($ownsTransaction)$this->pdo->commit();
                 return ['success'=>true,'status'=>'cancelled','order_id'=>$orderId,'idempotent'=>true,'preparation_notice_status'=>(string)($old['preparation_notice_status']??'not_required')];
             }
-            if((string)$sessionRow['status']!=='active'||empty($sessionRow['live_table_guard']))
+            if(!$staffConsumption&&((string)$sessionRow['status']!=='active'||empty($sessionRow['live_table_guard'])))
                 throw new OrderStaffActionException('session_changed','حساب میز تغییر کرده یا بسته شده است.',409);
-            if((string)$order['status']!=='accounted'||(string)($order['order_context']??'table_service')!=='table_service'||(string)($order['accounting_origin']??'regular')==='late_served')
+            if((string)$order['status']!=='accounted'||(string)($order['order_context']??'table_service')!==($staffConsumption?'staff_consumption':'table_service')||(string)($order['accounting_origin']??'regular')==='late_served')
                 throw new OrderStaffActionException('order_not_cancellable','فقط سفارش ثبت‌شده در حساب باز از این مسیر قابل لغو است.',409);
 
             // Only this order's paid lines matter. Other rounds in the same bill may be paid.
             // For legacy receipts without allocation rows, fail closed (unknown allocation).
+            if($staffConsumption){
+                if($consumption['status']!=='posted')throw new OrderStaffActionException('staff_consumption_already_reversed','سند مصرف قبلاً ابطال شده است.',409);
+                $paid=$this->pdo->prepare('SELECT l.id FROM settlement_record_lines l LEFT JOIN order_items oi ON oi.id=l.order_item_id WHERE l.order_id=? OR oi.order_id=? LIMIT 1 FOR UPDATE');
+                $paid->execute([$orderId,$orderId]);if($paid->fetchColumn()!==false)throw new OrderStaffActionException('staff_consumption_external_settlement','این سند دارای تسویه مستقل است؛ ابطال عادی مجاز نیست.',409);
+            }else{
             $paid=$this->pdo->prepare("SELECT sr.id FROM settlement_records sr WHERE sr.session_id=? AND sr.status='completed'
                 AND NOT EXISTS(SELECT 1 FROM settlement_records rv WHERE rv.reverses_settlement_id=sr.id AND rv.status='reversal' FOR UPDATE)
                 AND (NOT EXISTS(SELECT 1 FROM settlement_record_lines srl WHERE srl.settlement_id=sr.id FOR UPDATE)
@@ -197,16 +224,23 @@ final class OrderStaffActionService
             $grant->execute([$sessionId]);if($grant->fetchColumn()!==false&&(!$grantRebaseScheduled||!$financialRefundVerified||$ownsTransaction))
                 throw new OrderStaffActionException('discount_grant_present','این حساب تخفیف مانده ثبت‌شده دارد؛ لغو باید با اصلاح سند مالی آن انجام شود.',409);
 
+            }
             $claims=$this->pdo->prepare('SELECT area_key FROM order_preparation_claims WHERE order_id=? FOR UPDATE');
             $claims->execute([$orderId]);$claimed=$claims->fetchAll(PDO::FETCH_COLUMN)?:[];
             $print=$this->pdo->prepare("SELECT id,status FROM print_jobs WHERE entity_id=? AND entity_type IN ('order','order_reprint') AND job_type IN ('preparation','preparation_reprint') FOR UPDATE");
             $print->execute([(string)$orderId]);$jobs=$print->fetchAll(PDO::FETCH_ASSOC)?:[];
             $possiblyDispatched=$claimed!==[];
             foreach($jobs as $job)if(!in_array((string)$job['status'],['pending','blocked','failed','cancelled'],true))$possiblyDispatched=true;
+            if($staffConsumption){
+                // An acknowledged but failed spool is not proof of no preparation.
+                // This narrow void path is only for confirmed non-consumption.
+                if($possiblyDispatched||array_filter($jobs,static fn($j)=>$j['status']==='failed'))throw new OrderStaffActionException('staff_consumption_preparation_uncertain','وضعیت آماده‌سازی یا چاپ قطعی نیست؛ بازگرداندن خودکار مواد مجاز نیست.',409);
+                if(($data['confirm_not_consumed']??false)!==true)throw new OrderStaffActionException('staff_consumption_stock_confirmation_required','تأیید عدم مصرف و قابلیت بازگشت مواد لازم است.',422);
+            }
             // Stop unclaimed print jobs. Any already-submitted or uncertain job
             // instead gets a separate cancellation slip, not a silently destroyed record.
             $this->pdo->prepare("UPDATE print_jobs SET status='cancelled',next_attempt_at=NULL,completed_at=NOW(),resolution_state='manual_cancelled',resolved_at=NOW(),resolved_by_user_id=?,resolution_note=?
-                WHERE entity_id=? AND entity_type IN ('order','order_reprint') AND job_type IN ('preparation','preparation_reprint') AND status IN ('pending','blocked','failed')")
+                WHERE entity_id=? AND entity_type IN ('order','order_reprint') AND job_type IN ('preparation','preparation_reprint') AND recovery_archived_at IS NULL AND status IN ('pending','blocked','failed')")
                 ->execute([$actorId,'لغو کل سفارش: '.$reason,(string)$orderId]);
             // Stock may still have unposted accounted/adjustment events. Process and
             // verify those FIRST, before a cancellation can enqueue a credit or commit.

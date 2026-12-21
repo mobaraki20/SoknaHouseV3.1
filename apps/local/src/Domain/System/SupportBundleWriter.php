@@ -12,6 +12,8 @@ final class SupportBundleWriter
     private const FORMAT='sokna-support-bundle-v1';
     private const MAX_BUNDLES=5;
     private const MAX_LOG_LINES=200;
+    private const MAX_ORDER_TRACE_ROWS=80;
+    private const MAX_ORDER_TRACE_SCAN_BYTES=4194304;
 
     public function __construct(private readonly Observability $observability,private readonly ?\Closure $financeAudit=null,private readonly ?\Closure $catalogPushAudit=null) {}
 
@@ -42,6 +44,7 @@ final class SupportBundleWriter
             'installed_release_identity'=>$this->installedReleaseIdentity($known),
             'connection_failure_timeline'=>$this->connectionFailureTimeline($recentLogs),
             'recent_logs'=>$recentLogs,
+            'local_order_trace'=>$this->localOrderTrace(),
             'bundle_profile'=>['log_tail_elapsed_ms'=>$logElapsed,'log_rows'=>count($recentLogs)],
         ];
         $json=json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);
@@ -82,26 +85,50 @@ final class SupportBundleWriter
     }
 
     /** Read newest valid JSONL records without scanning the complete log file. */
-    private function tailJsonRows(string $file,int $limit): array
+    private function tailJsonRows(string $file,int $limit,?\Closure $filter=null,?int $maxBytes=null): array
     {
         $limit=max(1,min(self::MAX_LOG_LINES,$limit));$fh=@fopen($file,'rb');if($fh===false)return [];
-        $rows=[];$buffer='';
+        $rows=[];$buffer='';$scanned=0;
         try{
             if(fseek($fh,0,SEEK_END)!==0)return [];$pos=ftell($fh);if(!is_int($pos)||$pos<0)return [];
-            while($pos>0&&count($rows)<$limit){
-                $read=min(65536,$pos);$pos-=$read;if(fseek($fh,$pos,SEEK_SET)!==0)break;$chunk=fread($fh,$read);if(!is_string($chunk)||$chunk==='')break;
+            while($pos>0&&count($rows)<$limit&&($maxBytes===null||$scanned<$maxBytes)){
+                $read=min(65536,$pos,$maxBytes===null?65536:$maxBytes-$scanned);$scanned+=$read;$pos-=$read;if(fseek($fh,$pos,SEEK_SET)!==0)break;$chunk=fread($fh,$read);if(!is_string($chunk)||$chunk==='')break;
                 $buffer=$chunk.$buffer;$parts=explode("\n",$buffer);$buffer=(string)array_shift($parts);
                 for($i=count($parts)-1;$i>=0&&count($rows)<$limit;$i--){
                     $line=trim((string)$parts[$i]);if($line===''||strlen($line)>16384)continue;
                     try{$row=json_decode($line,true,32,JSON_THROW_ON_ERROR);}catch(Throwable){continue;}
-                    if(is_array($row))$rows[]=$this->observability->redact($row);
+                    if(is_array($row)&&($filter===null||$filter($row)))$rows[]=$this->observability->redact($row);
                 }
             }
-            if($pos===0&&count($rows)<$limit){$line=trim($buffer);if($line!==''&&strlen($line)<=16384){try{$row=json_decode($line,true,32,JSON_THROW_ON_ERROR);if(is_array($row))$rows[]=$this->observability->redact($row);}catch(Throwable){}}}
+            if($pos===0&&count($rows)<$limit){$line=trim($buffer);if($line!==''&&strlen($line)<=16384){try{$row=json_decode($line,true,32,JSON_THROW_ON_ERROR);if(is_array($row)&&($filter===null||$filter($row)))$rows[]=$this->observability->redact($row);}catch(Throwable){}}}
         }finally{fclose($fh);}
         return $rows;
     }
 
+
+    /** Independent bounded diagnostic sample, never a proof of absence. */
+    public function localOrderTrace(): array
+    {
+        $files=glob($this->observability->logDir().DIRECTORY_SEPARATOR.'sokna-*.jsonl')?:[];
+        rsort($files,SORT_STRING);$rows=[];$cutoff=time()-259200;
+        $stages=['received','committed','rejected','outcome_unknown','receipt_missing','receipt_recovered','receipt_checked','client_readback_pending','client_readback_failed','client_readback_verified'];
+        $filter=static function(array $row)use($cutoff,$stages):bool{
+            $event=(string)($row['event']??'');$prefix='local.order_intent.';
+            return str_starts_with($event,$prefix)&&in_array(substr($event,strlen($prefix)),$stages,true)
+                &&is_string($row['ts']??null)&&($at=strtotime($row['ts']))!==false&&$at>=$cutoff&&$at<=time()+60
+                &&is_string($row['context']['trace_id']??null)&&preg_match('/^skt1-[a-f0-9]{32}$/D',$row['context']['trace_id'])===1;
+        };
+        foreach(array_slice($files,0,3) as $file){
+            $need=self::MAX_ORDER_TRACE_ROWS-count($rows);if($need<=0)break;
+            foreach($this->tailJsonRows($file,$need,$filter,self::MAX_ORDER_TRACE_SCAN_BYTES) as $row){
+                // Explicit allowlist; never export arbitrary context, correlation headers or payload.
+                $rows[]=['ts'=>$row['ts'],'stage'=>substr($row['event'],strlen('local.order_intent.')),
+                    'trace_id'=>$row['context']['trace_id'],'elapsed_ms'=>max(0,min(86400000,(int)($row['context']['elapsed_ms']??0)))];
+            }
+        }
+        return ['rows'=>$rows,'max_rows'=>self::MAX_ORDER_TRACE_ROWS,'scan_bytes_per_file'=>self::MAX_ORDER_TRACE_SCAN_BYTES,
+            'max_files'=>3,'window_seconds'=>259200,'absence_is_inconclusive'=>true];
+    }
 
     private function knownState(): array
     {

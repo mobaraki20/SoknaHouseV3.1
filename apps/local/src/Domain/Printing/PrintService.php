@@ -90,7 +90,7 @@ final class PrintService
             if(!is_array($row)){ $this->pdo->commit(); return ['agent_id'=>$agentId,'retired'=>false,'idempotent'=>true,'not_found'=>true,'destinations_disabled'=>0,'fallbacks_cleared'=>0,'fallbacks_promoted'=>0]; }
             if((int)($row['active']??0)!==1&&!empty($row['retired_at'])){ $this->pdo->commit(); return ['agent_id'=>$agentId,'retired'=>true,'idempotent'=>true,'destinations_disabled'=>0,'fallbacks_cleared'=>0,'fallbacks_promoted'=>0]; }
 
-            $inflight=$this->pdo->prepare("SELECT id,status FROM print_jobs WHERE claimed_by_agent_id=? AND status IN ('reserved','claimed','started','unknown','recovery_hold') FOR UPDATE");
+            $inflight=$this->pdo->prepare("SELECT id,status FROM print_jobs WHERE claimed_by_agent_id=? AND recovery_archived_at IS NULL AND status IN ('reserved','claimed','started','unknown','recovery_hold') FOR UPDATE");
             $inflight->execute([$agentId]);$busy=$inflight->fetchAll(PDO::FETCH_ASSOC);
             if($busy!==[])throw new PrintException('agent_has_inflight_jobs','این Print Agent هنوز کار چاپ در حال اجرا یا مبهم دارد. ابتدا وضعیت آن کارها را تعیین تکلیف کن.',409,['agent_id'=>$agentId,'job_ids'=>array_map(static fn(array $r):int=>(int)$r['id'],$busy)]);
 
@@ -462,11 +462,12 @@ final class PrintService
     /** Prints a dated, immutable snapshot of the CURRENT open bill only.
      * No invoice_number, settlement record or payment/stock mutation exists here.
      */
-    public function enqueueOpenAccountPreviewTx(array $account,int $actorUserId,string $requestId): array
+    public function enqueueOpenAccountPreviewTx(array $account,int $actorUserId,string $requestId,bool $remotePrint=false): array
     {
         $this->requireTx();$requestId=self::requestId($requestId);
         $sessionId=(int)($account['session']['id']??0);
         if($sessionId<1||$actorUserId<1)throw new PrintException('invalid_account_preview','اطلاعات صورتحساب اولیه معتبر نیست.',422);
+        if($remotePrint)$this->assertCustomerPrintAdmissionTx('account_preview',(string)$sessionId,'account:preview:session:'.$sessionId.':'.$requestId);
         $items=[];
         foreach((array)($account['items']??[]) as $line){
             $quantity=(int)($line['quantity']??0);
@@ -555,13 +556,14 @@ final class PrintService
         }
     }
 
-    public function enqueueSettlementReprintTx(int $settlementId,int $actorUserId,string $requestId): array
+    public function enqueueSettlementReprintTx(int $settlementId,int $actorUserId,string $requestId,bool $remotePrint=false): array
     {
         $this->requireTx();$requestId=self::requestId($requestId);
         $stmt=$this->pdo->prepare('SELECT id,invoice_number,invoice_snapshot_json,destination,status FROM settlement_records WHERE id=? LIMIT 1 FOR UPDATE');
         $stmt->execute([$settlementId]);$row=$stmt->fetch(PDO::FETCH_ASSOC);
         if(!is_array($row))throw new PrintException('settlement_not_found','فاکتور برای چاپ مجدد پیدا نشد.',404);
         if((string)$row['status']!=='completed')throw new PrintException('receipt_reprint_not_allowed','فقط فاکتور ثبت‌شده قابل چاپ مجدد است.',409);
+        if($remotePrint)$this->assertCustomerPrintAdmissionTx('settlement_reprint',(string)$settlementId,'receipt:reprint:settlement:'.$settlementId.':'.$requestId);
         $snapshot=json_decode((string)$row['invoice_snapshot_json'],true);if(!is_array($snapshot))throw new PrintException('receipt_snapshot_invalid','اطلاعات فاکتور برای چاپ مجدد معتبر نیست.',409);
         $items=self::settlementReceiptItems($snapshot);
         $payload=['schema'=>'sokna-print-document-v2','document_kind'=>'customer','document_role'=>'receipt_reprint','badge'=>'چاپ مجدد · فیش مشتری','settlement_id'=>$settlementId,'invoice_number'=>(string)$row['invoice_number'],'settlement_destination'=>(string)$row['destination'],'table_name'=>self::faDigits((string)($snapshot['table_name']??'')),'created_at'=>(string)($snapshot['issued_at']??gmdate('c')),'currency'=>'تومان','sections'=>[['items'=>$items]],'subtotal'=>(int)($snapshot['subtotal']??0),'discount'=>(int)($snapshot['discount']??0),'taxable'=>(int)($snapshot['taxable']??0),'tax'=>(int)($snapshot['tax']??0),'total'=>(int)($snapshot['total']??0),'settlement_label'=>self::settlementDestinationLabel((string)$row['destination']),'reprint'=>true,'reprint_request_id'=>$requestId,'reprint_requested_by_user_id'=>$actorUserId];
@@ -569,6 +571,24 @@ final class PrintService
         $job=$this->enqueueTx('customer_receipt_reprint','customer_receipt',$payload,'settlement_reprint',(string)$settlementId,$actorUserId,'receipt:reprint:settlement:'.$settlementId.':'.$requestId,false);
         $this->audit('printing.settlement_reprint_enqueued','print_job',(int)($job['job_id']??0),$actorUserId,['settlement_id'=>$settlementId,'request_id'=>$requestId,'status'=>(string)($job['status']??'')]);
         return $job+['settlement_id'=>$settlementId,'request_id'=>$requestId];
+    }
+
+    /** Caller holds the stable account/settlement row lock. Same-ID replay is still
+     * validated by the existing queue contract. Different IDs cannot create a new
+     * remote print while an earlier paper outcome is pending or uncertain.
+     * A manual reprint after a terminal outcome and the short click guard is allowed.
+     */
+    private function assertCustomerPrintAdmissionTx(string $entityType,string $entityId,string $key): void
+    {
+        $this->requireTx();
+        $same=$this->pdo->prepare('SELECT id FROM print_jobs WHERE idempotency_key=? LIMIT 1 FOR UPDATE');
+        $same->execute([$key]);if($same->fetchColumn()!==false)return;
+        $other=$this->pdo->prepare("SELECT id FROM print_jobs WHERE entity_type=? AND entity_id=? AND
+            (status IN ('pending','reserved','claimed','started','blocked','unknown','recovery_hold')
+             OR (status='submitted' AND COALESCE(submitted_at,completed_at,created_at)>=DATE_SUB(NOW(),INTERVAL 3 SECOND)))
+            LIMIT 1 FOR UPDATE");
+        $other->execute([$entityType,$entityId]);
+        if($other->fetchColumn()!==false)throw new PrintException('print_request_in_progress','چاپ قبلی هنوز در حال پیگیری است یا به‌تازگی ثبت شده؛ وضعیت چاپ را بررسی کنید.',409);
     }
 
     /** Preserve the first issued print job's title AND actual template when reprinting.
@@ -614,6 +634,7 @@ final class PrintService
         $hash=self::hash(['request_id'=>$requestId,'agent_version'=>$version,'protocol_version'=>(int)($data['protocol_version']??0),'limit'=>$limit,'ready_destination_keys'=>$ready]);
         $existing=$this->pdo->prepare('SELECT * FROM print_claim_requests WHERE agent_id=? AND request_id=? LIMIT 1 FOR UPDATE');$existing->execute([$agentId,$requestId]);$claim=$existing->fetch(PDO::FETCH_ASSOC);
         if(is_array($claim)){
+            if($claim['recovery_archived_at']!==null)throw new PrintException('disaster_print_archived','درخواست چاپ پیشین بایگانی شده است.',409);
             if(!hash_equals((string)$claim['request_hash'],$hash))throw new PrintException('request_body_conflict','request_id قبلاً با بدنه دیگری استفاده شده است.',409);
             $snapshot=json_decode((string)($claim['response_snapshot_json']??''),true);if(!is_array($snapshot))throw new PrintException('claim_snapshot_invalid','Snapshot پایدار Claim معتبر نیست.',409);
             $snapshot=$this->normalizeClaimSnapshotTx($claim,$snapshot,$agentId,$requestId);
@@ -627,7 +648,7 @@ final class PrintService
         $this->pdo->prepare('INSERT INTO print_claim_requests(agent_id,request_id,request_hash,agent_version) VALUES(?,?,?,?)')->execute([$agentId,$requestId,$hash,$version]);$claimRowId=(int)$this->pdo->lastInsertId();
         $jobs=[];$attemptIds=[];
         if($ready){
-            $ph=implode(',',array_fill(0,count($ready),'?'));$sql="SELECT j.*,d.label,d.agent_id,d.windows_queue_name,d.fallback_agent_id,d.fallback_windows_queue_name,d.paper_width_mm,d.printable_width_mm,d.copies,d.layout_mode FROM print_jobs j JOIN print_destinations d ON d.destination_key=j.destination_key WHERE j.status='pending' AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=NOW()) AND j.destination_key IN($ph) AND d.active=1 AND (d.agent_id=? OR d.fallback_agent_id=?) ORDER BY j.id LIMIT {$limit} FOR UPDATE";
+            $ph=implode(',',array_fill(0,count($ready),'?'));$sql="SELECT j.*,d.label,d.agent_id,d.windows_queue_name,d.fallback_agent_id,d.fallback_windows_queue_name,d.paper_width_mm,d.printable_width_mm,d.copies,d.layout_mode FROM print_jobs j JOIN print_destinations d ON d.destination_key=j.destination_key WHERE j.status='pending' AND j.recovery_archived_at IS NULL AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=NOW()) AND j.destination_key IN($ph) AND d.active=1 AND (d.agent_id=? OR d.fallback_agent_id=?) ORDER BY j.id LIMIT {$limit} FOR UPDATE";
             $stmt=$this->pdo->prepare($sql);$stmt->execute([...$ready,$agentId,$agentId]);
             foreach($stmt->fetchAll(PDO::FETCH_ASSOC) as $job){
                 $queueForAgent=$this->claimQueueForAgent($job,$agentId);if($queueForAgent===null)continue;
@@ -664,7 +685,7 @@ final class PrintService
         try{
             $actor=$this->assertAdmin($user);if(!in_array($resolution,['submitted','retry','cancelled'],true))throw new PrintException('invalid_resolution','تصمیم چاپ معتبر نیست.',422);
             $reason=self::cut(trim($reason),500);if($reason==='')throw new PrintException('reason_required','دلیل تصمیم چاپ لازم است.',422);
-            $stmt=$this->pdo->prepare("SELECT * FROM print_jobs WHERE id=? AND status IN('unknown','recovery_hold') FOR UPDATE");$stmt->execute([$jobId]);$job=$stmt->fetch(PDO::FETCH_ASSOC);if(!is_array($job))throw new PrintException('job_not_ambiguous','کار چاپ مبهم پیدا نشد.',404);
+            $stmt=$this->pdo->prepare("SELECT * FROM print_jobs WHERE id=? AND recovery_archived_at IS NULL AND status IN('unknown','recovery_hold') FOR UPDATE");$stmt->execute([$jobId]);$job=$stmt->fetch(PDO::FETCH_ASSOC);if(!is_array($job))throw new PrintException('job_not_ambiguous','کار چاپ مبهم پیدا نشد.',404);
             if($resolution==='retry')$this->pdo->prepare("UPDATE print_jobs SET status='pending',retry_cycle=retry_cycle+1,retry_cycle_started_at=NOW(),retry_cycle_started_by_user_id=?,claimed_by_agent_id=NULL,claimed_at=NULL,lease_expires_at=NULL,accepted_at=NULL,local_receipt_id=NULL,next_attempt_at=NOW(),resolution_state='manual_retry',resolved_at=NOW(),resolved_by_user_id=?,resolution_note=? WHERE id=?")->execute([(int)$actor['id'],(int)$actor['id'],$reason,$jobId]);
             else $this->pdo->prepare('UPDATE print_jobs SET status=?,resolution_state=?,resolved_at=NOW(),resolved_by_user_id=?,resolution_note=?,completed_at=IF(?=\'submitted\',NOW(),completed_at) WHERE id=?')->execute([$resolution,'manual_'.$resolution,(int)$actor['id'],$reason,$resolution,$jobId]);
             $this->audit('printing.ambiguous_resolved','print_job',$jobId,(int)$actor['id'],['resolution'=>$resolution,'reason'=>$reason]);$this->pdo->commit();return ['job_id'=>$jobId,'resolution'=>$resolution];
@@ -677,6 +698,7 @@ final class PrintService
         try{
             $actor=$this->assertAdmin($user);$action=trim($action);$reason=self::cut(trim($reason),500);if($reason===''&&$action==='cancel')$reason='لغو توسط مدیر، پیش از تحویل قطعی به چاپگر';if($reason==='')throw new PrintException('reason_required','دلیل اقدام چاپ لازم است.',422);
             $stmt=$this->pdo->prepare('SELECT * FROM print_jobs WHERE id=? FOR UPDATE');$stmt->execute([$jobId]);$job=$stmt->fetch(PDO::FETCH_ASSOC);if(!is_array($job))throw new PrintException('job_not_found','کار چاپ پیدا نشد.',404);
+            if($job['recovery_archived_at']!==null)throw new PrintException('disaster_print_archived','کار چاپ پیشین بایگانی شده است.',409);
             $status=(string)$job['status'];$safe=in_array($status,['pending','failed','blocked'],true);if(!$safe)throw new PrintException('job_action_unsafe','این کار چاپ در وضعیتی است که Retry/Reroute/Cancel خودکار می‌تواند چاپ تکراری ایجاد کند؛ از تعیین وضعیت ابهام استفاده کن.',409,['status'=>$status]);
             if($action==='cancel'){
                 $this->pdo->prepare("UPDATE print_jobs SET status='cancelled',next_attempt_at=NULL,completed_at=NOW(),resolution_state='manual_cancelled',resolved_at=NOW(),resolved_by_user_id=?,resolution_note=? WHERE id=?")->execute([(int)$actor['id'],$reason,$jobId]);
@@ -738,8 +760,8 @@ final class PrintService
     private function lockedAttempt(int $agentId,int $attemptId,string $leaseToken): array
     {
         if($attemptId<1||strlen(trim($leaseToken))<16)throw new PrintException('invalid_attempt','Attempt معتبر نیست.',422);
-        $stmt=$this->pdo->prepare('SELECT a.*,j.status job_status,j.content_sha256,j.resolved_at FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id=? AND a.agent_id=? FOR UPDATE');$stmt->execute([$attemptId,$agentId]);$a=$stmt->fetch(PDO::FETCH_ASSOC);
-        if(!is_array($a))throw new PrintException('attempt_not_found','Attempt پیدا نشد.',404);if(!hash_equals((string)$a['lease_token_hash'],hash('sha256',trim($leaseToken))))throw new PrintException('invalid_lease','Lease معتبر نیست.',403);return $a;
+        $stmt=$this->pdo->prepare('SELECT a.*,j.status job_status,j.content_sha256,j.resolved_at,j.recovery_archived_at FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id=? AND a.agent_id=? FOR UPDATE');$stmt->execute([$attemptId,$agentId]);$a=$stmt->fetch(PDO::FETCH_ASSOC);
+        if(!is_array($a))throw new PrintException('attempt_not_found','Attempt پیدا نشد.',404);if(!hash_equals((string)$a['lease_token_hash'],hash('sha256',trim($leaseToken))))throw new PrintException('invalid_lease','Lease معتبر نیست.',403);if($a['recovery_archived_at']!==null)throw new PrintException('disaster_print_archived','کار چاپ پیشین بایگانی شده است.',409);return $a;
     }
 
     /** @return array<string,mixed> */
@@ -1062,7 +1084,7 @@ final class PrintService
 
     private function releaseExpiredReservationsTx(): void
     {
-        $this->requireTx();$stmt=$this->pdo->query("SELECT a.id,a.job_id FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.state='reserved' AND a.lease_expires_at<NOW() AND j.status='reserved' FOR UPDATE");$rows=$stmt->fetchAll(PDO::FETCH_ASSOC);
+        $this->requireTx();$stmt=$this->pdo->query("SELECT a.id,a.job_id FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.state='reserved' AND a.lease_expires_at<NOW() AND j.status='reserved' AND j.recovery_archived_at IS NULL FOR UPDATE");$rows=$stmt->fetchAll(PDO::FETCH_ASSOC);
         foreach($rows as $row){$attemptId=(int)$row['id'];$jobId=(int)$row['job_id'];$this->pdo->prepare("UPDATE print_attempts SET state='expired',finished_at=NOW(),outcome='expired',error_code='lease_expired_before_accept',error_message='رزرو چاپ پیش از Accept منقضی شد و برای تحویل امن دوباره آزاد شد.' WHERE id=? AND state='reserved'")->execute([$attemptId]);$this->pdo->prepare("UPDATE print_jobs SET status='pending',claimed_by_agent_id=NULL,claimed_at=NULL,lease_expires_at=NULL,next_attempt_at=NOW(),last_error_code='lease_expired_before_accept',last_error='رزرو قبلی پیش از Accept منقضی شد؛ چاپ هنوز به Worker تحویل نشده بود و دوباره در صف قرار گرفت.' WHERE id=? AND status='reserved'")->execute([$jobId]);$this->audit('printing.expired_reservation_released','print_job',$jobId,0,['attempt_id'=>$attemptId]);}
     }
     private function assertAdmin(array $user): array { $fresh=$this->identity->findActiveById((int)($user['id']??0));if($fresh===null||(string)($fresh['role']??'')!=='admin')throw new PrintException('forbidden','فقط مدیر فعال مجاز است.',403);return $fresh; }

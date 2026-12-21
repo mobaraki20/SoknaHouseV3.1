@@ -75,6 +75,7 @@ if($historyId===0){
     $workspaceAsset=static fn(string $asset):string=>\Sokna\Local\UI\AssetUrl::asset($asset);
     $workspaceExportCurrent=\Sokna\Local\UI\LocalUrl::path('/reports/export.php');
     $workspaceExportAnalytical=$pricingEnabled?\Sokna\Local\UI\LocalUrl::path('/reports/export-analytical.php'):'';
+    echo '<p><a class="sc-button sc-button--secondary" href="'.htmlspecialchars(\Sokna\Local\UI\LocalUrl::path('/reports/department.php'),ENT_QUOTES,'UTF-8').'">فروش به تفکیک بخش</a></p>';
     require dirname(__DIR__,2).'/resources/shared-staff-ui/reports-workspace.php';
 }
 ProductShell::end();

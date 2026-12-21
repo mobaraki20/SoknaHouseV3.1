@@ -26,6 +26,7 @@ final class StaffConsumptionPostingService
         private readonly StaffAccountService $accounts,
         private readonly InventoryOrderService $inventoryOrders,
         private readonly PrintService $printing,
+        private readonly ?\Sokna\Local\Domain\Orders\OrderStaffActionService $orderActions=null,
     ) {}
 
     public function postSelf(array $data,array $user): array
@@ -42,6 +43,81 @@ final class StaffConsumptionPostingService
             $identity=$this->foundation->proxyPostingIdentityTx($personnelId,$user);
             return $this->postTx($data,$identity['actor'],$identity['personnel']);
         });
+    }
+
+    /** Void an erroneously posted, confirmed unconsumed document; preserve all snapshots. */
+    public function cancelUnconsumed(array $data,array $user): array
+    {
+        return $this->transactional(function()use($data,$user):array{
+            $id=(int)($data['consumption_id']??0);$person=(int)($data['personnel_id']??0);
+            $reason=trim((string)($data['reason']??''));$request=trim((string)($data['request_id']??''));
+            if($id<1||$person<1||$reason===''||mb_strlen($reason)>200||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,75}$/D',$request)||($data['confirm_not_consumed']??false)!==true)throw new StaffConsumptionException('staff_consumption_cancel_input','شناسه، دلیل و تأیید عدم مصرف معتبر لازم است.',422);
+            $identity=$this->foundation->proxyPostingIdentityTx($person,$user);$actor=$identity['actor'];
+            $q=$this->pdo->prepare('SELECT * FROM staff_consumptions WHERE id=? AND consumer_personnel_id=? FOR UPDATE');$q->execute([$id,$person]);$doc=$q->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($doc))throw new StaffConsumptionException('staff_consumption_not_found','سند مصرف پیدا نشد.',404);
+            $correction=$this->pdo->prepare('SELECT id FROM staff_consumption_corrections WHERE consumption_id=? LIMIT 1 FOR UPDATE');$correction->execute([$id]);
+            if($correction->fetchColumn()!==false)throw new StaffConsumptionException('staff_consumption_physical_disposition_recorded','برای مصرف واقعی یا ضایعات ثبت‌شده، برگشت خودکار مواد مجاز نیست.',409);
+            $request='sc-void:'.hash('sha256',$request);
+            if($doc['status']==='posted'){
+                // Later accepted same-day benefit calculations may depend on this
+                // document. Do not recalculate or silently invalidate them.
+                $later=$this->pdo->prepare("SELECT id FROM staff_consumptions WHERE consumer_personnel_id=? AND business_date=? AND status='posted' AND id>? LIMIT 1 FOR UPDATE");$later->execute([$person,$doc['business_date'],$id]);
+                if($later->fetchColumn()!==false)throw new StaffConsumptionException('staff_consumption_later_dependency','ابتدا سندهای بعدی همین روز را بررسی و در صورت نیاز از آخرین سند اصلاح کنید.',409);
+            }
+            if($this->orderActions===null)throw new \LogicException('Staff order cancellation service is unavailable.');
+            $result=$this->orderActions->cancelStaffConsumptionOrderTx(['order_id'=>(int)$doc['order_id'],'consumption_id'=>$id,'personnel_id'=>$person,'request_id'=>$request,'reason'=>$reason,'confirm_not_consumed'=>true],$actor);
+            if($doc['status']==='reversed'){
+                if(empty($result['idempotent']))throw new StaffConsumptionException('staff_consumption_void_inconsistent','سابقه ابطال قابل تطبیق نیست.',409);
+                return ['success'=>true,'idempotent'=>true,'consumption_id'=>$id,'status'=>'reversed'];
+            }
+            if(!empty($result['idempotent']))throw new StaffConsumptionException('staff_consumption_void_inconsistent','سابقه ابطال قابل تطبیق نیست.',409);
+            $charge=$this->accounts->reverseConsumptionChargeTx($doc,$request,$reason,$actor);
+            $q=$this->pdo->prepare("UPDATE staff_consumptions SET status='reversed' WHERE id=? AND status='posted'");$q->execute([$id]);if($q->rowCount()!==1)throw new StaffConsumptionException('staff_consumption_void_conflict','وضعیت سند تغییر کرده است.',409);
+            $this->audit('staff_consumption.voided','staff_consumption',$id,$actor,['request_id'=>$request,'reason'=>$reason,'personnel_id'=>$person,'order_id'=>(int)$doc['order_id'],'stock_disposition'=>'confirmed_not_consumed_returned','charge_reversal_id'=>$charge['id']??null,'snapshot_preserved'=>true]);
+            return ['success'=>true,'idempotent'=>false,'consumption_id'=>$id,'status'=>'reversed','charge_reversal_id'=>$charge['id']??null];
+        });
+    }
+
+    /** Correct the amount/disposition of the SAME actual items and person.
+     * Do not cancel, reprint, restore ingredients or free daily quota. A different
+     * actual item/person or verified physical return requires a separate workflow.
+     */
+    public function correctConsumed(array $data,array $user): array
+    {
+        return $this->transactional(function()use($data,$user):array{
+            $id=(int)($data['consumption_id']??0);$person=(int)($data['personnel_id']??0);
+            $reason=trim((string)($data['reason']??''));$request=trim((string)($data['request_id']??''));$disposition=(string)($data['disposition']??'');
+            $raw=$data['corrected_payable_amount']??null;$expected=$data['expected_correction_id']??null;
+            if($id<1||$person<1||$reason===''||mb_strlen($reason)>200||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,75}$/D',$request)||!in_array($disposition,['consumed','wasted'],true)||($data['confirm_same_items_no_stock_return']??false)!==true||!is_int($raw)||$raw<0||!is_int($expected)||$expected<0)throw new StaffConsumptionException('staff_consumption_correction_input','مبلغ صحیح، وضعیت واقعی، دلیل و تأیید عدم برگشت مواد لازم است.',422);
+            $identity=$this->foundation->proxyPostingIdentityTx($person,$user);$actor=$identity['actor'];
+            // Lock the document under the same personnel lock as posting/void.
+            $q=$this->pdo->prepare('SELECT * FROM staff_consumptions WHERE id=? AND consumer_personnel_id=? FOR UPDATE');$q->execute([$id,$person]);$doc=$q->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($doc)||$doc['status']!=='posted')throw new StaffConsumptionException('staff_consumption_correction_unavailable','سند ثبت‌شده و معتبر مصرف لازم است.',409);
+            if($raw>(int)$doc['menu_value_amount'])throw new StaffConsumptionException('staff_consumption_correction_amount','مبلغ اصلاحی نباید از ارزش منویی ثبت‌شده بیشتر شود.',422);
+            // Authorize readback retries as well as mutations. No permission shortcut on zero delta.
+            $this->accounts->assertCorrectionManager($actor);
+            $key=hash('sha256',$request);$q=$this->pdo->prepare('SELECT * FROM staff_consumption_corrections WHERE request_id=? FOR UPDATE');$q->execute([$key]);$prior=$q->fetch(PDO::FETCH_ASSOC);
+            if(is_array($prior)){
+                if((int)$prior['consumption_id']!==$id||(int)$prior['actor_user_id']!==(int)$actor['id']||(int)($prior['previous_correction_id']??0)!==$expected||(int)$prior['corrected_payable_amount']!==$raw||$prior['disposition']!==$disposition||$prior['reason']!==$reason)throw new StaffConsumptionException('staff_consumption_correction_conflict','شناسه درخواست اصلاح قبلاً با جزئیات دیگری استفاده شده است.',409);
+                return $this->correctionResult($prior,true);
+            }
+            $q=$this->pdo->prepare('SELECT * FROM staff_consumption_corrections WHERE consumption_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');$q->execute([$id]);$latest=$q->fetch(PDO::FETCH_ASSOC);
+            $last=is_array($latest)?(int)$latest['id']:0;$before=is_array($latest)?(int)$latest['corrected_payable_amount']:(int)$doc['payable_amount'];
+            if($last!==$expected)throw new StaffConsumptionException('staff_consumption_correction_changed','اصلاح دیگری ثبت شده است؛ سابقه را تازه کنید.',409);
+            if(is_array($latest)&&$before===$raw&&$latest['disposition']===$disposition)throw new StaffConsumptionException('staff_consumption_correction_no_change','مبلغ و وضعیت واقعی تغییری نکرده‌اند.',422);
+            $delta=$raw-$before;$at=date('Y-m-d H:i:s');
+            $entry=$this->accounts->adjustConsumedChargeTx($doc,$delta,$key,$reason,$at,$actor);
+            $q=$this->pdo->prepare('INSERT INTO staff_consumption_corrections(consumption_id,previous_correction_id,ledger_entry_id,actor_user_id,request_id,disposition,previous_payable_amount,corrected_payable_amount,amount_delta,reason,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+            $q->execute([$id,$last?:null,$entry['id']??null,(int)$actor['id'],$key,$disposition,$before,$raw,$delta,$reason,$at]);$correctionId=(int)$this->pdo->lastInsertId();
+            $row=['id'=>$correctionId,'consumption_id'=>$id,'previous_correction_id'=>$last?:null,'ledger_entry_id'=>$entry['id']??null,'disposition'=>$disposition,'previous_payable_amount'=>$before,'corrected_payable_amount'=>$raw,'amount_delta'=>$delta];
+            $this->audit('staff_consumption.corrected','staff_consumption',$id,$actor,$row+['reason'=>$reason,'snapshot_preserved'=>true,'stock_delta'=>0,'quota_delta'=>0]);
+            return $this->correctionResult($row,false);
+        });
+    }
+
+    private function correctionResult(array $r,bool $idempotent): array
+    {
+        return ['success'=>true,'idempotent'=>$idempotent,'consumption_id'=>(int)$r['consumption_id'],'correction_id'=>(int)$r['id'],'previous_correction_id'=>(int)($r['previous_correction_id']??0),'ledger_entry_id'=>isset($r['ledger_entry_id'])?(int)$r['ledger_entry_id']:null,'disposition'=>$r['disposition'],'previous_payable_amount'=>(int)$r['previous_payable_amount'],'corrected_payable_amount'=>(int)$r['corrected_payable_amount'],'amount_delta'=>(int)$r['amount_delta']];
     }
 
     private function transactional(callable $callback): array
@@ -67,6 +143,7 @@ final class StaffConsumptionPostingService
         $duplicate=$this->repository->findByClientTokenForUpdate($clientToken);
         if($duplicate!==null){
             $this->assertDuplicateOwnership($duplicate,$actorId,$personnelId);
+            if(($duplicate['status']??'')==='reversed')throw new StaffConsumptionException('staff_consumption_already_reversed','این ثبت قبلاً ابطال شده؛ برای ثبت جایگزین درخواست تازه بسازید.',409);
             return $this->duplicateResult($duplicate);
         }
         $this->assertModuleEnabledTx();
@@ -97,6 +174,7 @@ final class StaffConsumptionPostingService
         }catch(OrderCommitException $e){
             throw new StaffConsumptionException($e->errorCode,$e->getMessage(),$e->httpStatus);
         }
+        if(isset($calculation['business_date'])&&$calculation['business_date']!==($order['business_date']??null))throw new StaffConsumptionException('benefit_business_date_changed','روز کاری تغییر کرده است؛ دوباره محاسبه کنید.',409);
         if(!empty($order['duplicate'])){
             throw new StaffConsumptionException('idempotency_retry_required','ثبت هم‌زمان شناسایی شد؛ همان درخواست را دوباره ارسال کن.',409);
         }

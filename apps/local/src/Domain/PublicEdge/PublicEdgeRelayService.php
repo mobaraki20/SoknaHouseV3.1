@@ -152,6 +152,8 @@ final class PublicEdgeRelayService
                         },
                         $trustedNow
                     );
+                }elseif($this->realtime->isExternalSaga($envelope)){
+                    $receipt=$this->realtimeReceipts->dispatchExternalSaga($this->client->installationId(),$envelope,fn()=>$this->dispatchRealtimeMutationWithVisibility($envelope),$trustedNow);
                 }else{
                     $receipt=$this->realtimeReceipts->dispatch($this->client->installationId(),$envelope,fn()=>$this->dispatchAuthorizedPublicRealtime($envelope),$trustedNow);
                 }
@@ -173,7 +175,7 @@ final class PublicEdgeRelayService
             }
             if(!in_array($state,['committed','rejected','unknown_review'],true)){$state='unknown_review';$error=$error!==''?$error:'local_dispatch_state_invalid';}
             if(!$atomicMutation)$this->queueRealtimeAck($requestId,$lease,$state,$result,$error);
-            $processed++;if($atomicMutation)$processedKinds[]=$kind;
+            $processed++;if($atomicMutation||$this->realtime->isExternalSaga($envelope))$processedKinds[]=$kind;
             $this->observability->logEvent($state==='committed'?'info':'warning','public.realtime_dispatched',[
                 'request_id'=>$requestId,'trace_id'=>$traceId,'kind'=>$kind,'state'=>$state,'error_code'=>$error,'transport_protocol'=>2,
             ]);
@@ -183,12 +185,25 @@ final class PublicEdgeRelayService
         if($processed>0||$this->supportsRealtimeProjectionFastPath()){
             if(!$this->deadlineAvailable($deadlineEpochMs,150)){$commitFlush=['attempted'=>false,'success'=>true,'deferred'=>true,'reason'=>'deadline_budget_low','acked'=>0,'projection_models'=>0,'delivered_events'=>0];}
             else try{$commitFlush=$this->flushCommittedRealtimeState($processedKinds,$transportTimeoutSeconds,$deadlineEpochMs,$processed===0);}
-            catch(PublicEdgeSyncException $e){$commitFlush=['attempted'=>true,'success'=>false,'error_code'=>$e->errorCode,'detail_code'=>$e->detailCode];}
+            catch(PublicEdgeSyncException $e){$commitFlush=['attempted'=>true,'success'=>false,'error_code'=>$e->errorCode,'detail_code'=>$e->detailCode,'failure_class'=>$e->failureClass,'http_status'=>$e->httpStatus,'retry_after_seconds'=>$e->retryAfterSeconds];}
             catch(Throwable $e){$commitFlush=['attempted'=>true,'success'=>false,'error_code'=>'realtime_commit_projection_exception','exception_class'=>get_class($e),'exception_fingerprint'=>substr(hash('sha256',get_class($e).'|'.$e->getMessage()),0,20)];$this->observability->logEvent('warning','public.realtime_commit_projection_exception',$commitFlush);}
         }
-        $out=['success'=>true,'configured'=>true,'protocol'=>2,'processed'=>$processed,'acked'=>$acked,'ack_reconciled'=>$reconciledAcks,'deadline_remaining_ms'=>$this->deadlineRemainingMs($deadlineEpochMs),'pending_acks'=>$this->pendingRealtimeAckCount(),'reconcile_acks'=>$this->pendingRealtimeAckReconciliationCount(),'projection_fast'=>$projectionFast,'commit_flush'=>$commitFlush];
+        $out=self::exchangeOutcome($unexpected,$projectionFast,$commitFlush)+['configured'=>true,'protocol'=>2,'processed'=>$processed,'acked'=>$acked,'ack_reconciled'=>$reconciledAcks,'deadline_remaining_ms'=>$this->deadlineRemainingMs($deadlineEpochMs),'pending_acks'=>$this->pendingRealtimeAckCount(),'reconcile_acks'=>$this->pendingRealtimeAckReconciliationCount(),'projection_fast'=>$projectionFast,'commit_flush'=>$commitFlush];
         if($processed>0||$acked>0||$reconciledAcks>0||($commitFlush['attempted']??false)||((int)($projectionFast['delivered_events']??0)>0))$this->observability->logEvent('info','public.relay_exchange_completed',$out+['origin'=>$this->client->safeOrigin()]);
         return $out;
+    }
+
+    /** Report completed transport separately from internal delivery, retaining durable queue ownership. */
+    private static function exchangeOutcome(int $unexpected,array $projection,array $flush): array
+    {
+        if($unexpected>0)return ['success'=>false,'error_code'=>'realtime_dispatch_unconfirmed','unexpected_dispatch_errors'=>$unexpected];
+        if(($flush['success']??false)!==true&&($flush['deferred']??false)!==true){
+            $out=['success'=>false,'error_code'=>(string)($flush['error_code']??'realtime_commit_flush_failed')];
+            foreach(['detail_code','failure_class','http_status','retry_after_seconds'] as $key)if(isset($flush[$key]))$out[$key]=$flush[$key];
+            return $out;
+        }
+        if((array)($projection['failed']??[])!==[])return ['success'=>false,'error_code'=>'realtime_projection_ack_failed'];
+        return ['success'=>true,'delivery_deferred'=>($flush['deferred']??false)===true];
     }
 
     /**
@@ -270,7 +285,7 @@ final class PublicEdgeRelayService
                 }
                 $out['applied_model_keys'][]=$key;
             }catch(PublicEdgeSyncException $e){
-                $failed=true;$out['error_code']=$e->errorCode;$out['detail_code']=$e->detailCode;
+                $failed=true;$out['error_code']=$e->errorCode;$out['detail_code']=$e->detailCode;$out['failure_class']=$e->failureClass;$out['http_status']=$e->httpStatus;$out['retry_after_seconds']=$e->retryAfterSeconds;
                 break;
             }
         }
@@ -515,6 +530,8 @@ final class PublicEdgeRelayService
                             );
                         }
                     );
+                }elseif($this->realtime->isExternalSaga($envelope)){
+                    $receipt=$this->realtimeReceipts->dispatchExternalSaga($this->client->installationId(),$envelope,fn()=>$this->dispatchRealtimeMutationWithVisibility($envelope));
                 }else{
                     $receipt=$this->realtimeReceipts->dispatch($this->client->installationId(),$envelope,fn()=>$this->dispatchAuthorizedPublicRealtime($envelope));
                 }

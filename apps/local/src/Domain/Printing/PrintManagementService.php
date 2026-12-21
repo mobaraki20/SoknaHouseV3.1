@@ -65,15 +65,15 @@ final class PrintManagementService
 
         $jobSelect=$this->jobSelect();
         $jobs=$this->pdo->query($jobSelect."ORDER BY j.id DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
-        $activeJobs=$this->pdo->query($jobSelect."WHERE j.status IN ('pending','reserved','claimed','started','failed','blocked','unknown','recovery_hold') ORDER BY j.id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
-        $historyJobs=$this->pdo->query($jobSelect."WHERE j.status IN ('submitted','cancelled') ORDER BY j.id DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
+        $activeJobs=$this->pdo->query($jobSelect."WHERE j.recovery_archived_at IS NULL AND j.status IN ('pending','reserved','claimed','started','failed','blocked','unknown','recovery_hold') ORDER BY j.id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+        $historyJobs=$this->pdo->query($jobSelect."WHERE (j.recovery_archived_at IS NOT NULL OR j.status IN ('submitted','cancelled')) ORDER BY j.id DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
 
         $counts=['pending'=>0,'reserved'=>0,'claimed'=>0,'started'=>0,'submitted'=>0,'failed'=>0,'unknown'=>0,'recovery_hold'=>0,'cancelled'=>0,'blocked'=>0];
-        $rows=$this->pdo->query("SELECT status,COUNT(*) c FROM print_jobs GROUP BY status")->fetchAll(PDO::FETCH_ASSOC);
+        $rows=$this->pdo->query("SELECT status,COUNT(*) c FROM print_jobs WHERE recovery_archived_at IS NULL GROUP BY status")->fetchAll(PDO::FETCH_ASSOC);
         foreach($rows as $row){$status=(string)($row['status']??'');if(array_key_exists($status,$counts))$counts[$status]=(int)$row['c'];}
         $serverBacklog=$counts['pending']+$counts['reserved']+$counts['claimed']+$counts['started'];
         $attention=$counts['failed']+$counts['unknown']+$counts['recovery_hold']+$counts['blocked'];
-        $stalled=(int)$this->pdo->query("SELECT COUNT(*) FROM print_jobs WHERE status='pending' AND attempt_count=0 AND created_at < (NOW() - INTERVAL 60 SECOND)")->fetchColumn();
+        $stalled=(int)$this->pdo->query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NULL AND status='pending' AND attempt_count=0 AND created_at < (NOW() - INTERVAL 60 SECOND)")->fetchColumn();
 
         return [
             'venue_title'=>$this->venueTitle(),
@@ -107,7 +107,7 @@ final class PrintManagementService
     private function jobSelect(): string
     {
         return
-            "SELECT j.id,j.job_type,j.destination_key,j.status,j.blocked_reason,j.entity_type,j.entity_id,j.attempt_count,j.last_error_code,j.last_error,\n".
+            "SELECT j.id,j.job_type,j.destination_key,j.status,j.recovery_archived_at,j.blocked_reason,j.entity_type,j.entity_id,j.attempt_count,j.last_error_code,j.last_error,\n".
             "       j.resolution_state,j.claimed_by_agent_id,j.claimed_at,j.accepted_at,j.submitted_at,j.completed_at,j.created_at,j.updated_at,\n".
             "       GREATEST(0,TIMESTAMPDIFF(SECOND,j.updated_at,NOW())) age_seconds,d.label destination_label,a.name agent_name,\n".
             "       o.business_order_number,o.business_date order_business_date,o.public_code order_public_code,sr.invoice_number".$this->jobFrom();
@@ -129,7 +129,7 @@ final class PrintManagementService
             'history'=>['submitted','cancelled'],
             default=>throw new PrintException('invalid_scope','محدوده چاپ معتبر نیست.',422)
         };
-        $where="j.status IN ('".implode("','",$allowed)."')";$params=[];
+        $where="j.status IN ('".implode("','",$allowed)."')";$where=$scope==='active'?'(j.recovery_archived_at IS NULL AND '.$where.')':'(j.recovery_archived_at IS NOT NULL OR '.$where.')';$params=[];
         if($status!==''){
             if(!in_array($status,$allowed,true))throw new PrintException('invalid_status','وضعیت چاپ برای این فهرست معتبر نیست.',422);
             $where.=' AND j.status=?';$params[]=$status;

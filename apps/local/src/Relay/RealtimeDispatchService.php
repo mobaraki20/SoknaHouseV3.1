@@ -20,13 +20,18 @@ final class RealtimeDispatchService
         private readonly AccountPasswordRealtimeAdapter $accountPasswords,
     ) {}
 
+    public function isExternalSaga(array $envelope): bool
+    {
+        return in_array((string)($envelope['kind']??''),['settlement.accommodation_prepare','settlement.accommodation_charge','settlement.accommodation_recover','settlement.accommodation_finalize'],true);
+    }
+
     public function isMutation(array $envelope): bool
     {
         $kind=trim((string)($envelope['kind']??''));
         return in_array($kind,[
             'guest_order.submit','guest_table.context','order.edit','order.append','order.cancel',
             'waiter_call.create','waiter_call.cancel',
-            'settlement.commit','settlement.late_commit','settlement.discount','settlement.discount_correction','settlement.discount_correction_abandon','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination',
+            'settlement.commit','settlement.late_commit','settlement.discount','settlement.discount_correction','settlement.discount_correction_abandon','settlement.account_preview_print','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination',
             'order.staff_status','hall.acceptance_update','hall.waiter_status','hall.table_move','hall.order_reprint','hall.order_item_adjust',
             'operations.mutate','account.password_change','preparation.mutate','notification.push.subscribe','notification.push.unsubscribe','notification.preferences.save',
             'table_draft.create','table_draft.edit','table_draft.finalize','table_draft.finalize_atomic','table_draft.cancel',
@@ -52,7 +57,7 @@ final class RealtimeDispatchService
         }
         if(in_array($kind,['guest_order.submit','guest_order.quote','guest_order.list','guest_order.status','guest_table.context','order.edit','order.append','order.cancel'],true))return $this->guestOrders->dispatch($envelope);
         if(in_array($kind,['waiter_call.create','waiter_call.status','waiter_call.cancel'],true))return $this->waiterCalls->dispatch($envelope);
-        if(in_array($kind,['settlement.commit','settlement.late_catalog','settlement.late_commit','settlement.review','settlement.discount_preview','settlement.discount','settlement.discount_correction_preview','settlement.discount_correction','settlement.discount_correction_status','settlement.discount_correction_abandon','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination'],true))return $this->settlement->dispatch($envelope);
+        if(in_array($kind,['settlement.accommodation_search','settlement.accommodation_status','settlement.accommodation_prepare','settlement.accommodation_charge','settlement.accommodation_recover','settlement.accommodation_finalize','settlement.commit','settlement.late_catalog','settlement.late_commit','settlement.review','settlement.discount_preview','settlement.discount','settlement.discount_correction_preview','settlement.discount_correction','settlement.discount_correction_status','settlement.discount_correction_abandon','settlement.account_preview_print','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination'],true))return $this->settlement->dispatch($envelope);
         if($kind==='order.staff_status')return $this->staffOrders->dispatch($envelope);
         if(str_starts_with($kind,'hall.'))return $this->hallStaff->dispatch($envelope);
         if($kind==='preparation.mutate')return $this->preparation->dispatch($envelope);

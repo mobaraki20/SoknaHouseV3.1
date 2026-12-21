@@ -342,7 +342,7 @@ final class Bootstrap
     public function staffBenefitCalculation(): StaffBenefitCalculationService
     {
         return $this->staffBenefitCalculation ??= new StaffBenefitCalculationService(
-            $this->staffBenefits(), $this->staffBenefitCalculator(), $this->identityRepository(), $this->capabilities()
+            $this->staffBenefits(), $this->staffBenefitCalculator(), $this->identityRepository(), $this->capabilities(), $this->businessClock()
         );
     }
 
@@ -382,7 +382,7 @@ final class Bootstrap
         return $this->staffConsumptionPosting ??= new StaffConsumptionPostingService(
             $this->database(), $this->staffConsumptionFoundation(), $this->staffConsumptionRepository(),
             $this->orderCatalog(), $this->staffBenefitCalculation(), $this->orders(), $this->staffAccountService(),
-            $this->inventoryOrders(), $this->printing()
+            $this->inventoryOrders(), $this->printing(), $this->orderStaffActions()
         );
     }
 
@@ -742,9 +742,17 @@ final class Bootstrap
                 // H289 fast lane: one signed exchange request per tick. ACKs are durable and
                 // returned on the next exchange; projection/deferred work can never block it.
                 $permit=$this->publicEdgePublisher()->transportLanePermit('realtime');
-                if(($permit['active']??false)===true)return ['success'=>true,'skipped'=>true,'reason'=>'circuit_open','breaker'=>$permit];
+                if(($permit['active']??false)===true)return ['success'=>false,'skipped'=>true,'error_code'=>'realtime_circuit_open','reason'=>'circuit_open','breaker'=>$permit];
                 try{
                     $relay=$this->publicEdgeRelay()->syncRealtimeExchange(8,3,$deadline>0?$deadline:null);
+                    if(($relay['success']??false)!==true){
+                        // The exchange can be accepted while a later ACK/projection delivery fails.
+                        // Keep the durable outbox intact; release the existing probe lock through
+                        // the normal breaker path and do not claim recovery on a failed delivery.
+                        $error=(string)($relay['error_code']??'realtime_delivery_failed');
+                        $this->publicEdgePublisher()->recordTransportLaneFailure('realtime',new \Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException($error,'تحویل Relay کامل نشد.',(int)($relay['http_status']??503),(string)($relay['detail_code']??''),(string)($relay['failure_class']??'domain'),(int)($relay['retry_after_seconds']??0)));
+                        return ['success'=>false,'error_code'=>$error,'relay'=>$relay,'contained'=>true];
+                    }
                     $this->publicEdgePublisher()->clearTransportLaneFailure('realtime');
                     return ['success'=>true,'relay'=>$relay];
                 }catch(\Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException $e){
@@ -976,7 +984,7 @@ final class Bootstrap
 
     public function settlementRealtime(): SettlementRealtimeAdapter
     {
-        return $this->settlementRealtime ??= new SettlementRealtimeAdapter($this->identityRepository(), $this->settlements(), $this->lateServed());
+        return $this->settlementRealtime ??= new SettlementRealtimeAdapter($this->identityRepository(), $this->settlements(), $this->lateServed(), $this->accommodation());
     }
 
 

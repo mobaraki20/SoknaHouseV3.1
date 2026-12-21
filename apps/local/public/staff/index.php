@@ -12,6 +12,6 @@ ProductShell::start($core,$user,'ثبت سفارش','staff','سفارش میز �
   <div data-order-workspace-host></div>
 </section>
 <script src="<?=ProductShell::asset('assets/order-line-ui.js')?>" defer></script>
-<script src="<?=ProductShell::asset('assets/order-draft-workspace.js')?>" defer></script>
+<script src="<?=ProductShell::asset('assets/staff-app/order-draft-workspace.js')?>" defer></script>
 <script src="<?=ProductShell::asset('assets/staff-workspace.js')?>" defer></script>
 <?php ProductShell::end(); ?>

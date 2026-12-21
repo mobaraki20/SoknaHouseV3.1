@@ -127,7 +127,7 @@ final class NotificationService
         // notifications. The account and at least one category must be enabled
         // explicitly before registration; an old/unsynchronised client is rejected.
         $this->ensurePreference($uid);
-        $prefQ=$this->pdo->prepare('SELECT push_enabled,push_operations_enabled,push_management_enabled FROM notification_preferences WHERE user_id=?');
+        $prefQ=$this->pdo->prepare('SELECT p.push_enabled,p.push_operations_enabled,p.push_management_enabled FROM notification_preferences p JOIN users u ON u.id=p.user_id AND u.active=1 WHERE p.user_id=?');
         $prefQ->execute([$uid]);
         $pref=$prefQ->fetch(PDO::FETCH_ASSOC)?:[];
         if((int)($pref['push_enabled']??0)!==1||(int)($pref['push_operations_enabled']??0)!==1&&(int)($pref['push_management_enabled']??0)!==1)
@@ -140,7 +140,7 @@ final class NotificationService
         if(($binding['ready']??false)!==true)throw new NotificationException('push_binding_mismatch','اتصال آدرس Public برای Push تأیید نشده است؛ ابتدا انتقال Public را کامل کنید.',409);
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
-            $this->pdo->prepare('INSERT INTO notification_push_endpoint_owners(endpoint_hash,user_id,endpoint_url,last_seen_at) VALUES(?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),endpoint_url=VALUES(endpoint_url),last_seen_at=UTC_TIMESTAMP()')->execute([$hash,$uid,$endpoint]);
+            $this->pdo->prepare('INSERT INTO notification_push_endpoint_owners(endpoint_hash,user_id,endpoint_url,last_seen_at,generation) VALUES(?,?,?,UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),endpoint_url=VALUES(endpoint_url),last_seen_at=UTC_TIMESTAMP(),generation=VALUES(generation)')->execute([$hash,$uid,$endpoint,bin2hex(random_bytes(16))]);
             $this->pdo->prepare('UPDATE notification_push_subscriptions SET active=0 WHERE endpoint_hash=? AND user_id<>? AND active=1')->execute([$hash,$uid]);
             $q=$this->pdo->prepare('INSERT INTO notification_push_subscriptions(user_id,endpoint_hash,endpoint_url,p256dh_key,auth_secret,active,last_seen_at) VALUES(?,?,?,?,?,1,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE endpoint_url=VALUES(endpoint_url),p256dh_key=VALUES(p256dh_key),auth_secret=VALUES(auth_secret),active=1,last_seen_at=UTC_TIMESTAMP()');$q->execute([$uid,$hash,$endpoint,$p,$a]);
             // Never change account-wide preference as a side effect of device registration.
@@ -148,7 +148,7 @@ final class NotificationService
         }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
         return ['registered'=>true,'endpoint_hash'=>$hash,'owner_user_id'=>$uid];
     }
-    public function unregisterPush(string $endpoint,array $user): array{$uid=$this->uid($user);$hash=hash('sha256',trim($endpoint));$ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();try{$q=$this->pdo->prepare('UPDATE notification_push_subscriptions SET active=0 WHERE user_id=? AND endpoint_hash=?');$q->execute([$uid,$hash]);$removed=$q->rowCount();$owner=$this->pdo->prepare('DELETE FROM notification_push_endpoint_owners WHERE endpoint_hash=? AND user_id=?');$owner->execute([$hash,$uid]);if($ownsTransaction)$this->pdo->commit();return ['removed'=>$removed,'owner_removed'=>$owner->rowCount()];}catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}}
+    public function unregisterPush(string $endpoint,array $user): array{$uid=$this->uid($user);$hash=hash('sha256',trim($endpoint));$ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();try{$ownerLock=$this->pdo->prepare('SELECT user_id FROM notification_push_endpoint_owners WHERE endpoint_hash=? FOR UPDATE');$ownerLock->execute([$hash]);$ownerLock->fetchColumn();$q=$this->pdo->prepare('UPDATE notification_push_subscriptions SET active=0 WHERE user_id=? AND endpoint_hash=?');$q->execute([$uid,$hash]);$removed=$q->rowCount();$owner=$this->pdo->prepare('DELETE FROM notification_push_endpoint_owners WHERE endpoint_hash=? AND user_id=?');$owner->execute([$hash,$uid]);if($ownsTransaction)$this->pdo->commit();return ['removed'=>$removed,'owner_removed'=>$owner->rowCount()];}catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}}
     public function markRead(int $id,array $user): array{$uid=$this->uid($user);$q=$this->pdo->prepare('UPDATE notification_inbox SET read_at=COALESCE(read_at,UTC_TIMESTAMP()) WHERE id=? AND user_id=?');$q->execute([$id,$uid]);return ['updated'=>$q->rowCount()];}
     /** Count the currently active audience without queuing a notification. */
     public function composePreview(string $role,array $actor): array
@@ -232,12 +232,64 @@ final class NotificationService
     }
     public function processPending(int $limit=50,?int $deadlineEpochMs=null): array
     {
-        $limit=max(1,min(200,$limit));$deadlineEpochMs=$deadlineEpochMs??((int)floor(microtime(true)*1000)+8000);$this->recoverStaleClaims();$events=$this->queueOperationalEvents();
+        $limit=max(1,min(200,$limit));$deadlineEpochMs=$deadlineEpochMs??((int)floor(microtime(true)*1000)+8000);
+        $emptyEvents=['queued'=>0,'selected'=>0,'processed'=>0,'expired'=>0,'failed'=>0,'matrix'=>[],'deadline_exhausted'=>true];
+        $emptyResult=static fn(array $events):array=>['processed'=>0,'selected'=>0,'delivered'=>0,'skipped'=>0,'failed'=>0,'claimed_elsewhere'=>0,'deadline_exhausted'=>true,'events'=>$events];
+        if($this->remainingMs($deadlineEpochMs)<450)return $emptyResult($emptyEvents);
+        if($this->pdo->inTransaction())return $emptyResult($emptyEvents);
+        $this->recoverStaleClaims();
+        // Reserve half the remaining budget for the already queued deliveries.
+        // Event fan-out is indivisible here; no event is marked dispatched early.
+        $remaining=$this->remainingMs($deadlineEpochMs);
+        $events=$emptyEvents;
+        if($remaining<900){
+            $lane=$this->shortBudgetLane($deadlineEpochMs);
+            if($lane==='busy'||$this->remainingMs($deadlineEpochMs)<450)return $emptyResult($events);
+            if($lane==='events')return $emptyResult($this->queueOperationalEvents($deadlineEpochMs));
+        }else{
+            $eventDeadline=$deadlineEpochMs-intdiv($remaining,2);
+            $events=$this->queueOperationalEvents($eventDeadline);
+        }
+        if($this->remainingMs($deadlineEpochMs)<450)return $emptyResult($events);
         $this->pdo->exec("UPDATE notification_outbox SET state='skipped',last_error='ttl_expired',processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE state='pending' AND ttl_expires_at IS NOT NULL AND ttl_expires_at<=UTC_TIMESTAMP()");
+        if($this->remainingMs($deadlineEpochMs)<450)return $emptyResult($events);
         $rows=$this->pdo->query("SELECT * FROM notification_outbox WHERE state='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=UTC_TIMESTAMP()) AND (ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP()) ORDER BY priority DESC,id LIMIT {$limit}")->fetchAll(PDO::FETCH_ASSOC)?:[];$done=0;$failed=0;$skipped=0;$claimedElsewhere=0;$budgetExhausted=false;
-        foreach($rows as $r){if($this->remainingMs($deadlineEpochMs)<450){$budgetExhausted=true;break;}$id=(int)$r['id'];$token=bin2hex(random_bytes(16));$claim=$this->pdo->prepare("UPDATE notification_outbox SET state='processing',processing_token=?,processing_started_at=UTC_TIMESTAMP(),lease_expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 20 SECOND),attempts=attempts+1 WHERE id=? AND state='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=UTC_TIMESTAMP())");$claim->execute([$token,$id]);if($claim->rowCount()!==1){$claimedElsewhere++;continue;}
-            try{$channel=(string)$r['channel'];if(!$this->channelStillEnabled($r)){$this->finishClaim($id,$token,'skipped','user_notification_preference_off',['channel'=>$channel]);$skipped++;continue;}if($channel==='in_app'){$this->pdo->prepare('INSERT IGNORE INTO notification_inbox(user_id,outbox_id,title,body,target_url) VALUES(?,?,?,?,?)')->execute([(int)$r['user_id'],$id,(string)$r['title'],(string)$r['body'],$r['target_url']]);$this->delivered($id,$token,['channel'=>'in_app','device_display'=>'not_applicable']);$done++;continue;}$result=$this->deliverPush($r,$deadlineEpochMs);$pushState=(string)($result['state']??'');if($pushState==='skipped'){$this->finishClaim($id,$token,'skipped',(string)($result['reason']??'push_skipped'),$result);$skipped++;}elseif($pushState==='failed'){$this->finishClaim($id,$token,'failed',(string)($result['reason']??'push_failed'),$result);$failed++;}else{$this->delivered($id,$token,$result);$done++;}}
-            catch(Throwable $e){$attempts=(int)$r['attempts']+1;if($attempts>=5){$this->finishClaim($id,$token,'failed',substr($e->getMessage(),0,300),['error_code'=>$e instanceof NotificationException?$e->errorCode:'exception']);$failed++;}else{$delay=min(3600,30*(2**max(0,$attempts-1)));$next=gmdate('Y-m-d H:i:s',time()+$delay);$q=$this->pdo->prepare("UPDATE notification_outbox SET state='pending',next_attempt_at=?,last_error=?,processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND processing_token=?");$q->execute([$next,substr($e->getMessage(),0,300),$id,$token]);}}
+        foreach($rows as $r){if($this->remainingMs($deadlineEpochMs)<450){$budgetExhausted=true;break;}$id=(int)$r['id'];$token=bin2hex(random_bytes(16));$claim=$this->pdo->prepare("UPDATE notification_outbox SET state='processing',processing_token=?,processing_started_at=UTC_TIMESTAMP(),lease_expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 20 SECOND),attempts=attempts+1 WHERE id=? AND state='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=UTC_TIMESTAMP()) AND (ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP())");$claim->execute([$token,$id]);if($claim->rowCount()!==1){$claimedElsewhere++;continue;}
+            try{
+                $channel=(string)$r['channel'];
+                if($this->ttlRemainingSeconds($r)<=0){$this->finishClaim($id,$token,'skipped','ttl_expired_or_invalid',['channel'=>$channel]);$skipped++;continue;}
+                if(!$this->channelStillEnabled($r)){$this->finishClaim($id,$token,'skipped','user_inactive_or_notification_preference_off',['channel'=>$channel]);$skipped++;continue;}
+                if($channel==='in_app'){
+                    // Insert and final transition are indivisible under the same claim lock.
+                    $this->withActiveClaim($id,$token,function()use($r,$id,$token){
+                        $this->pdo->prepare('INSERT IGNORE INTO notification_inbox(user_id,outbox_id,title,body,target_url) VALUES(?,?,?,?,?)')->execute([(int)$r['user_id'],$id,(string)$r['title'],(string)$r['body'],$r['target_url']]);
+                        $this->delivered($id,$token,['channel'=>'in_app','device_display'=>'not_applicable']);
+                    },false);
+                    $done++;continue;
+                }
+                $result=$this->deliverPush($r,$deadlineEpochMs,$token);$pushState=(string)($result['state']??'');
+                if($pushState==='skipped'){$this->finishClaim($id,$token,'skipped',(string)($result['reason']??'push_skipped'),$result);$skipped++;}
+                elseif($pushState==='failed'){$this->finishClaim($id,$token,'failed',(string)($result['reason']??'push_failed'),$result);$failed++;}
+                else{$this->delivered($id,$token,$result);$done++;}
+            }catch(Throwable $e){
+                // A former owner cannot finish, retry or change an endpoint receipt.
+                if($e instanceof NotificationException&&$e->errorCode==='notification_lease_lost'){
+                    if($this->expireOwnedClaim($id,$token))$skipped++;else $claimedElsewhere++;
+                    continue;
+                }
+                $attempts=(int)$r['attempts']+1;
+                try{
+                    if($attempts>=5){$this->finishClaim($id,$token,'failed',substr($e->getMessage(),0,300),['error_code'=>$e instanceof NotificationException?$e->errorCode:'exception']);$failed++;}
+                    else{
+                        $delay=min(3600,30*(2**max(0,$attempts-1)));$next=gmdate('Y-m-d H:i:s',time()+$delay);
+                        $q=$this->pdo->prepare("UPDATE notification_outbox SET state='pending',next_attempt_at=?,last_error=?,processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND state='processing' AND processing_token=? AND lease_expires_at>UTC_TIMESTAMP() AND (ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP())");
+                        $q->execute([$next,substr($e->getMessage(),0,300),$id,$token]);if($q->rowCount()!==1)$this->throwClaimLost();
+                    }
+                }catch(NotificationException $lost){
+                    if($lost->errorCode!=='notification_lease_lost')throw $lost;
+                    if($this->expireOwnedClaim($id,$token))$skipped++;else $claimedElsewhere++;
+                }
+            }
         }
         return ['processed'=>$done+$failed+$skipped,'selected'=>count($rows),'delivered'=>$done,'skipped'=>$skipped,'failed'=>$failed,'claimed_elsewhere'=>$claimedElsewhere,'deadline_exhausted'=>$budgetExhausted,'events'=>$events];
     }
@@ -248,7 +300,7 @@ final class NotificationService
     {
         $uid=(int)($row['user_id']??0);
         if($uid<1)return false;
-        $q=$this->pdo->prepare('SELECT in_app_enabled,push_enabled,push_operations_enabled,push_management_enabled FROM notification_preferences WHERE user_id=?');
+        $q=$this->pdo->prepare('SELECT p.in_app_enabled,p.push_enabled,p.push_operations_enabled,p.push_management_enabled FROM notification_preferences p JOIN users u ON u.id=p.user_id AND u.active=1 WHERE p.user_id=?');
         $q->execute([$uid]);
         $pref=$q->fetch(PDO::FETCH_ASSOC);
         if(!is_array($pref))return false;
@@ -261,12 +313,46 @@ final class NotificationService
             ? (int)($pref['push_operations_enabled']??0)===1
             : (int)($pref['push_management_enabled']??0)===1;
     }
-    private function deliverPush(array $r,int $deadlineEpochMs): array
+    private function throwClaimLost(): never
     {
-        $bridge=$this->setting('notifications.push_bridge_url');if($bridge===''||!str_starts_with(strtolower($bridge),'https://'))return ['state'=>'skipped','reason'=>'push_not_configured'];$outboxId=(int)$r['id'];$uid=(int)$r['user_id'];$this->ensurePushDeliverySet($outboxId,$uid);$this->markInactivePushDeliveriesGone($outboxId,$uid);$subs=$this->pendingPushSubscriptions($outboxId,$uid);if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);
-        $remaining=$this->remainingMs($deadlineEpochMs);if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before bridge call.',503);$token=$this->setting('notifications.push_bridge_token');$notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];$payload=['notification'=>$notification,'subscriptions'=>$subs,'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal','ttl_seconds'=>$this->ttlRemainingSeconds($r)];$headers="Content-Type: application/json\r\n".($token!==''?'Authorization: Bearer '.$token."\r\n":'');$timeout=max(0.25,min(3.0,($remaining-150)/1000));$ctx=stream_context_create(['http'=>['method'=>'POST','header'=>$headers,'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),'timeout'=>$timeout,'ignore_errors'=>true]]);$body=@file_get_contents($bridge,false,$ctx);$status=0;foreach($http_response_header??[] as $h)if(preg_match('/^HTTP\/\S+\s+(\d{3})/',$h,$m))$status=(int)$m[1];
-        if($body===false||$status<200||$status>=300){$this->markPushAttemptTransient($outboxId,$subs,$status,$body===false?'bridge_transport_failure':'bridge_http_'.$status);throw new NotificationException('push_bridge_failed','Push bridge delivery failed.',503);}
-        try{$parsed=PushBridgeResult::parse($body,$subs);}catch(Throwable $e){$this->markPushAttemptTransient($outboxId,$subs,$status,'bridge_response_unusable');throw $e;}$this->persistPushDeliveryResult($outboxId,$parsed,$status);foreach($parsed['gone'] as $hash)$this->deactivateGoneEndpoint((string)$hash);$summary=$this->pushDeliveryTerminalResult($outboxId,$status);if(($summary['retryable_endpoint_hashes']??[])!==[])throw new NotificationException('push_bridge_partial_failure','Push bridge has retryable endpoint deliveries pending.',503);return $summary;
+        throw new NotificationException('notification_lease_lost','Notification claim lease was lost or expired before completion.',409);
+    }
+    private function assertActiveClaim(int $id,string $token): void
+    {
+        $q=$this->pdo->prepare("SELECT id FROM notification_outbox WHERE id=? AND state='processing' AND processing_token=? AND lease_expires_at>UTC_TIMESTAMP() AND (ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP()) FOR UPDATE");
+        $q->execute([$id,$token]);if($q->fetchColumn()===false)$this->throwClaimLost();
+    }
+    /** Short transaction only. Never hold the claim or endpoint locks across bridge I/O. */
+    private function withActiveClaim(int $id,string $token,callable $work,bool $recheck=true): mixed
+    {
+        if($this->pdo->inTransaction())throw new NotificationException('notification_worker_transaction_active','Notification delivery requires its own transaction.',409);
+        $this->pdo->beginTransaction();
+        try{
+            $this->assertActiveClaim($id,$token);$result=$work();
+            // Verify lease/TTL again after any lock wait, before publishing receipts.
+            if($recheck)$this->assertActiveClaim($id,$token);
+            $this->pdo->commit();return $result;
+        }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+    }
+    private function expireOwnedClaim(int $id,string $token): bool
+    {
+        $q=$this->pdo->prepare("UPDATE notification_outbox SET state='skipped',last_error='ttl_expired',processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND state='processing' AND processing_token=? AND lease_expires_at>UTC_TIMESTAMP() AND ttl_expires_at IS NOT NULL AND ttl_expires_at<=UTC_TIMESTAMP()");
+        $q->execute([$id,$token]);return $q->rowCount()===1;
+    }
+    /** Lock current endpoint ownership; an old generation never writes a new owner's receipt. */
+    private function ownsPushGeneration(string $hash,int $uid,string $generation): bool
+    {
+        if($uid<1||!preg_match('/^[0-9a-f]{32}$/D',$generation))return false;
+        $q=$this->pdo->prepare('SELECT user_id,generation FROM notification_push_endpoint_owners WHERE endpoint_hash=? FOR UPDATE');
+        $q->execute([$hash]);$row=$q->fetch(PDO::FETCH_ASSOC);
+        return is_array($row)&&(int)$row['user_id']===$uid&&hash_equals($generation,(string)($row['generation']??''));
+    }
+    private function deliverPush(array $r,int $deadlineEpochMs,string $claimToken): array
+    {
+        $bridge=$this->setting('notifications.push_bridge_url');if($bridge===''||!str_starts_with(strtolower($bridge),'https://'))return ['state'=>'skipped','reason'=>'push_not_configured'];$outboxId=(int)$r['id'];$uid=(int)$r['user_id'];$subs=$this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid){$this->ensurePushDeliverySet($outboxId,$uid);$this->markInactivePushDeliveriesGone($outboxId,$uid);return $this->pendingPushSubscriptions($outboxId,$uid);});if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);$generations=[];foreach($subs as &$sub){$generations[(string)$sub['endpoint_hash']]=(string)($sub['owner_generation']??'');unset($sub['owner_generation']);}unset($sub);if(!$this->channelStillEnabled($r))return ['state'=>'skipped','reason'=>'user_inactive_or_notification_preference_off','device_display'=>'unknown'];
+        $remaining=$this->remainingMs($deadlineEpochMs);if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before bridge call.',503);$token=$this->setting('notifications.push_bridge_token');$notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];$payload=['notification'=>$notification,'subscriptions'=>$subs,'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal','ttl_seconds'=>$this->ttlRemainingSeconds($r)];if($payload['ttl_seconds']<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];$headers="Content-Type: application/json\r\n".($token!==''?'Authorization: Bearer '.$token."\r\n":'');$timeout=max(0.25,min(3.0,($remaining-150)/1000));$ctx=stream_context_create(['http'=>['method'=>'POST','header'=>$headers,'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),'timeout'=>$timeout,'ignore_errors'=>true]]);$this->withActiveClaim($outboxId,$claimToken,static fn()=>null);$body=@file_get_contents($bridge,false,$ctx);$status=0;foreach($http_response_header??[] as $h)if(preg_match('/^HTTP\/\S+\s+(\d{3})/',$h,$m))$status=(int)$m[1];
+        if($body===false||$status<200||$status>=300){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,$body===false?'bridge_transport_failure':'bridge_http_'.$status);throw new NotificationException('push_bridge_failed','Push bridge delivery failed.',503);}
+        try{$parsed=PushBridgeResult::parse($body,$subs);}catch(Throwable $e){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,'bridge_response_unusable');throw $e;}$summary=$this->persistPushDeliveryResult($outboxId,$claimToken,$uid,$generations,$parsed,$status);if(($summary['retryable_endpoint_hashes']??[])!==[])throw new NotificationException('push_bridge_partial_failure','Push bridge has retryable endpoint deliveries pending.',503);return $summary;
     }
     private function ensurePushDeliverySet(int $outboxId,int $uid): void
     {
@@ -281,37 +367,97 @@ final class NotificationService
     private function pendingPushSubscriptions(int $outboxId,int $uid): array
     {
         if(($this->pushBindingState()['ready']??false)!==true)return [];
-        $q=$this->pdo->prepare("SELECT s.endpoint_hash,s.endpoint_url,s.p256dh_key,s.auth_secret FROM notification_push_deliveries d JOIN notification_push_subscriptions s ON s.endpoint_hash=d.endpoint_hash AND s.user_id=? AND s.active=1 JOIN notification_push_endpoint_owners o ON o.endpoint_hash=s.endpoint_hash AND o.user_id=s.user_id WHERE d.outbox_id=? AND d.state IN ('pending','transient') ORDER BY s.id");$q->execute([$uid,$outboxId]);return $q->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $q=$this->pdo->prepare("SELECT s.endpoint_hash,s.endpoint_url,s.p256dh_key,s.auth_secret,o.generation AS owner_generation FROM notification_push_deliveries d JOIN notification_push_subscriptions s ON s.endpoint_hash=d.endpoint_hash AND s.user_id=? AND s.active=1 JOIN notification_push_endpoint_owners o ON o.endpoint_hash=s.endpoint_hash AND o.user_id=s.user_id WHERE d.outbox_id=? AND d.state IN ('pending','transient') ORDER BY s.id");$q->execute([$uid,$outboxId]);return $q->fetchAll(PDO::FETCH_ASSOC)?:[];
     }
-    private function persistPushDeliveryResult(int $outboxId,array $parsed,int $status): void
+    private function persistPushDeliveryResult(int $outboxId,string $claimToken,int $uid,array $generations,array $parsed,int $status): array
     {
-        foreach(['accepted','gone','transient','fatal'] as $state){foreach((array)($parsed[$state]??[]) as $hash){$accepted=$state==='accepted'?'UTC_TIMESTAMP()':'accepted_at';$sql="UPDATE notification_push_deliveries SET state=?,attempts=attempts+1,last_http_status=?,last_error=?,last_attempt_at=UTC_TIMESTAMP(),accepted_at={$accepted} WHERE outbox_id=? AND endpoint_hash=? AND state NOT IN ('accepted','gone','fatal')";$q=$this->pdo->prepare($sql);$q->execute([$state,$status,$state==='transient'?'retryable_push_result':($state==='fatal'?'terminal_push_result':null),$outboxId,(string)$hash]);}}
+        return $this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid,$generations,$parsed,$status){
+            // Lock in stable endpoint order; ownership transfer and cleanup serialize.
+            $states=[];foreach(['accepted','gone','transient','fatal'] as $state)foreach((array)($parsed[$state]??[]) as $hash)$states[(string)$hash]=$state;
+            ksort($states,SORT_STRING);
+            foreach($states as $hash=>$state){
+                $generation=$generations[$hash]??'';
+                if(!$this->ownsPushGeneration($hash,$uid,$generation))continue;
+                $accepted=$state==='accepted'?'UTC_TIMESTAMP()':'accepted_at';
+                $sql="UPDATE notification_push_deliveries SET state=?,attempts=attempts+1,last_http_status=?,last_error=?,last_attempt_at=UTC_TIMESTAMP(),accepted_at={$accepted} WHERE outbox_id=? AND endpoint_hash=? AND state NOT IN ('accepted','gone','fatal')";
+                $q=$this->pdo->prepare($sql);$q->execute([$state,$status,$state==='transient'?'retryable_push_result':($state==='fatal'?'terminal_push_result':null),$outboxId,$hash]);
+                if($state==='gone'&&$q->rowCount()===1)$this->deactivateGoneEndpoint($hash,$uid,$generation);
+            }
+            return $this->pushDeliveryTerminalResult($outboxId,$status);
+        });
     }
-    private function markPushAttemptTransient(int $outboxId,array $subs,int $status,string $error): void
+    private function markPushAttemptTransient(int $outboxId,string $claimToken,int $uid,array $generations,array $subs,int $status,string $error): void
     {
-        $q=$this->pdo->prepare("UPDATE notification_push_deliveries SET state='transient',attempts=attempts+1,last_http_status=?,last_error=?,last_attempt_at=UTC_TIMESTAMP() WHERE outbox_id=? AND endpoint_hash=? AND state IN ('pending','transient')");foreach($subs as $sub){$hash=trim((string)($sub['endpoint_hash']??''));if($hash==='')$hash=hash('sha256',trim((string)($sub['endpoint_url']??'')));if($hash!=='')$q->execute([$status,$error,$outboxId,$hash]);}
+        $this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid,$generations,$subs,$status,$error){
+            $q=$this->pdo->prepare("UPDATE notification_push_deliveries SET state='transient',attempts=attempts+1,last_http_status=?,last_error=?,last_attempt_at=UTC_TIMESTAMP() WHERE outbox_id=? AND endpoint_hash=? AND state IN ('pending','transient')");
+            $hashes=[];foreach($subs as $sub){$hash=trim((string)($sub['endpoint_hash']??''));if($hash==='')$hash=hash('sha256',trim((string)($sub['endpoint_url']??'')));if($hash!=='')$hashes[]=$hash;}
+            sort($hashes,SORT_STRING);
+            foreach($hashes as $hash)if($this->ownsPushGeneration($hash,$uid,$generations[$hash]??''))$q->execute([$status,$error,$outboxId,$hash]);
+        });
     }
     private function pushDeliveryTerminalResult(int $outboxId,int $status=0): array
     {
         $q=$this->pdo->prepare('SELECT endpoint_hash,state FROM notification_push_deliveries WHERE outbox_id=? ORDER BY endpoint_hash');$q->execute([$outboxId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC)?:[];$by=['accepted'=>[],'gone'=>[],'fatal'=>[],'retryable'=>[]];foreach($rows as $row){$state=(string)$row['state'];$hash=(string)$row['endpoint_hash'];if($state==='accepted')$by['accepted'][]=$hash;elseif($state==='gone')$by['gone'][]=$hash;elseif($state==='fatal')$by['fatal'][]=$hash;else $by['retryable'][]=$hash;}$state=$by['accepted']!==[]?'server_accepted':($by['retryable']!==[]?'pending':($by['fatal']!==[]?'failed':'skipped'));$reason=$state==='server_accepted'?($by['fatal']!==[]?'partial_terminal_failure':''):($state==='failed'?'all_live_endpoints_failed':($state==='skipped'?'no_live_subscription':''));return ['state'=>$state,'reason'=>$reason,'accepted_endpoint_hashes'=>$by['accepted'],'gone_endpoint_hashes'=>$by['gone'],'fatal_endpoint_hashes'=>$by['fatal'],'retryable_endpoint_hashes'=>$by['retryable'],'bridge_http_status'=>$status,'device_display'=>'unknown'];
     }
-    private function deactivateGoneEndpoint(string $hash): void{$this->pdo->prepare('UPDATE notification_push_subscriptions SET active=0 WHERE endpoint_hash=?')->execute([$hash]);$this->pdo->prepare('DELETE FROM notification_push_endpoint_owners WHERE endpoint_hash=?')->execute([$hash]);}
-    private function delivered(int $id,string $token,array $receipt): void{$json=json_encode($receipt,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);$q=$this->pdo->prepare("UPDATE notification_outbox SET state='delivered',delivered_at=UTC_TIMESTAMP(),bridge_accepted_at=CASE WHEN channel='web_push' THEN UTC_TIMESTAMP() ELSE bridge_accepted_at END,delivery_receipt_json=?,last_error=NULL,processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND processing_token=?");$q->execute([$json,$id,$token]);if($q->rowCount()!==1)throw new NotificationException('notification_lease_lost','Notification claim lease was lost before completion.',409);}
-    private function finishClaim(int $id,string $token,string $state,string $error,array $receipt=[]): void{$json=$receipt===[]?null:json_encode($receipt,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);$q=$this->pdo->prepare('UPDATE notification_outbox SET state=?,last_error=?,delivery_receipt_json=?,processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND processing_token=?');$q->execute([$state,$error,$json,$id,$token]);}
-    private function recoverStaleClaims(): void{$this->pdo->exec("UPDATE notification_outbox SET state='pending',next_attempt_at=COALESCE(next_attempt_at,UTC_TIMESTAMP()),last_error='stale_processing_recovered',processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE state='processing' AND (lease_expires_at IS NULL OR lease_expires_at<=UTC_TIMESTAMP())");}
-    private function ttlRemainingSeconds(array $r): int{$raw=trim((string)($r['ttl_expires_at']??''));if($raw==='')return 300;$ts=\Sokna\Shared\IranTime::epoch($raw,'UTC');return max(1,min(86400,$ts===false?300:$ts-time()));}
-    private function remainingMs(int $deadlineEpochMs): int{return max(0,$deadlineEpochMs-(int)floor(microtime(true)*1000));}
-    private function queueOperationalEvents(): array
+    private function deactivateGoneEndpoint(string $hash,int $uid,string $generation): void
     {
+        // A late 410 belongs to the exact owner generation sent to the bridge.
+        // Legacy null generations are never sufficient authority to deactivate.
+        if($uid<1||!preg_match('/^[0-9a-f]{32}$/D',$generation))return;
+        $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
+        try{
+            $q=$this->pdo->prepare('SELECT user_id,generation FROM notification_push_endpoint_owners WHERE endpoint_hash=? FOR UPDATE');$q->execute([$hash]);$owner=$q->fetch(PDO::FETCH_ASSOC);
+            if(is_array($owner)&&(int)$owner['user_id']===$uid&&hash_equals($generation,(string)($owner['generation']??''))){
+                $this->pdo->prepare('UPDATE notification_push_subscriptions SET active=0 WHERE endpoint_hash=? AND user_id=?')->execute([$hash,$uid]);
+                $this->pdo->prepare('DELETE FROM notification_push_endpoint_owners WHERE endpoint_hash=? AND user_id=? AND generation=?')->execute([$hash,$uid,$generation]);
+            }
+            if($ownsTransaction)$this->pdo->commit();
+        }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+    }
+    private function delivered(int $id,string $token,array $receipt): void
+    {
+        $json=json_encode($receipt,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
+        $q=$this->pdo->prepare("UPDATE notification_outbox SET state='delivered',delivered_at=UTC_TIMESTAMP(),bridge_accepted_at=CASE WHEN channel='web_push' THEN UTC_TIMESTAMP() ELSE bridge_accepted_at END,delivery_receipt_json=?,last_error=NULL,processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND state='processing' AND processing_token=? AND lease_expires_at>UTC_TIMESTAMP() AND (ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP())");
+        $q->execute([$json,$id,$token]);if($q->rowCount()!==1)$this->throwClaimLost();
+    }
+    private function finishClaim(int $id,string $token,string $state,string $error,array $receipt=[]): void
+    {
+        $json=$receipt===[]?null:json_encode($receipt,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
+        $q=$this->pdo->prepare("UPDATE notification_outbox SET state=?,last_error=?,delivery_receipt_json=?,processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE id=? AND state='processing' AND processing_token=? AND lease_expires_at>UTC_TIMESTAMP() AND (?='skipped' OR ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP())");
+        $q->execute([$state,$error,$json,$id,$token,$state]);if($q->rowCount()!==1)$this->throwClaimLost();
+    }
+    private function recoverStaleClaims(): void{$this->pdo->exec("UPDATE notification_outbox SET state='pending',next_attempt_at=COALESCE(next_attempt_at,UTC_TIMESTAMP()),last_error='stale_processing_recovered',processing_token=NULL,processing_started_at=NULL,lease_expires_at=NULL WHERE state='processing' AND (lease_expires_at IS NULL OR lease_expires_at<=UTC_TIMESTAMP())");}
+    private function ttlRemainingSeconds(array $r): int{$raw=trim((string)($r['ttl_expires_at']??''));if($raw==='')return 300;$ts=\Sokna\Shared\IranTime::epoch($raw,'UTC');return $ts===false?0:max(0,min(86400,$ts-time()));}
+    private function remainingMs(int $deadlineEpochMs): int{return max(0,$deadlineEpochMs-(int)floor(microtime(true)*1000));}
+    private function shortBudgetLane(int $deadlineEpochMs): string
+    {
+        if($this->remainingMs($deadlineEpochMs)<450||$this->pdo->inTransaction())return 'busy';
+        $db=(string)$this->pdo->query('SELECT DATABASE()')->fetchColumn();
+        if($db==='')return 'busy';
+        $name='sokna-notify-'.substr(hash('sha256',$db),0,40);
+        $q=$this->pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$name]);if((int)$q->fetchColumn()!==1)return 'busy';
+        try{
+            if($this->remainingMs($deadlineEpochMs)<450)return 'busy';
+            $events=(bool)$this->pdo->query('SELECT EXISTS(SELECT 1 FROM notification_domain_events WHERE dispatched_at IS NULL LIMIT 1)')->fetchColumn();
+            $outbox=(bool)$this->pdo->query("SELECT EXISTS(SELECT 1 FROM notification_outbox WHERE state='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=UTC_TIMESTAMP()) LIMIT 1)")->fetchColumn();
+            if(!$events)return 'outbox';if(!$outbox)return 'events';
+            $lane=$this->setting('notifications.short_budget_next_lane')==='events'?'events':'outbox';
+            $this->setSetting('notifications.short_budget_next_lane',$lane==='events'?'outbox':'events');
+            return $lane;
+        }finally{$q=$this->pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$name]);$q->fetchColumn();}
+    }
+    private function queueOperationalEvents(int $deadlineEpochMs): array
+    {
+        if($this->remainingMs($deadlineEpochMs)<450)return ['queued'=>0,'selected'=>0,'processed'=>0,'expired'=>0,'failed'=>0,'matrix'=>[],'deadline_exhausted'=>true];
         $rows=$this->pdo->query("SELECT id,event_key,event_type,entity_type,entity_id,occurred_at,payload_json FROM notification_domain_events WHERE dispatched_at IS NULL ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC)?:[];
-        $queued=0;$matrix=[];$processed=0;$failed=0;$expired=0;
-        foreach($rows as $event){$id=(int)$event['id'];$type=(string)$event['event_type'];$d=$this->operationalEventDefinition($type);if($d===null){$this->finishDomainEvent($id,'unsupported_event_type');$processed++;continue;}
+        $queued=0;$matrix=[];$processed=0;$failed=0;$expired=0;$budgetExhausted=false;
+        foreach($rows as $event){if($this->remainingMs($deadlineEpochMs)<450){$budgetExhausted=true;break;}$id=(int)$event['id'];$type=(string)$event['event_type'];$d=$this->operationalEventDefinition($type);if($d===null){$this->finishDomainEvent($id,'unsupported_event_type');$processed++;continue;}
             try{$occurredAt=(string)$event['occurred_at'];$occurredTs=\Sokna\Shared\IranTime::epoch($occurredAt,'UTC');if($occurredTs!==false&&$occurredTs+(int)$d['ttl']<=time()){$this->finishDomainEvent($id,'ttl_expired_before_queue');$expired++;$processed++;$matrix[$type]['expired']=($matrix[$type]['expired']??0)+1;continue;}
                 $payload=json_decode((string)$event['payload_json'],true);if(!is_array($payload))$payload=[];$payload['source']='notification_domain_event';$payload['entity_type']=(string)$event['entity_type'];$payload['entity_id']=(int)$event['entity_id'];$payload['occurred_at']=$occurredAt;$payload=$this->hydrateOperationalEventPayload($payload);
                 $title=is_callable($d['title'])?$d['title']($payload):$d['title'];$url=is_callable($d['url'])?$d['url']($payload):$d['url'];$payload['notification_category']=(string)($d['category']??'management');if((string)$url!=='')$payload['notification_actions']=[['action'=>'open','title'=>(string)($d['action']??'مشاهده'),'url'=>(string)$url]];$priority=is_callable($d['priority'])?$d['priority']($payload):$d['priority'];$users=$this->usersForRoles($d['roles']);$count=0;foreach($users as $uid)$count+=$this->queueForUser($uid,(string)$event['event_key'],(string)$title,$d['body']($payload),(string)$url,$payload,(int)$priority,$d['ttl'],$occurredAt);$queued+=$count;$matrix[$type]['events']=($matrix[$type]['events']??0)+1;$matrix[$type]['queued']=($matrix[$type]['queued']??0)+$count;$matrix[$type]['roles']=$d['roles'];$this->finishDomainEvent($id,null);$processed++;
             }catch(Throwable $e){$failed++;$q=$this->pdo->prepare('UPDATE notification_domain_events SET attempts=attempts+1,last_error=? WHERE id=? AND dispatched_at IS NULL');$q->execute([substr($e->getMessage(),0,300),$id]);$matrix[$type]['failed']=($matrix[$type]['failed']??0)+1;}
         }
-        return ['queued'=>$queued,'selected'=>count($rows),'processed'=>$processed,'expired'=>$expired,'failed'=>$failed,'matrix'=>$matrix];
+        return ['queued'=>$queued,'selected'=>count($rows),'processed'=>$processed,'expired'=>$expired,'failed'=>$failed,'matrix'=>$matrix,'deadline_exhausted'=>$budgetExhausted];
     }
     private function operationalEventDefinition(string $type): ?array
     {

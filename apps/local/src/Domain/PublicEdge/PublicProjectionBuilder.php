@@ -259,7 +259,7 @@ final class PublicProjectionBuilder
      * @param list<string> $keys
      * @return list<array<string,mixed>>
      */
-    public function remoteModelsFor(array $keys): array
+    public function remoteModelsFor(array $keys,bool $packedReportArchive=false): array
     {
         $wanted=[];
         foreach($keys as $key){$key=trim((string)$key);if($key!=='')$wanted[$key]=true;}
@@ -274,7 +274,7 @@ final class PublicProjectionBuilder
         if(isset($wanted['inventory_cost']))$add('inventory_cost',['items'=>$this->rows("SELECT ii.id,ii.item_code,ii.name,ii.base_unit,COALESCE(b.quantity_base,0) quantity_base,b.average_unit_cost,b.cost_status,b.updated_at FROM inventory_items ii LEFT JOIN inventory_balances b ON b.inventory_item_id=ii.id WHERE ii.active=1 ORDER BY ii.name LIMIT 500")]);
         if(isset($wanted['operations_workspace']))$add('operations_workspace',$this->remoteOperationsWorkspace());
         if(isset($wanted['subscribers']))$add('subscribers',$this->remoteSubscriberWorkspace());
-        if(isset($wanted['reports']))$add('reports',$this->remoteReportWorkspace());
+        if(isset($wanted['reports']))$add('reports',$this->remoteReportWorkspace($packedReportArchive));
         if(isset($wanted['notifications'])){
             // The bell's daily scope must use the same Local business clock as all reports.
             // Do not infer the cutoff from browser or Public server wall-clock settings.
@@ -463,7 +463,7 @@ final class PublicProjectionBuilder
             'customer_note'=>trim((string)($order['customer_note']??'')),'updated_at'=>(string)($order['updated_at']??''),'items'=>$rows,
         ],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)),0,32);
     }
-    private function remoteReportWorkspace(): array
+    private function remoteReportWorkspace(bool $packedReportArchive=false): array
     {
         $owns=!$this->pdo->inTransaction();if($owns){$this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$this->pdo->beginTransaction();}
         try{
@@ -492,12 +492,28 @@ final class PublicProjectionBuilder
             $sales=['format'=>'sokna-item-sales-daily-archive-v1','status'=>'unavailable'];
             try{$sales=\Sokna\Local\Domain\Reporting\PublicItemSalesSnapshot::build($this->pdo,$businessDate,60);}catch(\Throwable){/* report KPIs remain independent */}
             $report['item_sales_archive']=$sales;
+            $department=['format'=>'sokna-department-sales-v1','status'=>'unavailable'];
+            try{$department=\Sokna\Local\Domain\Reporting\PublicDepartmentSalesSnapshot::build($this->pdo,$businessDate);}catch(\Throwable $e){error_log('department_snapshot_failed class='.get_class($e).' code='.preg_replace('/[^A-Za-z0-9_-]/','',(string)$e->getCode()));}
+            $report['department_sales_archive']=$department;
             // R315: read-only, bounded invoices for authorized Public cashier history.
             $invoices=['format'=>'sokna-public-invoice-history-v1','status'=>'unavailable'];
             try{$invoices=\Sokna\Local\Domain\Reporting\PublicInvoiceHistorySnapshot::build($this->pdo,$businessDate);}catch(\Throwable){/* Do not block ordinary report KPIs if archive unavailable. */}
             $report['invoice_history_archive']=$invoices;
             $report['business_date']=$businessDate;
             $report['business_clock']=['business_date'=>$businessDate,'civil_date'=>(string)$clock['civil_date'],'cutoff'=>(string)$clock['cutoff']];
+            if(isset($report['archive']['items'])){
+                $bytes=static fn(array $r):int=>strlen(json_encode(\Sokna\Shared\IranTime::transport($r),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR));
+                if($bytes($report)>1800000){
+                    $packed=$packedReportArchive?\Sokna\Shared\ReportItemArchiveCodec::pack($report['archive']['items']):null;
+                    unset($report['archive']['items']);
+                    if($packed!==null)$report['archive']['items_packed']=$packed;
+                    if($packed===null||$bytes($report)>1800000){
+                        unset($report['archive']['items_packed']);
+                        $report['archive']['items_status']='unavailable';
+                        $report['archive']['items_unavailable_reason']='projection_budget';
+                    }
+                }
+            }
             if($owns)$this->pdo->commit();return $report;
         }catch(\Throwable $e){if($owns&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
@@ -717,7 +733,7 @@ final class PublicProjectionBuilder
             'orders'=>$this->operationOrders(),
             'waiter_calls'=>$hall['waiter_calls']??$this->rows("SELECT w.id,w.public_code,w.status,w.created_at,t.name table_name FROM waiter_calls w JOIN cafe_tables t ON t.id=w.table_id WHERE w.status IN ('new','accepted') ORDER BY w.id DESC LIMIT 50"),
             'settlement_accounts'=>$finance['accounts'],
-            'finance_projection'=>$finance['state'],
+            'finance_projection'=>$finance['state']+['accommodation_itemized_contract'=>1],
             'open_accounts'=>$open,
             'hall'=>$hall,
         ];
@@ -752,7 +768,7 @@ final class PublicProjectionBuilder
             if((int)($a['session']['id']??0)!==(int)$id||!is_int($a['remaining_total']??null)||$a['remaining_total']<0||!is_string($a['signature']??null)||trim($a['signature'])==='')return ['accounts'=>[],'state'=>['status'=>'blocked','reason_code'=>'finance_projection_invalid_account','session_id'=>(int)$id]];
             $out[]=['session_id'=>(int)$id,'table_name'=>(string)($a['session']['table_name']??''),'remaining_total'=>$a['remaining_total'],'signature'=>$a['signature'],'account'=>$a];
         }
-        return ['accounts'=>$out,'state'=>['status'=>'ready','reason_code'=>'','remaining_discount_correction_contract'=>1,'remaining_discount_correction_terminal_contract'=>1]];
+        return ['accounts'=>$out,'state'=>['status'=>'ready','reason_code'=>'','remaining_discount_correction_contract'=>1,'remaining_discount_correction_terminal_contract'=>1,'account_preview_print_contract'=>1]];
     }
     private function model(string $key,array $payload,string $at): array{$payload=\Sokna\Shared\IranTime::transport($payload);return ['format'=>'sokna-remote-read-v1','model_key'=>$key,'source_version'=>self::hash($payload),'generated_at'=>$at,'payload'=>$payload];}
     private function caps(int $id): array{$q=$this->pdo->prepare('SELECT capability FROM user_capabilities WHERE user_id=? AND enabled=1');$q->execute([$id]);return array_map('strval',$q->fetchAll(PDO::FETCH_COLUMN));}

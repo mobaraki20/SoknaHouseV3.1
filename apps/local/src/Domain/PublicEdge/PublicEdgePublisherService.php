@@ -641,7 +641,7 @@ final class PublicEdgePublisherService
                 if(!is_array($model)||(string)($model['model_key']??'')!==$key||!is_array($model['payload']??null)||!hash_equals(PublicProjectionBuilder::hash($model['payload']),(string)($model['source_version']??'')))throw new \RuntimeException('Projection snapshot integrity invalid.');
                 return $model;
             }
-            $models=$this->builder->remoteModelsFor([$key]);$model=$models[0]??null;
+            $models=$this->builder->remoteModelsFor([$key],$key==='reports'&&$this->client->supportsPackedReportArchive());$model=$models[0]??null;
             if(!is_array($model))return null;
             // A blocked finance view must be visible to ordinary support diagnostics.
             // This event is emitted only when creating a new immutable projection
@@ -954,6 +954,7 @@ final class PublicEdgePublisherService
         if(!is_file($zipPath))throw new PublicEdgeSyncException('public_package_missing','بسته Public پیدا نشد.',404);
         $size=(int)filesize($zipPath);if($size<=0||$size>67108864)throw new PublicEdgeSyncException('public_package_too_large','حجم بسته Public بیش از حد مجاز است.',413);
         $status=$this->updateStatus(20);
+        $this->client->requirePublicUpdateEnvironment($status);
         if(($status['routine_update']['maintenance_release_pending']??false)!==false)throw new PublicEdgeSyncException('public_lifecycle_in_progress','آزادسازی نگهداری Public هنوز ناتمام است.',409);
         // Never transmit a multi-baseline ZIP to an old receiver that ignores its allowlist.
         // Check remote version/tree and reject downgrade BEFORE upload or Stage changes.
@@ -1039,6 +1040,10 @@ final class PublicEdgePublisherService
             $r=(array)($status['routine_update']??[]);$p=(array)($r['pending_verification']??[]);$st=(array)($r['staged']??[]);
             if(($p['transaction_id']??'')!==$expectedResume['transaction_id']||($p['version']??'')!==$expectedResume['version']||($p['target_tree_sha256']??'')!==$expectedResume['tree']||($st['package_sha256']??'')!==$expectedResume['package_sha256'])
                 throw new PublicEdgeSyncException('public_resume_identity_mismatch','هویت عملیات قبلی Public تغییر کرده است.',409);
+        }
+        $environmentState=(array)($status['routine_update']??[]);
+        if(($environmentState['pending_verification']??null)===null&&($environmentState['activation_journal']??null)===null&&($environmentState['db_forward_fence']??null)===null){
+            $this->client->requirePublicUpdateEnvironment($status);
         }
         if(!$this->routineUpdateSupported($status)){
             $body=$this->client->post('/api/v1/local/update/activate',[])['body'];$this->cacheUpdateControl((array)$body);return $body;

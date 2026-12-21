@@ -71,7 +71,18 @@ final class UpdateMigrationPolicy
             $path=rtrim($installedMigrationDir,'/\\').DIRECTORY_SEPARATOR.$version.'.sql';
             if(!is_file($path))throw new LocalUpdateException('migration_history_unverifiable','فایل migration مربوط به نصب فعلی پیدا نشد؛ برای جلوگیری از تغییر تاریخچه، نصب متوقف شد.',409,['migration'=>$version]);
             $hash=strtolower((string)hash_file('sha256',$path));
-            if(!hash_equals($incoming[$version],$hash))throw new LocalUpdateException('migration_history_changed','تاریخچه migrationهای این نصب با بسته جدید یکسان نیست؛ نصب مستقیم مجاز نیست.',409,['migration'=>$version]);
+            if(!hash_equals($incoming[$version],$hash)){
+                // Exact historical HB->retired SQL aliases only. No arbitrary waiver.
+                // Old account-seeding migrations must remain retired in this Web ZIP.
+                $retiredHistoryAliases=[
+                '0079_cafe_staff_initial_accounts'=>['installed'=>'1d63ecf3940f7ed73f4b53a9f0ed56584454f1e30b3bcd70054f6fe3dc3b45e4','incoming'=>'1ca5e8ffdb745a25f4493e34353f99953205d03e1eb6646062b907ccb5cf33b0'],
+                '0081_mohammad_buyer_inventory_expenses'=>['installed'=>'89ce06cc9d4d590e36ebd326c11ed13a44d7f06176d72fabddff85d4b0f87329','incoming'=>'1ca5e8ffdb745a25f4493e34353f99953205d03e1eb6646062b907ccb5cf33b0']
+                ];
+                $known=$retiredHistoryAliases[$version]??null;
+                if(!is_array($known)||!hash_equals($known['installed'],$hash)||!hash_equals($known['incoming'],$incoming[$version])){
+                    throw new LocalUpdateException('migration_history_changed','تاریخچه migrationهای این نصب با بسته جدید یکسان نیست؛ نصب مستقیم مجاز نیست.',409,['migration'=>$version]);
+                }
+            }
         }
         return ['applied_count'=>count($applied),'incoming_count'=>count($incoming),'pending_count'=>max(0,count($incoming)-count($applied))];
     }

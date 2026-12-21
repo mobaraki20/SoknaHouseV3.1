@@ -13,6 +13,7 @@ final class StaffBenefitCalculationService
         private readonly StaffBenefitCalculator $calculator,
         private readonly IdentityRepository $identity,
         private readonly Capabilities $capabilities,
+        private readonly ?\Sokna\Local\Domain\Orders\BusinessClock $clock=null,
     ) {}
 
     /** @param list<array> $lines */
@@ -29,10 +30,13 @@ final class StaffBenefitCalculationService
         $selection=$this->calculator->selectPolicy($profilePresent,$profile,$assigned,$default);
         $rules=$selection['policy_id']!==null?$this->repository->activeRulesForPolicy((int)$selection['policy_id']):[];
         $stored=$this->repository->activeOverridesForPersonnelAt($personnelId,$evaluationAt);
+        $daily=count(array_filter($rules,static fn($r)=>($r['daily_quantity_limit']??null)!==null||($r['requires_rule_id']??null)!==null))>0;
+        $day=$daily?($this->clock??throw new StaffConsumptionException('benefit_clock_missing','ساعت روز کاری موجود نیست.',500))->assignment($evaluationAt)['business_date']:null;
         return $this->calculator->calculate($lines,[
             'evaluation_at'=>$evaluationAt,'personnel_id'=>$personnelId,
             'profile_present'=>$profilePresent,'profile'=>$profile,'assigned_policy'=>$assigned,'default_policy'=>$default,
             'policy_rules'=>$rules,'stored_overrides'=>$stored,'runtime_override'=>$runtime,
+            'business_date'=>$day,'daily_usage'=>$daily?$this->repository->dailyUsage($personnelId,$day):[],
         ]);
     }
 

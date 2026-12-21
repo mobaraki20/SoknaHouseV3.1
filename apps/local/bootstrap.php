@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Shared/IranTime.php';
+require_once __DIR__ . '/src/Shared/ReportItemArchiveCodec.php';
 
 require_once __DIR__ . '/src/Shared/OperationsSnapshotPolicy.php';
 require_once __DIR__ . '/src/Shared/DailySupply.php';
@@ -109,6 +110,7 @@ require_once __DIR__ . '/src/Domain/Finance/SettlementException.php';
 require_once __DIR__ . '/src/Domain/Finance/SettlementService.php';
 require_once __DIR__ . '/src/Domain/Finance/FinanceProjectionAudit.php';
 require_once __DIR__ . '/src/Domain/Finance/LateServedAccountingService.php';
+require_once __DIR__ . '/src/Domain/Integrations/HouseChargeContract21.php';
 require_once __DIR__ . '/src/Domain/Integrations/AccommodationService.php';
 require_once __DIR__ . '/src/Runtime/RuntimeTriggerException.php';
 require_once __DIR__ . '/src/Runtime/RuntimeTriggerService.php';
@@ -159,14 +161,17 @@ require_once __DIR__ . '/src/Domain/Reporting/CatalogFoodCost.php';
 require_once __DIR__ . '/src/Domain/Reporting/PersianReportExport.php';
 require_once __DIR__ . '/src/Domain/Reporting/ActivityFilterInput.php';
 require_once __DIR__ . '/src/Domain/Reporting/PublicItemSalesSnapshot.php';
+require_once __DIR__ . '/src/Domain/Reporting/PublicDepartmentSalesSnapshot.php';
 require_once __DIR__ . '/src/Domain/Reporting/PublicInvoiceHistorySnapshot.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicOperationalActivityProjector.php';
 require_once __DIR__ . '/src/Domain/Reporting/ReportingService.php';
 require_once __DIR__ . '/src/Domain/Notifications/NotificationException.php';
+require_once __DIR__ . '/src/Domain/Notifications/PushBridgeResult.php';
 require_once __DIR__ . '/src/Domain/Notifications/NotificationService.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicEdgeSyncException.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicAuthorityStateService.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/RemoteCredentialService.php';
+require_once __DIR__ . '/src/Domain/PublicEdge/PublicUpdateEnvironmentPreflight.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicEdgeSyncClient.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicProjectionBuilder.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php';

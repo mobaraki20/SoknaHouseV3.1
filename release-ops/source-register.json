@@ -297,6 +297,75 @@
           }
         }
       }
+    },
+    "SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-authorized development-only Local source intake; exact C81 software-only transfer. No native acceptance, release, signing, publication or installation authority. Public source pin carried forward unchanged; release version registry unchanged.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-MIG-R05-SOFTWARE-ONLY-20261209",
+        "base_commit": "7a54958cbb8ade077c3f47509ef66c2b8dc7b77c",
+        "base_local_tree": "abc6d9ac5d182973302c91b034c945b6254cc88a",
+        "local_source_tree": "e6ca69b5cfd80a0dcbf83d57638bd37806373c94",
+        "transfer_archive_sha256": "f675c0fcd1115b7254eaf8f1b2938db3facd51ff87b06671e3954ba7c3815ec1",
+        "changed_files": 66,
+        "new_files": 11,
+        "unchanged_files": 560,
+        "removed_files": 0,
+        "historical_migrations_preserved": 94,
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644"
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-SCM-OPS-C81-SOFTWARE-ONLY.zip",
+          "zip_sha256": "0eccbf16fb64a2d98ab54b5aa44e7e2835117f72bafc642d1d809aba43ba1789",
+          "source_tree_sha256": "fcbab5b37af0651d7b39d9ac388e0e6d3f57e5b5ef5185ca3bf6624d3bf4d5fd",
+          "file_count": 637,
+          "migration_count": 100,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "e6ca69b5cfd80a0dcbf83d57638bd37806373c94"
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+          "source_tree_sha256": "69b2271612daf92beb726ce87ab5c06d15835e4d9ac17233f5135807a3c2a160",
+          "file_count": 266,
+          "migration_count": 13,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6",
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+              "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "f9dd89a0c9a39a9e6d1689f4996243256954f868c2725f076f555ab688bdd57d",
+                "resources/release-identity-v1.json": "2142711d66ced97278fc79512aa44d0c59b16227b753745ea7288b249c1e914a"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
+              }
+            },
+            "public-update": {
+              "package_sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+              "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "251f4a9af8bead8bf0eee4159cbed885eadecc9940458b528344569eba4545fe",
+                "resources/release-identity-v1.json": "dce20c4fa52abdacd81fdaa694149e9a60354df44722e701e3c65f1ac89d9d29"
+              },
+              "generated": {}
+            }
+          }
+        }
+      }
     }
   }
 }

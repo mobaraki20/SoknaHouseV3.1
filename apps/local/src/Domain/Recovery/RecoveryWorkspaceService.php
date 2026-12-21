@@ -9,7 +9,7 @@ final class RecoveryWorkspaceService
     public function snapshot(): array
     {
         $manual=$this->backupPage('manual');$uploaded=$this->backupPage('uploaded');
-        return ['backups'=>$manual['rows'],'manual_history'=>$manual,'uploaded_history'=>$uploaded,'machine_identity_excluded'=>['runtime_machine_secret','print_agent_identity','tls_private_key'],'takeover_status'=>'G3_PUBLIC_REENROLLMENT_PENDING'];
+        return ['backups'=>$manual['rows'],'manual_history'=>$manual,'uploaded_history'=>$uploaded,'last_disaster_content_verification'=>$this->lastDisasterVerification($manual['rows']),'machine_identity_excluded'=>['runtime_machine_secret','print_agent_identity','tls_private_key'],'takeover_status'=>'G3_PUBLIC_REENROLLMENT_PENDING'];
     }
     /** Cursor is the immutable stored ID, not a mutable offset or upload filename. */
     public function backupPage(string $kind,?string $before=null): array
@@ -26,7 +26,25 @@ final class RecoveryWorkspaceService
         $more=count($rows)>20;if($more)array_pop($rows);
         return ['kind'=>$kind,'rows'=>$rows,'has_more'=>$more,'next_before'=>$more?$rows[count($rows)-1]['id']:null];
     }
-    public function create(string $passphrase,int $actorId): array{$id='business-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(3));$path=$this->dir().'/'.$id.'.skbf';$meta=$this->backup->createEncrypted($path,$passphrase,$actorId);$set=['format'=>'sokna-recovery-set-v1','created_at'=>$meta['created_at'],'business_backup'=>['path'=>basename($path),'sha256'=>$meta['sha256']],'source_installation_id'=>$meta['source_installation_id'],'excluded_machine_identity'=>$meta['excluded_machine_identity']];file_put_contents($this->dir().'/'.$id.'.recovery.json',json_encode($set,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR)."\n",LOCK_EX);return ['id'=>$id,'size_bytes'=>$meta['size'],'sha256'=>$meta['sha256'],'download'=>'/system/recovery-download.php?id='.rawurlencode($id)];}
+    public function create(string $passphrase,int $actorId,bool $disaster=false): array{$id='business-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(3));$path=$this->dir().'/'.$id.'.skbf';$meta=$this->backup->createEncrypted($path,$passphrase,$actorId,$disaster);$verified=null;
+        if($disaster){
+            $inspection=$this->backup->inspectEncrypted($path,$passphrase);
+            if(($inspection['stream_verified']??false)!==true||($inspection['schema_version']??0)!==3||($inspection['target_issue']['code']??null)==='disaster_contract_incompatible'||hash_file('sha256',$path)!==$meta['sha256'])throw new RecoveryException('backup_integrity','احراز محتوای پشتیبان حادثه ناموفق بود.',409);
+            $verified=gmdate('c');
+        }
+        $set=['format'=>'sokna-recovery-set-v1','created_at'=>$meta['created_at'],'business_backup'=>['path'=>basename($path),'sha256'=>$meta['sha256']],'source_installation_id'=>$meta['source_installation_id'],'excluded_machine_identity'=>$meta['excluded_machine_identity'],'schema_version'=>$meta['schema_version'],'content_verified_at'=>$verified,'operational_ready'=>false];file_put_contents($this->dir().'/'.$id.'.recovery.json',json_encode($set,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR)."\n",LOCK_EX);return ['id'=>$id,'size_bytes'=>$meta['size'],'sha256'=>$meta['sha256'],'download'=>'/system/recovery-download.php?id='.rawurlencode($id),'content_verified_at'=>$verified,'schema_version'=>$meta['schema_version'],'operational_ready'=>false];}
+    private function lastDisasterVerification(array $rows): ?array
+    {
+        foreach($rows as $row){
+            $id=$row['id'];$path=$this->dir().'/'.$id.'.recovery.json';
+            if(!is_file($path)||is_link($path)||filesize($path)>65536)continue;
+            $m=json_decode((string)file_get_contents($path),true);
+            if(!is_array($m)||($m['format']??null)!=='sokna-recovery-set-v1'||($m['schema_version']??0)!==3||!is_string($m['content_verified_at']??null)||($m['business_backup']['path']??null)!==$id.'.skbf'||!preg_match('/^[a-f0-9]{64}$/D',(string)($m['business_backup']['sha256']??'')))continue;
+            // A historical verification event is NOT a fresh read or a restore drill.
+            return ['id'=>$id,'verified_at'=>$m['content_verified_at'],'sha256'=>$m['business_backup']['sha256'],'current_content_verified'=>false,'operational_ready'=>false];
+        }
+        return null;
+    }
     public function inspect(string $id,string $passphrase): array{return $this->backup->inspectEncrypted($this->path($id),$passphrase);}
     public function restore(string $id,string $passphrase,int $actorId): array{return $this->backup->restoreEncryptedToEmptyTarget($this->path($id),$passphrase,$actorId);}
     public function path(string $id): string{if(!preg_match('/^(?:business-)?[A-Za-z0-9._-]{6,80}$/',$id))throw new RecoveryException('invalid_backup','شناسه پشتیبان معتبر نیست.',422);$p=$this->dir().'/'.$id.(str_ends_with($id,'.skbf')?'':'.skbf');if(is_link($p)||!is_file($p))throw new RecoveryException('backup_missing','فایل پشتیبان پیدا نشد.',404);return $p;}

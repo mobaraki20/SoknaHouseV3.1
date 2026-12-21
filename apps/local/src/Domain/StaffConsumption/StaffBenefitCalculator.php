@@ -33,6 +33,10 @@ final class StaffBenefitCalculator
         $storedOverrides = is_array($context['stored_overrides'] ?? null) ? array_values($context['stored_overrides']) : [];
         $runtimeOverride = is_array($context['runtime_override'] ?? null) ? $context['runtime_override'] : null;
 
+        // Legacy policies without a daily constraint retain their exact calculation.
+        $daily = count(array_filter($policyRules,static fn($r)=>is_array($r)&&(($r['daily_quantity_limit']??null)!==null||($r['requires_rule_id']??null)!==null)))>0;
+        $usage = $daily ? ($context['daily_usage']??[]) : [];
+        if($daily && (!is_array($usage)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',(string)($context['business_date']??''))))throw new StaffConsumptionException('benefit_daily_context_invalid','اطلاعات روز کاری برای سهمیه معتبر نیست.',500);
         $menuTotal = 0;
         $benefitTotal = 0;
         $resultLines = [];
@@ -42,7 +46,33 @@ final class StaffBenefitCalculator
             }
             $normalized = $this->normalizeLine($line, (int)$index);
             $definition = $this->resolveDefinition($normalized, $runtimeOverride, $storedOverrides, $policyRules, $selection['policy']);
-            $benefit = $this->benefitAmount($normalized['menu_line_amount'], $normalized['quantity'], $definition);
+            $allocations=[];
+            if($daily){
+                // Allocate units in the normalized basket order, not by line count.
+                // A prerequisite is satisfied only by a real prior benefit, including
+                // earlier units in this same basket. Reversed documents do not count.
+                $benefit=0;$remaining=$normalized['quantity'];
+                while($remaining>0){
+                    $eligible=array_values(array_filter($policyRules,static function($r)use($usage){
+                        $id=(int)($r['id']??0);$limit=$r['daily_quantity_limit']??null;$required=(int)($r['requires_rule_id']??0);
+                        return ($limit===null||($usage[$id]['units']??0)<(int)$limit)&&($required===0||($usage[$required]['benefited_units']??0)>0);
+                    }));
+                    $chosen=$this->resolveDefinition($normalized,$runtimeOverride,$storedOverrides,$eligible,$selection['policy']);
+                    $count=$remaining;$rule=null;$id=(int)($chosen['source_id']??0);
+                    if($chosen['source']==='policy_rule')foreach($eligible as $r)if((int)$r['id']===$id){$rule=$r;break;}
+                    if($rule!==null&&($rule['daily_quantity_limit']??null)!==null)$count=min($count,(int)$rule['daily_quantity_limit']-(int)($usage[$id]['units']??0));
+                    // Daily constrained policies use per-unit integer rounding, so splitting a basket cannot change the benefit.
+                    // Re-evaluate after one unit when it may unlock another rule.
+                    if($rule!==null&&($usage[$id]['benefited_units']??0)===0&&count(array_filter($policyRules,static fn($r)=>(int)($r['requires_rule_id']??0)===$id))>0)$count=1;
+                    if($count<1)throw new StaffConsumptionException('benefit_daily_allocation_invalid','تخصیص سهمیه معتبر نیست.',500);
+                    $amount=$this->safeMultiply($this->benefitAmount($normalized['unit_price'],1,$chosen),$count);
+                    $benefit=$this->safeAdd($benefit,$amount);
+                    if($rule!==null){$usage[$id]['units']=$this->safeAdd((int)($usage[$id]['units']??0),$count);$usage[$id]['benefited_units']=$this->safeAdd((int)($usage[$id]['benefited_units']??0),$amount>0?$count:0);}
+                    $allocations[]=['quantity'=>$count,'benefit_amount'=>$amount,'resolution'=>$chosen,'remaining_daily_quantity'=>$rule!==null&&($rule['daily_quantity_limit']??null)!==null?max(0,(int)$rule['daily_quantity_limit']-$usage[$id]['units']):null];
+                    $remaining-=$count;
+                }
+                $definition=$allocations[0]['resolution'];
+            }else $benefit = $this->benefitAmount($normalized['menu_line_amount'], $normalized['quantity'], $definition);
             $menuTotal = $this->safeAdd($menuTotal, $normalized['menu_line_amount']);
             $benefitTotal = $this->safeAdd($benefitTotal, $benefit);
             $resultLines[] = [
@@ -57,6 +87,7 @@ final class StaffBenefitCalculator
                 'payable_before_discount' => $normalized['menu_line_amount'] - $benefit,
                 'benefit_resolution' => $definition,
             ];
+            if($daily)$resultLines[count($resultLines)-1]['daily_allocations']=$allocations;
         }
 
         $snapshot = [
@@ -74,6 +105,7 @@ final class StaffBenefitCalculator
             'payable_before_discount' => $menuTotal - $benefitTotal,
             'lines' => $resultLines,
         ];
+        if($daily){$snapshot['algorithm_version']='f1.2-daily-v1';$snapshot['business_date']=$context['business_date'];}
         $json = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $snapshot['snapshot_sha256'] = hash('sha256', $json);
         return $snapshot;

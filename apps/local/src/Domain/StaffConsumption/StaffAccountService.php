@@ -81,11 +81,60 @@ final class StaffAccountService
 
     public function reverse(array $data,array $user): array
     {
-        return $this->transactional(function(array $actor) use($data): array {
+        return $this->transactional(fn(array $actor):array=>$this->reverseEntryTx($data,$actor),$user);
+    }
+
+    public function assertCorrectionManager(array $user): void
+    {
+        $actor=$this->assertManager($user);
+        if(!$this->capabilities->has('staff_consumption_reports',$actor))throw new StaffConsumptionException('forbidden','دسترسی اصلاح سند مصرف فعال نیست.',403);
+    }
+
+    /** Apply an explicitly confirmed correction, never a new order or stock event. */
+    public function adjustConsumedChargeTx(array $doc,int $delta,string $request,string $reason,string $occurredAt,array $user): ?array
+    {
+        $this->requireTx();$actor=$this->assertManager($user);
+        if(!$this->capabilities->has('staff_consumption_reports',$actor))throw new StaffConsumptionException('forbidden','دسترسی اصلاح سند مصرف فعال نیست.',403);
+        $origin=$this->periods->forDateTx((string)$doc['business_date'],(int)$actor['id']);
+        $this->periods->assertAccepts($origin,$doc['business_date'].' 12:00:00');
+        $period=$this->periods->forDateTx(substr($occurredAt,0,10),(int)$actor['id']);
+        $this->periods->assertAccepts($period,$occurredAt);
+        $original=$this->repository->chargeForConsumptionTx((int)$doc['id']);$amount=(int)$doc['payable_amount'];
+        if(($amount===0&&$original!==null)||($amount>0&&($original===null||(int)$original['amount_delta']!==$amount||(int)$original['personnel_id']!==(int)$doc['consumer_personnel_id'])))throw new StaffConsumptionException('staff_consumption_charge_unverified','گردش مالی سند مصرف قابل تطبیق نیست.',409);
+        if($original!==null&&$this->repository->findReversalForUpdate((int)$original['id'])!==null)throw new StaffConsumptionException('staff_consumption_charge_reversed','بدهی اولیه قبلاً برگشت خورده است؛ ابتدا تطبیق مالی لازم است.',409);
+        if($delta===0)return null;
+        // The original charge's one-per-document unique key is preserved. The
+        // correction record holds an immutable FK to this actual ledger entry.
+        $entry=$this->repository->insertEntryTx(['personnel_id'=>(int)$doc['consumer_personnel_id'],'financial_period_id'=>(int)$period['id'],'consumption_id'=>null,'entry_type'=>'adjustment','amount_delta'=>$delta,'reference'=>(string)$doc['public_code'],'reason'=>$reason,'actor_user_id'=>(int)$actor['id'],'idempotency_key'=>'staff-consumption:correction:'.$request,'occurred_at'=>$occurredAt]);
+        if($entry['idempotent'])throw new StaffConsumptionException('staff_consumption_correction_inconsistent','سابقه اصلاح مالی قابل تطبیق نیست.',409);
+        $this->audit('staff_account.consumption_corrected','staff_account_ledger',(int)$entry['id'],$actor,['consumption_id'=>(int)$doc['id'],'delta'=>$delta,'balance_after'=>(int)$entry['balance_after'],'reason'=>$reason]);
+        return $entry;
+    }
+
+    /** Complete the financial side in the same transaction as the staff void. */
+    public function reverseConsumptionChargeTx(array $doc,string $request,string $reason,array $user): ?array
+    {
+        $this->requireTx();$actor=$this->assertManager($user);
+        $period=$this->periods->forDateTx((string)$doc['business_date'],(int)$actor['id']);
+        $this->periods->assertAccepts($period,$doc['business_date'].' 12:00:00');
+        $original=$this->repository->chargeForConsumptionTx((int)$doc['id']);$amount=(int)$doc['payable_amount'];
+        if($amount===0&&$original===null)return null;
+        if($original===null||(int)$original['amount_delta']!==$amount||(int)$original['personnel_id']!==(int)$doc['consumer_personnel_id'])throw new StaffConsumptionException('staff_consumption_charge_unverified','گردش مالی سند مصرف قابل تطبیق نیست.',409);
+        $entry=$this->reverseEntryTx(['entry_id'=>(int)$original['id'],'reason'=>$reason,'request_id'=>$request],$actor);
+        if((string)$entry['entry_type']!=='charge_reversal'||(int)$entry['amount_delta']!==-$amount||(int)$entry['consumption_id']!==(int)$doc['id'])throw new StaffConsumptionException('staff_consumption_reversal_unverified','سند برگشت مالی با مصرف تطبیق ندارد.',409);
+        return $entry;
+    }
+
+    private function reverseEntryTx(array $data,array $actor): array
+    {
             $entryId=(int)($data['entry_id']??0);if($entryId<1)throw new StaffConsumptionException('staff_account_entry_invalid','سند حساب پرسنل معتبر نیست.',422);
             $reason=$this->text($data['reason']??'',500);if($reason==='')throw new StaffConsumptionException('staff_account_reversal_reason_required','دلیل برگشت سند حساب پرسنل لازم است.',422);
             $request=$this->requestId($data['request_id']??'');$original=$this->repository->findEntryForUpdate($entryId);
             if($original===null||!in_array((string)$original['entry_type'],['charge','payment','waiver'],true))throw new StaffConsumptionException('staff_account_not_reversible','این سند حساب پرسنل قابل برگشت نیست.',409);
+            if($original['entry_type']==='charge'&&!empty($original['consumption_id'])){
+                $q=$this->pdo->prepare('SELECT id FROM staff_consumption_corrections WHERE consumption_id=? LIMIT 1 FOR UPDATE');$q->execute([(int)$original['consumption_id']]);
+                if($q->fetchColumn()!==false)throw new StaffConsumptionException('staff_consumption_corrected_charge','این مصرف اصلاح شده است؛ تغییر مبلغ از مسیر اصلاح مصرف انجام شود.',409);
+            }
             $requestEntry=$this->repository->findByIdempotencyForUpdate('staff-account:reversal:'.$request);if($requestEntry!==null&&(int)($requestEntry['related_entry_id']??0)!==$entryId)throw new StaffConsumptionException('staff_account_idempotency_conflict','شناسه درخواست قبلاً برای سند دیگری استفاده شده است.',409);$existing=$this->repository->findReversalForUpdate($entryId);if($existing!==null)return $this->entryResult($existing,true);
             $occurredAt=$this->dateTime($data['occurred_at']??null);$period=$this->periods->forDateTx(substr($occurredAt,0,10),(int)$actor['id']);$this->periods->assertAccepts($period,$occurredAt);
             $map=['charge'=>'charge_reversal','payment'=>'payment_reversal','waiver'=>'waiver_reversal'];$type=$map[(string)$original['entry_type']];
@@ -101,7 +150,6 @@ final class StaffAccountService
                 'reversal_entry_type'=>$type,'reason'=>$reason,'personnel_id'=>(int)$entry['personnel_id'],'balance_after'=>(int)$entry['balance_after'],
             ]);
             return $entry;
-        },$user);
     }
 
     public function account(int $personnelId,array $user,int $limit=100,int $offset=0): array

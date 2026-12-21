@@ -28,6 +28,7 @@ final class AccommodationTransport
 
     public function enabled(): bool{return (bool)($this->lockedConfig??$this->config)->get('integrations.accommodation.enabled',false);}
 
+    public function reservation(string $code): array{return $this->request('reservation','GET',['reservation_code'=>$code],7);}
     public function charge(array $payload): array{return $this->request('charge','POST',$payload,10);}
     public function void(array $payload): array{return $this->request('void','POST',$payload,10);}
     public function search(string $query): array{return $this->withEnabled(fn():array=>$this->request('search','GET',['query'=>$query],7));}
@@ -66,7 +67,7 @@ final class AccommodationTransport
         foreach($meta as $h)if(preg_match('#^HTTP/\S+\s+(\d{3})#i',$h,$m)){$status=(int)$m[1];break;}
         if($raw===false||$status===0)return ['success'=>false,'code'=>'transport_error','ambiguous'=>true,'retryable'=>true,'message'=>'پاسخ قطعی از اقامتگاه دریافت نشد.'];
         if($status>=300&&$status<400)return ['success'=>false,'code'=>'redirect_not_allowed','ambiguous'=>$method!=='GET','retryable'=>false,'message'=>'تغییر مسیر سرویس اقامتگاه مجاز نیست؛ نشانی مستقیم را در تنظیمات وارد کنید.'];
-        $data=json_decode($raw,true);if(!is_array($data))return ['success'=>false,'code'=>'invalid_response','ambiguous'=>$status>=500,'retryable'=>$status>=500,'message'=>'پاسخ اقامتگاه معتبر نیست.'];
+        $data=json_decode($raw,true);if(!is_array($data))return ['success'=>false,'code'=>'invalid_response','ambiguous'=>$method!=='GET'||$status>=500,'retryable'=>$status>=500,'message'=>'پاسخ اقامتگاه معتبر نیست.'];
         $ok=$status>=200&&$status<300&&($data['success']??$data['ok']??false)===true;
         if($ok)return ['success'=>true,'idempotent'=>(bool)($data['idempotent']??false),'transaction_id'=>(string)($data['transaction_id']??$data['data']['transaction_id']??''),'original_transaction_id'=>(string)($data['original_transaction_id']??$data['data']['original_transaction_id']??''),'tracking_id'=>(string)($data['tracking_id']??''),'payload'=>$data];
         $code=strtolower(trim((string)($data['error']??$data['code']??'')))?:($status>=500?'remote_error':'rejected');

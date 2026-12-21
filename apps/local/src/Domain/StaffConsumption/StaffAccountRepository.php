@@ -7,7 +7,7 @@ use PDO;
 
 final class StaffAccountRepository
 {
-    private const TYPES=['charge','payment','waiver','charge_reversal','payment_reversal','waiver_reversal'];
+    private const TYPES=['charge','payment','waiver','charge_reversal','payment_reversal','waiver_reversal','adjustment'];
 
     public function __construct(private readonly PDO $pdo) {}
 
@@ -118,6 +118,8 @@ final class StaffAccountRepository
 
     private function assertSign(string $type,int $delta): void
     {
+        // Only the dedicated correction service can insert a nonzero signed adjustment.
+        if($type==='adjustment')return;
         $positive=in_array($type,['charge','payment_reversal','waiver_reversal'],true);
         if(($positive&&$delta<1)||(!$positive&&$delta>-1))throw new StaffConsumptionException('staff_account_entry_sign_invalid','علامت مبلغ سند حساب پرسنل معتبر نیست.',422);
     }

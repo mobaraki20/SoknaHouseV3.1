@@ -103,6 +103,8 @@ ProductShell::start($core,$user,'پشتیبانی و نگهداری','system','�
         </div>
       </details>
       <label class="sc-field"><span class="sc-field__label">رمز فایل پشتیبان</span><input class="sc-control" type="password" minlength="12" data-backup-pass autocomplete="new-password"><small class="sc-help">حداقل ۱۲ نویسه؛ این رمز برای بازیابی لازم است.</small></label>
+      <label class="sc-field"><input type="checkbox" data-backup-disaster> پشتیبان حادثه با تاریخچه و تنظیمات چاپ (بدون بازاجرای صف تاریخی)</label>
+      <p class="sc-muted" data-disaster-verification role="status">هنوز شاهد احراز محتوای پشتیبان حادثه خوانده نشده است.</p>
       <div class="sc-actions"><button class="sc-button" type="button" data-backup-create>ساخت و دانلود نسخه پشتیبان</button></div>
       <div class="sc-table-wrap"><table class="sc-table sc-table--responsive"><thead><tr><th>نسخه پشتیبان</th><th>حجم</th><th>عمل</th></tr></thead><tbody data-backups></tbody></table></div><p class="sc-muted" data-backup-history-status="manual" role="status"></p><button type="button" class="sc-button sc-button--secondary" data-backup-history-more="manual" hidden>نمایش فایل‌های قدیمی‌تر</button>
     </div></section>

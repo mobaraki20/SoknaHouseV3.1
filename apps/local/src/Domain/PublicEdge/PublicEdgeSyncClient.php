@@ -157,8 +157,17 @@ final class PublicEdgeSyncClient
         // is inferred from this field; a rollback to an older receiver disables it.
         if(($body['ok']??false)!==true&&!in_array((string)($body['error']??''),['invalid_read_model_v2_model','projection_model_invalid','projection_encoding_invalid'],true))return;
         $supported=($body['ok']??false)===true&&in_array('gzip-base64-v1',(array)($body['model_encodings']??[]),true);
-        try{$this->observability->atomicJsonWrite($this->projectionEncodingPath(),['supported'=>$supported,'expires_at'=>time()+86400]);}
+        try{$this->observability->atomicJsonWrite($this->projectionEncodingPath(),['supported'=>$supported,'expires_at'=>time()+86400,'report_items_zlib'=>($body['ok']??false)===true&&in_array('sokna-report-items-zlib-v1',(array)($body['report_item_archive_formats']??[]),true),'report_items_expires_at'=>time()+120]);}
         catch(Throwable){} // Optional optimization must never prevent canonical delivery.
+    }
+
+    public function supportsPackedReportArchive(): bool
+    {
+        if($this->observability===null)return false;
+        try{
+            $cap=$this->observability->readJsonFile($this->projectionEncodingPath());
+            return ($cap['report_items_zlib']??false)===true&&(int)($cap['report_items_expires_at']??0)>=time();
+        }catch(Throwable){return false;}
     }
 
     private function projectionWirePayload(array $payload): array
@@ -726,6 +735,23 @@ final class PublicEdgeSyncClient
      */
     public function destinationSetupStatus(string $baseUrl,int $timeoutSeconds=6): array
     {
+        $body=$this->destinationSetupSnapshot($baseUrl,$timeoutSeconds);$setup=$body['setup'];
+        return ['installed'=>$setup['installed'],'paired'=>$setup['paired'],
+            'installation_id'=>(string)($setup['installation_id']??''),
+            'base_url'=>(string)($setup['base_url']??''),'replacement_authority_protocol'=>(int)($setup['replacement_authority_protocol']??0)];
+    }
+
+    /** Fresh environment evidence. No operator-provided host type or PHP version. */
+    public function requirePublicUpdateEnvironment(array $status): array
+    {
+        $base=$this->publicBaseUrl();
+        $setup=$this->destinationSetupSnapshot($base,10);
+        $diagnostics=$this->diagnostics(20)['body'];
+        return PublicUpdateEnvironmentPreflight::check($status,$diagnostics,$setup,$this->installationId(),$base);
+    }
+
+    private function destinationSetupSnapshot(string $baseUrl,int $timeoutSeconds=6): array
+    {
         $base=$this->requireBase($baseUrl,'نشانی مقصد معتبر نیست.');
         $url=$base.'/setup/api.php?action=status';
         if(is_callable($this->transport)){
@@ -749,9 +775,7 @@ final class PublicEdgeSyncClient
             throw new PublicEdgeSyncException('destination_setup_status_unavailable',
                 'وضعیت نصب مقصد روشن نیست. به اتصال اولیه یا بازیابی حدسی ادامه ندهید.',409);
         }
-        return ['installed'=>$setup['installed'],'paired'=>$setup['paired'],
-            'installation_id'=>(string)($setup['installation_id']??''),
-            'base_url'=>(string)($setup['base_url']??''),'replacement_authority_protocol'=>(int)($setup['replacement_authority_protocol']??0)];
+        return $r['body'];
     }
 
     /** Verify browser-facing Staff login + manifest after Public commit, before Local config commit. */

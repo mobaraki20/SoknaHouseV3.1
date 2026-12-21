@@ -390,14 +390,66 @@
     else if (linkRect.right > navRect.right - margin) delta = linkRect.right - navRect.right + margin;
     if (Math.abs(delta) > 1) nav.scrollBy({left:delta, behavior:'smooth'});
   };
+  // OPS-07: explicit category navigation for mouse and keyboard, preserving touch scrolling.
+  qa('[data-sg-rail="category"]').forEach((nav) => {
+    const rail = nav.closest('.sg-category-rail');
+    if (!rail) return;
+    const makeButton = (step, label) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'sg-category-scroll';
+      button.dataset.sgCategoryStep = String(step); button.hidden = true;
+      button.setAttribute('aria-label', label); button.title = label;
+      button.textContent = step < 0 ? '›' : '‹';
+      return button;
+    };
+    const prev = makeButton(-1, 'دسته‌های قبلی');
+    const next = makeButton(1, 'دسته‌های بعدی');
+    nav.before(prev); nav.after(next);
+    const rtl = () => getComputedStyle(nav).direction === 'rtl';
+    const range = () => Math.max(0, nav.scrollWidth - nav.clientWidth);
+    const offset = () => Math.max(0, Math.min(range(), rtl() ? -nav.scrollLeft : nav.scrollLeft));
+    const update = () => {
+      // Measure against the full rail to avoid a self-sustaining overflow caused by buttons.
+      const overflow = nav.scrollWidth > rail.clientWidth - 4 + 1;
+      prev.hidden = next.hidden = !overflow;
+      prev.textContent = rtl() ? '›' : '‹'; next.textContent = rtl() ? '‹' : '›';
+      prev.setAttribute('aria-disabled', String(offset() <= 2));
+      next.setAttribute('aria-disabled', String(offset() >= range() - 2));
+    };
+    const move = (step, edge = false) => {
+      const goal = edge ? (step < 0 ? 0 : range()) : offset() + step * Math.max(80, nav.clientWidth * .8);
+      nav.scrollTo({left: (rtl() ? -1 : 1) * Math.max(0, Math.min(range(), goal)),
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    };
+    [prev,next].forEach((button) => button.addEventListener('click', () => {
+      if (button.getAttribute('aria-disabled') !== 'true') move(Number(button.dataset.sgCategoryStep));
+    }));
+    nav.addEventListener('scroll', update, {passive:true});
+    nav.addEventListener('focusin', (event) => {
+      if (event.target.matches('[data-sg-category-link]')) revealCategoryLink(event.target);
+    });
+    rail.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (range() <= 2) return;
+      event.preventDefault();
+      const step = event.key === 'Home' ? -1 : event.key === 'End' ? 1 : (event.key === 'ArrowLeft' ? (rtl() ? 1 : -1) : (rtl() ? -1 : 1));
+      move(step, event.key === 'Home' || event.key === 'End');
+    });
+    // Native horizontal trackpad and Shift-wheel scrolling remain available.
+    if ('ResizeObserver' in globalThis) {
+      const observer = new ResizeObserver(update); observer.observe(rail); observer.observe(nav);
+    } else globalThis.addEventListener('resize', update, {passive:true});
+    document.fonts?.ready?.then(update); update();
+  });
   const setActiveCategory = (key, reveal = false) => {
-    let activeLink = null;
+    let activeLink = null, activeChanged = false;
     categoryLinks.forEach((link) => {
       const active = String(link.dataset.sgCategoryLink || '') === String(key || 'all');
+      if (active && !link.classList.contains('is-active')) activeChanged = true;
       link.classList.toggle('is-active', active);
       if (active) { link.setAttribute('aria-current', 'true'); activeLink = link; } else link.removeAttribute('aria-current');
     });
-    if (reveal && activeLink) revealCategoryLink(activeLink);
+    if (reveal && activeLink && activeChanged) revealCategoryLink(activeLink);
   };
   categoryLinks.forEach((link) => link.addEventListener('click', () => setActiveCategory(link.dataset.sgCategoryLink || 'all')));
   if ('IntersectionObserver' in globalThis && categories.length) {

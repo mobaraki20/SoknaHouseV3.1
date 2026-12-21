@@ -78,6 +78,18 @@ final class StaffConsumptionWorkspaceService
         return ['success'=>true,'rows'=>$this->historyRows((int)$self['id'],$limit)];
     }
 
+    public function corrections(int $id,array $user): array
+    {
+        $fresh=$this->assertWorkspaceAccess($user);$q=$this->pdo->prepare('SELECT consumer_personnel_id FROM staff_consumptions WHERE id=?');$q->execute([$id]);$person=$q->fetchColumn();
+        if($person===false)throw new StaffConsumptionException('staff_consumption_not_found','سند مصرف پیدا نشد.',404);
+        if(!$this->capabilities->has('staff_consumption_reports',$fresh)){
+            $self=$this->capabilities->has('staff_consumption_self',$fresh)?$this->personnel->findActiveByLinkedUserId((int)$fresh['id']):null;
+            if($self===null||(int)$self['id']!==(int)$person)throw new StaffConsumptionException('forbidden','این سابقه برای حساب شما قابل مشاهده نیست.',403);
+        }
+        $q=$this->pdo->prepare('SELECT c.id,c.previous_correction_id,c.ledger_entry_id,c.disposition,c.previous_payable_amount,c.corrected_payable_amount,c.amount_delta,c.reason,c.occurred_at,u.display_name actor_name FROM staff_consumption_corrections c JOIN users u ON u.id=c.actor_user_id WHERE c.consumption_id=? ORDER BY c.id DESC');$q->execute([$id]);
+        return ['success'=>true,'consumption_id'=>$id,'rows'=>$q->fetchAll(PDO::FETCH_ASSOC)];
+    }
+
     private function quote(int $personnelId,array $data,array $user): array
     {
         $occurredAt=$this->dateTime($data['occurred_at']??null);$runtime=is_array($data['runtime_override']??null)?$data['runtime_override']:null;
@@ -121,13 +133,13 @@ final class StaffConsumptionWorkspaceService
 
     private function historyRows(?int $personnelId,int $limit): array
     {
-        $limit=max(1,min(250,$limit));$params=[];$where="sc.status='posted'";
+        $limit=max(1,min(250,$limit));$params=[];$where="sc.status IN ('posted','reversed')";
         if(($personnelId??0)>0){$where.=' AND sc.consumer_personnel_id=?';$params[]=$personnelId;}
         $sql="SELECT sc.id,sc.public_code,sc.consumer_personnel_id,sc.recorded_by_user_id,sc.consumer_name_snapshot," .
             "u.display_name recorder_name,sc.menu_value_amount,sc.benefit_amount,sc.discount_amount,sc.payable_amount,sc.known_cost_amount," .
-            "sc.business_date,sc.business_shift_key,sc.created_at," .
+            "sc.business_date,sc.business_shift_key,sc.created_at,sc.status,c.id correction_id,c.disposition,COALESCE(c.corrected_payable_amount,sc.payable_amount) corrected_payable_amount," .
             "(SELECT GROUP_CONCAT(CONCAT(l.item_name_snapshot,' × ',l.quantity) ORDER BY l.id SEPARATOR '، ') FROM staff_consumption_lines l WHERE l.consumption_id=sc.id) items_summary " .
-            "FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id WHERE {$where} ORDER BY sc.business_date DESC,sc.id DESC LIMIT {$limit}";
+            "FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id LEFT JOIN staff_consumption_corrections c ON c.id=(SELECT MAX(cx.id) FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id) WHERE {$where} ORDER BY sc.business_date DESC,sc.id DESC LIMIT {$limit}";
         $q=$this->pdo->prepare($sql);$q->execute($params);return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 

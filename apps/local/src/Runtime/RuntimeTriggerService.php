@@ -35,13 +35,13 @@ final class RuntimeTriggerService
                 $receiptId=(int)$existing['id'];$acceptedAt=(string)$existing['accepted_at'];
                 $state=(string)($existing['state']??'accepted');
                 if($state==='failed'){
-                    // An abandoned relay tick never finished its worker. Treat only this
+                    // An abandoned relay or maintenance tick never finished its worker. Treat only this
                     // recovery marker as resumable; terminal failures and successful
                     // business operations retain strict request-id idempotency.
                     $previous=$this->decodeResult((string)($existing['result_json']??''));
                     $interrupted=(string)($previous['error_code']??'')==='worker_interrupted_after_acceptance'
                         && ($previous['execution']['worker_completed']??true)===false;
-                    if($normalized['trigger_key']==='public.relay_sync'&&$interrupted){
+                    if(in_array($normalized['trigger_key'],['public.relay_sync','maintenance.health'],true)&&$interrupted){
                         $this->traceTimes['recovery_requested']=microtime(true);
                         $this->pdo->prepare("UPDATE runtime_trigger_receipts SET state='accepted' WHERE id=? AND state='failed'")
                             ->execute([$receiptId]);
@@ -173,7 +173,11 @@ final class RuntimeTriggerService
         $stmt->execute();$rows=$stmt->fetchAll(PDO::FETCH_ASSOC)?:[];
         foreach($rows as $row){
             $id=(int)($row['id']??0);$requestId=(string)($row['request_id']??'');if($id<=0||$requestId==='')continue;
-            $lockName=$this->lockName($requestId);if(!$this->acquireLock($lockName))continue;
+            $lockName=$this->lockName($requestId);
+            // MariaDB named locks are reentrant on their owning connection.
+            // Maintenance must not recover its own running receipt (or any live owner).
+            $held=$this->pdo->prepare('SELECT IS_USED_LOCK(?)');$held->execute([$lockName]);
+            if($held->fetchColumn()!==null||!$this->acquireLock($lockName))continue;
             try{
                 $this->pdo->beginTransaction();
                 $check=$this->pdo->prepare("SELECT state,result_json FROM runtime_trigger_receipts WHERE id=? LIMIT 1 FOR UPDATE");$check->execute([$id]);$current=$check->fetch(PDO::FETCH_ASSOC);

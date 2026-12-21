@@ -109,7 +109,7 @@ final class LateServedAccountingService
             // Discounts are allocated by immutable accounting cohort in
             // SettlementService/TaxService; existing receipt lines stay fixed.
             // An accommodation charge already sent externally must not be altered.
-            $transfers=$this->pdo->prepare('SELECT status,resolved_at,suspicious_response FROM accommodation_transfers WHERE session_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+            $transfers=$this->pdo->prepare('SELECT status,resolved_at,suspicious_response FROM accommodation_transfers WHERE session_id=? AND resolved_at IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE');
             $transfers->execute([$sessionId]);$transfer=$transfers->fetch(PDO::FETCH_ASSOC);
             if(is_array($transfer)&&empty($transfer['resolved_at'])&&(
                 in_array((string)$transfer['status'],['pending','posted','void_pending','void_failed'],true)||(int)($transfer['suspicious_response']??0)===1

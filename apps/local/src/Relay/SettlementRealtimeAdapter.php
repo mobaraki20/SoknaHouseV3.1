@@ -14,12 +14,13 @@ final class SettlementRealtimeAdapter
         private readonly IdentityRepository $identity,
         private readonly SettlementService $settlements,
         private readonly LateServedAccountingService $lateServed,
+        private readonly \Sokna\Local\Domain\Integrations\AccommodationService $accommodation,
     ) {}
 
     public function dispatch(array $envelope): array
     {
         $kind=trim((string)($envelope['kind']??''));
-        if(!in_array($kind,['settlement.commit','settlement.review','settlement.discount_preview','settlement.discount','settlement.discount_correction_preview','settlement.discount_correction','settlement.discount_correction_status','settlement.discount_correction_abandon','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination','settlement.late_catalog','settlement.late_commit'],true))
+        if(!in_array($kind,['settlement.accommodation_search','settlement.accommodation_status','settlement.accommodation_prepare','settlement.accommodation_charge','settlement.accommodation_recover','settlement.accommodation_finalize','settlement.commit','settlement.review','settlement.discount_preview','settlement.discount','settlement.discount_correction_preview','settlement.discount_correction','settlement.discount_correction_status','settlement.discount_correction_abandon','settlement.account_preview_print','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination','settlement.late_catalog','settlement.late_commit'],true))
             throw new SettlementException('unsupported_kind','عملیات تسویه معتبر نیست.',422);
 
         $projection=trim((string)($envelope['actor_projection_id']??''));
@@ -33,6 +34,30 @@ final class SettlementRealtimeAdapter
             throw new SettlementException('invalid_request_id','شناسه درخواست تسویه معتبر نیست.',422);
 
         $payload=is_array($envelope['payload']??null)?$envelope['payload']:[];
+        if($kind==='settlement.accommodation_search')
+            return ['rows'=>$this->accommodation->searchReservations((string)($payload['q']??''),$actor)];
+        if($kind==='settlement.accommodation_status'){
+            $identity=(string)($payload['prepare_request_id']??'');
+            if(!preg_match('/^[A-Za-z0-9._:-]{8,96}$/D',$identity))throw new SettlementException('invalid_request_id','شناسه پیگیری معتبر نیست.',422);
+            return $this->accommodation->transferStatusForSession((int)($payload['session_id']??0),$actor,$identity,isset($payload['transfer_id'])?(int)$payload['transfer_id']:null);
+        }
+        if($kind==='settlement.accommodation_prepare'){
+            if(($payload['mode']??'')!=='itemized')throw new SettlementException('invalid_mode','مسیر اقامتگاه راه دور فقط انتخاب اقلام را می‌پذیرد.',422);
+            $r=$this->accommodation->prepareItemized((int)($payload['session_id']??0),(string)($payload['reservation_code']??''),(array)($payload['selection']??[]),$payload,(string)($payload['prepare_request_id']??''),$actor);
+            return ['id'=>(int)$r['id'],'reservation_code'=>(string)$r['reservation_code'],'amount'=>(int)$r['amount']];
+        }
+        if(in_array($kind,['settlement.accommodation_charge','settlement.accommodation_recover','settlement.accommodation_finalize'],true)){
+            $id=(int)($payload['transfer_id']??0);$identity=(string)($payload['prepare_request_id']??'');
+            $this->accommodation->assertPartialTransferIdentity($id,(int)($payload['session_id']??0),$identity,$actor);
+            $r=match($kind){
+                'settlement.accommodation_charge'=>$this->accommodation->attemptCharge($id,$actor),
+                'settlement.accommodation_recover'=>$this->accommodation->recoverItemizedCharge($id,$identity,$actor),
+                default=>$this->accommodation->finalizeLocal($id,$actor),
+            };
+            if(($r['success']??true)===false)return ['success'=>false,'code'=>(string)($r['code']??'accommodation_result_uncertain'),'message'=>'نتیجه انتقال نیازمند پیگیری همان شناسه است.'];
+            $s=$r['local']??$r;
+            return ['settlement_id'=>(int)($s['settlement_id']??0),'session_id'=>(int)($s['session_id']??0),'destination'=>(string)($s['destination']??''),'invoice_number'=>(string)($s['invoice_number']??''),'closes_session'=>(bool)($s['closes_session']??false),'remaining_total'=>(int)($s['remaining_total']??0)];
+        }
         if($kind==='settlement.late_catalog')return $this->lateServed->catalog($actor);
         if($kind==='settlement.late_commit'){ $payload['request_id']=$requestId;return $this->lateServed->commit($payload,$actor); }
         if($kind==='settlement.review')return $this->settlements->review($payload,$actor);
@@ -63,8 +88,14 @@ final class SettlementRealtimeAdapter
             $actor,
             (string)($payload['expected_signature']??'')
         );
+        if($kind==='settlement.account_preview_print'){
+            $sessionId=(int)($payload['session_id']??0);
+            if($sessionId<1||(int)($payload['expected_session_id']??0)!==$sessionId)
+                throw new SettlementException('account_changed','حساب میز تغییر کرده است؛ حساب را دوباره باز کنید.',409);
+            return $this->settlements->printOpenAccount($sessionId,(int)($payload['expected_remaining_total']??-1),(string)($payload['expected_signature']??''),$requestId,$actor,true);
+        }
         if($kind==='settlement.receipt_reprint')return $this->settlements->reprintReceipt(
-            (int)($payload['settlement_id']??0),$requestId,$actor
+            (int)($payload['settlement_id']??0),$requestId,$actor,true
         );
         if($kind==='settlement.followup_detach')return $this->settlements->detachForFollowup($payload,$actor);
         if($kind==='settlement.followup_destination')return $this->settlements->setFollowupDestination(
@@ -72,6 +103,6 @@ final class SettlementRealtimeAdapter
         );
         // Relay request_id is the canonical idempotency owner for remote settlement.
         $payload['request_id']=$requestId;
-        return $this->settlements->settle($payload,$actor,true);
+        return $this->settlements->settle($payload,$actor,true,true);
     }
 }

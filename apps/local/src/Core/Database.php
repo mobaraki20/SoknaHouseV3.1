@@ -29,7 +29,9 @@ final class Database
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ];
-        if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+        if (defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY')) {
+            $options[(int)constant('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY')] = true;
+        } elseif (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
             $options[(int)constant('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')] = true;
         }
         $pdo = new PDO($dsn, $user, $pass, $options);

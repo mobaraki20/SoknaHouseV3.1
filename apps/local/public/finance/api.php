@@ -36,7 +36,7 @@ try{
         if($action==='invoices')WebAction::json(['success'=>true,'result'=>$core->financeWorkspace()->searchSettlements(array_intersect_key($_GET,array_flip(['q','destination','status','tender','from','to','page'])))]);
         if($action==='invoice_lookup')WebAction::json(['success'=>true,'id'=>$core->financeWorkspace()->invoiceIdForReference((string)($_GET['invoice']??''))]);
         if($action==='settlement_request_status')WebAction::json(['success'=>true,'result'=>$core->settlements()->requestStatus((int)($_GET['session_id']??0),(string)($_GET['request_id']??''),$user)]);
-        if($action==='accommodation_transfer_status')WebAction::json(['success'=>true,'result'=>$core->accommodation()->transferStatusForSession((int)($_GET['session_id']??0),$user)]);
+        if($action==='accommodation_transfer_status')WebAction::json(['success'=>true,'result'=>$core->accommodation()->transferStatusForSession((int)($_GET['session_id']??0),$user,isset($_GET['prepare_request_id'])?(string)$_GET['prepare_request_id']:null,isset($_GET['transfer_id'])?(int)$_GET['transfer_id']:null)]);
         if($action==='account')WebAction::json(['success'=>true,'account'=>$core->settlements()->account((int)($_GET['session_id']??0))]);
         if($action==='discount_correction_status')WebAction::json(['success'=>true,'result'=>$core->settlements()->remainingDiscountCorrectionStatus((int)($_GET['session_id']??0),(string)($_GET['request_id']??''),$user)]);
         if($action==='settlement')WebAction::json(['success'=>true,'settlement'=>$core->financeWorkspace()->settlementDetail((int)($_GET['id']??0))]);
@@ -61,7 +61,7 @@ try{
     if($action==='discount_correction_preview')WebAction::json(['success'=>true,'result'=>$core->settlements()->previewRemainingDiscountCorrection((int)($data['session_id']??0),isset($data['discount_type'])&&$data['discount_type']!==''?(string)$data['discount_type']:null,(int)($data['discount_value']??0),$user)]);
     if($action==='discount_correction_abandon')WebAction::json(['success'=>true,'result'=>$core->settlements()->abandonRemainingDiscountCorrection((int)($data['session_id']??0),(string)($data['request_id']??''),$user)]);
     if($action==='discount_correction')WebAction::json(['success'=>true,'result'=>$core->settlements()->adjustRemainingDiscount((int)($data['session_id']??0),isset($data['discount_type'])&&$data['discount_type']!==''?(string)$data['discount_type']:null,(int)($data['discount_value']??0),(string)($data['expected_signature']??''),(string)($data['reason']??''),(string)($data['request_id']??''),$user)]);
-    if($action==='settle')WebAction::json(['success'=>true,'result'=>$core->settlements()->settle($data,$user)]);
+    if($action==='settle')WebAction::json(['success'=>true,'result'=>$core->settlements()->settle($data,$user,false,true)]);
     if($action==='settlement_recovery_required')WebAction::json(['success'=>true,'result'=>$core->settlements()->markRecoveryRequired($data,$user)]);
     if($action==='followup_detach')WebAction::json(['success'=>true,'result'=>$core->settlements()->detachForFollowup($data,$user)]);
     if($action==='followup_destination')WebAction::json(['success'=>true,'result'=>$core->settlements()->setFollowupDestination((int)($data['session_id']??0),(string)($data['destination']??''),$user)]);
@@ -69,8 +69,10 @@ try{
     if($action==='accommodation_prepare'){
         $reservation=['reservation_code'=>(string)($data['reservation_code']??''),'guest_name'=>(string)($data['guest_name']??''),'room_name'=>(string)($data['room_name']??''),'phone_hint'=>(string)($data['phone_hint']??'')];
         $expected=['expected_session_id'=>(int)($data['expected_session_id']??0),'expected_remaining_total'=>(int)($data['expected_remaining_total']??-1),'expected_signature'=>(string)($data['expected_signature']??'')];
+        if(($data['mode']??'full')==='itemized')WebAction::json(['success'=>true,'result'=>$core->accommodation()->prepareItemized((int)($data['session_id']??0),$reservation['reservation_code'],(array)($data['selection']??[]),$expected,(string)($data['request_id']??''),$user)]);
         WebAction::json(['success'=>true,'result'=>$core->accommodation()->prepare((int)($data['session_id']??0),$reservation,$expected,$user)]);
     }
+    if($action==='accommodation_recover')$respondAccommodation($core->accommodation()->recoverItemizedCharge((int)($data['transfer_id']??0),(string)($data['prepare_request_id']??''),$user),'بازیابی نتیجه انتقال کامل نشد.');
     if($action==='accommodation_charge')$respondAccommodation($core->accommodation()->attemptCharge((int)($data['transfer_id']??0),$user),'ثبت هزینه در اقامتگاه کامل نشد.');
     if($action==='accommodation_finalize')$respondAccommodation($core->accommodation()->finalizeLocal((int)($data['transfer_id']??0),$user),'تکمیل تسویه محلی انجام نشد.');
     if($action==='accommodation_void')$respondAccommodation($core->accommodation()->attemptVoid((int)($data['transfer_id']??0),(string)($data['reason']??''),$user),'برگشت انتقال اقامتگاه کامل نشد.');

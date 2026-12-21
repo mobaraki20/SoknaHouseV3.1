@@ -58,6 +58,8 @@ final class TableDraftService
         }
 
         $draft=$this->activeLocked($tableId);
+        if(array_key_exists('expected_draft_id',$data)&&(int)$data['expected_draft_id']!==(int)($draft['id']??0))
+            throw new TableDraftException('version_conflict','شناسه پیش‌نویس تغییر کرده است؛ دوباره بارگذاری کنید.',409);
         $preserved=$draft===null?[]:$this->preservedPriceQuantities($this->items((int)$draft['id']));
         $snapshots=$this->catalog->snapshotDraftRowsTx($rows,$preserved);
         if($draft===null){
@@ -120,8 +122,14 @@ final class TableDraftService
         $expectedVersion=max(0,(int)($data['expected_version']??0));
         $this->lockTable($tableId);
         $draft=$this->activeLocked($tableId);
+        // Identity-aware Local clients must not cancel a replacement draft that
+        // happens to have the same version. Keep the legacy paired contract when
+        // the optional identity field is absent.
+        $hasExpectedId=array_key_exists('expected_draft_id',$data);
+        if($hasExpectedId&&(int)$data['expected_draft_id']!==(int)($draft['id']??0))
+            throw new TableDraftException('version_conflict','شناسه پیش‌نویس تغییر کرده است؛ دوباره بارگذاری کنید.',409);
         if($draft===null)return ['success'=>true,'cancelled'=>false,'draft'=>null];
-        if($expectedVersion>0&&(int)$draft['version']!==$expectedVersion)
+        if(($hasExpectedId||$expectedVersion>0)&&(int)$draft['version']!==$expectedVersion)
             throw new TableDraftException('version_conflict','پیش‌نویس این میز توسط همکار دیگری تغییر کرده است؛ دوباره بارگذاری کنید.',409,['current_version'=>(int)$draft['version']]);
 
         $next=(int)$draft['version']+1;

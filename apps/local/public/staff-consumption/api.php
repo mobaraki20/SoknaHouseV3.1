@@ -12,6 +12,7 @@ try{
         $action=(string)($_GET['action']??'snapshot');
         if($action==='snapshot')WebAction::json($core->staffConsumptionWorkspace()->snapshot($user));
         if($action==='history')WebAction::json($core->staffConsumptionWorkspace()->history(isset($_GET['personnel_id'])?(int)$_GET['personnel_id']:null,$user,(int)($_GET['limit']??100)));
+        if($action==='corrections')WebAction::json($core->staffConsumptionWorkspace()->corrections((int)($_GET['consumption_id']??0),$user));
         if($action==='account')WebAction::json(['success'=>true,'account'=>$core->staffAccountService()->account((int)($_GET['personnel_id']??0),$user,(int)($_GET['limit']??100),(int)($_GET['offset']??0))]);
         if($action==='report')WebAction::json($core->staffConsumptionReports()->report($_GET,$user));
         WebAction::json(['success'=>false,'code'=>'invalid_action','message'=>'عملیات معتبر نیست.'],422);
@@ -21,6 +22,8 @@ try{
     if($action==='quote_self')WebAction::json($core->staffConsumptionWorkspace()->quoteSelf($data,$user));
     if($action==='quote_proxy')WebAction::json($core->staffConsumptionWorkspace()->quoteForPersonnel((int)($data['personnel_id']??0),$data,$user));
     if($action==='post_self')WebAction::json($core->staffConsumptionPosting()->postSelf($data,$user));
+    if($action==='correct_consumed')WebAction::json($core->staffConsumptionPosting()->correctConsumed($data,$user));
+    if($action==='cancel_unconsumed')WebAction::json($core->staffConsumptionPosting()->cancelUnconsumed($data,$user));
     if($action==='post_proxy')WebAction::json($core->staffConsumptionPosting()->postForPersonnel((int)($data['personnel_id']??0),$data,$user));
     if($action==='policy_save')WebAction::json(['success'=>true,'result'=>$core->staffBenefitManagement()->savePolicy($data,$user)]);
     if($action==='rule_save')WebAction::json(['success'=>true,'result'=>$core->staffBenefitManagement()->saveRule($data,$user)]);

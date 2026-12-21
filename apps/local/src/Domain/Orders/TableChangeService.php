@@ -260,7 +260,7 @@ final class TableChangeService
 
             // Accommodation is an external financial state. Only an explicitly resolved
             // failed/voided transfer is safe to leave behind on the historical source session.
-            $accStmt=$this->pdo->prepare('SELECT id,status,suspicious_response,resolved_at FROM accommodation_transfers WHERE session_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+            $accStmt=$this->pdo->prepare('SELECT id,status,suspicious_response,resolved_at FROM accommodation_transfers WHERE session_id=? AND resolved_at IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE');
             $accStmt->execute([$expectedSessionId]);$acc=$accStmt->fetch(PDO::FETCH_ASSOC);
             if(is_array($acc)){
                 $resolved=!empty($acc['resolved_at']);$status=(string)$acc['status'];$suspicious=(int)($acc['suspicious_response']??0)===1;

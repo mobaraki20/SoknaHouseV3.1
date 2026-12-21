@@ -101,6 +101,7 @@
     "staff_benefit_policies": "PRESERVE",
     "staff_benefit_policy_rules": "PRESERVE",
     "staff_benefit_profiles": "PRESERVE",
+    "staff_consumption_corrections": "CLEAR",
     "staff_consumption_lines": "CLEAR",
     "staff_consumptions": "CLEAR",
     "subscriber_ledger": "CLEAR",

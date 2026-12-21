@@ -83,7 +83,7 @@ final class ProductShell
         if(isset($itemById['system'])){$current=$active==='system'?' aria-current="page"':'';$systemLabel=SCDS::e((string)$itemById['system']['label']);echo '<a class="sc-shell__utility-link"'.$current.' href="'.$u((string)$itemById['system']['href']).'"><span class="sc-shell__nav-icon">'.self::icon('adjust').'</span><span>'.$systemLabel.'</span></a>';}
         if(isset($itemById['help'])){$current=$active==='help'?' aria-current="page"':'';echo '<a class="sc-shell__utility-link"'.$current.' href="'.$u((string)$itemById['help']['href']).'"><span class="sc-shell__nav-icon">'.self::icon('info').'</span><span>راهنما</span></a>';}
         echo '</nav>';
-        echo '<div class="sc-shell__footer"><a class="sc-button sc-button--secondary" href="'.$u($logoutPath).'">'.self::icon('logout').'<span>خروج</span></a><button class="sc-icon-button sc-shell__compact-toggle" type="button" data-shell-nav-compact aria-label="جمع‌کردن نوار کناری" aria-pressed="false">'.self::icon('menu').'</button></div><div class="sc-shell__version" data-shell-version aria-label="نسخه نصب‌شده '.$displayVersion.'">'.$displayVersion.'</div></div>';
+        echo '<div class="sc-shell__footer"><a class="sc-button sc-button--secondary" href="'.$u($logoutPath).'">'.self::icon('logout').'<span>خروج</span></a><button class="sc-icon-button sc-shell__compact-toggle" type="button" data-shell-nav-compact aria-label="جمع‌کردن نوار کناری" aria-pressed="false">'.self::icon('menu').'</button></div><div class="sc-shell__version" data-shell-version title="'.$buildVersion.'" aria-label="نسخه نصب‌شده '.$displayVersion.'">'.$displayVersion.'</div></div>';
         echo '</aside>';
         echo '<button class="sc-shell__backdrop" type="button" data-product-nav-backdrop aria-label="بستن منو" tabindex="-1" hidden></button>';
 
@@ -257,11 +257,8 @@ final class ProductShell
     private static function displayVersion(string $version): string
     {
         $version=trim($version);
-        if(preg_match('/^v?(\d+\.\d+\.\d+)/',$version,$semver)===1){
-            $display=(string)$semver[1];
-            if(preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z]*)(?:[-+.]|$)/i',$version,$build)===1)$display.='.'.(string)$build[1];
-            return $display;
-        }
+        if(preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z]+[0-9]*)(?:[-+.]|$)/i',$version,$build)===1)return strtoupper($build[1]);
+        if(preg_match('/^v?(\d+\.\d+\.\d+)(?:$|[-+])/',$version,$semver)===1)return (string)$semver[1];
         return $version!==''?$version:'—';
     }
 

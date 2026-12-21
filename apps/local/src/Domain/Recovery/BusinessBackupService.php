@@ -13,11 +13,13 @@ final class BusinessBackupService
 {
     private const MAGIC="SOKNA-SKB1\n";
     private const FORMAT='sokna-business-backup-v1';
+    private const DISASTER_COMMIT_KEY='recovery.disaster.commit_v1';
     private const CHUNK=1048576;
     private const LEGACY_TRANSPORT_TABLES=[
         'public_projection_outbox','public_projection_model_delivery',
         'public_projection_model_targets','public_sync_state',
     ];
+    private const DISASTER_PRINT_TABLES=['print_agents','print_destinations','print_jobs','print_attempts','print_claim_requests','print_claim_reconciliations'];
     private const EXCLUDED_TABLES=[
         'schema_migrations','schema_migration_statements',
         'runtime_trigger_receipts','public_authority_state','public_auth_snapshot_clock',
@@ -27,7 +29,7 @@ final class BusinessBackupService
     private const EMPTY_TARGET_MARKERS=['users','orders','inventory_items','expenses','settlement_records','subscriber_ledger','accommodation_transfers',
         'subscribers','cafe_tables','table_sessions','table_drafts','table_draft_items','waiter_calls','order_items',
         'inventory_balances','inventory_movements','inventory_count_sessions','inventory_supply_needs','inventory_supply_purchases','inventory_supply_receipts',
-        'staff_consumptions','staff_account_ledger','staff_benefit_profiles','staff_benefit_policies','marketing_campaigns','marketing_events','financial_periods','settlement_tender_allocations'];
+        'staff_consumptions','staff_consumption_corrections','staff_account_ledger','staff_benefit_profiles','staff_benefit_policies','marketing_campaigns','marketing_events','financial_periods','settlement_tender_allocations'];
     private const EXCLUDED_MACHINE_IDENTITY=['runtime_machine_secret','print_agent_identity','tls_private_key'];
 
     public function __construct(
@@ -39,7 +41,7 @@ final class BusinessBackupService
         private readonly ?string $configuredMediaDataRoot=null,
     ) {}
 
-    public function createEncrypted(string $destination,string $passphrase,int $actorUserId=0): array
+    public function createEncrypted(string $destination,string $passphrase,int $actorUserId=0,bool $disaster=false): array
     {
         self::requireSodium();
         self::validatePassphrase($passphrase);
@@ -48,7 +50,7 @@ final class BusinessBackupService
         try{
             $tmp=$scratch['dir'].DIRECTORY_SEPARATOR.'business-backup-'.bin2hex(random_bytes(16)).'.ndjson.gz';
             $mediaLock=$this->acquireMediaWriteLock();
-            try{$manifest=$this->writeSnapshot($tmp,$actorUserId);}finally{fclose($mediaLock);}
+            try{$manifest=$this->writeSnapshot($tmp,$actorUserId,$disaster);}finally{fclose($mediaLock);}
             $this->encryptFile($tmp,$destination,$passphrase);
             @chmod($destination,0600);
             return [
@@ -56,22 +58,24 @@ final class BusinessBackupService
                 'sha256'=>hash_file('sha256',$destination),'size'=>(int)filesize($destination),
                 'source_installation_id'=>$manifest['source_installation_id'],
                 'excluded_machine_identity'=>$manifest['excluded_machine_identity'],
-                'schema_versions'=>$manifest['schema_versions'],'created_at'=>$manifest['created_at'],
+                'schema_versions'=>$manifest['schema_versions'],'created_at'=>$manifest['created_at'],'schema_version'=>$manifest['schema_version'],
             ];
         }finally{ if($tmp!==null)@unlink($tmp);fclose($scratch['lock']); }
     }
 
-    public function restoreEncryptedToEmptyTarget(string $source,string $passphrase,int $actorUserId=0): array
+    public function restoreEncryptedToEmptyTarget(string $source,string $passphrase,int $actorUserId=0,bool $disaster=false,?array $binding=null): array
     {
         self::requireSodium();
         self::validatePassphrase($passphrase);
+        if($binding!==null)self::assertCommitBinding($binding,$this->sourceInstallationId,$disaster);
         if(!is_file($source))throw new RecoveryException('backup_missing','فایل پشتیبان پیدا نشد.',404);
         $lock=$this->acquireRecoveryLock();$tmp=null;$mediaLock=null;
         try{
             $tmp=$this->tempPath('business-restore','.ndjson.gz');
-            $this->decryptFile($source,$tmp,$passphrase);
+            $actualSourceSha=$this->decryptFile($source,$tmp,$passphrase);
+            if($binding!==null&&!hash_equals($binding['source_sha256'],$actualSourceSha))throw new RecoveryException('restore_source_binding_mismatch','هش پشتیبان با عملیات بازیابی یکسان نیست.',409);
             $mediaLock=$this->acquireMediaWriteLock();
-            return $this->restoreSnapshot($tmp,$actorUserId);
+            return $this->restoreSnapshot($tmp,$actorUserId,$disaster,$binding);
         }finally{ if(is_resource($mediaLock))fclose($mediaLock);if($tmp!==null)@unlink($tmp);fclose($lock); }
     }
 
@@ -82,7 +86,7 @@ final class BusinessBackupService
         try{$tmp=$scratch['dir'].DIRECTORY_SEPARATOR.'business-inspect-'.bin2hex(random_bytes(16)).'.ndjson.gz';$this->decryptFile($source,$tmp,$passphrase);
             $manifest=$this->readManifest($tmp);
             $schema=$manifest['schema_version']??0;
-            if(!in_array($schema,[1,2],true))throw new RecoveryException('backup_contract','فرمت پشتیبان پشتیبانی نمی‌شود.',422);
+            if(!in_array($schema,[1,2,3],true))throw new RecoveryException('backup_contract','فرمت پشتیبان پشتیبانی نمی‌شود.',422);
             $tables=array_values(array_map('strval',(array)($manifest['tables']??[])));
             if(!$tables||count($tables)!==count(array_unique($tables)))throw new RecoveryException('backup_contract','فهرست جدول‌های پشتیبان معتبر نیست.',422);
             $footer=$this->verifyRestoreStream($tmp,$tables);
@@ -93,7 +97,8 @@ final class BusinessBackupService
             try{
                 $targetVersions=array_map('strval',$this->pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
                 foreach((array)($manifest['schema_versions']??[]) as $version)if(!in_array((string)$version,$targetVersions,true))throw new RecoveryException('schema_incompatible','نسخه دیتابیس مقصد از پشتیبان قدیمی‌تر است.',409);
-                $allowed=array_flip($this->businessTables());
+                $this->assertDisasterContract($manifest,$targetVersions);
+                $allowed=array_flip($this->businessTables($schema===3));
                 $restoreTables=array_values(array_filter($tables,static fn(string $table):bool=>!in_array($table,self::LEGACY_TRANSPORT_TABLES,true)));
                 if(!$restoreTables)throw new RecoveryException('backup_contract','فهرست جدول‌های پشتیبان خالی است.',422);
                 foreach($restoreTables as $table)if(!isset($allowed[$table]))throw new RecoveryException('table_not_allowed','پشتیبان شامل جدول غیرمجاز است.',422);
@@ -111,7 +116,7 @@ final class BusinessBackupService
      * supply a consistent snapshot. A backup created during schema migration
      * must be blocked by the Maintenance backup scheduler as well.
      */
-    private function writeSnapshot(string $path,int $actorUserId): array
+    private function writeSnapshot(string $path,int $actorUserId,bool $disaster): array
     {
         if($this->pdo->inTransaction())
             throw new RecoveryException('backup_transaction_busy','پشتیبان‌گیری باید در تراکنش مستقل انجام شود.',409);
@@ -121,18 +126,22 @@ final class BusinessBackupService
             $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
             $this->pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
             $started=true;
-            $tables=$this->businessTables();
+            $tables=$this->businessTables($disaster);
             $this->assertTransactionalBackupTables($tables);
             $versions=array_map('strval',$this->pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
             $mediaFiles=MediaSnapshotCodec::inventory($this->observability->dataRoot(),$this->pdo,$tables);
             $manifest=[
-                'format'=>self::FORMAT,'schema_version'=>2,'created_at'=>gmdate('c'),
+                'format'=>self::FORMAT,'schema_version'=>$disaster?3:2,'created_at'=>gmdate('c'),
                 'source_installation_id'=>$this->sourceInstallationId!==''?$this->sourceInstallationId:'unknown-installation',
                 'schema_versions'=>$versions,'tables'=>$tables,
                 'snapshot_consistency'=>'innodb-repeatable-read-single-transaction-v1',
                 'media_format'=>'guest-media-encrypted-stream-v1','media_files'=>$mediaFiles,
-                'excluded_tables'=>self::EXCLUDED_TABLES,'excluded_machine_identity'=>self::EXCLUDED_MACHINE_IDENTITY,
+                'excluded_tables'=>$disaster?array_values(array_diff(self::EXCLUDED_TABLES,self::DISASTER_PRINT_TABLES)):self::EXCLUDED_TABLES,'excluded_machine_identity'=>self::EXCLUDED_MACHINE_IDENTITY,
             ];
+            if($disaster){
+                $manifest['recovery_profile']='disaster-no-print-replay-v1';
+                $this->assertDisasterContract($manifest,$versions);
+            }
             $gz=@gzopen($path,'wb9');
             if($gz===false)throw new RecoveryException('backup_write_failed','فایل موقت پشتیبان قابل ایجاد نیست.',500);
             $this->gzLine($gz,['kind'=>'manifest','value'=>$manifest]);
@@ -141,8 +150,9 @@ final class BusinessBackupService
                 $this->gzLine($gz,['kind'=>'table','name'=>$table,'columns'=>$columns]);
                 $stmt=$this->pdo->query('SELECT * FROM `'.str_replace('`','``',$table).'` ORDER BY '.$this->stableOrder($table,$columns));
                 while($row=$stmt->fetch(PDO::FETCH_ASSOC)){
-                    if($table==='settings'&&($row['setting_key']??'')===PublicAuthorityStateService::RESTORE_SOURCE_KEY)continue;
-                    if($table==='settlement_records'&&array_key_exists('final_print_job_id',$row))$row['final_print_job_id']=null;
+                    if($table==='settings'&&in_array($row['setting_key']??'',[PublicAuthorityStateService::RESTORE_SOURCE_KEY,self::DISASTER_COMMIT_KEY],true))continue;
+                    if(!$disaster&&$table==='settlement_records'&&array_key_exists('final_print_job_id',$row))$row['final_print_job_id']=null;
+                    if($disaster&&$table==='print_claim_requests')$row['response_snapshot_json']=null;
                     $payload=['kind'=>'row','table'=>$table,'value'=>$row];$json=self::json($payload);
                     hash_update($ctx,$json."\n");$this->gzRawLine($gz,$json);$counts[$table]++;
                 }
@@ -182,16 +192,18 @@ final class BusinessBackupService
         }
     }
 
-    private function restoreSnapshot(string $path,int $actorUserId): array
+    private function restoreSnapshot(string $path,int $actorUserId,bool $disaster,?array $binding=null): array
     {
         $targetVersions=array_map('strval',$this->pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
         $gz=@gzopen($path,'rb');if($gz===false)throw new RecoveryException('backup_read_failed','محتوای پشتیبان قابل خواندن نیست.',422);
         $manifestLine=$this->readGzJsonLine($gz);$manifest=is_array($manifestLine['value']??null)?$manifestLine['value']:[];
-        if(($manifestLine['kind']??'')!=='manifest'||($manifest['format']??'')!==self::FORMAT||!in_array($manifest['schema_version']??0,[1,2],true)){gzclose($gz);throw new RecoveryException('backup_contract','فرمت پشتیبان پشتیبانی نمی‌شود.',422);}
+        if(($manifestLine['kind']??'')!=='manifest'||($manifest['format']??'')!==self::FORMAT||!in_array($manifest['schema_version']??0,[1,2,3],true)){gzclose($gz);throw new RecoveryException('backup_contract','فرمت پشتیبان پشتیبانی نمی‌شود.',422);}
+        if(($manifest['schema_version']===3)!==$disaster){gzclose($gz);throw new RecoveryException('disaster_mode_required','نوع بازیابی باید با قرارداد پشتیبان یکسان باشد.',409);}
+        try{$this->assertDisasterContract($manifest,$targetVersions);}catch(Throwable $e){gzclose($gz);throw $e;}
         $sourceVersions=array_map('strval',(array)($manifest['schema_versions']??[]));
         foreach($sourceVersions as $version)if(!in_array($version,$targetVersions,true)){gzclose($gz);throw new RecoveryException('schema_incompatible','نسخه دیتابیس مقصد از پشتیبان قدیمی‌تر است.',409,['missing_version'=>$version]);}
         $tables=array_values(array_map('strval',(array)($manifest['tables']??[])));
-        $allowed=array_flip($this->businessTables());
+        $allowed=array_flip($this->businessTables($disaster));
         // Historical backups contained disposable Public transport tables. Validate their
         // bytes, but never reinsert their rows into the newly restored machine.
         foreach($tables as $table)if(!isset($allowed[$table])&&!in_array($table,self::LEGACY_TRANSPORT_TABLES,true)){gzclose($gz);throw new RecoveryException('table_not_allowed','پشتیبان شامل جدول غیرمجاز است.',422,['table'=>$table]);}
@@ -215,7 +227,7 @@ final class BusinessBackupService
         $schema=(int)$manifest['schema_version'];$mediaFiles=(array)($manifest['media_files']??[]);
         if(!preg_match('/^business-restore-([a-f0-9]{16})\.ndjson\.gz$/D',basename($path),$op)){gzclose($gz);throw new RecoveryException('restore_operation_invalid','شناسه عملیات بازیابی معتبر نیست.',500);}
         $operation=$op[1];
-        try{$mediaStage=$schema===2?MediaSnapshotCodec::stage($path,$mediaFiles,$this->observability->dataRoot(),$proof!==null,$operation):null;}
+        try{$mediaStage=in_array($schema,[2,3],true)?MediaSnapshotCodec::stage($path,$mediaFiles,$this->observability->dataRoot(),$proof!==null,$operation):null;}
         catch(Throwable $e){gzclose($gz);throw $e;}
         $counts=[];$hashCtx=[];$current='';$footer=null;$mediaPromoted=false;$promotedStage=null;$seedHold=null;$usedReceipt=null;$emptyProof=null;$emptyReceiptWritten=false;
         try{
@@ -266,7 +278,7 @@ final class BusinessBackupService
                     $table=(string)($entry['table']??'');$row=$entry['value']??null;
                     if($table===''||$table!==$current||!is_array($row))throw new RecoveryException('backup_contract','ترتیب رکوردهای پشتیبان معتبر نیست.',422);
                     hash_update($hashCtx[$table],$trim."\n");
-                    if(!in_array($table,self::LEGACY_TRANSPORT_TABLES,true)&&!($table==='settings'&&($row['setting_key']??'')===PublicAuthorityStateService::RESTORE_SOURCE_KEY))$this->insertRow($table,$row);
+                    if(!in_array($table,self::LEGACY_TRANSPORT_TABLES,true)&&!($table==='settings'&&in_array($row['setting_key']??'',[PublicAuthorityStateService::RESTORE_SOURCE_KEY,self::DISASTER_COMMIT_KEY],true)))$this->insertRow($table,$row);
                     $counts[$table]++;continue;
                 }
                 if($kind==='footer'){$footer=$entry;break;}
@@ -279,6 +291,16 @@ final class BusinessBackupService
                 $actualHash=hash_final($hashCtx[$table]??hash_init('sha256'));
                 if(($counts[$table]??0)!==$expectedCount||!preg_match('/^[a-f0-9]{64}$/',$expectedHash)||!hash_equals($expectedHash,$actualHash))
                     throw new RecoveryException('backup_integrity','یکپارچگی داده پشتیبان تأیید نشد.',422,['table'=>$table]);
+            }
+            if($disaster){
+                // Atomic with the business restore. Do not assign a false submitted,
+                // failed or cancelled status to historical work. No old credentials
+                // or cached response can become a current printer identity.
+                $this->pdo->exec('UPDATE print_jobs SET recovery_archived_at=COALESCE(recovery_archived_at,NOW()),updated_at=updated_at');
+                $this->pdo->exec('UPDATE print_claim_requests SET recovery_archived_at=COALESCE(recovery_archived_at,NOW()),response_snapshot_json=NULL');
+                $agents=$this->pdo->query('SELECT id FROM print_agents ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+                $retire=$this->pdo->prepare("UPDATE print_agents SET token_hash=?,token_hint='recovery',last_error=CASE WHEN active=1 AND retired_at IS NULL THEN 'disaster_reenrollment_required' ELSE last_error END,last_heartbeat_at=NULL,last_seen_at=NULL,bridge_protocol_version=0,bridge_port=0,bridge_pairing_id=NULL,bridge_origin=NULL,bridge_runtime_seen_at=NULL,sqlite_health=NULL,health_json=NULL,uptime_seconds=NULL,local_backlog_count=0,local_unknown_count=0,disk_free_mb=NULL,updated_at=updated_at WHERE id=?");
+                foreach($agents as $agent)$retire->execute([hash('sha256',random_bytes(32)),$agent]);
             }
             // The business backup identifies its source, but the receiving installation
             // owns its machine identity. Keep its DB binding aligned with its private
@@ -303,6 +325,9 @@ final class BusinessBackupService
                 $promotedStage=$mediaStage;MediaSnapshotCodec::promote($mediaStage,$this->observability->dataRoot());
                 $mediaStage=null;$mediaPromoted=true;
             }
+            // New bound disaster path: record an exact durable witness IN the restore transaction.
+            // Legacy unbound restores remain unchanged and cannot acquire this proof retroactively.
+            if($binding!==null)$this->recordDisasterCommit($binding,$operation,$manifest,$validatedFooter,$restoreTables,$usedReceipt);
             if(!$this->pdo->commit())throw new RecoveryException('restore_commit_failed','ثبت نهایی بازیابی انجام نشد.',500);
         }catch(Throwable $e){
             try{$this->pdo->exec('SET FOREIGN_KEY_CHECKS=1');}catch(Throwable){}
@@ -333,13 +358,13 @@ final class BusinessBackupService
         // Preserve it if finalization fails; do not report an unsuccessful DB restore.
         $receiptFinalizationPending=$usedReceipt!==null&&!@rename($usedReceipt,$this->freshReceiptPath().'.completed-'.substr($usedReceipt,strlen($this->freshReceiptPath().'.used-')));
         $publicFenceConfirmed=false;$publicFenceError='';
-        if($this->publicClient!==null&&$this->publicClient->configured()){
+        if(!$disaster&&$this->publicClient!==null&&$this->publicClient->configured()){
             try{
                 $fence=$this->publicClient->fenceAuthorityAfterRestore(5);$status=(int)($fence['status']??0);$body=is_array($fence['body']??null)?$fence['body']:[];
                 $publicFenceConfirmed=($status>=200&&$status<300&&($body['ok']??false)===true)||($status===409&&in_array((string)($body['error']??''),['authority_reenrollment_required'],true));
                 if(!$publicFenceConfirmed)$publicFenceError=(string)($body['error']??'authority_fence_failed');
             }catch(Throwable $e){$publicFenceError=$e instanceof \Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException?$e->errorCode:'authority_fence_unreachable';}
-        }else{$publicFenceError='public_not_configured';}
+        }else{$publicFenceError=$disaster?'explicit_public_reenrollment_required':'public_not_configured';}
         $this->observability->logEvent($publicFenceConfirmed?'warning':'error','recovery.business_restored',[
             'actor_user_id'=>$actorUserId,'source_installation_id'=>$manifest['source_installation_id']??'',
             'table_count'=>count($restoreTables),'row_count'=>array_sum(array_intersect_key($counts,array_flip($restoreTables))),'machine_identity_reprovision_required'=>true,'public_authority_fence_confirmed'=>$publicFenceConfirmed,'public_authority_fence_error'=>$publicFenceError,'recovery_receipt_finalization_pending'=>$receiptFinalizationPending,
@@ -351,12 +376,117 @@ final class BusinessBackupService
             'machine_identity_reprovision_required'=>true,'public_authority_fence_confirmed'=>$publicFenceConfirmed,'public_authority_fence_error'=>$publicFenceError,
             'fresh_seed_media_preserved'=>$seedHold!==null,
             'recovery_receipt_finalization_pending'=>$receiptFinalizationPending,
-            'media_included'=>$schema===2,'media_file_count'=>$schema===2?count($mediaFiles):0,
+            'media_included'=>in_array($schema,[2,3],true),'media_file_count'=>in_array($schema,[2,3],true)?count($mediaFiles):0,'disaster_print_archive'=>$disaster,'operational_ready'=>false,
             'media_warning'=>$schema===1?'legacy_database_only_no_private_media':null,
         ];
     }
 
     /** Full streaming integrity preflight, with no database mutations. */
+    /** Bound commit proof is local/offline only; it is never imported as business data. */
+    private static function assertCommitBinding(array $binding,string $target,bool $disaster): void
+    {
+        if(PHP_SAPI!=='cli'||!$disaster||$target===''||count($binding)!==3||
+            !is_string($binding['transaction_id']??null)||!preg_match('/^[a-f0-9]{32}$/D',$binding['transaction_id'])||
+            !is_string($binding['source_sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$binding['source_sha256'])||
+            ($binding['target_installation_id']??null)!==$target)
+            throw new RecoveryException('restore_commit_binding_invalid','هویت عملیات بازیابی معتبر نیست.',409);
+    }
+
+    /** Exact post-restore row witness; excludes only the witness itself to avoid recursion.
+     * Uses the existing snapshot row serialization and deterministic table ordering. */
+    private function restoredTableDigest(array $tables): string
+    {
+        $digests=[];
+        foreach($tables as $table){
+            $columns=$this->columns($table);$ctx=hash_init('sha256');$count=0;
+            $q=$this->pdo->query('SELECT * FROM `'.str_replace('`','``',$table).'` ORDER BY '.$this->stableOrder($table,$columns));
+            while($row=$q->fetch(PDO::FETCH_ASSOC)){
+                if($table==='settings'&&($row['setting_key']??'')===self::DISASTER_COMMIT_KEY)continue;
+                hash_update($ctx,self::json($row)."\n");$count++;
+            }
+            $q->closeCursor();$digests[$table]=['count'=>$count,'sha256'=>hash_final($ctx)];
+        }
+        return hash('sha256',self::json($digests));
+    }
+
+    /** Pre-pairing must still be a no-replay, credential-invalidated target. */
+    private function assertDisasterCommitFence(): void
+    {
+        if((int)$this->pdo->query('SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NULL')->fetchColumn()!==0||
+            (int)$this->pdo->query('SELECT COUNT(*) FROM print_claim_requests WHERE recovery_archived_at IS NULL OR response_snapshot_json IS NOT NULL')->fetchColumn()!==0||
+            (int)$this->pdo->query("SELECT COUNT(*) FROM print_agents WHERE active=1 AND retired_at IS NULL AND (last_error IS NULL OR last_error<>'disaster_reenrollment_required' OR last_heartbeat_at IS NOT NULL OR token_hint IS NULL OR token_hint<>'recovery')")->fetchColumn()!==0)
+            throw new RecoveryException('restore_commit_print_fence_unproven','محافظت صف چاپ پس از بازیابی احراز نشد.',409);
+    }
+
+    private function recordDisasterCommit(array $binding,string $operation,array $manifest,array $footer,array $tables,?string $usedReceipt): void
+    {
+        if(!$this->pdo->inTransaction()||($manifest['schema_version']??null)!==3||!in_array('settings',$tables,true)||$usedReceipt===null||
+            !is_file($usedReceipt)||is_link($usedReceipt)||$usedReceipt!==$this->freshReceiptPath().'.used-'.$operation)
+            throw new RecoveryException('restore_commit_witness_unavailable','ثبت شاهد قطعی بازیابی امکان‌پذیر نیست.',409);
+        $identity=$this->authorityState?->restoredSourceIdentity();
+        if(($identity['restore_operation']??null)!==$operation||($identity['target_installation_id']??null)!==$this->sourceInstallationId||($identity['source_installation_id']??null)!==($manifest['source_installation_id']??null))
+            throw new RecoveryException('restore_commit_witness_identity','هویت ثبت بازیابی قابل احراز نیست.',409);
+        $this->assertDisasterCommitFence();
+        $media=MediaSnapshotCodec::inventory($this->observability->dataRoot(),$this->pdo,$tables);
+        if($media!==($manifest['media_files']??null))throw new RecoveryException('restore_commit_witness_media','محتوای تصاویر بازیابی‌شده یکسان نیست.',409);
+        $seedHash=hash_file('sha256',$usedReceipt);
+        if(!is_string($seedHash))throw new RecoveryException('restore_commit_witness_unavailable','شاهد نصب مقصد قابل خواندن نیست.',409);
+        $witness=['format'=>'sokna-bound-disaster-commit-v1','transaction_id'=>$binding['transaction_id'],'restore_operation'=>$operation,
+            'source_installation_id'=>$identity['source_installation_id'],'target_installation_id'=>$this->sourceInstallationId,'source_sha256'=>$binding['source_sha256'],
+            'manifest_sha256'=>hash('sha256',self::json($manifest)),'footer_sha256'=>hash('sha256',self::json($footer)),
+            'target_rows_sha256'=>$this->restoredTableDigest($tables),'media_sha256'=>hash('sha256',self::json($media)),'seed_receipt_sha256'=>$seedHash];
+        // No UPSERT: a conflicting witness is an error, not authorization to overwrite evidence.
+        $q=$this->pdo->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?)');$q->execute([self::DISASTER_COMMIT_KEY,self::json($witness)]);
+    }
+
+    /** Positive verification of ONE bound commit, not a retry or restore.
+     * Caller must keep every application writer stopped; no pairing or activation is performed. */
+    public function verifyCommittedDisasterRestoreOffline(string $source,string $passphrase,array $binding): array
+    {
+        self::assertCommitBinding($binding,$this->sourceInstallationId,true);self::requireSodium();self::validatePassphrase($passphrase);
+        if($this->pdo->inTransaction())throw new RecoveryException('restore_transaction_busy','عملیات دیگری در جریان است.',409);
+        $lock=$this->acquireRecoveryLock();$mediaLock=null;$scratch=null;$tmp=null;
+        try{
+            $mediaLock=$this->acquireMediaWriteLock();$scratch=$this->acquireReadScratch($source);
+            $tmp=$scratch['dir'].DIRECTORY_SEPARATOR.'business-inspect-'.bin2hex(random_bytes(16)).'.ndjson.gz';
+            if(!hash_equals($binding['source_sha256'],$this->decryptFile($source,$tmp,$passphrase)))throw new RecoveryException('restore_source_binding_mismatch','هش پشتیبان با عملیات بازیابی یکسان نیست.',409);
+            $manifest=$this->readManifest($tmp);$tables=$manifest['tables']??[];
+            if(($manifest['schema_version']??null)!==3||!is_array($tables)||!$tables||count($tables)!==count(array_unique($tables)))throw new RecoveryException('disaster_mode_required','پشتیبان حادثه معتبر لازم است.',409);
+            $footer=$this->verifyRestoreStream($tmp,$tables);
+            $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$this->pdo->beginTransaction();
+            try{
+                $versions=array_map('strval',$this->pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
+                $this->assertDisasterContract($manifest,$versions);$this->assertTransactionalBackupTables($tables);
+                $q=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=? FOR UPDATE');$q->execute([self::DISASTER_COMMIT_KEY]);$raw=$q->fetchColumn();$q->closeCursor();
+                $w=is_string($raw)&&strlen($raw)<=4096?json_decode($raw,true,32,JSON_THROW_ON_ERROR):null;
+                $identity=$this->authorityState?->restoredSourceIdentity();$operation=$w['restore_operation']??null;
+                if(!is_array($w)||($w['format']??null)!=='sokna-bound-disaster-commit-v1'||!is_string($operation)||!preg_match('/^[a-f0-9]{16}$/D',$operation)||
+                    ($w['transaction_id']??null)!==$binding['transaction_id']||($w['target_installation_id']??null)!==$this->sourceInstallationId||($w['source_sha256']??null)!==$binding['source_sha256']||
+                    ($w['source_installation_id']??null)!==($manifest['source_installation_id']??null)||($identity['restore_operation']??null)!==$operation||
+                    ($identity['source_installation_id']??null)!==$w['source_installation_id']||($identity['target_installation_id']??null)!==$this->sourceInstallationId||
+                    ($w['manifest_sha256']??null)!==hash('sha256',self::json($manifest))||($w['footer_sha256']??null)!==hash('sha256',self::json($footer))||
+                    ($w['target_rows_sha256']??null)!==$this->restoredTableDigest($tables))
+                    throw new RecoveryException('restore_commit_not_proven','نتیجه قطعی عملیات بازیابی احراز نشد.',409);
+                $this->assertDisasterCommitFence();
+                $media=MediaSnapshotCodec::inventory($this->observability->dataRoot(),$this->pdo,$tables);
+                if($media!==($manifest['media_files']??null)||($w['media_sha256']??null)!==hash('sha256',self::json($media)))throw new RecoveryException('restore_commit_witness_media','تصاویر مقصد با شاهد بازیابی یکسان نیست.',409);
+                $p=$this->freshReceiptPath();$used=$p.'.used-'.$operation;$complete=$p.'.completed-'.$operation;
+                $entries=scandir(dirname($p));$pending=is_array($entries)?array_values(array_filter($entries,static fn($e)=>str_starts_with($e,basename($p).'.used-'))):null;
+                if(!is_array($pending)||is_link($p)||file_exists($p)||is_link($used)||is_link($complete)||
+                    (is_file($used)===is_file($complete))||($pending!==[]&&$pending!==[basename($used)])||
+                    (file_exists($used)&&!is_file($used))||(file_exists($complete)&&!is_file($complete)))
+                    throw new RecoveryException('restore_commit_receipt_ambiguous','شاهد فایل عملیات مبهم است.',409);
+                $current=is_file($used)?$used:$complete;
+                if(($w['seed_receipt_sha256']??null)!==hash_file('sha256',$current))throw new RecoveryException('restore_commit_receipt_mismatch','شاهد مقصد با عملیات ثبت‌شده یکسان نیست.',409);
+                if(!$this->pdo->commit())throw new RecoveryException('restore_commit_not_proven','تأیید نهایی ممکن نشد.',409);
+            }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+            // Never replace another witness; finalization is allowed only after the positive proof.
+            if($current===$used&&(file_exists($complete)||is_link($complete)||!@rename($used,$complete)))throw new RecoveryException('restore_commit_receipt_pending','نهایی‌سازی شاهد بازیابی کامل نشد.',409);
+            return ['success'=>true,'commit_proven'=>true,'transaction_id'=>$binding['transaction_id'],'restore_operation'=>$operation,
+                'source_sha256'=>$binding['source_sha256'],'target_installation_id'=>$this->sourceInstallationId,'media_verified'=>true,'rows_verified'=>true,'pairing_pending'=>true,'operational_ready'=>false];
+        }finally{if($tmp!==null)@unlink($tmp);if(is_array($scratch)&&is_resource($scratch['lock']))fclose($scratch['lock']);if(is_resource($mediaLock))fclose($mediaLock);fclose($lock);}
+    }
+
     private function verifyRestoreStream(string $path,array $tables): array
     {
         $in=@gzopen($path,'rb');
@@ -389,7 +519,7 @@ final class BusinessBackupService
                 if($kind==='row'){
                     if($active===null||($entry['table']??null)!==$active||!is_array($entry['value']??null))
                         throw new RecoveryException('backup_contract','ردیف بازیابی نامعتبر است.',422);
-                    if(($first['value']['schema_version']??0)===2 && in_array($active,['guest_media_assets','guest_media_derivatives'],true)){
+                    if(in_array($first['value']['schema_version']??0,[2,3],true) && in_array($active,['guest_media_assets','guest_media_derivatives'],true)){
                         $row=(array)($entry['value']??[]);
                         $rel=(string)($row[$active==='guest_media_assets'?'original_relpath':'path_relpath']??'');
                         $check=$knownMedia[$rel]??null;
@@ -414,7 +544,7 @@ final class BusinessBackupService
             }
             // Schema 2 stores media AFTER the SQL footer, inside the same ciphertext.
             $schema=(int)($first['value']['schema_version']??0);
-            if($schema===2)MediaSnapshotCodec::consume($in,(array)($first['value']['media_files']??[]),null);
+            if(in_array($schema,[2,3],true))MediaSnapshotCodec::consume($in,(array)($first['value']['media_files']??[]),null);
             // The stream MUST terminate after expected media; never ignore trailing records.
             while(!gzeof($in)){
                 $extra=gzgets($in);
@@ -425,12 +555,21 @@ final class BusinessBackupService
         }finally{gzclose($in);}
     }
 
-    private function businessTables(): array
+    private function businessTables(bool $disaster=false): array
     {
         $tables=array_map('strval',$this->pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
-        $exclude=array_flip(self::EXCLUDED_TABLES);
+        $exclude=array_flip($disaster?array_diff(self::EXCLUDED_TABLES,self::DISASTER_PRINT_TABLES):self::EXCLUDED_TABLES);
         $out=[];foreach($tables as $table)if(!isset($exclude[$table]))$out[]=$table;
         sort($out,SORT_STRING);return $out;
+    }
+
+    private function assertDisasterContract(array $manifest,array $targetVersions): void
+    {
+        if(($manifest['schema_version']??0)!==3)return;
+        $versions=(array)($manifest['schema_versions']??[]);sort($versions);sort($targetVersions);
+        if(($manifest['recovery_profile']??null)!=='disaster-no-print-replay-v1'||$versions!==$targetVersions||!in_array('0098_disaster_print_archive',$versions,true)||($manifest['tables']??null)!==$this->businessTables(true)||array_diff(self::DISASTER_PRINT_TABLES,(array)$manifest['tables']))
+            throw new RecoveryException('disaster_contract_incompatible','ساختار یا پوشش پشتیبان حادثه معتبر نیست.',409);
+        foreach(['print_jobs','print_claim_requests'] as $table)if(!in_array('recovery_archived_at',$this->columns($table),true))throw new RecoveryException('disaster_contract_incompatible','ستون بایگانی چاپ موجود نیست.',409);
     }
 
     private function columns(string $table): array
@@ -542,7 +681,7 @@ final class BusinessBackupService
         if(!is_array($proof)||($proof['format']??'')!=='sokna-fresh-seed-v1'||$this->sourceInstallationId===''||($proof['installation_id']??'')!==$this->sourceInstallationId||!is_array($proof['tables']??null)||!is_array($proof['media']??null))throw new RecoveryException('target_not_empty','شاهد نصب تازه معتبر نیست.',409);
         $targetVersions=array_map('strval',$this->pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
         sort($sourceVersions,SORT_STRING);sort($targetVersions,SORT_STRING);sort($restoreTables,SORT_STRING);
-        if($schema!==2||$sourceVersions!==$targetVersions||$restoreTables!==$this->businessTables())throw new RecoveryException('schema_incompatible','بازیابی روی نصب تازه دارای داده اولیه به پشتیبان کامل با ساختار یکسان نیاز دارد.',409);
+        if(!in_array($schema,[2,3],true)||$sourceVersions!==$targetVersions||$restoreTables!==$this->businessTables($schema===3))throw new RecoveryException('schema_incompatible','بازیابی روی نصب تازه دارای داده اولیه به پشتیبان کامل با ساختار یکسان نیاز دارد.',409);
         $actual=$this->seedProof($lock,$proof['tables']);
         if($actual!==$proof)throw new RecoveryException('target_not_empty','وضعیت مقصد پس از نصب تغییر کرده است.',409);
         return $proof;
@@ -724,22 +863,26 @@ final class BusinessBackupService
         while($offset<$length){$n=fwrite($stream,substr($bytes,$offset));if($n===false||$n===0)throw new RecoveryException('backup_write_failed','نوشتن فایل پشتیبان کامل نشد.',500);$offset+=$n;}
     }
 
-    private function decryptFile(string $source,string $destination,string $passphrase): void
+    private function decryptFile(string $source,string $destination,string $passphrase): string
     {
         $in=fopen($source,'rb');if(!$in)throw new RecoveryException('backup_missing','فایل پشتیبان قابل خواندن نیست.',404);
-        $out=null;$created=false;
+        $out=null;$created=false;$inputHash=hash_init('sha256');
         try{
-            if(fread($in,strlen(self::MAGIC))!==self::MAGIC)throw new RecoveryException('backup_contract','فرمت فایل پشتیبان معتبر نیست.',422);
-            $lenLine=fgets($in);$len=(int)trim((string)$lenLine);if($len<20||$len>4096)throw new RecoveryException('backup_contract','هدر فایل پشتیبان معتبر نیست.',422);
-            $meta=json_decode((string)fread($in,$len),true,32,JSON_THROW_ON_ERROR);$salt=base64_decode((string)($meta['salt']??''),true);
+            $magic=fread($in,strlen(self::MAGIC));if($magic!==self::MAGIC)throw new RecoveryException('backup_contract','فرمت فایل پشتیبان معتبر نیست.',422);
+            hash_update($inputHash,$magic);
+            $lenLine=fgets($in);if(!is_string($lenLine))throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);hash_update($inputHash,$lenLine);$len=(int)trim($lenLine);if($len<20||$len>4096)throw new RecoveryException('backup_contract','هدر فایل پشتیبان معتبر نیست.',422);
+            $metaBytes=fread($in,$len);if(!is_string($metaBytes)||strlen($metaBytes)!==$len)throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);hash_update($inputHash,$metaBytes);
+            $meta=json_decode($metaBytes,true,32,JSON_THROW_ON_ERROR);$salt=base64_decode((string)($meta['salt']??''),true);
             if(($meta['format']??'')!=='sokna-skb1'||($meta['kdf']??'')!=='argon2id13'||!is_string($salt)||strlen($salt)!==SODIUM_CRYPTO_PWHASH_SALTBYTES)throw new RecoveryException('backup_contract','هدر امنیتی پشتیبان معتبر نیست.',422);
             $header=fread($in,SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES);if(strlen($header)!==SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES)throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);
+            hash_update($inputHash,$header);
             $ops=$meta['opslimit']??null;$mem=$meta['memlimit']??null;if(!is_int($ops)||!is_int($mem)||$ops<1||$mem<8192||$ops>SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE||$mem>SODIUM_CRYPTO_PWHASH_MEMLIMIT_MODERATE)throw new RecoveryException('backup_contract','پارامتر امنیتی پشتیبان معتبر نیست.',422);
             $key=sodium_crypto_pwhash(SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_KEYBYTES,$passphrase,$salt,$ops,$mem,SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13);
             $state=sodium_crypto_secretstream_xchacha20poly1305_init_pull($header,$key);sodium_memzero($key);$out=fopen($destination,'xb');if(!$out)throw new RecoveryException('backup_write_failed','فایل موقت بازیابی قابل ایجاد نیست.',500);$created=true;@chmod($destination,0600);
             $final=false;
-            while(!feof($in)){$sizeRaw=fread($in,4);if($sizeRaw==='')break;if(strlen($sizeRaw)!==4)throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);$size=unpack('N',$sizeRaw)[1];if($size<1||$size>self::CHUNK+256)throw new RecoveryException('backup_contract','اندازه فریم پشتیبان معتبر نیست.',422);$cipher='';while(strlen($cipher)<$size){$part=fread($in,$size-strlen($cipher));if($part===false||$part==='')throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);$cipher.=$part;}$pulled=sodium_crypto_secretstream_xchacha20poly1305_pull($state,$cipher);if($pulled===false)throw new RecoveryException('backup_auth_failed','رمز نادرست است یا فایل پشتیبان دست‌کاری شده است.',422);[$plain,$tag]=$pulled;if($final)throw new RecoveryException('backup_trailing_data','پس از فریم پایانی داده اضافی وجود دارد.',422);self::writeAll($out,$plain);if($tag===SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL)$final=true;}
+            while(!feof($in)){$sizeRaw=fread($in,4);if($sizeRaw==='')break;if(strlen($sizeRaw)!==4)throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);$size=unpack('N',$sizeRaw)[1];hash_update($inputHash,$sizeRaw);if($size<1||$size>self::CHUNK+256)throw new RecoveryException('backup_contract','اندازه فریم پشتیبان معتبر نیست.',422);$cipher='';while(strlen($cipher)<$size){$part=fread($in,$size-strlen($cipher));if($part===false||$part==='')throw new RecoveryException('backup_truncated','پشتیبان ناقص است.',422);$cipher.=$part;}hash_update($inputHash,$cipher);$pulled=sodium_crypto_secretstream_xchacha20poly1305_pull($state,$cipher);if($pulled===false)throw new RecoveryException('backup_auth_failed','رمز نادرست است یا فایل پشتیبان دست‌کاری شده است.',422);[$plain,$tag]=$pulled;if($final)throw new RecoveryException('backup_trailing_data','پس از فریم پایانی داده اضافی وجود دارد.',422);self::writeAll($out,$plain);if($tag===SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL)$final=true;}
             if(!$final)throw new RecoveryException('backup_truncated','فریم پایانی پشتیبان وجود ندارد.',422);
+            return hash_final($inputHash);
         }catch(RecoveryException $e){if(is_resource($out))fclose($out);if($created)@unlink($destination);throw $e;}catch(Throwable $e){if(is_resource($out))fclose($out);if($created)@unlink($destination);throw new RecoveryException('backup_auth_failed','رمز نادرست است یا فایل پشتیبان معتبر نیست.',422);}
         finally{if(is_resource($in))fclose($in);if(is_resource($out))fclose($out);}
     }

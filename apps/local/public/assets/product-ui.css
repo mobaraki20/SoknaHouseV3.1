@@ -2672,9 +2672,9 @@ body[data-page="staff-consumption"] .sc-staff-account-panel>*{grid-area:auto!imp
 body[data-page="staff-consumption"] .sc-staff-account-empty{min-block-size:11rem;place-items:center;text-align:center;padding:var(--sc-space-6)}
 body[data-page="staff-consumption"] .sc-staff-account-detail{display:grid;gap:12px;min-inline-size:0}
 body[data-page="staff-consumption"] .sc-staff-account-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-body[data-page="staff-consumption"] .sc-staff-account-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(18rem,22rem);gap:12px;align-items:start;min-inline-size:0}
+body[data-page="staff-consumption"] .sc-staff-account-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;min-inline-size:0}
 body[data-page="staff-consumption"] .sc-staff-account-ledger{min-inline-size:0;border:1px solid var(--sc-border);box-shadow:var(--sc-panel-shadow)}
-body[data-page="staff-consumption"] .sc-staff-account-actions{display:grid;gap:8px;position:sticky;inset-block-start:84px;align-content:start}
+body[data-page="staff-consumption"] .sc-staff-account-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;position:relative;align-content:start;min-inline-size:0}
 body[data-page="staff-consumption"] .sc-staff-account-actions details.sc-card{overflow:hidden}
 body[data-page="staff-consumption"] .sc-staff-account-actions details.sc-card>.sc-card__body{padding:12px}
 
@@ -7416,3 +7416,8 @@ dialog.sc-app-dialog > .sc-toast-region--dialog .sc-toast{min-inline-size:0;over
 
 /* Toast body must not intercept operational controls. Only intentional actions remain interactive. */
 .sc-toast__action,.sc-toast__close{pointer-events:auto}
+
+/* C71 financial ledger is a full-width panel; contain only table overflow. */
+body[data-page="staff-consumption"] .sc-staff-account-ledger,body[data-page="staff-consumption"] [data-account-consumption-panel]{min-inline-size:0;max-inline-size:100%}
+body[data-page="staff-consumption"] .sc-staff-account-ledger .sc-table-wrap,body[data-page="staff-consumption"] [data-account-consumption-panel] .sc-table-wrap{min-inline-size:0;max-inline-size:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+@media(max-width:620px){body[data-page="staff-consumption"] .sc-staff-account-actions{grid-template-columns:minmax(0,1fr)}}
