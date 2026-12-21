@@ -8,6 +8,9 @@ root=P(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve();tmp=P(os.environ['RUNNER_
 assert root.is_relative_to(tmp/'c36-clean') and root==P(os.environ['SOKNA_QA_INFRA_ROOT']).resolve()
 password=os.environ['SOKNA_C50_FIXTURE_PASSWORD'];assert password.startswith('QaC36') and len(password)==37
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+F09_CUSTOM=os.environ.get('SOKNA_F09_CUSTOM_RECOVERY')=='YES'
+WINDOWS_DATA=P(os.environ['ProgramData'])/('SOKNA F09 Disaster Data' if F09_CUSTOM else 'SOKNA')
+WINDOWS_PROGRAM=P(os.environ['ProgramFiles'])/('SOKNA F09 Disaster Program' if F09_CUSTOM else 'SOKNA Windows Services')
 hn5=os.environ.get('SOKNA_C65_HN5')=='YES'
 source_web_sha='acba62b4b326fb59e95a03df87ea442efd0e154072a857d8489241897b0a0d74'
 target_web_sha='612c8de0a9f928b1e759019035090773bf33fa21c6c1668086889e32db644475' if hn5 else source_web_sha
@@ -37,15 +40,29 @@ def c82_install():
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
-  if f09:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
+  if f09 and not F09_CUSTOM:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
  else:
   assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
   assert comp['source']=='6b9e02d7b0874e66e3c3885713aaf06e00f2d056'
  assert comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
- data=Path(os.environ['ProgramData'])/'SOKNA'
+ data=WINDOWS_DATA
  logs=data/'Installer'/'logs'
  before=set(logs.glob('*/install-result.json'))
+ if F09_CUSTOM:
+  assert not WINDOWS_PROGRAM.exists() and not WINDOWS_DATA.exists()
+  # Fresh hosted fixture only: persist the same machine-wide root contract
+  # used by the real Print Agent; never redirect an existing operator agent.
+  import winreg
+  kpath=r'SOFTWARE\Sokna\Local\PrintWorker'
+  try:
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,kpath,0,winreg.KEY_READ|winreg.KEY_WOW64_64KEY):pass
+  except FileNotFoundError:pass
+  else:raise RuntimeError('F09_CUSTOM_PRINT_REGISTRY_ALREADY_EXISTS')
+  with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE,kpath,0,winreg.KEY_WRITE|winreg.KEY_WOW64_64KEY) as key:
+   winreg.SetValueEx(key,'DataRoot',0,winreg.REG_SZ,str(WINDOWS_DATA/'print-worker'))
+  WINDOWS_DATA.mkdir()
+  subprocess.run(['icacls',str(WINDOWS_DATA),'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F'],check=True,capture_output=True)
  proc=subprocess.Popen([str(shell)])
  desktop=Desktop(backend='win32')
  dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز')
@@ -76,6 +93,13 @@ def c82_install():
    buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
    actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
    if len(actions)!=1:raise RuntimeError('INNO_WIZARD_ACTION_NOT_UNIQUE:'+str(len(actions)))
+   if F09_CUSTOM:
+    default=str(P(os.environ['ProgramFiles'])/'SOKNA Windows Services')
+    edits=[e for e in w.descendants() if e.class_name() in ('TEdit','TNewEdit') and e.is_visible() and e.is_enabled() and e.window_text().casefold()==default.casefold()]
+    if edits:
+     assert len(edits)==1,'F09_CUSTOM_PROGRAM_EDIT_NOT_UNIQUE'
+     edits[0].set_edit_text(str(WINDOWS_PROGRAM))
+     assert edits[0].window_text()==str(WINDOWS_PROGRAM)
    b=actions[0]
    caption=b.window_text().replace('&','').strip()
    print('INNO_ACTION',caption,flush=True)
@@ -134,7 +158,7 @@ def c82_install():
  initial=[e for e in events if e.get('event_name')=='recovery_initial_provision_completed' and e.get('result')=='completed']
  assert len(initial)==1 and initial[0]['data']['existing_recovery_mutation'] is False,'FIRST_RECOVERY_PROVISION_UNVERIFIED'
  assert initial[0]['data']['after_sha256']=='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
- installroot=P(os.environ['ProgramFiles'])/'SOKNA Windows Services'
+ installroot=WINDOWS_PROGRAM
  pins=json.loads((shell.parent/'payload-manifest.json').read_text(encoding='utf-8-sig'))
  mapping={r['path']:r['sha256'] for r in pins['files']}
  for name in ('SoknaSetupUi.exe','SoknaSetupHost.exe','recovery-pairing-bridge.php','pair-windows-services.ps1','setup-windows-components-core-v5.ps1'):
@@ -189,7 +213,7 @@ def c82_child_failure_diagnostic(exe):
  # Diagnostic only, after the exact shipped GUI has refused. No acceptance
  # is granted by a retry; retain the original failure and never copy secrets.
  import ctypes,ctypes.wintypes as wt,uuid
- data=P(os.environ['ProgramData'])/'SOKNA'
+ data=WINDOWS_DATA
  d=data/'Installer/disaster-v1'
  j=json.loads((d/'current.json').read_text(encoding='utf-8-sig'))
  assert j['Phase']=='activation_pairing'
@@ -220,7 +244,7 @@ def c82_child_failure_diagnostic(exe):
   plan.unlink(missing_ok=True)
   k.CloseHandle(handle)
 
-def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False):
+def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False,backup_pass=None):
  import time
  from pywinauto import Desktop
  p=subprocess.Popen([str(exe),'--disaster-recovery'])
@@ -231,16 +255,17 @@ def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False):
   editors=[x for x in dlg.wrapper_object().descendants() if x.friendly_class_name()=='Edit' and x.is_visible() and x.is_enabled()]
   editors.sort(key=lambda x:(x.rectangle().top,x.rectangle().left))
   assert len(editors)>=5,'C82_GUI_INPUTS_MISSING'
-  for editor,value in zip(editors,(str(root),str(manifest),passphrase,user,pwd)):
+  for editor,value in zip(editors,(str(root),str(manifest),passphrase if backup_pass is None else backup_pass,user,pwd)):
    editor.set_edit_text(value)
-  names={'pair':('اتصال عامل بازیابی‌شده','اتصال بازیابی'),'activate':('فعال‌سازی Local','فعال‌سازی Local')}
+  names={'pair':('اتصال عامل بازیابی‌شده','اتصال بازیابی'),'activate':('فعال‌سازی Local','فعال‌سازی Local'),'inspect':('احراز پشتیبان',''),'restore':('بازیابی مقصد آماده','تأیید بازیابی حادثه'),'pending':('احراز مرحله اتصال مجدد','احراز مرحله اتصال مجدد')}
   button,title=names[action]
   dlg.child_window(title=button).wrapper_object().post_message(0x00F5)
-  confirm=desktop.window(title=title,process=p.pid)
-  confirm.wait('exists ready',timeout=30)
-  yes=[b for b in confirm.wrapper_object().descendants() if b.friendly_class_name()=='Button' and b.is_enabled() and b.is_visible() and b.window_text().replace('&','')=='Yes']
-  assert len(yes)==1,'C82_CONFIRM_NOT_UNIQUE'
-  yes[0].post_message(0x00F5)
+  if title:
+   confirm=desktop.window(title=title,process=p.pid)
+   confirm.wait('exists ready',timeout=30)
+   yes=[b for b in confirm.wrapper_object().descendants() if b.friendly_class_name()=='Button' and b.is_enabled() and b.is_visible() and b.window_text().replace('&','')=='Yes']
+   assert len(yes)==1,'C82_CONFIRM_NOT_UNIQUE'
+   yes[0].post_message(0x00F5)
   deadline=time.monotonic()+900
   while time.monotonic()<deadline:
    labels=[x.window_text() for x in dlg.wrapper_object().descendants() if x.is_visible() and x.friendly_class_name()!='Edit']
@@ -269,6 +294,21 @@ def query(sql,db):
  return p.stdout.strip()
 def gui(phase,manifest=''):
  d=out/phase;d.mkdir()
+ if F09_CUSTOM:
+  # Use normal installed UI, including explicit confirmation, rather than a
+  # self-test shortcut that defaults to the conventional Windows root.
+  if phase=='corrupt-cross':
+   c82_click(installed_ui,manifest,'inspect',expected='BACKUP_ENGINE_INSPECT_EXIT_',refusal=True)
+  elif phase=='restore-cross':
+   c82_click(installed_ui,manifest,'inspect',expected='محتوا و رمز schema3 احراز شد؛ مقصد آماده است.')
+   c82_click(installed_ui,manifest,'restore',expected='داده Local بازیابی شد.')
+  elif phase=='pairing-pending-proof':
+   c82_click(installed_ui,manifest,'pending',expected='بازیابی ثبت‌شده و هویت مقصد دوباره احراز شد.')
+   c82_click(installed_ui,manifest,'pending',expected='BACKUP_AUTH_FAILED',refusal=True,backup_pass='wrong-fixture-passphrase')
+   c82_click(installed_ui,manifest,'pending',expected='بازیابی ثبت‌شده و هویت مقصد دوباره احراز شد.')
+  else:raise RuntimeError('F09_CUSTOM_UNEXPECTED_PHASE')
+  (d/'gui-receipt.json').write_text(json.dumps({'status':'PASS','phase':phase,'normal_installed_gui':True,'custom_roots':True,'production_authorized':False},indent=2))
+  return d
  env=dict(os.environ,SOKNA_C58_NATIVE='YES',SOKNA_C58_PHASE=phase,SOKNA_C58_QA_MANIFEST=manifest,SOKNA_C58_QA_BACKUP_PASSWORD=passphrase)
  exe=installed_ui if os.environ.get('SOKNA_C82_ACTIVATION')=='YES' and cross=='target' else tmp/'c58-ui/SoknaSetupUi.exe'
  p=subprocess.run([str(exe),'--c58-disaster-gui-native',str(d)],env=env,timeout=1100)
@@ -375,7 +415,7 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   (out/'hn5-clean-receipt.json').write_text(json.dumps({'status':'PASS_EXACT_HN5_CLEAN_WEB_HTTP_SETUP','web_sha256':target_web_sha,'native_windows':True,'actual_http_setup':True,'migration_count':98,'binding_current':True,'login_readback':True,'production_authorized':False},indent=2))
  else:target_id=setup(target)
  assert target_id!=proof['source_id']
- data=P(os.environ['ProgramData'])/'SOKNA';q=data/'print-worker';assert not q.exists()
+ data=WINDOWS_DATA;q=data/'print-worker';assert not q.exists()
  c82=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
  if c82:
   assert hn5 and cross=='target'
@@ -459,6 +499,14 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   c82_click(installed_ui,manifest,'activate',expected='Local فعال شد.')
   receipt=json.loads((archive.parent/'activation-receipt.json').read_text(encoding='utf-8-sig'))
   assert receipt['Phase']=='activation_complete' and receipt['ActivationAgentId']==agent and not journal.exists()
+  if F09_CUSTOM:
+   for item in (pre,paired,receipt):
+    assert P(item['WindowsInstallRoot']).resolve()==WINDOWS_PROGRAM.resolve()
+    assert P(item['WindowsDataRoot']).resolve()==WINDOWS_DATA.resolve()
+   assert not (P(os.environ['ProgramData'])/'SOKNA'/'Installer/disaster-v1/current.json').exists()
+   assert not (P(os.environ['ProgramData'])/'SOKNA'/'print-worker').exists()
+   assert not (P(os.environ['ProgramFiles'])/'SOKNA Windows Services'/'SoknaSetupUi.exe').exists()
+   (out/'f09-custom-roots-recovery.json').write_text(json.dumps({'status':'PASS_CUSTOM_PROGRAM_DATA_ROOTS_ACTUAL_GUI_RECOVERY','program_root_bound':True,'data_root_bound':True,'journal_identity_preserved':True,'default_root_not_used':True,'actual_installed_gui':True,'production_authorized':False},indent=2))
   assert all(s['State']=='Running' for s in c82_scm().values())
   assert {name:sha(archive/name) for name in archived}==archived
   assert after==json.loads(php_run(fingerprint,(root,)))
@@ -525,7 +573,7 @@ for p in (root/'Data').iterdir():
  if p.name.casefold()=='mariadb':continue
  shutil.move(p,archive/p.name)
 target_id=setup(target);assert target_id!=source_id
-data=P(os.environ['ProgramData'])/'SOKNA';q=data/'print-worker'
+data=WINDOWS_DATA;q=data/'print-worker'
 mode=os.environ['SOKNA_C58_FIXTURE'];assert mode in ('fresh','retained-queue')
 assert not q.exists()
 queue_pin=None
