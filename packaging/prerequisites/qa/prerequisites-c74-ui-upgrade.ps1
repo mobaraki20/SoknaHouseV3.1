@@ -53,7 +53,7 @@ Copy-Item $apacheSource $apache -Force
 Fetch $phpzip 36539776 '792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475' $(if($Exact1028 -or $C76){'https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip'}else{'https://downloads.php.net/~windows/releases/php-8.5.13-Win32-vs17-x64.zip'})
 Fetch $oldPhpZip 33585038 '6df2a5f59f10f08022bede47a26d61c3c16756c54d86aad58503dc8a9d3c25ad' 'https://downloads.php.net/~windows/releases/archives/php-8.2.34-Win32-vs16-x64.zip'
 # Historical 2.4.71 remains unaccepted; reuse exact 2.4.72 for the independent baseline.
-Fetch $maria 88903680 'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c' 'https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'
+Fetch $maria 88903680 'a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c' $(if($FieldFix){'https://archive.mariadb.org/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'}else{'https://mirror.ossplanet.net/mariadb/mariadb-11.4.14/winx64-packages/mariadb-11.4.14-winx64.msi'})
 Pin $apache 14809387 '12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2'
 $old=Join-Path $env:RUNNER_TEMP 'sokna-maria-exact-inputs/mariadb-11.4.12-winx64.msi'
 if(!(Test-Path $old)){
@@ -252,7 +252,7 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
    $newShell=Join-Path $built ('installer/SOKNA-Prerequisites-Setup-'+$targetShellVersion+'.exe')
    $newHelper=Join-Path $built 'publish/SoknaPrerequisitesSetup.exe'
    $targetLock=Join-Path $built 'publish/release-lock.json'
-   if((HashFile $targetLock)-cne'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d' -or (Get-Item $newHelper).VersionInfo.ProductVersion-cne$targetShellVersion){throw 'C76_TARGET_IDENTITY'}
+   if((HashFile $targetLock)-cne$(if($FieldFix){'59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229'}else{'d710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d'}) -or (Get-Item $newHelper).VersionInfo.ProductVersion-cne$targetShellVersion){throw 'C76_TARGET_IDENTITY'}
    $artifactIndex=Get-Content (Join-Path $built 'installer/artifact-index.json') -Raw|ConvertFrom-Json
    if($artifactIndex.version-cne$targetShellVersion -or $artifactIndex.sha256-cne(HashFile $newShell)){throw 'C76_BUILD_INDEX'}
    $shellProof=Join-Path $env:RUNNER_TEMP 'c76-f09-proof'

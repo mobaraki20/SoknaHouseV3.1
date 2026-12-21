@@ -168,7 +168,7 @@ public static class F09NativeWindows {
    $checks.existing_folder_confirmation_exact=$true
  }finally{if(!$proc.HasExited){$null=$proc.CloseMainWindow()}}
  $reg=Get-ItemProperty $key
- Need ($reg.DisplayVersion-ceq'1.0.30' -and $reg.InstallLocation.TrimEnd('\')-ieq$custom -and (Hash $helper)-ceq$env:F09_TARGET_HELPER_SHA -and (Hash $lock)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'RECOVERED_CUSTOM_ROOT_READBACK'
+ Need ($reg.DisplayVersion-ceq'1.0.30' -and $reg.InstallLocation.TrimEnd('\')-ieq$custom -and (Hash $helper)-ceq$env:F09_TARGET_HELPER_SHA -and (Hash $lock)-ceq'59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229') 'RECOVERED_CUSTOM_ROOT_READBACK'
  Need ((Get-Content $uiLog -Raw)-match 'SOKNA_F09_SCM_ROOT_OBSERVED=') 'CUSTOM_ADMISSION_WITNESS'
  Preserved;$checks.exact_custom_shell_upgrade_and_no_mutation=$true
  [ordered]@{status='PASS_F09_EXACT_1030_CUSTOM_FOLDER_UI';source_commit=$env:GITHUB_SHA;product_source=$candidateManifest.source_commit;installer_sha256=Hash $setup;helper_sha256=Hash $helper;checks=$checks;actual_service_registration=$true;services_started=$false;database_upgrade_tested=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$proof/custom-folder-receipt.json" -Encoding utf8

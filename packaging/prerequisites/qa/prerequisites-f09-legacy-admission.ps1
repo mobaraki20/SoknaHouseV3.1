@@ -75,7 +75,7 @@ try{
  Need ((RunTarget 'registered-direct-upgrade')-eq0) 'LEGACY_DIRECT_UPGRADE_FAILED'
  $r=Get-ItemProperty $key
  Need ($r.DisplayVersion-ceq'1.0.30' -and $r.InstallLocation.TrimEnd('\')-ieq$custom) 'UPGRADED_LOCATION_VERSION'
- Need ((Hash $helper)-ceq$env:F09_TARGET_HELPER_SHA -and (Hash $lock)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'UPGRADED_PAYLOAD'
+ Need ((Hash $helper)-ceq$env:F09_TARGET_HELPER_SHA -and (Hash $lock)-ceq'59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229') 'UPGRADED_PAYLOAD'
  Preserved
  $checks.exact_original_shell_upgraded_no_parallel_root=$true
  [ordered]@{status='PASS_F09_LEGACY_SPLIT_SHELL_ADMISSION';origin=$oldVersion;source_commit=$env:GITHUB_SHA;origin_helper_sha256=$oldHelperPin;target_exe_sha256=Hash $setup;target_helper_sha256=Hash $helper;checks=$checks;services_started=$false;infrastructure_upgrade_tested=$false;production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content "$proof/legacy-admission-receipt.json" -Encoding utf8
