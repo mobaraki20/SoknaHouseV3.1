@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/sokna-release-factory.yml'
       - 'apps/public/src/Update/RoutinePublicUpdateService.php'
+      - 'apps/public/src/Update/IndependentEmergencyRoutineBridge.php'
+      - 'apps/public/src/Recovery/StableRecoveryService.php'
+      - 'apps/public/emergency-next.php'
       - 'apps/public/src/Update/PublicUpdatePreflight.php'
       - 'apps/public/src/Backup/**'
       - 'apps/public/src/Core/Bootstrap.php'
@@ -76,7 +79,7 @@ permissions:
 jobs:
   public-first-hop-target-admission:
     if: ${{ github.event_name == 'push' }}
-    name: Public JX fenced file apply and interrupted rollback - native DB / ZIP / HTTPS - no deployment
+    name: Public JX installed-owner handoff and Commit - native DB / ZIP / HTTPS - no deployment
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -127,14 +130,14 @@ jobs:
           php -l "$cases/valid/sokna-first-hop.php"
           sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
           python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
-          sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+          sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           cp "$cases/expectations.json" "$RUNNER_TEMP/first-hop-target-proof/expectations.json"
           git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
       - name: Store receipt only - no package or host data
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-FIRST-HOP-FENCED-FILE-APPLY-RECEIPT-ONLY
+          name: SOKNA-PUBLIC-FIRST-HOP-HANDOFF-COMMIT-RECEIPT-ONLY
           path: ${{ runner.temp }}/first-hop-target-proof/
           if-no-files-found: warn
           retention-days: 30

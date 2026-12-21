@@ -151,6 +151,7 @@ final class StableRecoveryService
                 throw new RuntimeException('Emergency recovery evidence is unresolved.');
         }
         $journal=$state['activation_journal']??null;$pending=$state['pending_verification']??null;
+        if(isset($journal['first_hop_v1'])||isset($state['staged']['first_hop_v1']))throw new RuntimeException('First-hop recovery must use its authenticated transaction owner.');
         if($owner!=='routine'||!is_array($journal)||!in_array($journal['phase']??null,['apply','health','rollback_failed','pending_external_verification'],true))
             throw new RuntimeException('Historical recovery requires independent database compatibility proof.');
         $tx=$journal['transaction_id']??null;$previous=$journal['previous_version']??null;$target=$journal['version']??null;

@@ -94,9 +94,10 @@ final class IndependentEmergencyRoutineBridge
         if(!is_array($p) || !is_string($p['version']??null) || $p['version']==='')
             throw new PublicUpdateException('nothing_pending',
                 'No independently verifiable Routine activation is pending.', 409);
+        $firstHop=isset($snapshot['activation_journal']['first_hop_v1']);
         if(!hash_equals((string)$p['version'],(string)$snapshot['current_version']) ||
-           !hash_equals((string)($p['target_tree_sha256']??''),
-               (string)($snapshot['managed_tree_sha256']??'')))
+           (!$firstHop&&!hash_equals((string)($p['target_tree_sha256']??''),
+               (string)($snapshot['managed_tree_sha256']??''))))
             throw new PublicUpdateException('post_activate_identity_mismatch',
                 'Target code and exact managed-tree readback differ.',409);
         $plan=$this->stagedMigrationPlan(true);
@@ -104,6 +105,14 @@ final class IndependentEmergencyRoutineBridge
         $expected=array_keys($plan);sort($expected,SORT_STRING);
         $pendingSorted=$pending;sort($pendingSorted,SORT_STRING);
         $fence=$snapshot['db_forward_fence']??null;
+        if($firstHop){
+            if($plan!==[]||$pending!==[]||$fence!==null)throw new PublicUpdateException('first_hop_schema_change','First-hop handoff cannot change schema.',409);
+            return $this->routine->commitActivation('emergency:'.$actor,function(string $target):array{
+                $this->requireNoPendingMigration();$health=($this->freshHealthReadback)();
+                if(!is_array($health)||($health['ok']??null)!==true||($health['database']??null)!=='ready'||($health['emergency_ready']??null)!==true||($health['pending_migrations']??null)!==0||!is_int($health['applied_migrations']??null)||$health['applied_migrations']!==($health['catalog_migrations']??null)||($health['version']??null)!==$target)throw new PublicUpdateException('emergency_target_health_not_qualified','Exact installed target health is required.',503);
+                return $health;
+            },true);
+        }
         if($plan===[] && $pending!==[])
             throw new PublicUpdateException('emergency_unexpected_pending_migration',
                 'A code-only stage must not find pending schema changes.',409);

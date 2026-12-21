@@ -45,7 +45,7 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
@@ -115,7 +115,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 if csrf is None:csrf,_=get(s,url)
                 data={'csrf':csrf,'password':code}
                 if action is not None:data['action']=action
-                r=s.post(url,data=data,timeout=120 if action in ('backup','abort','apply','rollback') else 10)
+                r=s.post(url,data=data,timeout=120 if action in ('backup','abort','apply','rollback','handoff') else 10)
                 try: j=r.json()
                 except ValueError: raise AssertionError((r.status_code,r.text[:300]))
                 return r,j
@@ -130,7 +130,11 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 if expect_missing_zip:
                     check('preflight fails before ZIP or DB when ZipArchive unavailable',r.status_code==409 and j['code']=='zip_unavailable')
                     r,j=post(s,url,action='backup');check('backup without ZIP fails closed',r.status_code==409 and j['code']=='zip_unavailable')
-                    if file_apply:
+                    if handoff:
+                        r,j=post(s,url,action='handoff',csrf='0'*64);check('handoff CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
+                        r,j=post(s,url,action='handoff',code='wrong');check('handoff credential rejected',r.status_code==403 and j['code']=='access_denied')
+                        r,j=post(s,url,action='handoff');check('handoff without applied transaction rejected',r.status_code==409 and j['code']=='first_hop_preapply_unqualified')
+                    if file_apply and not handoff:
                         r,j=post(s,url,action='apply');check('no application without authenticated prepared transaction',r.status_code==409 and j['code']=='first_hop_preapply_unqualified')
                         # Exercise the actual rule generator and probe on Apache
                         # in Workspace; this is a fixture-only modification, not
@@ -167,7 +171,50 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                     check('exact JX ledger and protected recovery entry preimages retained', (recovery/'origin-state.json').read_bytes()==statebytes and hashlib.sha256((recovery/'manifest.json').read_bytes()).hexdigest()==journal['recovery_owner_manifest_sha256'] and all((recovery/'payload'/p).read_bytes()==(root/p).read_bytes() for p in ('.htaccess','recovery.php','src/Recovery/StableRecoveryService.php')))
                     check('real backup receipt and owned marker retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file() and json.loads(marker.read_text())['transaction_id']==tx)
                     check('preapply product untouched and original identity retained',before==tree(root) and all(json.loads(opened)[k]==json.loads(statebytes)[k] for k in ('active_version','active_product_tree_sha256','active_managed_tree_sha256')))
-                    if file_apply:
+                    if handoff:
+                        r,j=post(s,url,action='handoff');check('unapplied transaction cannot hand off',r.status_code==409 and j['code']=='first_hop_handoff_unqualified')
+                        r,j=post(s,url,action='apply');assert r.status_code==200,(r.status_code,j)
+                        r,j=post(s,url,action='handoff',csrf='0'*64);check('handoff CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
+                        r,j=post(s,url,action='handoff',code='wrong');check('handoff credential rejected',r.status_code==403 and j['code']=='access_denied')
+                        r,j=post(s,url,action='handoff');assert r.status_code==200,(r.status_code,j,state.read_text()[-3000:])
+                        hs=json.loads(state.read_text());check('handoff pending keeps owner marker and original active ledger',hs['activation_journal']['phase']=='pending_external_verification' and hs['pending_verification']['transaction_id']==tx and hs['active_version']==VERSION and marker.exists() and (root/'sokna-first-hop.php').is_file())
+                        r,j=post(s,url,action='handoff');check('handoff repeat idempotent',r.status_code==200 and hs==json.loads(state.read_text()))
+                        q=s.get(url.rsplit('/',1)[0]+'/menu',timeout=10);check('ordinary app route remains fenced by existing marker',q.status_code==503)
+                        r,j=post(s,url,action='rollback');assert r.status_code==200,(r.status_code,j)
+                        check('authenticated handoff rollback restores original bytes',before==tree(root) and statebytes==state.read_bytes() and not marker.exists())
+                        r,j=post(s,url,action='backup');assert r.status_code==200,(r.status_code,j)
+                        r,j=post(s,url,action='apply');assert r.status_code==200,(r.status_code,j)
+                        r,j=post(s,url,action='handoff');assert r.status_code==200,(r.status_code,j)
+                        exp=json.loads((target_cases/'expectations.json').read_text());target=exp['target_version'];target_tree=exp['target_raw_handler_tree'];pending=json.loads(state.read_text())
+                        console=url.rsplit('/',1)[0]+'/emergency.php?ui=managed';normal=client()
+                        page=normal.get(console,timeout=30);assert page.status_code==200,(page.status_code,page.text[:500])
+                        csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                        denied=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=30)
+                        check('unauthenticated installed Commit cannot change ledger',json.loads(state.read_text())==pending and marker.exists())
+                        page=normal.post(console+'&action=login',data={'csrf':csrf,'emergency_password':PASS},timeout=30);assert page.status_code==200,(page.status_code,page.text[:500])
+                        csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                        form=re.search(r'<form[^>]+action="\?ui=managed&amp;action=commit"[^>]*>.*?</form>',page.text,re.S);assert form, page.text[-1500:]
+                        check('existing managed Emergency offers Commit',not re.search(r'<button[^>]*disabled',form.group(0)))
+                        bad=normal.post(console+'&action=commit',data={'csrf':'0'*48,'confirmation':'commit'},timeout=30)
+                        check('installed Commit CSRF rejected',json.loads(state.read_text())==pending and marker.exists())
+                        changed=root/'assets/product-ui.css';saved=changed.read_bytes();changed.write_bytes(saved+b'\n/* fixture tamper */\n')
+                        try:
+                            denied=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=60)
+                            check('installed Commit rejects target drift and retains launcher',json.loads(state.read_text())==pending and marker.exists() and (root/'sokna-first-hop.php').exists())
+                        finally:changed.write_bytes(saved)
+                        page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
+                        final=json.loads(state.read_text())
+                        if final.get('active_version')!=target or marker.exists():
+                            errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
+                            raise AssertionError(('installed Commit did not finish',page.status_code,errors[:3],final.get('activation_journal',{}).get('phase') if final.get('activation_journal') else None,log.read_text()[-2000:]))
+                        check('real installed owner commits exact target and removes launcher',final['active_version']==target and final['previous_version']==VERSION and final['active_product_tree_sha256']==target_tree and final['pending_verification'] is None and final['activation_journal'] is None and final['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+                        check('retained Recovery implementation pin exact',final['active_recovery_sha256']==hashlib.sha256((root/'src/Recovery/StableRecoveryService.php').read_bytes()).hexdigest() and final['lkg_recovery_id']=='')
+                        check('original installation config and identity preserved',all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
+                        check('commit health has no pending migrations or maintenance',not final.get('lab_db_backup_unlock_tx') and not final.get('lab_db_backup_unlock') and final['db_forward_fence'] is None)
+                        q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);assert q.status_code==200,(q.status_code,q.text[:500]);h=q.json()
+                        check('fresh actual public health after reopening',h['ok'] and h['version']==target and h['database']=='ready' and h['pending_migrations']==0 and h['routine_update']['active_version']==target and not h['routine_update']['pending_verification'])
+                        q=normal.get(url,timeout=10);check('temporary entry no longer executable',not (root/'sokna-first-hop.php').exists() and q.status_code in (404,403))
+                    elif file_apply:
                         r,j=post(s,url,action='apply',csrf='0'*64);check('apply CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
                         r,j=post(s,url,action='apply',code='wrong');check('apply existing credential required',r.status_code==403 and j['code']=='access_denied')
                         r,j=post(s,url,action='apply')
@@ -219,9 +266,9 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                         r,j=post(s,url,action='abort',code='wrong');check('abort requires existing credential',r.status_code==403 and state.read_bytes()==opened and marker.exists())
                         r,j=post(s,url,action='abort');check('authenticated abort restores byte-identical JX ledger',r.status_code==200 and j['result']['aborted'] is True and state.read_bytes()==statebytes and not marker.exists())
                     script=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);echo $db->query("SELECT display_name FROM installations WHERE installation_id='fixture-installation'")->fetchColumn();'''
-                    check('database sentinel preserved after real abort',subprocess.check_output(['php','-r',script,str(root)],text=True,timeout=30)=='fixture sentinel')
+                    check('database sentinel preserved after transaction',subprocess.check_output(['php','-r',script,str(root)],text=True,timeout=30)=='fixture sentinel')
 
-                check('preapply and abort leave live product and JX ledger unchanged',before==tree(root) and statebytes==state.read_bytes() and not (storage/'routine-update-v2/activation.lock').exists())
+                if not handoff or expect_missing_zip:check('preapply and abort leave live product and JX ledger unchanged',before==tree(root) and statebytes==state.read_bytes() and not (storage/'routine-update-v2/activation.lock').exists())
             elif private_stage:
                 assert target_cases is not None
                 expected=json.loads((target_cases/'expectations.json').read_text())
@@ -349,8 +396,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
-    jsonwrite(out,{'scope':('actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback and Commit; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff)

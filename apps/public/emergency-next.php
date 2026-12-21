@@ -454,10 +454,14 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
     $canStage=$dbSafetyQualified&&!$releasePending&&$pending===null&&!$unresolvedJournal&&$routineTreeOkay&&$routineOwnerAligned;
     $canResume=$dbSafetyQualified&&!$releasePending&&$pending===null&&$routineTreeOkay&&$routineOwnerAligned&&($snap['preapply_retry_available']??false)===true;
     $canActivate=($canStage||$canResume)&&is_array($staged)&&!empty($staged['version']);
+    // The pinned temporary launcher is deliberately retained until fresh
+    // installed-owner health. Enable an attempt, not a bypass: Routine's
+    // first-hop Commit assertion checks the complete target and the launcher.
+    $firstHopHandoff=isset($snap['activation_journal']['first_hop_v1'])&&in_array($snap['activation_journal']['phase']??null,['pending_external_verification','first_hop_cleanup'],true);
     $canCommit=$dbSafetyQualified&&(
         ($pending!==null&&($snap['current_version']??'')===($pending['version']??'')&&
-         hash_equals((string)($pending['target_tree_sha256']??''),(string)($snap['managed_tree_sha256']??'')))||
-        ($releasePending&&$pending===null&&!$unresolvedJournal&&$routineTreeOkay&&$routineOwnerAligned)
+         ($firstHopHandoff||hash_equals((string)($pending['target_tree_sha256']??''),(string)($snap['managed_tree_sha256']??''))))||
+        ($releasePending&&$pending===null&&!$unresolvedJournal&&$routineOwnerAligned&&is_array($snap['maintenance_release_resume']??null))
     );
     $canMutate=false; // legacy rollback/repair ALWAYS disabled under forward DB boundary.
     $stageReasons=[];
