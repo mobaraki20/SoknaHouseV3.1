@@ -327,7 +327,7 @@ final class RoutinePublicUpdateService
             $this->renameWithRetry($tmp,$target,'stage_publish',$version);
         }else{
             $old=$this->readJson($target.'/package.json');
-            if(($old['format']??null)==='sokna-first-hop-private-stage-v1')throw new PublicUpdateException('first_hop_stage_not_ordinary','Private first-hop preparation is not an ordinary staged update.',409);
+            if(in_array($old['format']??null,['sokna-first-hop-private-stage-v1','sokna-foundation-private-stage-v1'],true))throw new PublicUpdateException('first_hop_stage_not_ordinary','Private first-hop preparation is not an ordinary staged update.',409);
             if(($old['package_sha256']??'')!==$hash)throw new PublicUpdateException('staged_hash_identity_mismatch','Hash-keyed routine stage identity is inconsistent.',500,['version'=>$version,'package_sha256'=>$hash]);
             if(isset($m['provenance']['host_handler_v1'])||$this->recoveryServiceChanges((array)$m['files'])){
                 if($this->readJson($target.'/manifest.json')!==$m)throw new PublicUpdateException('host_handler_stage_mismatch','Staged successor differs from the original package.',409);
@@ -1809,7 +1809,7 @@ final class RoutinePublicUpdateService
             $files=$m['files']??null;if(!is_array($files)||!array_is_list($files)||$files===[]||count($files)>self::MAX_FILES)$reject('foundation_target_manifest_invalid');
             $targetManaged=[];$targetProtected=[];$seen=[];$expanded=0;
             foreach($files as $row){if(!is_array($row))$reject('foundation_target_manifest_invalid');$rel=$row['path']??null;$h=$row['sha256']??null;$size=$row['size']??null;
-                if(!is_string($rel)||$this->safeRelative($rel)!==$rel||preg_match('/[\x00-\x1f\x7f:]/',$rel)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||$rel==='sokna-first-hop.php'||isset($seen[$rel])||!$digest($h)||!is_int($size)||$size<0||$size>self::MAX_EXPANDED)$reject('foundation_target_manifest_invalid');
+                if(!is_string($rel)||$this->safeRelative($rel)!==$rel||preg_match('/[\x00-\x1f\x7f:]/',$rel)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||in_array($rel,['storage','tools','sokna-first-hop.php'],true)||!in_array($row['mode']??420,[420,493],true)||isset($seen[$rel])||!$digest($h)||!is_int($size)||$size<0||$size>self::MAX_EXPANDED)$reject('foundation_target_manifest_invalid');
                 $expanded+=$size;if($expanded>self::MAX_EXPANDED)$reject('foundation_target_manifest_invalid');$seen[$rel]=true;
                 if(!$this->stable($rel))$targetManaged[$rel]=$h;if($this->stable($rel)||$this->recoveryOwner($rel))$targetProtected[$rel]=$h;
                 if($rel==='resources/update-trust-v1.json'&&($h!==$targetTrustSha||$size!==strlen($targetTrustRaw)))$reject('foundation_target_trust_invalid');
@@ -1867,6 +1867,72 @@ final class RoutinePublicUpdateService
             clearstatcache(true,$package);
             if(!hash_equals($expectedSha,(string)hash_file('sha256',$package))||$this->inspectFoundationTransitionAuthority($raw,$sig,$trust)!==$proof)$reject('foundation_evidence_changed');
             $proof['payload_verified']=true;$proof['package_sha256']=$expectedSha;$proof['scope']='signed_protected_zip_inspection_only';return $proof;
+        });
+    }
+
+
+    /** Prepare the exact signed full package in the EXISTING private stage.
+     * This intentionally publishes no ordinary activation pointer. The next
+     * owner must requalify the same signed evidence before opening a journal.
+     */
+    public function prepareFoundationTransitionStage(string $package,string $expectedSha):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha):array{
+            $reject=static function(string $code):never{throw new PublicUpdateException($code,'Protected Public private stage is not qualified.',409);};
+            $proof=$this->inspectFoundationTransitionPackage($package,$expectedSha);
+            $safeDir=static function(string $p)use($reject):void{
+                clearstatcache(true,$p);$st=@lstat($p);
+                if(!is_array($st)||($st['mode']&0170000)!==0040000||($st['mode']&0077)!==0||realpath($p)!==$p)$reject('foundation_stage_path');
+            };
+            $safeFile=static function(string $p,bool $private=false)use($reject):string{
+                clearstatcache(true,$p);$st=@lstat($p);
+                if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p||($private&&($st['mode']&0077)!==0))$reject('foundation_stage_path');
+                $h=hash_file('sha256',$p);if(!is_string($h))$reject('foundation_stage_path');return $h;
+            };
+            $safeDir($this->storageRoot);$safeDir($this->root());
+            $bind=function()use($safeFile,$proof):array{return ['format'=>'sokna-foundation-private-stage-v1','authority'=>$proof,
+                'source_state_sha256'=>$safeFile($this->root().'/state.json'),
+                'config_sha256'=>$safeFile($this->componentRoot.'/config.php'),
+                'install_lock_sha256'=>$safeFile($this->componentRoot.'/install.lock')];};
+            $binding=$bind();$version=$proof['target_version'];$target=$this->stageDir($version,$expectedSha);
+            foreach([$this->root().'/staged',dirname($target)] as $dir){if(@lstat($dir)===false)$this->mkdir($dir);$safeDir($dir);}
+            $readManifest=function(string $zip)use($proof,$reject):array{
+                $z=new ZipArchive();if($z->open($zip,ZipArchive::RDONLY)!==true)$reject('foundation_stage_changed');
+                try{$raw=$z->getFromName('manifest.json',4194305);if(!is_string($raw)||strlen($raw)>4194304||!hash_equals($proof['manifest_sha256'],hash('sha256',$raw)))$reject('foundation_stage_changed');return [json_decode($raw,true,32,JSON_THROW_ON_ERROR),$raw];}finally{$z->close();}
+            };
+            $walk=function(string $dir)use($safeDir,$safeFile,$reject):void{
+                $safeDir($dir);$it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST);
+                foreach($it as $e){if($e->isLink())$reject('foundation_stage_path');if($e->isDir())$safeDir($e->getPathname());else $safeFile($e->getPathname());}
+            };
+            $verify=function(string $dir)use($safeDir,$safeFile,$walk,$binding,$expectedSha,$proof,$readManifest,$reject):void{
+                $safeDir($dir);$names=array_values(array_diff(scandir($dir)?:[],['.','..']));sort($names,SORT_STRING);
+                if($names!==['manifest.json','package.json','package.zip','payload'])$reject('foundation_stage_changed');
+                foreach(['manifest.json','package.json','package.zip'] as $name)$safeFile($dir.'/'.$name,true);
+                if(!hash_equals($expectedSha,$safeFile($dir.'/package.zip',true))||$this->readJson($dir.'/package.json')!==$binding)$reject('foundation_stage_changed');
+                if($this->inspectFoundationTransitionPackage($dir.'/package.zip',$expectedSha)!==$proof)$reject('foundation_stage_changed');
+                [$m,$raw]=$readManifest($dir.'/package.zip');
+                if($this->firstHopExactBytes($dir.'/manifest.json',4194304)!==$raw)$reject('foundation_stage_changed');
+                $walk($dir.'/payload');$this->verifyDirectory($dir.'/payload',$m['files']);
+            };
+            clearstatcache(true,$target);$reused=@lstat($target)!==false;
+            if(!$reused){
+                [$m,$raw]=$readManifest($package);$bytes=(int)filesize($package);foreach($m['files'] as $e)$bytes+=$e['size'];
+                $free=@disk_free_space(dirname($target));if(!is_float($free)||$free<$bytes+16777216)$reject('foundation_stage_space');
+                $tmp=$target.'.staging-foundation';clearstatcache(true,$tmp);
+                if(@lstat($tmp)!==false){$walk($tmp);$this->removeTree($tmp);clearstatcache(true,$tmp);if(@lstat($tmp)!==false)$reject('foundation_stage_cleanup');}
+                $this->mkdir($tmp.'/payload');
+                try{
+                    $this->copyFileWithRetry($package,$tmp.'/package.zip','stage_package','package.zip',0600);
+                    if($this->inspectFoundationTransitionPackage($tmp.'/package.zip',$expectedSha)!==$proof)$reject('foundation_stage_changed');
+                    $this->extractPayload($tmp.'/package.zip',$tmp.'/payload',$m['files']);
+                    $this->firstHopWriteDurable($tmp.'/manifest.json',$raw);
+                    $this->firstHopWriteDurable($tmp.'/package.json',json_encode($binding,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
+                    $verify($tmp);if($bind()!==$binding)$reject('foundation_stage_changed');
+                    $this->firstHopSyncRecovery($tmp);$this->renameWithRetry($tmp,$target,'stage_publish',$version);$this->firstHopSyncDirectory(dirname($target));
+                }finally{if(is_dir($tmp)&&!is_link($tmp))$this->removeTree($tmp);}
+            }
+            $verify($target);if($bind()!==$binding)$reject('foundation_stage_changed');
+            return ['stage_key'=>$version.'/'.$expectedSha,'authority'=>$proof,'private_stage_verified'=>true,'reused'=>$reused,'activation_pointer_published'=>false,'mutation_authorized'=>false];
         });
     }
 

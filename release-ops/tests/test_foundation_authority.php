@@ -24,6 +24,7 @@ try{
  $v1='3.0.0-g3.6-workspace.36q-authority-qa';$v2='3.0.0-g3.6-workspace.36r-authority-qa';$v3='3.0.0-g3.6-workspace.36s-authority-qa';
  $files=['VERSION.txt'=>$v1."\n",'emergency.php'=>"<?php /* fixture 1 */\n",'src/Emergency/Owner.php'=>"<?php /* fixture owner 1 */\n",'recovery.php'=>"<?php /* recovery 1 */\n",'src/Recovery/Recovery.php'=>"<?php /* recovery service 1 */\n",'index.php'=>"<?php /* product fixture */\n",$trustPath=>trust('fixture-one',1,$kp)];
  foreach($files as $p=>$b)writeFile($root.'/'.$p,$b);
+ writeFile($root.'/config.php','<?php return [];');writeFile($root.'/install.lock','fixture');
  $state=stateFor($files,$v1,'fixture-one',1);writeFile($statePath,enc($state));
  $routine=new RoutinePublicUpdateService($root,$storage,$root.'/'.$trustPath);
  $next=$files;$next['VERSION.txt']=$v2."\n";$next['src/Emergency/Owner.php']="<?php /* fixture owner 2 */\n";$next[$trustPath]=trust('fixture-two',2,$kp2);
@@ -44,6 +45,8 @@ try{
  $bad=$m;$bad['foundation_transition_v1']['source_epoch']=0;$b=enc($bad);$refuse('stale epoch rejected','foundation_source_or_order_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
  $bad=$m;$bad['files']=array_values(array_filter($bad['files'],fn($r)=>$r['path']!=='emergency.php'));$b=enc($bad);$refuse('implicit deletion of protected owner rejected','foundation_target_manifest_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
  $bad=$m;$bad['files'][]=['path'=>'config.php','size'=>1,'sha256'=>str_repeat('0',64)];$b=enc($bad);$refuse('configuration payload forbidden','foundation_target_manifest_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
+ $bad=$m;$bad['files'][]=['path'=>'storage','size'=>1,'sha256'=>str_repeat('0',64)];$b=enc($bad);$refuse('reserved root path forbidden','foundation_target_manifest_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
+ $bad=$m;$bad['files'][0]['mode']=0777;$b=enc($bad);$refuse('unsafe target permissions rejected','foundation_target_manifest_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
  $bad=$m;$bad['target_managed_tree_sha256']=str_repeat('0',64);$b=enc($bad);$refuse('target product tree bound','foundation_target_manifest_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
 
  $bad=$m;$bad['files'][]=['path'=>'src/Emergency/Owner.php/extra.php','size'=>1,'sha256'=>str_repeat('0',64)];$b=enc($bad);$refuse('file and directory conflict rejected','foundation_target_manifest_invalid',$b,signManifest($b,'fixture-one',$kp,'fixture-two',$kp2),$nextTrust);
@@ -57,6 +60,18 @@ try{
     $badMembers=$members;$badMembers['payload/src/Emergency/Owner.php']=str_repeat('x',strlen($badMembers['payload/src/Emergency/Owner.php']));$zipRefuse('changed protected payload rejected','foundation_payload_hash',$makeZip('tampered',$badMembers));
     $badMembers=$members;unset($badMembers['payload/recovery.php']);$zipRefuse('missing protected payload rejected','foundation_payload_missing',$makeZip('missing',$badMembers));
     $badMembers=$members;$badMembers['undeclared.bin']='extra';$zipRefuse('undeclared archive member rejected','foundation_archive_layout',$makeZip('extra',$badMembers));
+    $stage=$storage.'/routine-update-v2/staged/'.$v2.'/'.$pin;
+    mkdir($stage.'.staging-foundation/payload',0700,true);writeFile($stage.'.staging-foundation/payload/partial','interrupted fixture');
+    $prepared=$routine->prepareFoundationTransitionStage($zip,$pin);
+    $check('signed full private stage recovers incomplete extraction',$prepared['private_stage_verified']===true&&$prepared['reused']===false&&!is_dir($stage.'.staging-foundation')&&$prepared['mutation_authorized']===false);
+    $check('original signed manifest and ZIP preserved',file_get_contents($stage.'/manifest.json')===$raw&&hash_file('sha256',$stage.'/package.zip')===$pin);
+    $check('signed stage retains protected source and target bytes',file_get_contents($stage.'/payload/src/Emergency/Owner.php')===$next['src/Emergency/Owner.php']&&file_get_contents($root.'/src/Emergency/Owner.php')===$files['src/Emergency/Owner.php']);
+    $check('no ordinary activation pointer or live ledger change',file_get_contents($statePath)===enc($state)&&$prepared['activation_pointer_published']===false);
+    $check('exact stage retry idempotent',$routine->prepareFoundationTransitionStage($zip,$pin)['reused']===true);
+    writeFile($stage.'/payload/src/Emergency/Owner.php','bad');try{$routine->prepareFoundationTransitionStage($zip,$pin);$check('tampered stage denied',false);}catch(PublicUpdateException $e){$check('tampered stage denied',$e->errorCode==='staged_integrity_failed');}
+    writeFile($stage.'/payload/src/Emergency/Owner.php',$next['src/Emergency/Owner.php']);
+    writeFile($root.'/config.php','<?php return [1];');try{$routine->prepareFoundationTransitionStage($zip,$pin);$check('configuration drift invalidates stage',false);}catch(PublicUpdateException $e){$check('configuration drift invalidates stage',$e->errorCode==='foundation_stage_changed');}writeFile($root.'/config.php','<?php return [];');
+    $check('verified stage reusable after exact source restored',$routine->prepareFoundationTransitionStage($zip,$pin)['reused']===true);
     $ordinary=new ReflectionMethod($routine,'verifySignature');$z=new ZipArchive();$z->open($zip,ZipArchive::RDONLY);try{$ordinary->invoke($routine,$z,$raw);$check('ordinary keyless path still refuses publisher signature',false);}catch(PublicUpdateException $e){$check('ordinary keyless path still refuses publisher signature',$e->errorCode==='publisher_signature_not_allowed');}finally{$z->close();}
  }else{try{$routine->inspectFoundationTransitionPackage($storage.'/missing.zip',str_repeat('0',64));$check('native ZIP absence fails closed',false);}catch(PublicUpdateException $e){$check('native ZIP absence fails closed',$e->errorCode==='zip_unavailable');}}
 
