@@ -1317,8 +1317,8 @@ final class RoutinePublicUpdateService
     public function applyFirstHopFiles(string $reference,string $baselineHtaccess,string $entrySha,string $trustedSha,string $baseUrl,string $basePath):array
     {
         return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$trustedSha,$baseUrl,$basePath):array{
-            // Until cache coherence across worker pools is qualified, never
-            // perform a replacement with an active OPcache. Fail before writes.
+            // Require the observed handler's conservative cache contract.
+            // No host ini change or global cache reset is attempted.
             if(!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null)throw new PublicUpdateException('first_hop_runtime_unqualified','File activation requires qualified cache and writer runtime.',409);
             $this->firstHopProbeOrigin($baseUrl,$basePath);
             [$s,$j,$binding,$rec]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha,true);
@@ -2319,6 +2319,33 @@ final class RoutinePublicUpdateService
         if($rel!==self::RECOVERY_SERVICE)$this->assertMutable($expected);return $expected;
     }
 
+    /** Never allow a same-second atomic rename to retain an earlier opcode
+     * identity. This is intentionally per-file, not a global cache reset. */
+    private function cachedCodePath(string $path):bool
+    {
+        if(PHP_SAPI==='cli'||PHP_SAPI==='phpdbg'||!preg_match('/\.(?:php[0-9]*|phtml)$/iD',$path))return false;
+        if(!class_exists(PublicUpdatePreflight::class,false))require_once $this->componentRoot.'/src/Update/PublicUpdatePreflight.php';
+        $policy=PublicUpdatePreflight::codeCachePolicy();
+        if(!$policy['qualified'])throw new PublicUpdateException('public_code_cache_unqualified','PHP code cache is not qualified for atomic update.',409);
+        return !$policy['opcache_disabled'];
+    }
+    private function prepareCachedCodeReplacement(string $tmp,string $dst):bool
+    {
+        if(!$this->cachedCodePath($dst))return false;
+        clearstatcache(true,$dst);$old=@lstat($dst);$now=time();
+        if($old!==false&&(($old['mode']&0170000)!==0100000||$old['nlink']!==1||$old['mtime']>$now+120||!@opcache_invalidate($dst,true)))throw new PublicUpdateException('public_code_cache_unqualified','Previous PHP code could not be invalidated.',409);
+        $stamp=max($now,$old===false?$now:$old['mtime']+1);
+        if(!@touch($tmp,$stamp))throw new PublicUpdateException('public_code_cache_unqualified','Replacement PHP timestamp could not be made distinct.',409);
+        clearstatcache(true,$tmp);
+        if(@filemtime($tmp)!==$stamp)throw new PublicUpdateException('public_code_cache_unqualified','Replacement PHP timestamp could not be verified.',409);
+        $this->firstHopSyncFile($tmp);return true;
+    }
+    private function verifyCachedCodeReplacement(string $dst,bool $active):void
+    {
+        clearstatcache(true,$dst);
+        if($active&&!@opcache_invalidate($dst,true))throw new PublicUpdateException('public_code_cache_unqualified','Replacement PHP code cache could not be invalidated.',409);
+    }
+
     private function replaceFileWithRetry(string $src,string $dst,int $mode,string $phase,string $rel,string $transactionId='',?string $reservedRel=null): void
     {
         $this->mkdirPublic(dirname($dst));
@@ -2326,7 +2353,7 @@ final class RoutinePublicUpdateService
         // activations cannot take this fallback (applyDelta requires a reservation).
         if($reservedRel===null){
             $tmp=$dst.'.sokna-v2-'.bin2hex(random_bytes(4));
-            try{$this->copyFileWithRetry($src,$tmp,$phase.'_prepare',$rel,$mode===493?0755:0644,$transactionId);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);@chmod($dst,$mode===493?0755:0644);}
+            try{$this->copyFileWithRetry($src,$tmp,$phase.'_prepare',$rel,$mode===493?0755:0644,$transactionId);$cache=$this->prepareCachedCodeReplacement($tmp,$dst);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);@chmod($dst,$mode===493?0755:0644);$this->verifyCachedCodeReplacement($dst,$cache);}
             catch(Throwable $e){@unlink($tmp);throw $e;}return;
         }
         if($reservedRel!==$this->transactionTemporaryPath($rel,$transactionId))throw new PublicUpdateException('recovery_manifest_invalid','Replacement reservation does not match the transaction.',409);
@@ -2350,7 +2377,7 @@ final class RoutinePublicUpdateService
                 $this->deleteFileWithRetry($tmp,$phase.'_prepare_cleanup',$rel,$transactionId);$created=false;if($i<4)usleep(75000*$i);
             }
             if(!$copied)throw new PublicUpdateException('copy_failed','Reserved replacement copy failed.',500,['file'=>$rel]);
-            @chmod($tmp,$mode===493?0755:0644);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);$created=false;@chmod($dst,$mode===493?0755:0644);
+            @chmod($tmp,$mode===493?0755:0644);$cache=$this->prepareCachedCodeReplacement($tmp,$dst);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);$created=false;@chmod($dst,$mode===493?0755:0644);$this->verifyCachedCodeReplacement($dst,$cache);
         }catch(Throwable $e){if($created)@unlink($tmp);throw $e;}
     }
 
@@ -2359,7 +2386,8 @@ final class RoutinePublicUpdateService
         $attempts=4;
         for($i=1;$i<=$attempts;$i++){
             if(!file_exists($path)&&!is_link($path))return;
-            if(@unlink($path))return;
+            if($this->cachedCodePath($path)&&!@opcache_invalidate($path,true))throw new PublicUpdateException('public_code_cache_unqualified','PHP code could not be invalidated before deletion.',409);
+            if(@unlink($path)){clearstatcache(true,$path);return;}
             if($i<$attempts)usleep(75000*$i);
         }
         throw new PublicUpdateException('delete_failed','Routine lifecycle file delete failed.',500,$this->ioContext($phase,$rel,$path,'',$transactionId,$attempts));

@@ -46,11 +46,12 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False, runtime_proof=False, fpm=False, cleanup_cut=False):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False, runtime_proof=False, fpm=False, cleanup_cut=False, active_cache=False):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
     assert not (fpm and cleanup_cut), 'cut witness runs in disposable mod_php worker only'
+    if active_cache: assert runtime_proof and database_preflight and not fpm and repo is not None
     if fpm or cleanup_cut: assert runtime_proof and handoff and file_apply and database_preflight
     user = pwd.getpwnam('www-data')
     results = []
@@ -105,7 +106,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             if fpm:text+=f'SetHandler "proxy:unix:{t}/fpm.sock|fcgi://localhost"\n</FilesMatch>\n'
             else:
                 cache='On' if runtime_proof and p==tls2 else 'Off'
-                text+=f'SetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\nphp_flag opcache.enable {cache}\nphp_value openssl.cafile "{cert}"\n'
+                cache_line='' if active_cache and p!=tls2 else f'php_flag opcache.enable {cache}\n'
+                text+=f'SetHandler application/x-httpd-php\n</FilesMatch>\nphp_value session.save_path "{sess}"\n{cache_line}php_value openssl.cafile "{cert}"\n'
             if secure:text+=f'SSLEngine on\nSSLCertificateFile {cert}\nSSLCertificateKeyFile {key}\n'
             text+='</VirtualHost>\n'
             if separate_cache and p==tls2:cache_vhost=text.replace('php_flag opcache.enable On\n','');text=parent
@@ -116,7 +118,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             # at startup in this isolated Apache process, never per request.
             cache_scan=t/'cache-ini';cache_scan.mkdir();native_scan=pathlib.Path('/etc/php')/php_version/'apache2/conf.d'
             for ini in sorted(native_scan.glob('*.ini')):shutil.copyfile(ini,cache_scan/ini.name)
-            (cache_scan/'zzzz-scm-cache-fixture.ini').write_text('opcache.enable=1\nopcache.preload=\nopcache.file_cache=\n')
+            (cache_scan/'zzzz-scm-cache-fixture.ini').write_text('opcache.enable=1\nopcache.preload=\nopcache.file_cache=\nopcache.validate_timestamps=1\nopcache.revalidate_freq=2\n')
             cache_env=os.environ.copy();cache_env['PHP_INI_SCAN_DIR']=str(cache_scan)
             cache_conf.write_text(base_conf.replace(str(t/'httpd.pid'),str(t/'cache-httpd.pid')).replace(str(log),str(cache_log))+f'Listen 127.0.0.1:{tls2}\n'+cache_vhost)
             subprocess.run(['apache2','-f',str(cache_conf),'-t'],check=True,capture_output=True)
@@ -150,6 +152,13 @@ php_admin_value[openssl.cafile] = {cert}
         conf.write_text(text)
         subprocess.run(['apache2','-f',str(conf),'-t'],check=True,capture_output=True)
         apache_env=os.environ.copy();cut_control=None;cut_witness=None
+        if active_cache:
+            # Positive fixture: configure an actual independent cache at startup,
+            # never change the host/product ini or temporarily enable the cache.
+            active_scan=t/'active-cache-ini';active_scan.mkdir()
+            for ini in sorted((pathlib.Path('/etc/php')/php_version/'apache2/conf.d').glob('*.ini')):shutil.copyfile(ini,active_scan/ini.name)
+            (active_scan/'zzzz-scm-active-cache-fixture.ini').write_text('opcache.enable=1\nopcache.validate_timestamps=1\nopcache.revalidate_freq=0\nopcache.preload=\nopcache.file_cache=\nopcache.file_cache_only=0\nopcache.enable_file_override=0\nopcache.use_cwd=1\nopcache.restrict_api=\nopcache.file_update_protection=0\n')
+            apache_env['PHP_INI_SCAN_DIR']=str(active_scan)
         if cleanup_cut:
             cut_dir=t/'cut-witness';cut_dir.mkdir(mode=0o700);os.chown(cut_dir,user.pw_uid,user.pw_gid)
             cut_control=cut_dir/'control';cut_witness=cut_dir/'witness';so=t/'cut-unlink.so'
@@ -196,7 +205,33 @@ php_admin_value[openssl.cafile] = {cert}
                 before=tree(root);statebytes=state.read_bytes()
                 if runtime_proof:
                     r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
-                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is True and before==tree(root) and statebytes==state.read_bytes())
+                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
+                    if active_cache:
+                        # Real warmed opcodes, actual production atomic replace
+                        # helpers, and a request that ends just after rename.
+                        # This fixture is outside the product, not an operator route.
+                        cache_dir=doc/'scm-cache-component';cache_dir.mkdir();product=cache_dir/'product';product.mkdir();private=t/'cache-component-private';private.mkdir(mode=0o700)
+                        live=product/'cached.php';live.write_text('<?php echo "old-opcode";');old_stamp=int(time.time());os.utime(live,(old_stamp,old_stamp))
+                        source=private/'next.php';source.write_text('<?php echo "new-opcode";')
+                        rollback=private/'rollback.php';rollback.write_text('<?php echo "restored-opcode";')
+                        for d in (cache_dir,product,private,live,source,rollback):os.chown(d,user.pw_uid,user.pw_gid)
+                        def php_str(v):return "'"+str(v).replace("'","\\'")+"'"
+                        src=repo/'apps/public/src'
+                        probe=cache_dir/'probe.php';probe.write_text('<?php declare(strict_types=1);header("Content-Type: application/json");'+''.join('require '+php_str(src/f)+';' for f in ('Emergency/PublicUpdateException.php','Update/PublicUpdatePreflight.php','Update/RoutinePublicUpdateService.php','Recovery/StableRecoveryService.php'))+r'''
+$root='''+php_str(product)+r''';$private='''+php_str(private)+r''';$dst=$root.'/cached.php';$r=new \Sokna\PublicEdge\Update\RoutinePublicUpdateService($root,$private,$root.'/unused-trust.json');$a=$_GET['action']??'';clearstatcache(true,$dst);$before=filemtime($dst);$cached=opcache_is_script_cached($dst);
+if($a==='replace'){$tx='20261221-000000-0123456789';$reserved=(new ReflectionMethod($r,'transactionTemporaryPath'))->invoke($r,'cached.php',$tx);(new ReflectionMethod($r,'replaceFileWithRetry'))->invoke($r,$private.'/next.php',$dst,420,'apply_replace','cached.php',$tx,$reserved);}
+elseif($a==='restore-before-post-invalidation'){$tmp=$root.'/cached.php.scm-fixture';if(!copy($private.'/rollback.php',$tmp))throw new RuntimeException('fixture copy');$active=\Sokna\PublicEdge\Recovery\sr_prepare_code_replacement($tmp,$dst);if(!$active||!rename($tmp,$dst))throw new RuntimeException('fixture rename');/* End this request at the exact pre-invalidation boundary. */}
+elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache(true,$dst);echo json_encode(['before'=>$before,'after'=>filemtime($dst),'cached_before'=>$cached,'policy'=>\Sokna\PublicEdge\Update\PublicUpdatePreflight::codeCachePolicy(),'pid'=>getmypid()],JSON_THROW_ON_ERROR);
+''')
+                        cbase=f'https://127.0.0.1:{tls}/scm-cache-component';live_url=cbase+'/product/cached.php';probe_url=cbase+'/probe.php'
+                        check('real active cache executes original PHP opcode',client().get(live_url,timeout=10).text=='old-opcode')
+                        q=client().get(probe_url+'?action=status',timeout=10);status=q.json();check('real old PHP opcode is present in cache',q.status_code==200 and status['cached_before'] and status['policy']['cache_mode']=='validate_every_request')
+                        q=client().get(probe_url+'?action=replace',timeout=10);replaced=q.json();check('actual Routine atomic replacement changes same-second PHP cache identity',q.status_code==200 and replaced['cached_before'] and replaced['after']>replaced['before'])
+                        check('fresh HTTPS requests execute only replacement PHP',all(client().get(live_url,timeout=10).text=='new-opcode' for _ in range(6)))
+                        q=client().get(probe_url+'?action=restore-before-post-invalidation',timeout=10);restored=q.json();check('independent Recovery replacement has distinct timestamp before second invalidation',q.status_code==200 and restored['after']>restored['before'])
+                        check('fresh HTTPS executes restored PHP after rename-only request',all(client().get(live_url,timeout=10).text=='restored-opcode' for _ in range(6)))
+                        shutil.rmtree(cache_dir);shutil.rmtree(private)
+                        check('cache component test never changes product tree or ledger',before==tree(root) and statebytes==state.read_bytes())
                     if not fpm:
                         other,_,_,other_storage,other_state=fixtures[1];other_url=f'https://127.0.0.1:{tls2}/sokna-first-hop.php';sc=client();orig_other=tree(other);orig_other_state=other_state.read_bytes()
                         r,j=post(sc,other_url,action='runtime');rt=j.get('runtime',{})
@@ -560,8 +595,8 @@ php_admin_value[openssl.cafile] = {cert}
                 fpm_server.terminate()
                 try:fpm_server.wait(timeout=5)
                 except subprocess.TimeoutExpired:fpm_server.kill();fpm_server.wait()
-    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');p.add_argument('--runtime-proof',action='store_true');p.add_argument('--fpm',action='store_true');p.add_argument('--cleanup-cut',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff,a.runtime_proof,a.fpm,a.cleanup_cut)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');p.add_argument('--runtime-proof',action='store_true');p.add_argument('--fpm',action='store_true');p.add_argument('--cleanup-cut',action='store_true');p.add_argument('--active-cache',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff,a.runtime_proof,a.fpm,a.cleanup_cut,a.active_cache)

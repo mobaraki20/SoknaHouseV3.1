@@ -27,6 +27,26 @@ final class PublicUpdatePreflight
         return ['server'=>$family,'handler'=>$handler,'identified'=>$known];
     }
 
+    /** A conservative, explicit cache contract. No ini_set/reset of the
+     * host cache. Timestamp validation on every request plus distinct mtime
+     * and targeted invalidation are necessary for the atomic replacements.
+     * This qualifies the observed handler, not other unobserved PHP pools. */
+    public static function codeCachePolicy(): array
+    {
+        $bool=static fn(string $name):?bool=>filter_var(ini_get($name),FILTER_VALIDATE_BOOLEAN,FILTER_NULL_ON_FAILURE);
+        $off=!extension_loaded('Zend OPcache')||(ini_get('opcache.enable')!==false&&$bool('opcache.enable')===false);
+        $preload=(string)ini_get('opcache.preload');
+        $status=!$off&&function_exists('opcache_get_status')?@opcache_get_status(false):false;
+        $activeSafe=!$off&&is_array($status)&&($status['opcache_enabled']??false)===true&&($status['restart_pending']??true)===false&&($status['restart_in_progress']??true)===false
+            &&$bool('opcache.validate_timestamps')===true&&(string)ini_get('opcache.revalidate_freq')==='0'
+            &&(string)ini_get('opcache.file_cache')===''&&$bool('opcache.file_cache_only')===false
+            &&$bool('opcache.enable_file_override')===false&&$bool('opcache.use_cwd')===true
+            &&(string)ini_get('opcache.restrict_api')===''&&function_exists('opcache_invalidate');
+        return ['qualified'=>$preload===''&&($off||$activeSafe),'opcache_disabled'=>$off,'preload_disabled'=>$preload==='',
+            'cache_mode'=>$off?'disabled':($activeSafe?'validate_every_request':'unsupported'),
+            'timestamp_validation'=>$bool('opcache.validate_timestamps'),'revalidate_freq_seconds'=>(int)ini_get('opcache.revalidate_freq')];
+    }
+
     /** First-hop uses an HTTP fence before the installed PHP owner is replaced.
      * Generic ordinary-update handler recognition is not evidence that the
      * special first-hop fence works. Keep this explicit and fail before backup.
@@ -36,13 +56,11 @@ final class PublicUpdatePreflight
     {
         $server=(string)($_SERVER['SERVER_SOFTWARE']??'');
         $handler=self::handler($server,PHP_SAPI);
-        $opcache=ini_get('opcache.enable');
-        $cacheOff=!extension_loaded('Zend OPcache')||($opcache!==false&&filter_var($opcache,FILTER_VALIDATE_BOOLEAN,FILTER_NULL_ON_FAILURE)===false);
-        $preload=(string)ini_get('opcache.preload');
+        $cache=self::codeCachePolicy();
         $qualified=PHP_VERSION_ID>=80300&&preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',$server)===1
-            &&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified']&&$cacheOff&&$preload==='';
+            &&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified']&&$cache['qualified'];
         return ['qualified'=>$qualified,'php_version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'server'=>$handler['server'],'handler'=>$handler['handler'],
-            'opcache_disabled'=>$cacheOff,'preload_disabled'=>$preload==='','scope'=>'first_hop_file_fence_only'];
+            'opcache_disabled'=>$cache['opcache_disabled'],'preload_disabled'=>$cache['preload_disabled'],'cache_mode'=>$cache['cache_mode'],'scope'=>'first_hop_file_fence_only'];
     }
 
     private static function within(string $p,string $r):bool
@@ -123,8 +141,9 @@ final class PublicUpdatePreflight
         }
         $rootOk=$r!==null&&$d!==null&&self::within($r,$d)&&is_string($scriptReal)&&$scriptReal===$script&&($firstHop||in_array($scriptReal,[$r.'/index.php',$r.'/emergency.php',$r.'/emergency-next.php'],true));
         $add('document_root',$rootOk,['canonical_component'=>$r!==null,'canonical_document_root'=>$d!==null,'script_in_component'=>$rootOk],'canonical root under document root; known entrypoint','مسیر واقعی بدون alias');
-        if($firstHop){$firstHopRuntime=self::firstHopFileRuntime();$add('first_hop_file_runtime',$firstHopRuntime['qualified'],$firstHopRuntime,'qualified Apache mod_php or PHP-FPM, no active OPcache/preload','سازگاری اجرای گذار پیش از پشتیبان‌گیری و قفل نگهداری بررسی می‌شود؛ تنظیمات میزبان تغییر نمی‌کنند');}
+        if($firstHop){$firstHopRuntime=self::firstHopFileRuntime();$add('first_hop_file_runtime',$firstHopRuntime['qualified'],$firstHopRuntime,'qualified Apache mod_php or PHP-FPM; cache disabled or validate every request; no preload','سازگاری اجرای گذار پیش از پشتیبان‌گیری و قفل نگهداری بررسی می‌شود؛ تنظیمات میزبان تغییر نمی‌کنند');}
         $paths=array_merge(array_column($files,'path'),$deletes);
+        if(!$firstHop&&in_array($phase,['activate_prepare','activate'],true)&&array_filter($paths,static fn($p)=>is_string($p)&&preg_match('/\.(?:php[0-9]*|phtml)$/iD',$p))){$cache=self::codeCachePolicy();$add('php_code_cache_coherence',$cache['qualified'],$cache,'cache disabled or validated every request','سازگاری کش PHP قبل از جایگزینی کد');}
         $pathsOk=$r!==null&&is_writable($r)&&is_executable($r)&&self::writableTargets($r,$paths);
         $add('product_permissions',$pathsOk,['target_paths'=>count($paths)],'writable directories, regular files, no symlinks','مجوز و مسیرهای واقعی مقصد');
         $safe=false;$mode='unavailable';

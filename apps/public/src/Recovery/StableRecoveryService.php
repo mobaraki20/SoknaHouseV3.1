@@ -384,11 +384,12 @@ final class StableRecoveryService
         finally{fclose($in);fclose($out);}
         if(!hash_equals((string)hash_file('sha256',$src),(string)hash_file('sha256',$tmp)))throw new RuntimeException('Recovery replacement hash mismatch.');
         if(!@chmod($tmp,$mode===493?0755:0644))throw new RuntimeException('Recovery replacement mode failed.');
-        $this->renameFile($tmp,$dst,$phase,$rel);
+        $cache=sr_prepare_code_replacement($tmp,$dst);
+        $this->renameFile($tmp,$dst,$phase,$rel);sr_verify_code_replacement($dst,$cache);
     }
     private function copyFile(string $src,string $dst,string $phase,string $rel,int $mode=0644): void{$this->mkdir(dirname($dst),0755);for($i=1;$i<=4;$i++){clearstatcache(true,$src);if(is_file($src)&&@copy($src,$dst)){@chmod($dst,$mode);return;}if($i<4)usleep(75000*$i);}throw new RuntimeException($phase.' copy failed: '.$rel);}
     private function renameFile(string $src,string $dst,string $phase,string $rel): void{for($i=1;$i<=4;$i++){if(@rename($src,$dst))return;if($i<4)usleep(75000*$i);}throw new RuntimeException($phase.' atomic replace failed: '.$rel);}
-    private function deleteFile(string $path,string $phase,string $rel): void{$this->assertRecoverable($rel);for($i=1;$i<=4;$i++){if(!file_exists($path)&&!is_link($path))return;if(@unlink($path))return;if($i<4)usleep(75000*$i);}throw new RuntimeException($phase.' delete failed: '.$rel);}
+    private function deleteFile(string $path,string $phase,string $rel): void{$this->assertRecoverable($rel);for($i=1;$i<=4;$i++){if(!file_exists($path)&&!is_link($path))return;if(sr_code_cache_active($path)&&!@opcache_invalidate($path,true))throw new RuntimeException('Recovery cache invalidation unavailable.');if(@unlink($path)){clearstatcache(true,$path);return;}if($i<4)usleep(75000*$i);}throw new RuntimeException($phase.' delete failed: '.$rel);}
     private function clearMaintenance(): void{$p=$this->maintenanceLockPath();for($i=1;$i<=4;$i++){if(!is_file($p)&&!is_link($p))return;if(@unlink($p))return;if($i<4)usleep(75000*$i);}throw new RuntimeException('Maintenance lock could not be cleared.');}
 
     private function appendAudit(string $action,array $details): void
@@ -526,11 +527,34 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
     $ds=stat($stage);$ps=stat($parent);if(!$ds||!$ps||$ds['dev']!==$ps['dev'])throw new RuntimeException('Private atomic replacement filesystem unavailable.');
     $tmp=tempnam($stage,'repair-');if(!is_string($tmp)||dirname($tmp)!==$stage)throw new RuntimeException('Private temporary file unavailable.');
     try{$h=fopen($tmp,'wb');if(!is_resource($h))throw new RuntimeException('Temporary file unavailable.');try{if(!chmod($tmp,0600)||fwrite($h,$bytes)!==strlen($bytes)||!fflush($h)||!fsync($h))throw new RuntimeException('Repair write failed.');}finally{fclose($h);}
-        if(!hash_equals(hash('sha256',$bytes),(string)hash_file('sha256',$tmp))||!hash_equals($raw,sr_read_exact($state,4194304))||!chmod($tmp,0644)||!rename($tmp,$dst))throw new RuntimeException('Atomic repair failed.');
-        if(function_exists('opcache_invalidate'))@opcache_invalidate($dst,true);
+        if(!hash_equals(hash('sha256',$bytes),(string)hash_file('sha256',$tmp))||!hash_equals($raw,sr_read_exact($state,4194304))||!chmod($tmp,0644))throw new RuntimeException('Atomic repair failed.');
+        $cache=sr_prepare_code_replacement($tmp,$dst);if(!rename($tmp,$dst))throw new RuntimeException('Atomic repair failed.');sr_verify_code_replacement($dst,$cache);
         clearstatcache(true,$dst);$actual=$readMap();$actual[$rel]=(string)hash_file('sha256',$dst);if(!hash_equals($tree,$digest($actual))||!hash_equals($raw,sr_read_exact($state,4194304)))throw new RuntimeException('Repair readback differs.');
     }finally{if(is_file($tmp))@unlink($tmp);}
 }
+
+// Independent Recovery intentionally cannot import a potentially damaged
+// product preflight class. Keep this small cache guard equivalent to the
+// Routine policy, without introducing another dependency or global reset.
+function sr_code_cache_active(string $path):bool{
+    if(PHP_SAPI==='cli'||PHP_SAPI==='phpdbg'||!preg_match('/\.(?:php[0-9]*|phtml)$/iD',$path))return false;
+    $b=static fn(string $n):?bool=>filter_var(ini_get($n),FILTER_VALIDATE_BOOLEAN,FILTER_NULL_ON_FAILURE);
+    if((string)ini_get('opcache.preload')!=='')throw new RuntimeException('Recovery cache preload is unsupported.');
+    if(!extension_loaded('Zend OPcache')||(ini_get('opcache.enable')!==false&&$b('opcache.enable')===false))return false;
+    $s=function_exists('opcache_get_status')?@opcache_get_status(false):false;
+    if(!is_array($s)||($s['opcache_enabled']??false)!==true||($s['restart_pending']??true)!==false||($s['restart_in_progress']??true)!==false||$b('opcache.validate_timestamps')!==true||(string)ini_get('opcache.revalidate_freq')!=='0'||(string)ini_get('opcache.file_cache')!==''||$b('opcache.file_cache_only')!==false||$b('opcache.enable_file_override')!==false||$b('opcache.use_cwd')!==true||(string)ini_get('opcache.restrict_api')!==''||!function_exists('opcache_invalidate'))throw new RuntimeException('Recovery PHP cache is not qualified.');
+    return true;
+}
+function sr_prepare_code_replacement(string $tmp,string $dst):bool{
+    if(!sr_code_cache_active($dst))return false;
+    clearstatcache(true,$dst);$old=@lstat($dst);$now=time();
+    if($old!==false&&(($old['mode']&0170000)!==0100000||$old['nlink']!==1||$old['mtime']>$now+120||!@opcache_invalidate($dst,true)))throw new RuntimeException('Previous Recovery opcode invalidation failed.');
+    $stamp=max($now,$old===false?$now:$old['mtime']+1);if(!@touch($tmp,$stamp))throw new RuntimeException('Recovery timestamp update failed.');
+    clearstatcache(true,$tmp);if(@filemtime($tmp)!==$stamp)throw new RuntimeException('Recovery timestamp verification failed.');
+    $f=@fopen($tmp,'rb');if(!is_resource($f))throw new RuntimeException('Recovery cache sync failed.');try{if(!fsync($f))throw new RuntimeException('Recovery cache sync failed.');}finally{fclose($f);}
+    return true;
+}
+function sr_verify_code_replacement(string $dst,bool $active):void{clearstatcache(true,$dst);if($active&&!@opcache_invalidate($dst,true))throw new RuntimeException('Recovery replacement cache invalidation failed.');}
 
 function sr_redirect(): never{header('Location: '.((string)($_SERVER['SCRIPT_NAME']??'/recovery.php')),true,303);exit;}
 
