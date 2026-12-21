@@ -41,6 +41,7 @@ final class RoutinePublicUpdateService
         private readonly ?\Closure $labVerify=null,
         private readonly ?\Closure $environmentPreflight=null,
         private readonly ?\Closure $labAbortRestore=null,
+        private readonly ?array $firstHopPublisherGenesis=null,
     ){$this->health=$health;$this->migrate=$migrate;$this->migrationPending=$migrationPending;
         // Keep the historical positional argument for existing callers, but never
         // introduce an external lifecycle owner: the shared journal is authoritative.
@@ -51,7 +52,7 @@ final class RoutinePublicUpdateService
 
     /** Same runtime wiring for the ordinary and first-hop owners. The optional
      * launcher pin grants only preflight route recognition, not mutation rights. */
-    public static function fromInstallation(string $root,string $storage,\Sokna\PublicEdge\Core\Config $config,\Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider $provider,callable $health,callable $migrate,callable $pending,?string $firstHopEntrySha=null):self
+    public static function fromInstallation(string $root,string $storage,\Sokna\PublicEdge\Core\Config $config,\Sokna\PublicEdge\Backup\PublicUpdateDbBackupProvider $provider,callable $health,callable $migrate,callable $pending,?string $firstHopEntrySha=null,?array $firstHopPublisherGenesis=null):self
     {
         return new self($root,$storage,$root.'/resources/update-trust-v1.json',$health,$migrate,null,$pending,
             labDrain:fn(string $tx,callable $work):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->drain($tx,$work)),
@@ -61,7 +62,8 @@ final class RoutinePublicUpdateService
                 if(!class_exists(PublicUpdatePreflight::class,false))require_once $root.'/src/Update/PublicUpdatePreflight.php';
                 return PublicUpdatePreflight::inspect($root,$storage,$config->string('app.base_path'),$phase,$bytes,$files,$deletes,fn():array=>$provider->inspect(['source_version'=>$source]),$firstHopEntrySha);
             },
-            labAbortRestore:fn(array $ctx,bool $drained):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->abortRestore($ctx,$drained)));
+            labAbortRestore:fn(array $ctx,bool $drained):mixed=>\Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($storage,fn()=> $provider->abortRestore($ctx,$drained)),
+            firstHopPublisherGenesis:$firstHopPublisherGenesis);
     }
 
     /** Only the fresh Setup path may establish an initial ledger. The manifest
@@ -610,6 +612,7 @@ final class RoutinePublicUpdateService
         else unset($s['legacy_bridge_commit']);
         $s['previous_version']=(string)($p['previous_version']??'');$s['active_version']=$version;$s['active_product_tree_sha256']=$this->managedTreeDigest();$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$s['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);
         if($foundation){$s['active_foundation_v1']=$foundationEvidence['pin'];$s['active_foundation_package_sha256']=$s['staged']['package_sha256'];}
+        if($firstHop&&($genesis=$this->firstHopGenesis($s['activation_journal']['first_hop_v1'],$s['staged']['package_sha256']))!==null){[, $protected]=$this->foundationInventory();if(($protected['resources/update-trust-v1.json']??null)!==$genesis['sha256']||isset($s['active_foundation_v1']))throw new PublicUpdateException('first_hop_publisher_genesis_invalid','Cannot commit unqualified publisher genesis.',409);$s['active_foundation_v1']=['epoch'=>1,'key_id'=>$genesis['key_id'],'trust_sha256'=>$genesis['sha256'],'protected_tree_sha256'=>$this->treeDigest($protected)];$s['publisher_genesis_evidence_v1']=['source_commit'=>$s['activation_journal']['first_hop_v1']['publisher_genesis_v1']['source_commit'],'approval_receipt_sha256'=>$s['activation_journal']['first_hop_v1']['publisher_genesis_v1']['approval_receipt_sha256'],'package_sha256'=>$s['staged']['package_sha256']];}
         // For legacy handoff retain maintenance until the new ledger is durable.
         if(!$bridge&&!$guarded)$this->clearMaintenance();
         // Any DB-forward fence forbids restoring an older code recovery point.
@@ -1008,6 +1011,31 @@ final class RoutinePublicUpdateService
 
     /** Internal verifier shared by read-only admission and private preparation.
      * Its caller owns the same exclusive request-lifetime lifecycle lease. */
+    /** An independently approved distributor may embed only public epoch-one
+     * trust in the already trusted, manually placed first-hop executable.
+     * The receipt digest is a binding, NOT proof of external approval; this
+     * method cannot establish the publisher or authorize a release. */
+    private function firstHopGenesis(array $binding,string $packageSha):?array
+    {
+        $g=$binding['publisher_genesis_v1']??null;if($g===null)return null;
+        $reject=static function():never{throw new PublicUpdateException('first_hop_publisher_genesis_invalid','Embedded publisher genesis is not qualified.',409);};
+        if(!is_array($g)||array_keys($g)!==['format','package_sha256','source_commit','approval_receipt_sha256','trust_base64']||$g['format']!=='sokna-first-hop-publisher-genesis-v1'||$g['package_sha256']!==$packageSha||!is_string($g['source_commit'])||!preg_match('/\A[a-f0-9]{40}\z/D',$g['source_commit'])||!is_string($g['approval_receipt_sha256'])||!preg_match('/\A[a-f0-9]{64}\z/D',$g['approval_receipt_sha256'])||!is_string($g['trust_base64'])||strlen($g['trust_base64'])>87384||!extension_loaded('sodium'))$reject();
+        $raw=base64_decode($g['trust_base64'],true);if(!is_string($raw)||strlen($raw)>65536||base64_encode($raw)!==$g['trust_base64'])$reject();
+        try{$trust=json_decode($raw,true,32,JSON_THROW_ON_ERROR);}catch(\Throwable){$reject();}
+        if(!is_array($trust)||count($trust)!==4||($trust['signature_policy']??null)!=='required'||($trust['foundation_epoch']??null)!==1)$reject();
+        $id=$trust['active_key_id']??null;$keys=$trust['ed25519_public_keys']??null;
+        if(!is_string($id)||!preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/D',$id)||!is_array($keys)||array_keys($keys)!==[$id]||!is_string($keys[$id]))$reject();
+        $pub=base64_decode($keys[$id],true);if(!is_string($pub)||strlen($pub)!==SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES||base64_encode($pub)!==$keys[$id])$reject();
+        return ['raw'=>$raw,'sha256'=>hash('sha256',$raw),'key_id'=>$id];
+    }
+
+    private function firstHopFilesWithGenesis(array $files,array $binding):array
+    {
+        $g=$this->firstHopGenesis($binding,$binding['package_sha256']);
+        if($g!==null)$files[]=['path'=>'resources/update-trust-v1.json','size'=>strlen($g['raw']),'sha256'=>$g['sha256']];
+        return $files;
+    }
+
     private function firstHopPackageWire(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha): array
     {
         $reject=static function(string $code):never{throw new PublicUpdateException($code,'First-hop package is not qualified.',409);};
@@ -1032,6 +1060,7 @@ final class RoutinePublicUpdateService
             'changed_count'=>count($m['files']),'deleted_count'=>count($m['deletes']),
             'recovery_entry_change_planned'=>in_array('recovery.php',array_column($m['files'],'path'),true),
             'mutation_authorized'=>false,'scope'=>'target_plan_only'];
+        if($this->firstHopPublisherGenesis!==null){$proof['publisher_genesis_v1']=$this->firstHopPublisherGenesis;$this->firstHopGenesis($proof,$trustedSha);if(@lstat($this->componentRoot.'/resources/update-trust-v1.json')!==false)$reject('first_hop_publisher_already_provisioned');}
         return [$proof,$wire];
     }
 
@@ -1061,7 +1090,7 @@ final class RoutinePublicUpdateService
                 'config_sha256'=>$pinFile($this->componentRoot.'/config.php'),
                 'install_lock_sha256'=>$pinFile($this->componentRoot.'/install.lock'),
                 'origin'=>$proof['origin'],'target_version'=>$proof['target_version'],
-                'target_raw_tree_sha256'=>$proof['target_raw_tree_sha256']];};
+                'target_raw_tree_sha256'=>$proof['target_raw_tree_sha256']]+(isset($proof['publisher_genesis_v1'])?['publisher_genesis_v1'=>$proof['publisher_genesis_v1']]:[]);};
             $binding=$bind();$target=$this->stageDir($version,$trustedSha);
             // Never follow aliases, or open a shared staging directory. Both
             // parent directories and every prepared member must be private/regular.
@@ -1132,7 +1161,7 @@ final class RoutinePublicUpdateService
             $prepared=$this->prepareFirstHopStage($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
             if(($prepared['reused']??false)!==true)throw new PublicUpdateException('first_hop_stage_required','Prepare the exact private package first.',409);
             if($this->environmentPreflight===null)throw new PublicUpdateException('public_update_preflight_missing','Update environment inspector is unavailable.',503);
-            $receipt=($this->environmentPreflight)('activate_prepare',(int)filesize($package),(array)$m['files'],(array)$m['deletes'],$this->currentVersion());
+            $receipt=($this->environmentPreflight)('activate_prepare',(int)filesize($package),$this->firstHopFilesWithGenesis((array)$m['files'],$proof),(array)$m['deletes'],$this->currentVersion());
             if(!is_array($receipt))throw new PublicUpdateException('public_update_preflight_missing','Update environment receipt is unavailable.',503);
             if($this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])throw new PublicUpdateException('first_hop_evidence_changed','Origin changed during environment inspection.',409);
             return ['environment'=>$receipt,'target'=>$proof,'mutation_authorized'=>false,'scope'=>'activation_environment_only','release_ready'=>false];
@@ -1149,13 +1178,13 @@ final class RoutinePublicUpdateService
             $prepared=$this->prepareFirstHopStage($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
             $proof=$prepared['target'];$version=$proof['target_version'];$dir=$this->stageDir($version,$trustedSha);
             $m=$this->readJson($dir.'/manifest.json');$binding=$this->readJson($dir.'/package.json');
-            $preflight=$this->requireEnvironment('activate_prepare',(int)filesize($package),(array)$m['files'],(array)$m['deletes']);
+            $preflight=$this->requireEnvironment('activate_prepare',(int)filesize($package),$this->firstHopFilesWithGenesis((array)$m['files'],$binding),(array)$m['deletes']);
             $statePath=$this->root().'/state.json';$raw=$this->firstHopExactBytes($statePath,8388608);
             if(!hash_equals($binding['source_state_sha256'],hash('sha256',$raw))||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])throw new PublicUpdateException('first_hop_evidence_changed','Origin changed before recovery preparation.',409);
             $original=json_decode($raw,true,64,JSON_THROW_ON_ERROR);$s=$original;$tx=gmdate('Ymd-His').'-'.bin2hex(random_bytes(5));
             // Include the real host rules preimage even if the successor would
             // otherwise leave .htaccess unchanged. No fence or live writes here.
-            $files=(array)$m['files'];if(!in_array('.htaccess',array_column($files,'path'),true))$files[]=['path'=>'.htaccess'];
+            $files=$this->firstHopFilesWithGenesis((array)$m['files'],$binding);if(!in_array('.htaccess',array_column($files,'path'),true))$files[]=['path'=>'.htaccess'];
             $recovery=$this->createRecoveryPoint('before_first_hop_'.$version,'first-hop',$files,(array)$m['deletes'],$tx,$binding,$raw);
             $rid=$recovery['id'];$rd=$this->root().'/recovery-points/'.$rid;$pin=hash_file('sha256',$rd.'/manifest.json');
             if(!is_string($pin)||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin']||!hash_equals($binding['source_state_sha256'],hash('sha256',$this->firstHopExactBytes($statePath,8388608))))throw new PublicUpdateException('first_hop_evidence_changed','Origin changed during recovery preparation.',409);
@@ -1170,7 +1199,7 @@ final class RoutinePublicUpdateService
                 if(!$this->labOwnedMarker($tx))throw new PublicUpdateException('first_hop_marker_missing','First-hop maintenance marker is missing.',409);
                 $ctx=$this->labBackupContext($journal,$state['staged']);
                 ($this->labBackup)($ctx);($this->labVerify)($ctx);
-                $final=$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),(array)$m['files'],(array)$m['deletes']);
+                $final=$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),$this->firstHopFilesWithGenesis((array)$m['files'],$binding),(array)$m['deletes']);
                 [$state,$journal]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha);
                 $state['activation_journal']['environment_preflight']=$final;$state['activation_journal']['lab_db_backup_verified']=true;$state['activation_journal']['backup_verified_at']=gmdate('c');$this->firstHopSaveState($state);
                 return ['transaction_id'=>$tx,'recovery_id'=>$rid,'backup_verified'=>true,'restore_verified'=>true,'phase'=>'db_backup_prepare','live_product_mutation_authorized'=>false,'scope'=>'existing_transaction_preapply_only'];
@@ -1209,6 +1238,8 @@ final class RoutinePublicUpdateService
         $phases=$allowFenced?['db_backup_prepare','first_hop_fence','first_hop_apply','first_hop_applied','first_hop_rollback']:['db_backup_prepare'];
         if($allowHandoff)$phases=array_merge($phases,['first_hop_handoff','first_hop_handoff_rollback','pending_external_verification','first_hop_cleanup']);
         if(!is_array($j)||!is_array($st)||!is_array($b)||!in_array($j['phase']??null,$phases,true)||($j['lab_db_backup_required']??null)!==true||($j['restore_proof_required']??null)!==true||($st['first_hop_v1']??null)!==$b||($b['format']??null)!=='sokna-first-hop-private-stage-v1'||($b['launcher_sha256']??null)!==$entrySha||($b['package_sha256']??null)!==$trustedSha||($st['package_sha256']??null)!==$trustedSha||$s['db_forward_fence']!==null)$reject();
+        $genesis=$this->firstHopGenesis($b,$trustedSha);
+        if(!$targetOnly&&($b['publisher_genesis_v1']??null)!==$this->firstHopPublisherGenesis)$reject();
         $pendingPhase=in_array($j['phase'],['pending_external_verification','first_hop_cleanup'],true);
         if($pendingPhase?(!$allowHandoff||$s['pending_verification']!==$this->firstHopPending($j,$st)):$s['pending_verification']!==null)$reject();
         if($targetOnly&&!$pendingPhase)$reject();
@@ -1296,8 +1327,8 @@ final class RoutinePublicUpdateService
         if($this->treeDigest($target)!==$binding['target_raw_tree_sha256'])$reject();
         $fence=$targetOnly?'':hash('sha256',$this->firstHopFenceBytes($old,$journal));$temps=array_fill_keys(array_values($recovery['temporary_paths']),true);
         $handoff=in_array($journal['phase']??null,['first_hop_handoff','first_hop_handoff_rollback','pending_external_verification','first_hop_cleanup'],true);
-        $actual=[];$seenProtected=[];$foundTemps=[];
-        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$seenProtected,&$foundTemps,$entrySha,$reject,$temps,$origin,$target,$protected,$fence,$targetOnly,$handoff):void{
+        $actual=[];$seenProtected=[];$foundTemps=[];$genesisPresent=false;$genesis=$this->firstHopGenesis($binding,$binding['package_sha256']);
+        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$seenProtected,&$foundTemps,&$genesisPresent,$genesis,$entrySha,$reject,$temps,$origin,$target,$protected,$fence,$targetOnly,$handoff):void{
             foreach(new \FilesystemIterator($dir,\FilesystemIterator::SKIP_DOTS) as $entry){
                 $rel=$prefix.$entry->getFilename();$path=$entry->getPathname();
                 if($rel==='storage'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||$rel==='tools')continue;
@@ -1306,6 +1337,7 @@ final class RoutinePublicUpdateService
                 $hash=hash('sha256',$this->firstHopExactBytes($path,self::MAX_EXPANDED));
                 if($rel==='sokna-first-hop.php'){if($hash!==$entrySha)$reject();continue;}
                 if(isset($temps[$rel])){$foundTemps[]=$rel;continue;}
+                if($rel==='resources/update-trust-v1.json'&&$genesis!==null){if($hash!==$genesis['sha256'])$reject();$genesisPresent=true;continue;}
                 if(isset($protected[$rel])){if($hash!==$protected[$rel])$reject();$seenProtected[$rel]=$hash;continue;}
                 if($rel==='.htaccess'){if(!in_array($hash,$targetOnly?[$target[$rel]]:($handoff?[$origin[$rel],$target[$rel],$fence]:[$origin[$rel],$fence]),true))$reject();}
                 elseif(!in_array($hash,[$origin[$rel]??null,$target[$rel]??null],true))$reject();
@@ -1315,11 +1347,11 @@ final class RoutinePublicUpdateService
         $walk($this->componentRoot);ksort($seenProtected);ksort($protected);if($seenProtected!==$protected)$reject();
         foreach($origin as $rel=>$h)if(isset($target[$rel])&&!isset($actual[$rel]))$reject();
         if(!isset($actual['.htaccess']))$reject();
-        if($targetOnly){ksort($actual,SORT_STRING);ksort($target,SORT_STRING);if($foundTemps!==[]||$actual!==$target)$reject();}
+        if($targetOnly){ksort($actual,SORT_STRING);ksort($target,SORT_STRING);if($foundTemps!==[]||$actual!==$target||($genesis!==null&&!$genesisPresent))$reject();}
         // Runtime INI bytes still participate in the original recovery digest.
         $legacy=$origin;foreach(['php.ini','.user.ini'] as $rel){$p=$this->componentRoot.'/'.$rel;if(file_exists($p)||is_link($p))$legacy[$rel]=hash('sha256',$this->firstHopExactBytes($p,1048576));}
         if($this->treeDigest($legacy)!==$recovery['managed_tree_sha256'])$reject();
-        return ['actual'=>$actual,'origin'=>$origin,'target'=>$target,'fence_sha256'=>$fence,'temporaries'=>$foundTemps];
+        return ['actual'=>$actual,'origin'=>$origin,'target'=>$target,'fence_sha256'=>$fence,'temporaries'=>$foundTemps,'genesis_present'=>$genesisPresent];
     }
 
     /** Apply the existing delta under a real web fence and verified DB backup.
@@ -1342,7 +1374,7 @@ final class RoutinePublicUpdateService
                 [$s,$j,$b,$rec]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha,true);
                 ($this->labVerify)($this->labBackupContext($j,$s['staged']));
                 if(($this->migrationPending)()!==[])throw new PublicUpdateException('first_hop_schema_change','Existing migration state is not idle.',409);
-                $final=$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),$m['files'],$m['deletes']);
+                $final=$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),$this->firstHopFilesWithGenesis($m['files'],$b),$m['deletes']);
                 $old=$this->firstHopExactBytes($rd.'/payload/.htaccess',4096);
                 if($j['phase']==='db_backup_prepare'){
                     $s['activation_journal']['first_hop_web_fence']=['token'=>bin2hex(random_bytes(24)),'base_path'=>$basePath];
@@ -1359,12 +1391,14 @@ final class RoutinePublicUpdateService
                 $this->firstHopProbeFence($baseUrl,$j,$rec);
                 [$s,$j,$b,$rec]=$this->firstHopPreapplyEvidence($reference,$baselineHtaccess,$entrySha,$trustedSha,true);
                 $inv=$this->firstHopMixedInventory($reference,$baselineHtaccess,$j,$b,$rec,$m,$entrySha);$a=$inv['actual'];$a['.htaccess']=$inv['origin']['.htaccess'];
-                if($inv['temporaries']!==[]||$this->treeDigest($a)!==$b['origin']['raw_tree_sha256'])throw new PublicUpdateException('first_hop_origin_unqualified','Source changed before apply.',409);
+                if($inv['temporaries']!==[]||$inv['genesis_present']||$this->treeDigest($a)!==$b['origin']['raw_tree_sha256'])throw new PublicUpdateException('first_hop_origin_unqualified','Source changed before apply.',409);
                 $s['activation_journal']['phase']='first_hop_apply';$s['activation_journal']['web_fence_verified_at']=gmdate('c');$this->firstHopSaveState($s);
                 $files=array_values(array_filter($m['files'],static fn(array $e):bool=>$e['path']!=='.htaccess'));
                 $this->applyDelta($dir.'/payload',$files,$m['deletes'],$tx,$rec['temporary_paths'],true);
+                $genesis=$this->firstHopGenesis($b,$trustedSha);
+                if($genesis!==null){$rel='resources/update-trust-v1.json';if(@lstat($this->componentRoot.'/'.$rel)!==false)throw new PublicUpdateException('first_hop_publisher_already_provisioned','Publisher trust appeared before activation.',409);$this->firstHopWriteDurable($rd.'/publisher-genesis.json',$genesis['raw']);$this->replaceFileWithRetry($rd.'/publisher-genesis.json',$this->componentRoot.'/'.$rel,0644,'first_hop_publisher_genesis',$rel,$tx,$this->requiredTemporaryPath($rec['temporary_paths'],$rel,$tx));$this->firstHopSyncDirectory($this->componentRoot.'/resources');}
                 $inv=$this->firstHopMixedInventory($reference,$baselineHtaccess,$s['activation_journal'],$b,$rec,$m,$entrySha);$a=$inv['actual'];$a['.htaccess']=$inv['target']['.htaccess'];
-                if($inv['temporaries']!==[]||$this->treeDigest($a)!==$b['target_raw_tree_sha256'])throw new PublicUpdateException('target_tree_mismatch','Fenced target files differ from their exact plan.',409);
+                if($inv['temporaries']!==[]||($genesis!==null&&!$inv['genesis_present'])||$this->treeDigest($a)!==$b['target_raw_tree_sha256'])throw new PublicUpdateException('target_tree_mismatch','Fenced target files differ from their exact plan.',409);
                 if($this->firstHopExactBytes($this->componentRoot.'/.htaccess',16384)!==$bytes)throw new PublicUpdateException('first_hop_fence_unqualified','Web fence changed during apply.',409);
                 $this->firstHopProbeFence($baseUrl,$s['activation_journal'],$rec);$this->healthCheck();
                 $s['activation_journal']['phase']='first_hop_applied';$s['activation_journal']['applied_at']=gmdate('c');$this->firstHopSaveState($s);
@@ -1397,7 +1431,7 @@ final class RoutinePublicUpdateService
                 $tx=$j['transaction_id'];$dir=$this->stageDir($j['version'],$trustedSha);$rd=$this->root().'/recovery-points/'.$rec['id'];$m=$this->readJson($dir.'/manifest.json');
                 $inv=$this->firstHopMixedInventory($reference,$baselineHtaccess,$j,$b,$rec,$m,$entrySha);$actual=$inv['actual'];$actual['.htaccess']=$inv['target']['.htaccess'];
                 $reserved=$this->requiredTemporaryPath($rec['temporary_paths'],'.htaccess',$tx);
-                if(array_diff($inv['temporaries'],[$reserved])!==[]||$this->treeDigest($actual)!==$b['target_raw_tree_sha256'])throw new PublicUpdateException('first_hop_handoff_unqualified','Target not exact before handoff.',409);
+                if(array_diff($inv['temporaries'],[$reserved])!==[]||($this->firstHopGenesis($b,$trustedSha)!==null&&!$inv['genesis_present'])||$this->treeDigest($actual)!==$b['target_raw_tree_sha256'])throw new PublicUpdateException('first_hop_handoff_unqualified','Target not exact before handoff.',409);
                 if($j['phase']==='first_hop_applied'){
                     if($inv['actual']['.htaccess']!==$inv['fence_sha256']||$inv['temporaries']!==[])throw new PublicUpdateException('first_hop_handoff_unqualified','Applied fence not exact.',409);
                     $this->firstHopProbeFence($baseUrl,$j,$rec);
@@ -1472,7 +1506,7 @@ final class RoutinePublicUpdateService
                     $this->firstHopProbeFence($baseUrl,$j,$rec);
                     $inv=$this->firstHopMixedInventory($reference,$baselineHtaccess,$j,$b,$rec,$m,$entrySha);
                 }
-                $actual=$inv['actual'];$fenced=$actual['.htaccess']===$inv['fence_sha256'];$actual['.htaccess']=$inv['origin']['.htaccess'];$alreadySource=$this->treeDigest($actual)===$b['origin']['raw_tree_sha256'];
+                $actual=$inv['actual'];$fenced=$actual['.htaccess']===$inv['fence_sha256'];$actual['.htaccess']=$inv['origin']['.htaccess'];$alreadySource=!$inv['genesis_present']&&$this->treeDigest($actual)===$b['origin']['raw_tree_sha256'];
                 // If rules were never installed (or source restoration already
                 // completed), no mixed product mutation is necessary.
                 if(!$alreadySource&&!$fenced)throw new PublicUpdateException('first_hop_web_fence_unverified','Cannot recover a mixed tree without its exact web fence.',409);
@@ -2543,6 +2577,7 @@ final class RoutinePublicUpdateService
         $entries=[];$temporaryPaths=[];
         try{
             $protectedScope=[];
+            if($firstHop!==null&&($genesis=$this->firstHopGenesis($firstHop,$firstHop['package_sha256']))!==null){$rel='resources/update-trust-v1.json';if(!isset($paths[$rel]))throw new PublicUpdateException('first_hop_recovery_origin','Genesis absence proof missing.',409);$protectedScope[$rel]=['before'=>null,'after'=>$genesis['sha256']];}
             if($foundation!==null){
                 // No generic allowlist: this is only an exact already verified
                 // signed plan, under the same exclusive owner lease. The
@@ -2615,7 +2650,7 @@ final class RoutinePublicUpdateService
         if(isset($m['foundation_v1']))throw new PublicUpdateException('foundation_owner_required','Protected recovery requires its authenticated signed transaction owner.',409);
         if(isset($m['first_hop_v1'])&&($firstHop['binding']??null)!==$m['first_hop_v1'])throw new PublicUpdateException('first_hop_owner_required','First-hop recovery requires its authenticated transaction.',409);
         if($firstHop!==null){
-            $ownerPaths=[];foreach(['recovery.php',self::RECOVERY_SERVICE] as $rel){$ownerPaths[$rel]=true;$ownerPaths[$this->transactionTemporaryPath($rel,$m['transaction_id'])]=true;}
+            $ownerPaths=[];$rels=['recovery.php',self::RECOVERY_SERVICE];if($this->firstHopGenesis($m['first_hop_v1'],$m['first_hop_v1']['package_sha256'])!==null)$rels[]='resources/update-trust-v1.json';foreach($rels as $rel){$ownerPaths[$rel]=true;$ownerPaths[$this->transactionTemporaryPath($rel,$m['transaction_id'])]=true;}
         }else $ownerPaths=$this->recoveryOwnerPaths($m,$dir);
         $legacy=($m['managed_tree_policy']??null)===null&&($m['version']??null)===self::LEGACY_ORIGIN;
         $productWant=$legacy?self::LEGACY_PRODUCT_TREE:(string)($m['product_tree_sha256']??'');
@@ -2650,6 +2685,7 @@ final class RoutinePublicUpdateService
                 }elseif(is_file($dst)||is_link($dst)){$this->deleteFileWithRetry($dst,'recovery_remove_new',$rel,(string)($m['transaction_id']??''));if($firstHop!==null)$this->firstHopSyncDirectory(dirname($dst));}
             }
             if($firstHop!==null){
+                if($this->firstHopGenesis($m['first_hop_v1'],$m['first_hop_v1']['package_sha256'])!==null&&@lstat($this->componentRoot.'/resources/update-trust-v1.json')!==false)throw new PublicUpdateException('first_hop_recovery_origin','Source publisher trust must be absent before reopening.',409);
                 $map=$this->managedFileMap($this->componentRoot);unset($map['sokna-first-hop.php']);$old=$this->firstHopExactBytes($dir.'/payload/.htaccess',4096);$map['.htaccess']=hash('sha256',$old);
                 if($this->treeDigest($map)!==$productWant)throw new PublicUpdateException('recovery_tree_mismatch','Source must be exact before reopening web rules.',409);
                 $this->healthCheck();

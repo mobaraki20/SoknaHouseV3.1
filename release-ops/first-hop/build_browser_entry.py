@@ -7,6 +7,7 @@ copy of the update engine. The artifact is intentionally internal QA only.
 import argparse
 import base64
 import hashlib
+import json
 import pathlib
 import re
 import zipfile
@@ -29,7 +30,7 @@ def body(raw):
     return text.rstrip() + '\n'
 
 
-def build(repo, origin, output, target=None):
+def build(repo, origin, output, target=None, publisher_genesis=None):
     if digest(origin.read_bytes()) != ORIGIN_SHA:
         raise ValueError('wrong original JX archive')
     with zipfile.ZipFile(origin) as z:
@@ -65,6 +66,22 @@ def build(repo, origin, output, target=None):
             if z.testzip() is not None or len(z.namelist()) != len(set(z.namelist())) or 'manifest.json' not in z.namelist():
                 raise ValueError('invalid original target archive')
         args += ["'" + base64.b64encode(raw).decode('ascii') + "'", "'" + digest(raw) + "'"]
+    if publisher_genesis is not None:
+        # Public data from independently approved distribution. A descriptor
+        # does not prove that the claimed approval exists. This QA builder is
+        # not a release authority, signing service, or secret store.
+        if target is None:
+            raise ValueError('publisher genesis requires exact target')
+        d = publisher_genesis
+        if list(d) != ['format','package_sha256','source_commit','approval_receipt_sha256','trust_base64'] or d['format'] != 'sokna-first-hop-publisher-genesis-v1' or d['package_sha256'] != digest(raw) or not re.fullmatch('[a-f0-9]{40}',d['source_commit']) or not re.fullmatch('[a-f0-9]{64}',d['approval_receipt_sha256']):
+            raise ValueError('invalid publisher genesis binding')
+        tr = base64.b64decode(d['trust_base64'],validate=True)
+        trust = json.loads(tr)
+        key = trust.get('active_key_id')
+        if len(tr)>65536 or set(trust)!={'signature_policy','active_key_id','foundation_epoch','ed25519_public_keys'} or trust['signature_policy']!='required' or type(trust['foundation_epoch']) is not int or trust['foundation_epoch']!=1 or not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]{0,63}',key) or list(trust['ed25519_public_keys'])!=[key] or len(base64.b64decode(trust['ed25519_public_keys'][key],validate=True))!=32:
+            raise ValueError('invalid public epoch-one trust')
+        encoded=base64.b64encode(json.dumps(d,separators=(',',':')).encode()).decode('ascii')
+        args += ['false',"json_decode(base64_decode('"+encoded+"',true),true,32,JSON_THROW_ON_ERROR)"]
     out += '\\Sokna\\PublicEdge\\FirstHop\\BrowserEntry::serve(' + ','.join(args) + ');\n'
     # Never overwrite an existing destination, including an installed product.
     if output.name != 'sokna-first-hop.php':

@@ -48,9 +48,10 @@ final class BrowserEntry
         return $uri;
     }
 
-    public static function serve(string $reference,string $baseline,?string $packageBase64=null,?string $packageSha=null,bool $foundationMode=false): never
+    public static function serve(string $reference,string $baseline,?string $packageBase64=null,?string $packageSha=null,bool $foundationMode=false,?array $publisherGenesis=null): never
     {
         ini_set('display_errors','0');
+        if($publisherGenesis!==null&&($foundationMode||$packageSha===null||$packageBase64===null))self::finish(409,'first_hop_publisher_genesis_invalid');
         if(function_exists('header_remove'))header_remove('X-Powered-By');
         header('Cache-Control: no-store, private');header('Pragma: no-cache');
         header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');
@@ -130,13 +131,13 @@ final class BrowserEntry
             if($action==='runtime')self::finish(200,'runtime_inspected',['runtime'=>PublicUpdatePreflight::firstHopFileRuntime(),'scope'=>'runtime_only','release_ready'=>false]);
             // The original engine, now invoked only under owner authentication
             // and its existing request-lifetime exclusive lease. No ordinary mutation bypass.
-            $routine=new RoutinePublicUpdateService($root,$storage,$root.'/resources/update-trust-v1.json');
+            $routine=new RoutinePublicUpdateService($root,$storage,$root.'/resources/update-trust-v1.json',firstHopPublisherGenesis:$publisherGenesis);
             if(in_array($action,['preflight','backup','abort','apply','rollback','handoff'],true)){
                 $config=Config::fromArray($cfg);$provider=PublicUpdateDbBackupProvider::fromInstallation($root,$storage,$config);
                 $routine=RoutinePublicUpdateService::fromInstallation($root,$storage,$config,$provider,
                     static function()use($config):bool{try{return (int)Database::connect($config)->query('SELECT 1')->fetchColumn()===1;}catch(\Throwable){return false;}},
                     static fn():array=>(new Migrations(Database::connect($config),$root.'/database/migrations'))->migrate(),
-                    static fn():array=>(new Migrations(Database::connect($config),$root.'/database/migrations'))->pendingVersions(),$entrySha);
+                    static fn():array=>(new Migrations(Database::connect($config),$root.'/database/migrations'))->pendingVersions(),$entrySha,$publisherGenesis);
             }
             if($foundationMode){
                 if(!in_array($action,['backup','abort','apply','rollback','handoff'],true))self::finish(409,'foundation_action_required');

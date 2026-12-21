@@ -57,6 +57,16 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
     results = []
     with tempfile.TemporaryDirectory(prefix='sokna-first-hop-') as td:
         t = pathlib.Path(td); t.chmod(0o755)
+        if foundation_transition:
+            # Fixture keys in memory; no operational authority, no private key on disk.
+            import prepare_first_hop_target as producer
+            import importlib.util
+            ks=[json.loads(subprocess.check_output(['php','-r','$k=sodium_crypto_sign_keypair();echo json_encode([base64_encode(sodium_crypto_sign_publickey($k)),base64_encode(sodium_crypto_sign_secretkey($k))]);'],text=True)) for _ in range(3)]
+            def trust(i):return producer.J({'signature_policy':'required','active_key_id':'fixture-key-'+str(i+1),'foundation_epoch':i+1,'ed25519_public_keys':{'fixture-key-'+str(i+1):ks[i][0]}})
+            target_zip=target_cases/'valid/qa-target.zip'
+            genesis={'format':'sokna-first-hop-publisher-genesis-v1','package_sha256':producer.H(target_zip.read_bytes()),'source_commit':'a'*40,'approval_receipt_sha256':producer.H(b'disposable fixture approval only; not production authority'),'trust_base64':base64.b64encode(trust(0)).decode()}
+            spec=importlib.util.spec_from_file_location('fixture_genesis_builder',repo/'release-ops/first-hop/build_browser_entry.py');builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
+            entry_dir=t/'genesis-entry';entry_dir.mkdir();launcher=entry_dir/'sokna-first-hop.php';builder.build(repo,origin,launcher,target_zip,genesis)
         doc=t/'web'; doc.mkdir(); child=doc/'public'; child.mkdir()
         # Two separate vhosts (root and subdirectory placement), no cross-scope data.
         doc2=t/'rootweb'; doc2.mkdir()
@@ -386,24 +396,25 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         page=rescue.post(recover_url+'?action=login',data={'csrf':token,'password':PASS},timeout=30);assert page.status_code==200 and '?action=repair' in page.text,(page.status_code,page.text[:500])
                         token=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
                         page=rescue.post(recover_url+'?action=repair',data={'csrf':token,'confirm':'REPAIR'},timeout=30);check('independent exact repair from committed first-hop stage',page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists())
-                        # No first-hop route or special owner is used by this
-                        # real subsequent update. Upload the ordinary full ZIP.
-                        successor=exp['successor'];sp=target_cases/'qa-successor.zip';assert hashlib.sha256(sp.read_bytes()).hexdigest()==successor['package_sha256']
-                        page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
-                        with sp.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':csrf},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
-                        staged=json.loads(state.read_text()).get('staged');assert isinstance(staged,dict),(page.status_code,page.text[-2000:]);check('ordinary successor ZIP stage binds exact committed source',staged['version']==successor['version'] and staged['package_sha256']==successor['package_sha256'] and staged['base_version']==target and staged['base_tree_sha256']==target_tree and 'first_hop_v1' not in staged)
-                        csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=activate',data={'csrf':csrf,'confirmation':'activate'},timeout=120)
-                        next_state=json.loads(state.read_text());assert isinstance(next_state.get('pending_verification'),dict),(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor activates with shared journal and DB backup',next_state['pending_verification']['version']==successor['version'] and next_state['activation_journal']['lab_db_backup_verified'] and marker.exists() and 'first_hop_v1' not in next_state['activation_journal'])
-                        csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
-                        next_state=json.loads(state.read_text());assert next_state.get('active_version')==successor['version'],(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor commits exact new raw tree',next_state['previous_version']==target and next_state['active_product_tree_sha256']==successor['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'] and next_state['pending_verification'] is None and next_state['activation_journal'] is None and next_state['staged'] is None and not marker.exists())
-                        q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json();check('ordinary successor fresh health and original installation identity',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['pending_migrations']==0 and all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
-                        check('successor has actual additive schema and applied exact catalog',h['applied_migrations']==14 and h['catalog_migrations']==14 and next_state['last_db_forward_commit']['version']==successor['version'])
-                        page=normal.get(console,timeout=30);check('new Routine and managed Emergency executable behavior',page.status_code==200 and 'qa_successor_routine_contract' in page.text and 'qa_successor_emergency_contract' in page.text)
-                        page=rescue.get(recover_url,timeout=30);check('new exact Recovery implementation actually executes',page.status_code==200 and 'qa_successor_recovery_contract' in page.text and next_state['active_recovery_sha256']==hashlib.sha256(repair.read_bytes()).hexdigest())
-                        check('functional successor preserves exact encrypted pairing and usable secret',pairing_exact())
-                        script=r'''$r=$argv[1];require $r.'/src/Maintenance/MaintenanceException.php';require $r.'/src/Maintenance/PublicMaintenanceStorage.php';require $r.'/src/Maintenance/PublicMaintenanceKernel.php';$s=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage($r,$argv[2],$argv[3]);$k=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceKernel($r,$s);echo json_encode($k->health(),JSON_THROW_ON_ERROR);'''
-                        mh=json.loads(subprocess.check_output(['php','-r',script,str(root),str(storage),str(doc)],text=True,timeout=30));check('successor installed Maintenance kernel executes its updated protocol',mh['protocol_minor']==5 and mh['public_version']==successor['version'] and mh['storage']['ready'])
-                        check('functional successor preserves immutable independent loaders',all(tree(root)[n]==before[n] for n in ('emergency.php','src/Emergency/EmergencyAccessService.php','src/Emergency/PairingSecretStore.php','src/Emergency/PublicUpdateException.php')))
+                        if not foundation_transition:
+                            # No first-hop route or special owner is used by this
+                            # real subsequent update. Upload the ordinary full ZIP.
+                            successor=exp['successor'];sp=target_cases/'qa-successor.zip';assert hashlib.sha256(sp.read_bytes()).hexdigest()==successor['package_sha256']
+                            page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                            with sp.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':csrf},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
+                            staged=json.loads(state.read_text()).get('staged');assert isinstance(staged,dict),(page.status_code,page.text[-2000:]);check('ordinary successor ZIP stage binds exact committed source',staged['version']==successor['version'] and staged['package_sha256']==successor['package_sha256'] and staged['base_version']==target and staged['base_tree_sha256']==target_tree and 'first_hop_v1' not in staged)
+                            csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=activate',data={'csrf':csrf,'confirmation':'activate'},timeout=120)
+                            next_state=json.loads(state.read_text());assert isinstance(next_state.get('pending_verification'),dict),(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor activates with shared journal and DB backup',next_state['pending_verification']['version']==successor['version'] and next_state['activation_journal']['lab_db_backup_verified'] and marker.exists() and 'first_hop_v1' not in next_state['activation_journal'])
+                            csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
+                            next_state=json.loads(state.read_text());assert next_state.get('active_version')==successor['version'],(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor commits exact new raw tree',next_state['previous_version']==target and next_state['active_product_tree_sha256']==successor['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'] and next_state['pending_verification'] is None and next_state['activation_journal'] is None and next_state['staged'] is None and not marker.exists())
+                            q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json();check('ordinary successor fresh health and original installation identity',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['pending_migrations']==0 and all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
+                            check('successor has actual additive schema and applied exact catalog',h['applied_migrations']==14 and h['catalog_migrations']==14 and next_state['last_db_forward_commit']['version']==successor['version'])
+                            page=normal.get(console,timeout=30);check('new Routine and managed Emergency executable behavior',page.status_code==200 and 'qa_successor_routine_contract' in page.text and 'qa_successor_emergency_contract' in page.text)
+                            page=rescue.get(recover_url,timeout=30);check('new exact Recovery implementation actually executes',page.status_code==200 and 'qa_successor_recovery_contract' in page.text and next_state['active_recovery_sha256']==hashlib.sha256(repair.read_bytes()).hexdigest())
+                            check('functional successor preserves exact encrypted pairing and usable secret',pairing_exact())
+                            script=r'''$r=$argv[1];require $r.'/src/Maintenance/MaintenanceException.php';require $r.'/src/Maintenance/PublicMaintenanceStorage.php';require $r.'/src/Maintenance/PublicMaintenanceKernel.php';$s=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage($r,$argv[2],$argv[3]);$k=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceKernel($r,$s);echo json_encode($k->health(),JSON_THROW_ON_ERROR);'''
+                            mh=json.loads(subprocess.check_output(['php','-r',script,str(root),str(storage),str(doc)],text=True,timeout=30));check('successor installed Maintenance kernel executes its updated protocol',mh['protocol_minor']==5 and mh['public_version']==successor['version'] and mh['storage']['ready'])
+                            check('functional successor preserves immutable independent loaders',all(tree(root)[n]==before[n] for n in ('emergency.php','src/Emergency/EmergencyAccessService.php','src/Emergency/PairingSecretStore.php','src/Emergency/PublicUpdateException.php')))
                         if foundation_transition:
                             # Disposable publisher genesis ONLY. This is not a release signer or
                             # provisioning of an operational installation. Keys stay in process memory.
@@ -422,19 +433,18 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                 return d
                             def managed(d):return {n:b for n,b in d.items() if not stable(n)}
                             def protected_files(d):return {n:b for n,b in d.items() if protected(n)}
-                            def keys():
-                                return json.loads(subprocess.check_output(['php','-r','$k=sodium_crypto_sign_keypair();echo json_encode([base64_encode(sodium_crypto_sign_publickey($k)),base64_encode(sodium_crypto_sign_secretkey($k))]);'],text=True))
-                            ks=[keys() for _ in range(3)]
-                            def trust(i):return J({'signature_policy':'required','active_key_id':'fixture-key-'+str(i+1),'foundation_epoch':i+1,'ed25519_public_keys':{'fixture-key-'+str(i+1):ks[i][0]}})
                             def signed(raw,i):
                                 # Send keys over anonymous stdin, not command-line arguments, logs or files.
                                 data=json.dumps([base64.b64encode(raw).decode(),ks[i][1],ks[i+1][1]])
                                 sig=json.loads(subprocess.check_output(['php','-r','$a=json_decode(stream_get_contents(STDIN),true);$m=base64_decode($a[0]);echo json_encode([base64_encode(sodium_crypto_sign_detached($m,base64_decode($a[1]))),base64_encode(sodium_crypto_sign_detached($m,base64_decode($a[2])))]);'],input=data,text=True))
                                 return J({'algorithm':'ed25519','key_id':'fixture-key-'+str(i+1),'signature_base64':sig[0],'next_key_id':'fixture-key-'+str(i+2),'next_signature_base64':sig[1]})
-                            (root/trust_path).write_bytes(trust(0));os.chown(root/trust_path,user.pw_uid,user.pw_gid)
                             origin=source_files();gs=json.loads(state.read_text())
-                            check('disposable genesis binds actual committed managed tree',digest(managed(origin))==gs['active_product_tree_sha256'])
-                            gs['active_foundation_v1']={'epoch':1,'key_id':'fixture-key-1','trust_sha256':H(origin[trust_path]),'protected_tree_sha256':digest(protected_files(origin))};jsonwrite(state,gs)
+                            check('first-hop commits exact fixture genesis without direct trust or ledger writes',origin[trust_path]==trust(0) and digest(managed(origin))==gs['active_product_tree_sha256'] and gs['active_foundation_v1']=={'epoch':1,'key_id':'fixture-key-1','trust_sha256':H(origin[trust_path]),'protected_tree_sha256':digest(protected_files(origin))} and gs['publisher_genesis_evidence_v1']=={k:genesis[k] for k in ('source_commit','approval_receipt_sha256','package_sha256')})
+                            # Ordinary successor contains a protected Recovery change, which must
+                            # now be rejected because the committed genesis already exists.
+                            page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                            with (target_cases/'qa-successor.zip').open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':csrf},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
+                            check('ordinary protected change rejected after first-hop genesis',source_files()==origin and json.loads(state.read_text())==gs and not marker.exists())
                             def require_page(page,cond,what):
                                 if not cond:
                                     errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
@@ -451,7 +461,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                     anchor=b'declare(strict_types=1);';assert dest['recovery.php'].count(anchor)==1;dest['recovery.php']=dest['recovery.php'].replace(anchor,anchor+b"\nheader('X-Sokna-QA-Recovery: 2');")
                                 else:
                                     dest[a]=dest[a].replace(b"qaPublisherGeneration():string{return '2';}",b"qaPublisherGeneration():string{return '3';}");dest['recovery.php']=dest['recovery.php'].replace(b'X-Sokna-QA-Recovery: 2',b'X-Sokna-QA-Recovery: 3')
-                                a='src/Recovery/StableRecoveryService.php';anchor=b"'qa_successor_recovery_contract'=>'executed'," if i==0 else b"'qa_successor_recovery_contract'=>'signed-2',";assert dest[a].count(anchor)==1;dest[a]=dest[a].replace(anchor,b"'qa_successor_recovery_contract'=>'signed-"+tag+b"',")
+                                a='src/Recovery/StableRecoveryService.php';anchor=b"'format'=>'sokna-stable-recovery-snapshot-v1'," if i==0 else b"'qa_successor_recovery_contract'=>'signed-2',";assert dest[a].count(anchor)==1;dest[a]=dest[a].replace(anchor,(anchor if i==0 else b'')+b"'qa_successor_recovery_contract'=>'signed-"+tag+b"',")
                                 a='src/Update/emergency-owner-v1.json';o=json.loads(dest[a]);o['release_version']=v;dest[a]=J(o)
                                 a='resources/release-identity-v1.json';o=json.loads(dest[a]);o['version']=v;o['release_set_id']='scm-qa-signed-owner-'+tag.decode();o['baseline']['source_versions']=[st['active_version']];ex=set(o['source']['digest_excludes']);md=managed(dest);o['source'].update(canonical_tree_sha256=producer.canon(md,ex),canonical_file_count=len(set(md)-ex),managed_file_count=len(md));dest[a]=J(o)
                                 a='resources/build-provenance.json';bp=json.loads(dest[a]);bp.update(version=v,release_set_id=o['release_set_id'],consolidated_source_sha256=o['source']['canonical_tree_sha256'],scope='disposable signed owner fixture only');dest[a]=J(bp)
