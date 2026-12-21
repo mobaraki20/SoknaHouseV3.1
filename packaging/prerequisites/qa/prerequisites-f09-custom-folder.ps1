@@ -106,11 +106,14 @@ public static class F09NativeWindows {
  function ButtonsNative($win){@([F09NativeWindows]::Children($win.Handle)|Where-Object {$_.Class -match 'Button' -and $_.Enabled})}
  function ClickNative($b){Need ([F09NativeWindows]::Click($b.Handle)) 'VISIBLE_NATIVE_BUTTON_CLICK_FAILED'}
  try {
-   $dlg=WaitElement {foreach($w in OwnedNativeWindows){$children=@([F09NativeWindows]::Children($w.Handle));if(@($children|Where-Object {$_.Class -match 'SysTreeView32|Edit'}).Count -ge 1 -and @($children|Where-Object {$_.Class -match 'Button' -and $_.Text.Replace('&','') -eq 'OK'}).Count -eq 1){return $w}}} 60 'FOLDER_SELECTION_DIALOG_NOT_FOUND'
+   $dlg=WaitElement {foreach($w in OwnedNativeWindows){$children=@([F09NativeWindows]::Children($w.Handle));if(@($children|Where-Object {$_.Class -match 'SysTreeView32|Edit'}).Count -ge 1 -and @($children|Where-Object {$_.Class -match 'Button' -and $_.Text.Replace('&','') -in @('OK','Select Folder')}).Count -eq 1){return $w}}} 60 'FOLDER_SELECTION_DIALOG_NOT_FOUND'
    DumpWindows
    $children=@([F09NativeWindows]::Children($dlg.Handle));$ed=@($children|Where-Object {$_.Class -eq 'Edit' -and $_.Enabled})
    if($ed.Count-eq1){
      Need ([F09NativeWindows]::SetText($ed[0].Handle,$custom)) 'FOLDER_SELECTION_TEXT_NOT_SET'
+     Start-Sleep -Milliseconds 500
+     $readback=@([F09NativeWindows]::Children($dlg.Handle)|Where-Object {$_.Handle-eq$ed[0].Handle})
+     Need ($readback.Count-eq1 -and $readback[0].Text-eq$custom) 'FOLDER_SELECTION_READBACK'
    }else{
      $tree=@($children|Where-Object {$_.Class -eq 'SysTreeView32'})
      Need ($tree.Count-eq1) 'FOLDER_NATIVE_TREE_NOT_UNIQUE'
@@ -126,7 +129,7 @@ public static class F09NativeWindows {
      }
      $node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
    }
-   $ok=WaitElement {foreach($b in ButtonsNative $dlg){if($b.Text.Replace('&','')-eq'OK'){return $b}}} 20 'FOLDER_OK_NOT_ENABLED';ClickNative $ok
+   $ok=WaitElement {foreach($b in ButtonsNative $dlg){if($b.Text.Replace('&','') -in @('OK','Select Folder')){return $b}}} 20 'FOLDER_SELECT_NOT_ENABLED';ClickNative $ok
    $checks.actual_folder_dialog_selected_custom_path=$true
    # Advance visible normal wizard controls; no silent path override.
    $installed=$false;$end=(Get-Date).AddSeconds(180)
