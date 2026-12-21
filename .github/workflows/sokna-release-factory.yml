@@ -3003,3 +3003,45 @@ jobs:
           name: SCM-OPS-PREREQUISITES-1030-UI-BASELINE
           path: ${{ runner.temp }}/prerequisite-visual-baseline/
           if-no-files-found: warn
+
+  prerequisites-1031-visual:
+    name: Prerequisites 1.0.31 compiled UI and snapshot checks (QA only)
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-visual]')
+    runs-on: windows-2022
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build once with existing factory script
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/build1031"
+      - name: Capture compiled forms and verify cold snapshot regression
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $app=Join-Path $env:RUNNER_TEMP 'build1031/publish/SoknaPrerequisitesSetup.exe'
+          $out=Join-Path $env:RUNNER_TEMP 'visual1031'
+          New-Item -ItemType Directory -Force $out|Out-Null
+          $visual=Start-Process $app -ArgumentList @('--layout-self-test',('"'+$out+'"')) -Wait -PassThru
+          $snapshot=Start-Process $app -ArgumentList '--self-test-upgrade-snapshot' -Wait -PassThru
+          $transaction=Start-Process $app -ArgumentList '--self-test-upgrade-transaction' -Wait -PassThru
+          @{visual_exit=$visual.ExitCode;snapshot_exit=$snapshot.ExitCode;transaction_exit=$transaction.ExitCode;helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();scope='QA_ONLY'}|ConvertTo-Json|Set-Content "$out/checks.json" -Encoding UTF8
+          if($visual.ExitCode -or $snapshot.ExitCode -or $transaction.ExitCode){throw 'QA_CHECK_FAILED'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-PREREQUISITES-1031-VISUAL
+          path: ${{ runner.temp }}/visual1031/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/build1031/
+          if-no-files-found: warn

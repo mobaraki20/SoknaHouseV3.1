@@ -60,12 +60,43 @@ internal sealed partial class MainForm
         if(busy){_progress.Value=62;_progressText.Text="در حال دریافت فایل‌های تأییدشده — ۶۲٪";_run.Enabled=false;_cancel.Enabled=true;UpdateArtifactProgress("apache",62,"در حال دریافت — ۸٫۵ از ۱۳٫۸ MB");}
         else{_progress.Value=0;_progressText.Text="آماده";_cancel.Enabled=false;}
     }
+    internal void VisualDownloadState(string kind)
+    {
+        VisualState("existing",1);
+        _artifactBytes.Clear();_verifiedArtifactFiles.Clear();
+        foreach(var dep in DownloadDependencies)UpdateArtifactProgress(dep,1,"دریافت نشده");
+        if(kind!="idle"){
+            MarkArtifactReady("apache","فایل محلی");MarkArtifactReady("mariadb","دریافت آنلاین");MarkArtifactReady("vc_runtime","حافظه محلی");
+            var a=Artifact("php");
+            if(kind=="complete")MarkArtifactReady("php","دریافت آنلاین");
+            else if(kind=="validating"){_artifactBytes["php"]=a.Size;UpdateArtifactProgress("php",96,"در حال اعتبارسنجی SHA-256");}
+            else if(kind=="paused"){_artifactBytes["php"]=a.Size/3;UpdateArtifactProgress("php",33,"دانلود متوقف شد؛ فایل ناقص حفظ شده است");}
+            else if(kind=="error"){_artifactBytes["php"]=a.Size/5;UpdateArtifactProgress("php",20,"منبع در دسترس نیست؛ فایل محلی را انتخاب کنید");}
+            else UpdateDownloadUi(a,a.Size/3,1200000,a.Size);
+        }
+        _downloadOnly=kind=="active"||kind=="validating";
+        _cancel.Enabled=_downloadOnly;_run.Enabled=!_downloadOnly;
+        RefreshArtifactSummary();
+        _downloadOnly=false;
+    }
+    internal Form VisualDetailedPlan(string kind)
+    {
+        var mode=kind=="install"?OperationMode.Install:kind=="recovery"?OperationMode.Recover:OperationMode.Repair;
+        var x=VisualFixture(kind=="install"?"new":kind=="recovery"?"recoverable":"existing");
+        bool upgrade=kind=="upgrade";
+        string[] old={"8.2.34","2.4.68","11.4.12"};
+        string[] deps={"php","apache","mariadb"};
+        var rows=deps.Select((dep,i)=>new ComponentPlan(dep.ToUpperInvariant(),kind=="install"?"—":old[i],Artifact(dep).Version,kind=="install"?"نصب":upgrade?"ارتقا":"حفظ و بررسی")).ToList();
+        rows.Add(new ComponentPlan("VC++ x64","14.51.36247.0",Artifact("vc_runtime").Version,"حفظ نسخه سازگار"));
+        return BuildPlanDialog(mode,x,new OperationPreview(upgrade?"ارتقای زیرساخت موجود":kind=="install"?"نصب زیرساخت جدید":kind=="recovery"?"بازیابی زیرساخت":"تعمیر زیرساخت موجود",upgrade,"fixture",VcRuntimePolicy.Action.Preserve,rows.ToArray()));
+    }
     internal Form VisualPlan(bool recovery)=>BuildPlanDialog(recovery?OperationMode.Recover:OperationMode.Repair,VisualFixture(recovery?"recoverable":"existing"));
     internal Form VisualLan(bool blocked)=>BuildLanDialog(VisualFixture(blocked?"field":"existing"),true);
     internal Form VisualLinkedLan()=>BuildLanDialog(VisualFixture("linked"),true);
     internal Form VisualFirewallOffLan()=>BuildLanDialog(VisualFixture("existing"),true,true);
     internal void VisualTechnical()=>ShowTechnical(true);
     internal Form VisualMariaRepair()=>BuildMariaRepairDialog(VisualFixture("field"));
+    internal Form BuildVisualFailure()=>BuildNotice("عملیات زیرساخت کامل نشد","ارتقا پیش از ایجاد نسخه پشتیبان متوقف شد. فایل‌ها و داده‌های قبلی جایگزین نشده‌اند.\r\nپس از بررسی گزارش، دوباره تلاش کنید.",true,"PREREQUISITE_UPGRADE_FAILED_BEFORE_SNAPSHOT_SERVICES_RECOVERED\r\nD:\\QA\\Infrastructure\\Logs\\prerequisites.log");
     internal Form VisualResult(string kind)=>kind switch
     {
         "success"=>BuildNotice("زیرساخت آماده شد","تعمیر زیرساخت با حفظ داده و پورت انجام شد.\nLocal Web موجود حفظ شد. از آدرس محلی وارد سامانه شوید.",false),
@@ -137,6 +168,11 @@ internal static class PrerequisiteVisualQa
                 rows.Add(Capture(f,output,$"existing-{size.Width}x{size.Height}"));
                 if(size.Width==1100)
                 {
+                    foreach(var state in new[]{"new","path_conflict","recoverable","partial","linked"}){f.VisualState(state);rows.Add(Capture(f,output,"overview-"+state));}
+                    foreach(var state in new[]{"idle","active","paused","validating","error","complete"}){f.VisualDownloadState(state);rows.Add(Capture(f,output,"download-"+state));}
+                    foreach(var kind in new[]{"install","upgrade","recovery"}){using var p=f.VisualDetailedPlan(kind);rows.Add(Capture(p,output,"plan-"+kind));}
+                    foreach(var kind in new[]{"success","support","error"}){using var p=f.VisualResult(kind);rows.Add(Capture(p,output,"notice-"+kind));}
+                    using(var p=f.BuildVisualFailure())rows.Add(Capture(p,output,"notice-upgrade-failure"));
                     f.VisualState("field");rows.Add(Capture(f,output,"field-overview"));
                     f.VisualState("field",2);rows.Add(Capture(f,output,"field-diagnostics-summary"));
                     f.VisualTechnical();rows.Add(Capture(f,output,"field-technical-ltr"));
