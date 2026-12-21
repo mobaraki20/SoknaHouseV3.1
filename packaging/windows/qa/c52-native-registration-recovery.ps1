@@ -1,12 +1,12 @@
 param([Parameter(Mandatory)][string]$ExactDir)
-$Version='1.1.32'
+$Version='1.1.33'
 $ExpectedCore='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $composition=Get-Content (Join-Path $ExactDir 'COMPOSITION-QA.json') -Raw|ConvertFrom-Json
-if($composition.source-cne$env:GITHUB_SHA -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or !$composition.core_unchanged -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
+if($composition.source-cne'bf5f3a65575eeaef259b1cf134249911b8208a8f' -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or !$composition.core_unchanged -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
 $ExpectedExe=$composition.installer_sha256
-if($ExpectedExe-notmatch'^[a-f0-9]{64}$'){throw 'EXACT_C52_EXE_PIN'}
+if($ExpectedExe-cne'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'){throw 'EXACT_C52_EXE_PIN'}
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if($env:GITHUB_ACTIONS-ne'true' -or $env:RUNNER_OS-ne'Windows' -or $env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_ONLY'}
@@ -112,7 +112,7 @@ Need (@(Get-ChildItem -LiteralPath $data -Directory|Where-Object Name -ne 'setup
 & icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T|Out-Null
 Need ($LASTEXITCODE-eq0) 'FIXTURE_ACL_PROTECT'
 New-Item (Join-Path $data 'setup'),(Join-Path $data 'runtime\state'),(Join-Path $data 'print-worker\work'),(Join-Path $data 'Maintenance\secrets') -ItemType Directory -Force|Out-Null
-[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version='1.1.31';install_root=$original;data_root=$data;paired=$true;local_base_url='http://127.0.0.1:18080/';paired_at_utc='2026-12-15T00:00:00Z';pairing_lifecycle='independent-v1';runtime_service='SoknaRuntime';print_service='SoknaPrintWorker';maintenance_service='SoknaMaintenanceSupervisor'}|ConvertTo-Json|Set-Content (Join-Path $data 'setup\windows-services-state.json') -Encoding utf8
+[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version='1.1.33';install_root=$original;data_root=$data;paired=$true;local_base_url='http://127.0.0.1:18080/';paired_at_utc='2026-12-15T00:00:00Z';pairing_lifecycle='independent-v1';runtime_service='SoknaRuntime';print_service='SoknaPrintWorker';maintenance_service='SoknaMaintenanceSupervisor'}|ConvertTo-Json|Set-Content (Join-Path $data 'setup\windows-services-state.json') -Encoding utf8
 # Synthetic pairing state is intentionally not an actual Local connection.
 # It verifies byte preservation and that registration-only does not activate.
 [ordered]@{contractVersion=1;instanceId='runtime-c52-retained-fixture';dataRoot=(Join-Path $data 'runtime\state');healthPort=17621;runtimeTokenFile=(Join-Path $data 'runtime\runtime-token.private');localTokenFile=(Join-Path $data 'runtime\local-token.private');localBaseUrl='http://127.0.0.1:18080/';printAgentServiceName='SoknaPrintWorker';supervisePrintAgent=$true;triggers=@()}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $data 'runtime\runtime-config.json') -Encoding utf8

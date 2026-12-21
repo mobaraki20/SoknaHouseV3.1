@@ -16,7 +16,7 @@ def services():
  return {x['Name']:x for x in json.loads(s)}
 assert not services()
 manifest=json.loads((root/'payload-manifest.json').read_text(encoding='utf-8-sig'))
-assert manifest['package_version']=='1.1.32' and len(manifest['components'])==5
+assert manifest['package_version']=='1.1.33' and len(manifest['components'])==5
 assert next(r['sha256'] for r in manifest['files'] if r['path']=='setup-windows-components-core-v5.ps1')=='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
 files={}
 for p in (root/'Runtime',root/'PrintAgent',root/'Maintenance'):
@@ -99,6 +99,6 @@ assert {x['component_id']:x['action'] for x in r['components']}=={'runtime':'KEE
 assert services()==srv,'PARTIAL_RECOVERY_CHANGED_EXISTING_REGISTRATIONS'
 unchanged()
 # This readback is not a full Windows restore or paired activation.
-rec=dict(status='PASS_C52_EXACT_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY',installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),prior_negative_refusal_separate=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
+rec=dict(status='PASS_C83_EXACT_1133_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY',installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),prior_negative_refusal_separate=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
 (out/'receipt.json').write_text(json.dumps(rec,indent=2),encoding='utf-8')
 print(rec['status'],flush=True)
