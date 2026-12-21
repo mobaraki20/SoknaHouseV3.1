@@ -27,14 +27,17 @@ def c82_install():
  import time
  from pywinauto import Desktop
  Path=P
- shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.33.exe'))
+ f09=os.environ.get('SOKNA_F09_RECOVERY')=='YES'
+ version='1.1.34' if f09 else '1.1.33'
+ shells=list((P.cwd()/'exact1133').rglob(f'SOKNA-Windows-Services-Setup-{version}.exe'))
  assert len(shells)==1
  shell=shells[0]
  comp=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
  if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES':
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
-  assert idx['package_version']=='1.1.33' and idx['distributable_sha256']==sha(shell)
+  assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
+  if f09:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
  else:
   assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
