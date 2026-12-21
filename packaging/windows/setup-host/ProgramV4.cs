@@ -232,6 +232,7 @@ internal static class ProgramV4
 
     private static void SelfTest()
     {
+        WindowsOperationGate.SelfTest();
         var sample = Redact("token=abc123 ws1_0123456789abcdef01234567_0123456789abcdef0123456789abcdef0123456789abcdef");
         if (sample.Contains("abc123") || sample.Contains("ws1_")) throw new InvalidOperationException("redaction_selftest_failed");
     }

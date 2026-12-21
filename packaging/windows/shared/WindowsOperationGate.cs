@@ -68,23 +68,58 @@ internal sealed class WindowsOperationGate : IDisposable
             if (!MarkerExists(state)) continue;
             try
             {
-                using var doc = JsonDocument.Parse(File.ReadAllBytes(state));
-                var el = doc.RootElement;
-                if (el.ValueKind != JsonValueKind.Object) throw new InvalidOperationException();
-                string Value(string key) => el.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? "" : "";
-                var phase = Value("pairing_phase");
-                bool pending = el.TryGetProperty("pending_pairing_id", out var pendingValue) &&
-                    (pendingValue.ValueKind != JsonValueKind.String || !string.IsNullOrEmpty(pendingValue.GetString()));
-                if (pending || phase is "credentials_pending" or "confirm_pending" or "confirm_unknown" or "confirmed_start_pending")
-                    throw new InvalidOperationException("WINDOWS_PAIRING_PENDING");
-                if (el.TryGetProperty("pairing_phase", out var phaseValue) && phaseValue.ValueKind != JsonValueKind.String)
-                    throw new InvalidOperationException();
-                if (phase != "" && phase != "confirmed") throw new InvalidOperationException();
-                if (phase == "confirmed" && (!el.TryGetProperty("paired", out var paired) || paired.ValueKind != JsonValueKind.True))
-                    throw new InvalidOperationException();
+                AssertStablePairingState(File.ReadAllBytes(state));
             }
             catch (InvalidOperationException ex) when (ex.Message == "WINDOWS_PAIRING_PENDING") { throw; }
             catch { throw new InvalidOperationException("WINDOWS_PAIRING_STATE_UNVERIFIED"); }
+        }
+    }
+    // The pinned lifecycle core runs in Windows PowerShell 5.1 and writes
+    // valid UTF-8 JSON with a BOM. Strip only that marker, not malformed JSON.
+    internal static JsonDocument ParseUtf8Json(byte[] bytes)
+    {
+        int offset = bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0;
+        return JsonDocument.Parse(bytes.AsMemory(offset));
+    }
+    static void AssertStablePairingState(byte[] bytes)
+    {
+        using var doc = ParseUtf8Json(bytes);
+        var el = doc.RootElement;
+        if (el.ValueKind != JsonValueKind.Object) throw new InvalidOperationException();
+        string Value(string key) => el.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? "" : "";
+        var phase = Value("pairing_phase");
+        bool pending = el.TryGetProperty("pending_pairing_id", out var pendingValue) &&
+            (pendingValue.ValueKind != JsonValueKind.String || !string.IsNullOrEmpty(pendingValue.GetString()));
+        if (pending || phase is "credentials_pending" or "confirm_pending" or "confirm_unknown" or "confirmed_start_pending")
+            throw new InvalidOperationException("WINDOWS_PAIRING_PENDING");
+        if (el.TryGetProperty("pairing_phase", out var phaseValue) && phaseValue.ValueKind != JsonValueKind.String)
+            throw new InvalidOperationException();
+        if (phase != "" && phase != "confirmed") throw new InvalidOperationException();
+        if (phase == "confirmed" && (!el.TryGetProperty("paired", out var paired) || paired.ValueKind != JsonValueKind.True))
+            throw new InvalidOperationException();
+    }
+
+    internal static void SelfTest()
+    {
+        static byte[] Encode(string value, bool bom) =>
+            (bom ? new byte[] { 0xef, 0xbb, 0xbf } : Array.Empty<byte>()).Concat(System.Text.Encoding.UTF8.GetBytes(value)).ToArray();
+        const string installed = "{\"format\":\"sokna-windows-services-install-state-v2\",\"package_owner\":\"windows-services-packaging\",\"package_version\":\"1.1.32\",\"paired\":false}";
+        const string paired = "{\"format\":\"sokna-windows-services-install-state-v2\",\"paired\":true,\"pairing_phase\":\"confirmed\"}";
+        foreach (bool bom in new[] { false, true })
+        {
+            AssertStablePairingState(Encode(installed,bom));
+            AssertStablePairingState(Encode(paired,bom));
+            foreach (string phase in new[] { "credentials_pending","confirm_pending","confirm_unknown","confirmed_start_pending" })
+            {
+                bool refused = false;
+                try { AssertStablePairingState(Encode("{\"paired\":false,\"pairing_phase\":\""+phase+"\"}",bom)); }
+                catch (InvalidOperationException ex) when (ex.Message=="WINDOWS_PAIRING_PENDING") { refused=true; }
+                if (!refused) throw new InvalidOperationException("pairing_pending_guard_selftest_failed");
+            }
+            bool invalidRefused = false;
+            try { AssertStablePairingState(Encode("{not json",bom)); }
+            catch (JsonException) { invalidRefused=true; }
+            if (!invalidRefused) throw new InvalidOperationException("pairing_json_guard_selftest_failed");
         }
     }
     public void Dispose()

@@ -123,6 +123,11 @@ if($ComposeNext){
   foreach($n in @('SoknaSetupUi.exe','SoknaSetupHost.exe')){
     Need (([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $shell $n)).FileVersion)-ceq($nextVersion+'.0')) 'UI_HOST_PE_VERSION'
   }
+  # Exercise the actual built host's existing self-test, including native
+  # PS 5.1 BOM legacy state and rejection of pending/malformed variants.
+  $hostTest=Start-Process (Join-Path $shell 'SoknaSetupHost.exe') -ArgumentList '--host-self-test' -Wait -PassThru
+  Need ($hostTest.ExitCode-eq0) 'C82_WINDOWS_OPERATION_STATE_COMPATIBILITY'
+  Write-Host 'PASS_C82_LEGACY_UTF8_BOM_STATE_COMPATIBILITY'
   $changed=@()
   foreach($r in $m.files){
     $p=Join-Path $shell $r.path;$h=Get-ExactSha $p

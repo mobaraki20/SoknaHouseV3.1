@@ -37,7 +37,7 @@ internal static class DisasterRecoveryWorkflow
     static string Hash(string path){using var f=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);return Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant();}
     static string S(JsonElement x,string name)=>x.GetProperty(name).GetString()??"";
     static bool B(JsonElement x,string name)=>x.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.True;
-    static JsonElement Json(string path){SafePath(path);using var d=JsonDocument.Parse(File.ReadAllBytes(path));return d.RootElement.Clone();}
+    static JsonElement Json(string path){SafePath(path);using var d=WindowsOperationGate.ParseUtf8Json(File.ReadAllBytes(path));return d.RootElement.Clone();}
     static void SafePath(string path)
     {
         var full=Path.GetFullPath(path);
