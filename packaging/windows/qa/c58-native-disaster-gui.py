@@ -21,8 +21,163 @@ def php_run(code,args=(),input=None):
  p=subprocess.run([str(php),'-c',str(ini),'-r',code,*map(str,args)],input=input,text=True,capture_output=True,timeout=420)
  if p.returncode:raise RuntimeError('PHP_FIXTURE_FAILED_'+str(p.returncode))
  return p.stdout
+# C82 uses the exact packed C81 product. Existing C53 normal install UI sequence,
+# not a handwritten service installer. Only disposable hosted runner is admitted.
+def c82_install():
+ import time
+ from pywinauto import Desktop
+ Path=P
+ shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.33.exe'))
+ assert len(shells)==1
+ shell=shells[0]
+ assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
+ comp=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
+ assert comp['source']=='6b9e02d7b0874e66e3c3885713aaf06e00f2d056' and comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
+ data=Path(os.environ['ProgramData'])/'SOKNA'
+ logs=data/'Installer'/'logs'
+ before=set(logs.glob('*/install-result.json'))
+ proc=subprocess.Popen([str(shell)])
+ desktop=Desktop(backend='win32')
+ dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز')
+ # The shipped Inno core is interactive; complete its normal wizard
+ # before waiting for the Dashboard. Never approve unknown dialogs.
+ import time
+ wizard=desktop.window(title='سکنا | نصب جدید',class_name='TWizardForm')
+ userlogs=Path(os.environ['LOCALAPPDATA'])/'SOKNA'/'Installer'/'logs'
+ def bootstrap_summary():
+  for f in sorted(userlogs.glob('*/bootstrap-events.jsonl'),key=lambda p:p.stat().st_mtime)[-1:]:
+   for line in f.read_text(encoding='utf-8-sig').splitlines():
+    try:
+     e=json.loads(line)
+     print('BOOTSTRAP_EVENT',e.get('event_name'),e.get('result'),flush=True)
+    except ValueError: pass
+  for f in sorted(userlogs.glob('*/inno-elevated.log'),key=lambda p:p.stat().st_mtime)[-1:]:
+   content=f.read_text(encoding='utf-8-sig',errors='replace')
+   for marker in ('SOKNA_INSTALL_MODE=','Starting the installation process','Installation process succeeded','Setup exit code:'):
+    print('INNO_MARKER',marker,marker in content,flush=True)
+ try:
+  wizard.wait('exists visible enabled',timeout=90)
+  print('INTEGRATION_INNO_WIZARD_VISIBLE',flush=True)
+  for i in range(12):
+   if dash.exists(timeout=1):break
+   if not wizard.exists(timeout=1):break
+   w=wizard.wrapper_object()
+   # Inno English default controls; preserve default install choices.
+   buttons=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled()]
+   actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
+   if len(actions)!=1:raise RuntimeError('INNO_WIZARD_ACTION_NOT_UNIQUE:'+str(len(actions)))
+   b=actions[0]
+   caption=b.window_text().replace('&','').strip()
+   print('INNO_ACTION',caption,flush=True)
+   b.click()
+   if caption=='Finish':break
+   if caption=='Install':
+    wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
+   else:time.sleep(1)
+  dash.wait('exists ready',timeout=180)
+  print('INTEGRATION_DASHBOARD_READY',flush=True)
+ except Exception:
+  bootstrap_summary()
+  print('INTEGRATION_WINDOW_CLASSES',json.dumps([w.class_name() for w in desktop.windows() if w.is_visible()]),flush=True)
+  print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
+  raise
+ bootstrap_summary()
+ deadline=time.monotonic()+60
+ ready=False
+ while time.monotonic()<deadline:
+  w=dash.wrapper_object()
+  labels=[c.window_text() for c in w.descendants() if c.is_visible()]
+  blocked='ادامه نصب ایمن نیست' in labels
+  ready='برنامه تغییرات آماده است' in labels
+  modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
+  if blocked or ready or modal:break
+  time.sleep(0.5)
+ print('INTEGRATION_PLAN_CLASSIFICATION',blocked,ready,modal,flush=True)
+ assert ready and not blocked and not modal,'FRESH_INSTALL_PLAN_NOT_READY'
+ button=dash.child_window(title='نصب اجزای لازم')
+ button.wait('exists visible enabled',timeout=90)
+ button.wrapper_object().post_message(0x00F5)
+ plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
+ plan.wait('exists ready',timeout=60)
+ proceed=plan.child_window(title='اجرای برنامه')
+ proceed.wait('exists visible enabled',timeout=30)
+ print('INTEGRATION_PLAN_READY',flush=True)
+ proceed.wrapper_object().post_message(0x00F5)
+ result=desktop.window(title='نتیجه عملیات')
+ failure=desktop.window(title='عملیات کامل نشد')
+ deadline=time.monotonic()+600
+ while time.monotonic()<deadline:
+  if result.exists(timeout=1) and result.is_visible():break
+  if failure.exists(timeout=1) and failure.is_visible():break
+  time.sleep(1)
+ rows=set(logs.glob('*/install-result.json'))-before
+ assert rows,'INSTALL_RESULT_MISSING'
+ receipt_path=max(rows,key=lambda x:x.stat().st_mtime)
+ receipt=json.loads(receipt_path.read_text(encoding='utf-8-sig'))
+ print('INTEGRATION_LIFECYCLE_STATUS',receipt.get('status'),receipt.get('exit_code'),receipt.get('failed_component'),receipt.get('failed_phase'),flush=True)
+ events=[json.loads(line) for line in (receipt_path.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+ print('INTEGRATION_LIFECYCLE_EVENTS',json.dumps([(e.get('event_name'),e.get('result'),e.get('component'),e.get('phase')) for e in events],ensure_ascii=True),flush=True)
+ assert receipt['status']=='completed' and receipt['exit_code']==0,'LIFECYCLE_NOT_COMPLETED'
+ assert result.exists(timeout=1) and result.is_visible(),'SUCCESS_RESULT_DIALOG_MISSING'
+ actions={x['component_id']:x['action'] for x in receipt['components']}
+ assert actions=={x:'INSTALL' for x in ('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console')},'NOT_ALL_FIRST_INSTALL'
+ initial=[e for e in events if e.get('event_name')=='recovery_initial_provision_completed' and e.get('result')=='completed']
+ assert len(initial)==1 and initial[0]['data']['existing_recovery_mutation'] is False,'FIRST_RECOVERY_PROVISION_UNVERIFIED'
+ assert initial[0]['data']['after_sha256']=='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
+ installroot=P(os.environ['ProgramFiles'])/'SOKNA Windows Services'
+ pins=json.loads((shell.parent/'payload-manifest.json').read_text(encoding='utf-8-sig'))
+ mapping={r['path']:r['sha256'] for r in pins['files']}
+ for name in ('SoknaSetupUi.exe','SoknaSetupHost.exe','recovery-pairing-bridge.php','pair-windows-services.ps1','setup-windows-components-core-v5.ps1'):
+  assert sha(installroot/name)==mapping[name],'C82_INSTALLED_SHELL_HASH'
+ components=json.loads((shell.parent/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
+ for item in components['components']:
+  assert sha(installroot/item['installed_primary'])==mapping[item['payload_primary']],'C82_COMPONENT_HASH'
+ result.wrapper_object().close()
+ dash.wrapper_object().close()
+ (out/'c82-exact-install.json').write_text(json.dumps({'status':'PASS_EXACT_C81_NORMAL_INSTALL','installer_sha256':sha(shell),'component_actions':actions,'installed_shell_and_five_components_verified':True,'production_authorized':False},indent=2))
+ return installroot/'SoknaSetupUi.exe'
+def c82_scm():
+ raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB') } | Select-Object Name,State,StartMode | ConvertTo-Json -Compress"],text=True)
+ return {x['Name']:x for x in json.loads(raw)}
+def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False):
+ import time
+ from pywinauto import Desktop
+ p=subprocess.Popen([str(exe),'--disaster-recovery'])
+ try:
+  desktop=Desktop(backend='win32')
+  dlg=desktop.window(title='سکنا | پشتیبان و بازیابی حادثه',process=p.pid)
+  dlg.wait('exists ready',timeout=90)
+  editors=[x for x in dlg.wrapper_object().descendants() if x.friendly_class_name()=='Edit' and x.is_visible() and x.is_enabled()]
+  editors.sort(key=lambda x:(x.rectangle().top,x.rectangle().left))
+  assert len(editors)>=5,'C82_GUI_INPUTS_MISSING'
+  for editor,value in zip(editors,(str(root),str(manifest),passphrase,user,pwd)):
+   editor.set_edit_text(value)
+  names={'pair':('اتصال عامل بازیابی‌شده','اتصال بازیابی'),'activate':('فعال‌سازی Local','فعال‌سازی Local')}
+  button,title=names[action]
+  dlg.child_window(title=button).wrapper_object().post_message(0x00F5)
+  confirm=desktop.window(title=title,process=p.pid)
+  confirm.wait('exists ready',timeout=30)
+  yes=[b for b in confirm.wrapper_object().descendants() if b.friendly_class_name()=='Button' and b.is_enabled() and b.is_visible() and b.window_text().replace('&','')=='Yes']
+  assert len(yes)==1,'C82_CONFIRM_NOT_UNIQUE'
+  yes[0].post_message(0x00F5)
+  deadline=time.monotonic()+900
+  while time.monotonic()<deadline:
+   labels=[x.window_text() for x in dlg.wrapper_object().descendants() if x.is_visible() and x.friendly_class_name()!='Edit']
+   failed=[s for s in labels if s.startswith('عملیات تأیید نشد:')]
+   if failed:
+    if refusal and expected in failed[0]:return
+    raise RuntimeError('C82_ACTIVATION_FAILED: '+failed[0].splitlines()[0])
+   if not refusal and any(s.startswith(expected) for s in labels):return
+   if refusal and any(s.startswith('عامل بازیابی‌شده و سرویس‌ها احراز شدند.') for s in labels):raise RuntimeError('C82_WRONG_PASSWORD_ACCEPTED')
+   time.sleep(1)
+  raise RuntimeError('C82_ACTION_TIMEOUT')
+ finally:
+  if p.poll() is None:
+   try:dlg.wrapper_object().close();p.wait(timeout=15)
+   except Exception:p.kill();p.wait(timeout=15)
+
 def setup(name):
- config={'data_dir':str(root/'Data'),'db':{'host':'127.0.0.1','port':'3306','name':name,'user':'root','pass':password},'create_database':True,'admin_user':'ci-c58-admin','admin_password':secrets.token_urlsafe(24),'cafe_name':'C58 disposable','table_count':3}
+ config={'data_dir':str(root/'Data'),'db':{'host':'127.0.0.1','port':'3306','name':name,'user':'root','pass':password},'create_database':True,'admin_user':'ci-c58-admin','admin_password':('C82-synthetic-admin-'+os.environ['GITHUB_RUN_ID'] if os.environ.get('SOKNA_C82_ACTIVATION')=='YES' else secrets.token_urlsafe(24)),'cafe_name':'C58 disposable','table_count':3}
  code=r'''require $argv[1].'/bootstrap.php';$x=json_decode(stream_get_contents(STDIN),true,32,JSON_THROW_ON_ERROR);$s=new \Sokna\Local\Setup\BrowserSetupService($argv[2],$argv[1]);echo json_encode($s->installNew($x),JSON_THROW_ON_ERROR);'''
  j=json.loads(php_run(code,(web,root),json.dumps(config)));assert j['success'] and j['health']['migrations_applied']==98
  return j['installation_id']
@@ -135,6 +290,10 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  else:target_id=setup(target)
  assert target_id!=proof['source_id']
  data=P(os.environ['ProgramData'])/'SOKNA';q=data/'print-worker';assert not q.exists()
+ c82=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
+ if c82:
+  assert hn5 and cross=='target'
+  installed_ui=c82_install()
  # A bit-flipped authenticated ciphertext with a corrected outer hash MUST fail
  # cryptographic inspection, not just the preflight checksum.
  bad=tmp/'c59-corrupt';bad.mkdir();shutil.copy2(stream,bad/stream.name)
@@ -173,6 +332,35 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   assert query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL AND destination_key='prep_shared'",target)=='2'
   assert after==json.loads(php_run(fingerprint,(root,)))
   (out/'c70-pairing-admission-receipt.json').write_text(json.dumps({'status':'PASS_NATIVE_RECOVERY_PAIRING_ADMISSION_ONLY','journal_sha256':before_journal,'journal_preserved':True,'business_fingerprints_preserved':True,'active_queue_absent':True,'old_jobs_archived':True,'scm_activation_tested':False,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
+ if c82:
+  journal=data/'Installer/disaster-v1/current.json'
+  pre=json.loads(journal.read_text(encoding='utf-8-sig'))
+  archive=P(pre['ArchivePath'])
+  archived={name:sha(archive/name) for name in pre['QueueFiles']}
+  assert archived==pre['QueueFiles'] and not q.exists()
+  fenced=c82_scm()
+  assert all(fenced[n]['State']=='Stopped' and fenced[n]['StartMode']=='Disabled' for n in ('SoknaApache','SoknaMaintenanceSupervisor','SoknaRuntime','SoknaPrintWorker'))
+  token_before=query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)
+  c82_click(installed_ui,manifest,'pair','ci-c58-admin','wrong-disposable-admin-password','RECOVERY_BRIDGE',True)
+  assert query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)==token_before
+  assert c82_scm()['SoknaApache']['State']=='Stopped'
+  c82_click(installed_ui,manifest,'pair','ci-c58-admin','C82-synthetic-admin-'+source_run,'عامل بازیابی‌شده و سرویس‌ها احراز شدند.')
+  paired=json.loads(journal.read_text(encoding='utf-8-sig'))
+  assert paired['Phase']=='activation_ready' and paired['ActivationAgentId']==agent
+  assert query(f"SELECT COUNT(*) FROM print_agents WHERE id={agent} AND active=1 AND retired_at IS NULL AND token_hash<>'{token_before}'",target)=='1'
+  services=c82_scm()
+  assert services['SoknaApache']['State']=='Stopped' and services['SoknaMaintenanceSupervisor']['State']=='Stopped'
+  assert all(services[n]['State']=='Running' for n in ('SoknaRuntime','SoknaPrintWorker','SoknaMariaDB'))
+  c82_click(installed_ui,manifest,'activate',expected='Local فعال شد.')
+  receipt=json.loads((archive.parent/'activation-receipt.json').read_text(encoding='utf-8-sig'))
+  assert receipt['Phase']=='activation_complete' and receipt['ActivationAgentId']==agent and not journal.exists()
+  assert all(s['State']=='Running' for s in c82_scm().values())
+  assert {name:sha(archive/name) for name in archived}==archived
+  assert after==json.loads(php_run(fingerprint,(root,)))
+  assert sha(media)==proof['media_sha256']
+  assert query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL AND destination_key='prep_shared'",target)=='2'
+  assert query(f"SELECT COUNT(*) FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id={old_attempt} AND a.agent_id={agent} AND j.recovery_archived_at IS NOT NULL AND a.state='reserved'",target)=='1'
+  (out/'c82-activation-receipt.json').write_text(json.dumps({'status':'PASS_C81_PACKED_RECOVERY_LOCAL_ACTIVATION','actual_packed_ui':True,'actual_windows_scm':True,'actual_mariadb':True,'wrong_admin_refused':True,'same_agent_reconnected':True,'apache_fenced_until_explicit_activation':True,'old_queue_unchanged':True,'business_fingerprints_preserved':True,'old_jobs_archived':True,'local_http_health':True,'public_reenrollment_tested':False,'physical_print_tested':False,'production_authorized':False},indent=2))
  if os.environ.get('SOKNA_C69_ACTIVATION')=='YES':
   assert hn5 and cross=='target' and j['Phase']=='local_restore_committed_pairing_pending'
   # Native PHP/MariaDB boundary only. No writer activation and no spool assertion.

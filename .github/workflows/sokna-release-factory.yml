@@ -3042,6 +3042,7 @@ jobs:
     env:
       SOKNA_C58_FIXTURE: fresh
       SOKNA_C59_CROSS_MACHINE: source
+      SOKNA_C82_ACTIVATION: ${{ contains(github.event.head_commit.message, '[c82-activation]') && 'YES' || 'NO' }}
     outputs:
       receipt_sha: ${{ steps.pin.outputs.receipt_sha }}
     steps:
@@ -3121,6 +3122,7 @@ jobs:
       SOKNA_C58_FIXTURE: fresh
       SOKNA_C65_HN5: 'YES'
       SOKNA_C59_CROSS_MACHINE: target
+      SOKNA_C82_ACTIVATION: ${{ contains(github.event.head_commit.message, '[c82-activation]') && 'YES' || 'NO' }}
       SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
       - uses: actions/checkout@v4
@@ -3161,6 +3163,16 @@ jobs:
           github-token: ${{ github.token }}
           name: SCM-OPS-C70-SYNTHETIC-TRANSFER-NOT-OPERATOR-DATA
           path: cross-transfer
+      - uses: actions/download-artifact@v4
+        if: env.SOKNA_C82_ACTIVATION == 'YES'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50697557235
+          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
+          path: exact1133
+      - name: Install existing Windows UI automation dependency
+        if: env.SOKNA_C82_ACTIVATION == 'YES'
+        run: python -m pip install pywinauto==0.6.9
       - name: Build existing Setup UI with schema3 recovery integration
         shell: pwsh
         run: dotnet build packaging/windows/setup-ui/Sokna.SetupUi.csproj -c Release -p:SelfContained=false -p:PublishSingleFile=false -o "$env:RUNNER_TEMP/c58-ui"
