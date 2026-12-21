@@ -334,7 +334,14 @@ matches=list((temp/'services-1132').rglob('SOKNA-Windows-Services-Setup-1.1.33.e
 assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
 shell1130=matches[0]
 composition=json.loads((shell1130.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
-assert composition['source']=='bf5f3a65575eeaef259b1cf134249911b8208a8f' and composition['status']=='QA_CANDIDATE_NOT_INSTALL' and not composition['production_authorized'] and sha(shell1130)==composition['installer_sha256']=='80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94','1132_PIN_MISMATCH'
+assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition['status']=='QA_CANDIDATE_NOT_INSTALL' and not composition['production_authorized'] and sha(shell1130)==composition['installer_sha256'],'1133_PIN_MISMATCH'
+patched=os.environ.get('SOKNA_C83_PATCHED_CORE')=='YES'
+idx=json.loads((shell1130.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
+assert idx['source_git_sha']==composition['source'] and idx['distributable_sha256']==sha(shell1130)
+if patched:
+ assert composition['changed_files']==['setup-windows-components-core-v5.ps1'] and composition['core_unchanged'] is False and composition['all_component_binaries_exact'] is True and composition['core_sha256']=='d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'
+else:
+ assert sha(shell1130)=='80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'
 printconfig=data/'print-worker/config.json';printsecret=data/'print-worker/secret.dat';queue=data/'print-worker/queue.db'
 assert printconfig.is_file() and printsecret.is_file() and queue.is_file()
 preserved[str(printconfig)]=sha(printconfig);preserved[str(printsecret)]=sha(printsecret)
@@ -346,6 +353,8 @@ with sqlite3.connect(queue) as conn:
 old_identity=json.loads(identity.read_text(encoding='utf-8-sig')) if identity.exists() else None
 runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
 kept={str(p):sha(p) for p in (runtime,recovery)}
+runtime_pid_before=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")
+assert int(runtime_pid_before)>0
 before=set(logs.glob('*/install-result.json'))
 proc=subprocess.Popen([str(shell1130)])
 wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.33.*$',class_name='TWizardForm')
@@ -412,7 +421,11 @@ for line in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig'
 diag=dict(status=receipt.get('status'),exit_code=receipt.get('exit_code'),failed_component=safe_tag(receipt.get('failed_component')),failed_phase=safe_tag(receipt.get('failed_phase')),rollback_complete=receipt.get('rollback_complete'),summary_codes=safe_codes(receipt.get('summary')),actions=actions,events=safe_events,production_authorized=False)
 (evidence/'paired-upgrade-safe-diagnostic.json').write_text(json.dumps(diag,indent=2))
 print('PAIRED_UPGRADE_SAFE_DIAGNOSTIC',json.dumps(diag),flush=True)
-assert receipt['status']=='completed' and receipt['exit_code']==0,'1130_EXISTING_LIFECYCLE_FAILED'
+assert receipt['status']=='completed' and receipt['exit_code']==0,'1133_EXISTING_LIFECYCLE_FAILED'
+if patched:
+ assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['data'].get('startup_disabled') is True for e in [json.loads(l) for l in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if l.strip()])
+ assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before,'RUNTIME_RESTARTED'
+ assert ps("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker').Start")=='2','PRINT_STARTUP_NOT_RESTORED'
 assert all(actions.get(x)=='KEEP' for x in ('runtime','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
 assert actions.get('print-agent')=='UPDATE' and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
 assert actions.get('maintenance')=='UPDATE' and actions.get('maintenance-update-engine')=='UPDATE','PAIR_NOT_UPDATED'
@@ -439,5 +452,5 @@ with sqlite3.connect(queue) as conn:
 assert local_call('status')==paired_before,'PAIRING_ASSOCIATION_DRIFT'
 newer_heartbeat(heartbeat_before)
 assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
-(evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
+(evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
 print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1133 HN3 KD LINUX',flush=True)

@@ -1,6 +1,6 @@
-param([switch]$PairingFixture,[switch]$ComposeNext)
-$Version='1.1.32'
-$ExpectedExe=if($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop)
+$Version=if($PatchPrintStop){'1.1.33'}else{'1.1.32'}
+$ExpectedExe=if($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
 $ExactDir=(Resolve-Path exact1132).Path
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
@@ -82,6 +82,45 @@ $functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Langua
 CheckServicesAbsent
 [ordered]@{status=('EXACT_'+$Version.Replace('.','')+'_ELEVATED_CORE_ACQUIRED');installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
 
+
+if($PatchPrintStop){
+  # Use the exact accepted R5 shell; never rebuild its component binaries,
+  # UI, Host, recovery adapter or pairing code. Change only the stop fence
+  # in the existing privileged lifecycle and repack with the same builder.
+  Need ($idx.source_git_sha-ceq'bf5f3a65575eeaef259b1cf134249911b8208a8f' -and (Get-ExactSha $mp)-ceq'9dbd637f1aec77ecbac179327832faeaf1c20db407935771820083e839eed457') 'C83_R5_SOURCE_PIN'
+  $shell=Join-Path $lab 'c83-shell';New-Item $shell -ItemType Directory|Out-Null
+  $seen=@{}
+  foreach($r in $m.files){
+    $rel=[string]$r.path
+    Need ($rel-notmatch '(^/|\\|(^|/)\.\.(/|$)|:)'-and-not$seen.ContainsKey($rel)) 'C83_MANIFEST_PATH_UNSAFE'
+    $src=Join-Path $original $rel
+    Need ((Get-ExactSha $src)-ceq$r.sha256-and(Get-Item $src).Length-eq[long]$r.size-and((Get-Item $src -Force).Attributes-band[IO.FileAttributes]::ReparsePoint)-eq0) 'C83_R5_FILE_DRIFT'
+    $dst=Join-Path $shell $rel;New-Item -ItemType Directory -Force (Split-Path $dst -Parent)|Out-Null
+    Copy-Item $src $dst;$seen[$rel]=$r.sha256
+  }
+  Need (@(Get-ChildItem $shell -File -Recurse).Count-eq36 -and $m.files.Count-eq36) 'C83_R5_PAYLOAD_COUNT'
+  $coreDst=Join-Path $shell 'setup-windows-components-core-v5.ps1'
+  & ./packaging/windows/scripts/patch-core-print-stop-c83.ps1 -CorePath $coreDst
+  Need ((Get-ExactSha $coreDst)-ceq'd6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b') 'C83_PATCHED_CORE_PIN'
+  $changed=@()
+  foreach($r in $m.files){
+    $p=Join-Path $shell $r.path;$h=Get-ExactSha $p
+    if($h-cne$seen[$r.path]){$changed+=@([string]$r.path)}
+    $r.sha256=$h;$r.size=(Get-Item $p).Length
+  }
+  Need ($changed.Count-eq1-and$changed[0]-eq'setup-windows-components-core-v5.ps1') 'C83_UNRELATED_DELTA'
+  $m.source_git_sha=$env:GITHUB_SHA
+  $m|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'payload-manifest.json') -Encoding UTF8
+  CheckServicesAbsent
+  & ./packaging/windows/scripts/build-installer-v4.ps1 -ShellPayloadRoot $shell -RepoRoot $PWD.Path
+  $out=Join-Path $PWD 'packaging/windows/installer/out-v4'
+  $exe=Join-Path $out "SOKNA-Windows-Services-Setup-$Version.exe"
+  Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
+  $delivery=Join-Path $env:RUNNER_TEMP 'c81-1133';New-Item $delivery -ItemType Directory|Out-Null
+  Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$Version;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;previous_core_sha256=$ExpectedCore;core_sha256=(Get-ExactSha $coreDst);fresh_recovery_r5_evidence_reused=$true;registration_only_r5_evidence_reused=$true;paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  return
+}
 
 if($PairingFixture){
   # The accepted C53 package is an immutable fixture only. Do not build or
