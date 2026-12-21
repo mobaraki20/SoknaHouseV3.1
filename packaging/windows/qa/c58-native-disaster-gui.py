@@ -146,6 +146,41 @@ def c82_install():
 def c82_scm():
  raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB') } | Select-Object Name,State,StartMode | ConvertTo-Json -Compress"],text=True)
  return {x['Name']:x for x in json.loads(raw)}
+def c82_child_failure_diagnostic(exe):
+ # Diagnostic only, after the exact shipped GUI has refused. No acceptance
+ # is granted by a retry; retain the original failure and never copy secrets.
+ import ctypes,ctypes.wintypes as wt,uuid
+ data=P(os.environ['ProgramData'])/'SOKNA'
+ d=data/'Installer/disaster-v1'
+ j=json.loads((d/'current.json').read_text(encoding='utf-8-sig'))
+ assert j['Phase']=='activation_pairing'
+ tx=j['Transaction'];assert len(tx)==32 and all(c in '0123456789abcdef' for c in tx)
+ assert P(j['ArchivePath']).resolve()==(d/tx/'print-worker').resolve()
+ k=ctypes.WinDLL('kernel32',use_last_error=True)
+ k.CreateFileW.argtypes=[wt.LPCWSTR,wt.DWORD,wt.DWORD,ctypes.c_void_p,wt.DWORD,wt.DWORD,wt.HANDLE]
+ k.CreateFileW.restype=wt.HANDLE;k.CloseHandle.argtypes=[wt.HANDLE];k.CloseHandle.restype=wt.BOOL
+ handle=k.CreateFileW(str(d/'operation.lock'),0xC0000000,0,None,3,0x80,None)
+ assert handle not in (None,ctypes.c_void_p(-1).value),'C82_DIAG_COORDINATOR_LOCK'
+ plan=d/tx/('diagnostic-plan-'+uuid.uuid4().hex+'.json')
+ try:
+  with plan.open('x',encoding='utf-8') as f:
+   json.dump(dict(format='sokna-windows-services-pair-plan-v1',schema_version=1,install_root=str(exe.parent),data_root=str(data),pairing_base_url='',pairing_code='',start_when_paired=True,recovery_transaction=tx),f)
+  # Run the identical installed script. Only stable exception code, type,
+  # line number and numeric HResult can leave the disposable runner.
+  command=r'''$ErrorActionPreference='Stop';try{& $env:C82_DIAG_SCRIPT -PlanFile $env:C82_DIAG_PLAN | Out-Null;@{result='RETRY_RETURNED_WITHOUT_EXCEPTION';acceptance=$false}|ConvertTo-Json -Compress}catch{$e=$_.Exception;$chain=@();while($null-ne$e){$m=[string]$e.Message;$chain+=@{type=$e.GetType().Name;hresult=$e.HResult;code=$(if($m-match'^[A-Z][A-Z0-9_]{2,100}$'){$m}else{'NON_ALLOWLISTED_MESSAGE'})};$e=$e.InnerException};@{result='PAIRING_DIAGNOSTIC_ONLY';line=[int]$_.InvocationInfo.ScriptLineNumber;chain=$chain;acceptance=$false}|ConvertTo-Json -Depth 6 -Compress}'''
+  native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+  result=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],env=dict(os.environ,C82_DIAG_SCRIPT=str(exe.parent/'pair-windows-services.ps1'),C82_DIAG_PLAN=str(plan)),capture_output=True,text=True,timeout=240)
+  # Do not publish stdout/stderr wholesale; parse a single strict JSON receipt.
+  safe=json.loads(result.stdout.strip())
+  assert safe['result'] in ('RETRY_RETURNED_WITHOUT_EXCEPTION','PAIRING_DIAGNOSTIC_ONLY') and safe['acceptance'] is False
+  for x in safe.get('chain',[]):
+   assert x['code']=='NON_ALLOWLISTED_MESSAGE' or all(c.isupper() or c.isdigit() or c=='_' for c in x['code'])
+  (out/'c82-pairing-child-diagnostic.json').write_text(json.dumps(safe,indent=2))
+  print('C82_PAIRING_CHILD_DIAGNOSTIC '+json.dumps(safe),flush=True)
+ finally:
+  plan.unlink(missing_ok=True)
+  k.CloseHandle(handle)
+
 def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False):
  import time
  from pywinauto import Desktop
@@ -356,7 +391,14 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   c82_click(installed_ui,manifest,'pair','ci-c58-admin','wrong-disposable-admin-password','BACKUP_ENGINE_EXPORT_EXIT_1',True)
   assert query(f'SELECT token_hash FROM print_agents WHERE id={agent}',target)==token_before
   assert c82_scm()['SoknaApache']['State']=='Stopped'
-  c82_click(installed_ui,manifest,'pair','ci-c58-admin','C82-synthetic-admin-'+source_run,'عامل بازیابی‌شده و سرویس‌ها احراز شدند.')
+  try:
+   c82_click(installed_ui,manifest,'pair','ci-c58-admin','C82-synthetic-admin-'+source_run,'عامل بازیابی‌شده و سرویس‌ها احراز شدند.')
+  except RuntimeError as err:
+   if 'RECOVERY_PAIRING_CHILD_REFUSED' in str(err):
+    try:c82_child_failure_diagnostic(installed_ui)
+    except Exception as diagnostic:
+     (out/'c82-pairing-child-diagnostic-failure.json').write_text(json.dumps({'type':type(diagnostic).__name__,'acceptance':False}))
+   raise
   paired=json.loads(journal.read_text(encoding='utf-8-sig'))
   assert paired['Phase']=='activation_ready' and paired['ActivationAgentId']==agent
   assert query(f"SELECT COUNT(*) FROM print_agents WHERE id={agent} AND active=1 AND retired_at IS NULL AND token_hash<>'{token_before}'",target)=='1'
