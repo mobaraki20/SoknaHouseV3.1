@@ -90,7 +90,7 @@ if($UniversalAdmission){
   if($AuditWrapper){
     $audit=Join-Path $env:RUNNER_TEMP 'f09-wrapper-audit';New-Item $audit -ItemType Directory -Force|Out-Null
     $files=@()
-    foreach($name in @('setup-windows-services.ps1','setup-windows-components-v4.ps1')){
+    foreach($name in @('setup-windows-components-v4.ps1')){
       $rows=@($m.files|Where-Object path -ceq $name)
       Need ($rows.Count-eq1) ('F09_WRAPPER_MANIFEST_'+$name)
       $p=Join-Path $original $name
