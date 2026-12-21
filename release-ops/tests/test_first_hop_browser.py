@@ -469,7 +469,18 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                 admit();owner=actions()
                                 if i==0:
                                     r,j=post(owner,url,action='rollback');assert r.status_code==200,(r.status_code,j,log.read_text()[-2500:]);check('actual signed owner rollback restores exact source and ledger',j['result']['source_restored'] and state.read_bytes()==old_state and source_files()==origin and not marker.exists() and pairing_exact());admit();owner=actions()
-                                page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
+                                page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                                if i==0 and cleanup_cut:
+                                    entry=root/'sokna-first-hop.php'
+                                    cut_commit(entry,'before');paused=json.loads(state.read_text())
+                                    check('signed native cut before launcher deletion',paused['activation_journal']['phase']=='foundation_cleanup' and entry.exists() and marker.exists() and paused['active_version']==st['active_version'])
+                                    cut_commit(entry,'after');paused=json.loads(state.read_text())
+                                    check('signed native cut after launcher deletion',paused['activation_journal']['phase']=='foundation_cleanup' and not entry.exists() and marker.exists() and paused['active_version']==st['active_version'])
+                                    cut_commit(marker,'before');paused=json.loads(state.read_text())
+                                    check('signed native cut after committed trust before writer release',paused['active_version']==v and paused['activation_journal'] is None and paused['active_foundation_v1']['trust_sha256']==H(dest[trust_path]) and paused.get('lab_db_backup_unlock_tx') and marker.exists() and not entry.exists())
+                                    cut_commit(marker,'after');paused=json.loads(state.read_text())
+                                    check('signed native cut after writer release before receipt clear',paused['active_version']==v and paused.get('lab_db_backup_unlock_tx') and not marker.exists() and not entry.exists())
+                                page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
                                 final=json.loads(state.read_text());require_page(page,final.get('active_version')==v and final.get('activation_journal') is None,'signed installed Commit');check('signed owner '+tag.decode()+' commits exact rotated trust and cleans owner',final['active_foundation_v1']['epoch']==i+2 and final['active_foundation_v1']['trust_sha256']==H(dest[trust_path]) and final['active_product_tree_sha256']==m['target_managed_tree_sha256'] and source_files()==dest and not marker.exists())
                                 q=normal.get(url.rsplit('/',1)[0]+'/emergency.php',timeout=30);r=rescue.get(recover_url,timeout=30);h=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30)
                                 assert q.headers.get('X-Sokna-QA-Foundation')==tag.decode(),('independent emergency execution',q.status_code,q.headers.get('X-Sokna-QA-Foundation'))
