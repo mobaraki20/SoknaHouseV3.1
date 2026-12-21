@@ -53,10 +53,10 @@ final class IndependentEmergencyRoutineBridge
         return $staged;
     }
 
-    public function stageFoundationUploadedZip(string $path,string $baseUrl,string $basePath):array
+    public function stageFoundationUploadedZip(string $path,string $baseUrl,string $basePath,?string $approvedSha=null):array
     {
         $this->requireUnambiguousRoutineState(false);$this->requireNoPendingMigration();
-        return $this->routine->beginFoundationTransition($path,$baseUrl,$basePath);
+        return $this->routine->beginFoundationTransition($path,$baseUrl,$basePath,$approvedSha);
     }
     public function resumeFoundationLauncher(string $baseUrl,string $basePath):array{return $this->routine->resumeFoundationLauncher($baseUrl,$basePath);}
     public function resumeFoundationAbort():array{return $this->routine->resumeFoundationAbort();}

@@ -47,8 +47,14 @@ function sr_recovery_service(string $root,string $storage): string{
                 $m=json_decode(sr_read_exact($d.'/manifest.json',4194304),true,64,JSON_THROW_ON_ERROR);
                 if(($m['version']??null)!==$version)continue;
                 $ordinary=($m['mode']??null)==='unified-full-v1'&&($m['target']['managed_tree_sha256']??null)===$tree;
-                $signed=isset($s['active_foundation_v1'],$m['foundation_transition_v1'])&&($m['target_managed_tree_sha256']??null)===$tree&&$f->getFilename()===($s['active_foundation_package_sha256']??null)&&is_file($d.'/package.zip')&&!is_link($d.'/package.zip')&&hash_equals($f->getFilename(),(string)hash_file('sha256',$d.'/package.zip'));
-                if(!$ordinary&&!$signed)continue;
+                $foundation=isset($m['foundation_transition_v1'])&&$f->getFilename()===($s['active_foundation_package_sha256']??null)&&is_file($d.'/package.zip')&&!is_link($d.'/package.zip')&&hash_equals($f->getFilename(),(string)hash_file('sha256',$d.'/package.zip'));
+                $signed=$foundation&&isset($s['active_foundation_v1'])&&($m['target_managed_tree_sha256']??null)===$tree;
+                // The keyless package digest was committed by the authenticated
+                // exact transaction. The recovered implementation must still
+                // match the independent committed owner hash; repair verifies
+                // the full raw product tree before writing, including host rules.
+                $keyless=$foundation&&!array_key_exists('active_foundation_v1',$s)&&($m['foundation_transition_v1']['authority_mode']??null)==='operator_hash_v1';
+                if(!$ordinary&&!$signed&&!$keyless)continue;
                 $p=$d.'/payload/'.$rel;
                 if(@lstat($p)!==false){if(hash_equals($hash,hash('sha256',sr_read_exact($p,1048576))))return $p;continue;}
                 $p=$d.'/package.zip';$st=@lstat($p);

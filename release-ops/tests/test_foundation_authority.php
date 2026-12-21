@@ -147,5 +147,46 @@ try{
  $refuse('retired publisher cannot authorize next generation','foundation_contract_invalid',$raw3,signManifest($raw3,'fixture-one',$kp,'fixture-three',$kp3),$third[$trustPath]);
  $refuse('old signed manifest cannot replay on next generation','foundation_contract_invalid',$raw,$sig,$nextTrust);
  $check('second-generation admission is still read-only',file_get_contents($statePath)===enc($state2)&&file_get_contents($root.'/'.$trustPath)===$nextTrust);
- if(isset($argv[1]))writeFile($argv[1],enc(['scope'=>'disposable Ed25519 authorization, exact private stage and differential protected file apply/rollback component; no authenticated protected web activation, real signer or release','native_zip_verified'=>class_exists(ZipArchive::class),'passed'=>count($pass),'checks'=>$pass,'mutation_authorized'=>false,'release_ready'=>false]));
+ // A separate operator-approved fixture starts without any publisher key.
+ // This verifies authority, exact ZIP/stage, and the shared differential writer;
+ // it cannot authorize an actual host mutation or stand in for the HTTPS test.
+ $plain=$next;unset($plain[$trustPath]);unlink($root.'/'.$trustPath);
+ $plainState=$state2;unset($plainState['active_foundation_v1']);$plainState['active_product_tree_sha256']=digestMap(array_filter($plain,fn($p)=>!stable($p),ARRAY_FILTER_USE_KEY));writeFile($statePath,enc($plainState));
+ $plainTarget=$third;unset($plainTarget[$trustPath]);
+ $pm=$m3;$pm['files']=array_values(array_filter($pm['files'],fn($r)=>$r['path']!==$trustPath));$pf=&$pm['foundation_transition_v1'];foreach(['source_epoch','target_epoch','source_trust_sha256','target_trust_sha256'] as $k)unset($pf[$k]);$pf['authority_mode']='operator_hash_v1';$pf['source_protected_tree_sha256']=digestMap(array_filter($plain,'protectedOwner',ARRAY_FILTER_USE_KEY));$pf['target_protected_tree_sha256']=digestMap(array_filter($plainTarget,'protectedOwner',ARRAY_FILTER_USE_KEY));unset($pf);
+ $pr=enc($pm);$op=new ReflectionMethod($routine,'inspectOperatorFoundationAuthority');$opProof=$op->invoke($routine,$pr);
+ $check('operator-approved manifest binds exact keyless source and target without new keys',$opProof['operator_hash_verified']===true&&$opProof['publisher_signature_verified']===false&&$opProof['mutation_authorized']===false&&file_get_contents($statePath)===enc($plainState));
+ $opReject=function(string $label,string $code,array $manifest)use($routine,$op,$check):void{try{$op->invoke($routine,enc($manifest));$check($label,false);}catch(PublicUpdateException $e){$check($label,$e->errorCode===$code);}};
+ $bad=$pm;$bad['foundation_transition_v1']['source_protected_tree_sha256']=str_repeat('0',64);$opReject('operator mode denies unknown protected source','foundation_source_drift',$bad);
+ $bad=$pm;$bad['version']=$v2;$opReject('operator mode denies replay','foundation_source_or_order_invalid',$bad);
+ $bad=$pm;$bad['foundation_transition_v1']['expires_at']=time()-1;$opReject('operator mode denies expired new admission','foundation_authority_expired_or_invalid',$bad);
+ $bad=$pm;$bad['files'][]=['path'=>$trustPath,'size'=>1,'sha256'=>str_repeat('0',64)];$opReject('operator mode cannot introduce a publisher trust file','foundation_target_trust_invalid',$bad);
+ $bad=$pm;$bad['files']=array_values(array_filter($bad['files'],fn($r)=>$r['path']!=='emergency.php'));$opReject('operator mode cannot remove a protected owner','foundation_target_manifest_invalid',$bad);
+ $bad=$pm;$bad['files'][]=['path'=>'config.php','size'=>1,'sha256'=>str_repeat('0',64)];$opReject('operator mode still forbids configuration payload','foundation_target_manifest_invalid',$bad);
+ $bad=$pm;$bad['target_managed_tree_sha256']=str_repeat('0',64);$opReject('operator mode binds exact target product tree','foundation_target_manifest_invalid',$bad);
+ writeFile($statePath,enc($state2));$opReject('committed signed installation cannot downgrade to operator mode','foundation_signature_required',$pm);writeFile($statePath,enc($plainState));
+ writeFile($root.'/'.$trustPath,$nextTrust);$opReject('existing trust file forbids keyless admission','foundation_signature_required',$pm);unlink($root.'/'.$trustPath);
+ writeFile($root.'/src/Emergency/Owner.php','drift');$opReject('operator mode detects live protected drift','foundation_source_drift',$pm);writeFile($root.'/src/Emergency/Owner.php',$plain['src/Emergency/Owner.php']);
+ // Canonical package works for both exact product rules and a qualified host suffix.
+ $hm=$pm;$hm['foundation_transition_v1']['host_handler_policy']='sokna-public-host-handler-v1';$hm['foundation_transition_v1']['product_htaccess_base64']=base64_encode($plain['.htaccess']);
+ $exact=$op->invoke($routine,enc($hm));$check('canonical host contract accepts unmodified baseline',$exact['target_raw_tree_sha256']===$pm['target_managed_tree_sha256']);
+ $host=$plain;$host['.htaccess'].="\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n";$hostState=$plainState;$hostState['active_product_tree_sha256']=digestMap(array_filter($host,fn($p)=>!stable($p),ARRAY_FILTER_USE_KEY));writeFile($root.'/.htaccess',$host['.htaccess']);writeFile($statePath,enc($hostState));$hostTarget=$plainTarget;$hostTarget['.htaccess']=$host['.htaccess'];
+ $hostProof=$op->invoke($routine,enc($hm));$check('same canonical package preserves qualified host rules and binds raw target',$hostProof['source_raw_tree_sha256']===$hostState['active_product_tree_sha256']&&$hostProof['target_raw_tree_sha256']===digestMap(array_filter($hostTarget,fn($p)=>!stable($p),ARRAY_FILTER_USE_KEY))&&$hostProof['preserved_host_sha256']===hash('sha256',$host['.htaccess']));
+ writeFile($statePath,enc($plainState));$opReject('raw host source must match committed ledger','foundation_source_drift',$hm);
+ $host['.htaccess'].="\n# unknown host modification\n";$hostState['active_product_tree_sha256']=digestMap(array_filter($host,fn($p)=>!stable($p),ARRAY_FILTER_USE_KEY));writeFile($root.'/.htaccess',$host['.htaccess']);writeFile($statePath,enc($hostState));$opReject('unknown host modification rejected even with matching raw ledger','host_handler_source_not_qualified',$hm);
+ writeFile($root.'/.htaccess',$plain['.htaccess']);writeFile($statePath,enc($plainState));
+ if(class_exists(ZipArchive::class)){
+    $members=['manifest.json'=>$pr];foreach($plainTarget as $rel=>$bytes)$members['payload/'.$rel]=$bytes;
+    $oz=$makeZip('operator-approved',$members);$oh=hash_file('sha256',$oz);
+    foreach([[false,$oh,'foundation_operator_hash_required'],[true,str_repeat('0',64),'foundation_package_hash']] as [$approved,$hash,$code]){try{$routine->inspectFoundationTransitionPackage($oz,$hash,$approved);$check('operator ZIP rejects absent or wrong independent hash '.$code,false);}catch(PublicUpdateException $e){$check('operator ZIP rejects absent or wrong independent hash '.$code,$e->errorCode===$code);}}
+    $check('operator ZIP verifies exact payload and approved external hash',$routine->inspectFoundationTransitionPackage($oz,$oh,true)['operator_hash_verified']===true);
+    $members['signature.json']='{}';$hybrid=$makeZip('operator-hybrid',$members);try{$routine->inspectFoundationTransitionPackage($hybrid,hash_file('sha256',$hybrid),true);$check('hybrid authority refused',false);}catch(PublicUpdateException $e){$check('hybrid authority refused',$e->errorCode==='foundation_operator_hash_required');}
+    $pre=$routine->prepareFoundationTransitionRecovery($oz,$oh,true);$stage=$storage.'/routine-update-v2/staged/'.$v3.'/'.$oh;$rd=$storage.'/routine-update-v2/recovery-points/'.$pre['recovery_id'];
+    $check('keyless private recovery preserves existing journal and preimages without trust material',!file_exists($rd.'/origin-trust.json')&&file_get_contents($rd.'/origin-state.json')===enc($plainState)&&$pre['private_recovery_verified']===true&&$pre['mutation_authorized']===false);
+    $proof=$saved->invoke($routine,$v3,$oh,$pre['recovery_id'],$pre['recovery_manifest_sha256'],time());$writer->invoke($routine,$proof,$stage,$rd,false,null,null);
+    $check('keyless exact protected writer executes only approved bytes',$mixed->invoke($routine,$proof,null,null)['target_exact']===true&&!file_exists($root.'/'.$trustPath));
+    $writer->invoke($routine,$proof,$stage,$rd,true,null,null);
+    $check('keyless protected rollback restores exact source',$mixed->invoke($routine,$proof,null,null)['origin_exact']===true&&file_get_contents($statePath)===enc($plainState));
+ }
+ if(isset($argv[1]))writeFile($argv[1],enc(['scope'=>'disposable Ed25519 and operator hash authorization, exact private stage and differential protected file apply/rollback component; no authenticated protected web activation, real signer or release','native_zip_verified'=>class_exists(ZipArchive::class),'passed'=>count($pass),'checks'=>$pass,'mutation_authorized'=>false,'release_ready'=>false]));
 }finally{removeFixture($dir);sodium_memzero($kp);sodium_memzero($kp2);sodium_memzero($kp3);}

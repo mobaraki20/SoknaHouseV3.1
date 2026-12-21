@@ -611,7 +611,7 @@ final class RoutinePublicUpdateService
         if($bridge){$s=$this->legacyTransition($s);$s['legacy_bridge_commit']=['version'=>$version,'transaction_id'=>$p['transaction_id'],'legacy_target_tree_sha256'=>$tree,'product_target_tree_sha256'=>$this->managedTreeDigest(),'package_sha256'=>$s['staged']['package_sha256']];$s['managed_tree_policy']=self::MANAGED_TREE_POLICY;$s['bridge_unlock_pending']=true;}
         else unset($s['legacy_bridge_commit']);
         $s['previous_version']=(string)($p['previous_version']??'');$s['active_version']=$version;$s['active_product_tree_sha256']=$this->managedTreeDigest();$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$s['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);
-        if($foundation){$s['active_foundation_v1']=$foundationEvidence['pin'];$s['active_foundation_package_sha256']=$s['staged']['package_sha256'];}
+        if($foundation){if($foundationEvidence['pin']!==null)$s['active_foundation_v1']=$foundationEvidence['pin'];$s['active_foundation_package_sha256']=$s['staged']['package_sha256'];}
         if($firstHop&&($genesis=$this->firstHopGenesis($s['activation_journal']['first_hop_v1'],$s['staged']['package_sha256']))!==null){[, $protected]=$this->foundationInventory();if(($protected['resources/update-trust-v1.json']??null)!==$genesis['sha256']||isset($s['active_foundation_v1']))throw new PublicUpdateException('first_hop_publisher_genesis_invalid','Cannot commit unqualified publisher genesis.',409);$s['active_foundation_v1']=['epoch'=>1,'key_id'=>$genesis['key_id'],'trust_sha256'=>$genesis['sha256'],'protected_tree_sha256'=>$this->treeDigest($protected)];$s['publisher_genesis_evidence_v1']=['source_commit'=>$s['activation_journal']['first_hop_v1']['publisher_genesis_v1']['source_commit'],'approval_receipt_sha256'=>$s['activation_journal']['first_hop_v1']['publisher_genesis_v1']['approval_receipt_sha256'],'package_sha256'=>$s['staged']['package_sha256']];}
         // For legacy handoff retain maintenance until the new ledger is durable.
         if(!$bridge&&!$guarded)$this->clearMaintenance();
@@ -1895,19 +1895,78 @@ final class RoutinePublicUpdateService
             if($nextEpoch!==$epoch+1||$nextKey===$currentKey||hash_equals($pub,$nextPub)||($sig['next_key_id']??null)!==$nextKey)$reject('foundation_rotation_invalid');
             $verify($sig['next_signature_base64']??null,$nextPub);
         }elseif($nextEpoch!==$epoch||$nextKey!==$currentKey||isset($sig['next_key_id'])||isset($sig['next_signature_base64']))$reject('foundation_rotation_invalid');
+        $this->validateFoundationTarget($m,$f,$protected,$pin['protected_tree_sha256'],$targetTrustRaw,$targetTrustSha,$reject,$digest);
+        return ['publisher_signature_verified'=>true,'manifest_sha256'=>hash('sha256',$manifestRaw),'source_version'=>$source,'target_version'=>$target,'source_epoch'=>$epoch,'target_epoch'=>$nextEpoch,'rotation_verified'=>$rotates,'target_protected_tree_sha256'=>$f['target_protected_tree_sha256'],'scope'=>'publisher_manifest_authority_only','payload_verified'=>false,'mutation_authorized'=>false];
+    }
+
+    /** Shared exact snapshot rules; null trust means no trust file may enter the package. */
+    private function validateFoundationTarget(array $m,array $f,array $protected,string $sourceProtectedSha,?string $targetTrustRaw,?string $targetTrustSha,callable $reject,callable $digest):void
+    {
         $files=$m['files']??null;if(!is_array($files)||!array_is_list($files)||$files===[]||count($files)>self::MAX_FILES)$reject('foundation_target_manifest_invalid');
         $targetManaged=[];$targetProtected=[];$seen=[];$expanded=0;
         foreach($files as $row){if(!is_array($row))$reject('foundation_target_manifest_invalid');$rel=$row['path']??null;$h=$row['sha256']??null;$size=$row['size']??null;
             if(!is_string($rel)||$this->safeRelative($rel)!==$rel||preg_match('/[\x00-\x1f\x7f:]/',$rel)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||in_array($rel,['storage','tools','sokna-first-hop.php'],true)||!in_array($row['mode']??420,[420,493],true)||isset($seen[$rel])||!$digest($h)||!is_int($size)||$size<0||$size>self::MAX_EXPANDED)$reject('foundation_target_manifest_invalid');
             $expanded+=$size;if($expanded>self::MAX_EXPANDED)$reject('foundation_target_manifest_invalid');$seen[$rel]=true;
             if(!$this->stable($rel))$targetManaged[$rel]=$h;if($this->stable($rel)||$this->recoveryOwner($rel))$targetProtected[$rel]=$h;
-            if($rel==='resources/update-trust-v1.json'&&($h!==$targetTrustSha||$size!==strlen($targetTrustRaw)))$reject('foundation_target_trust_invalid');
+            if($rel==='resources/update-trust-v1.json'&&($targetTrustRaw===null||$h!==$targetTrustSha||$size!==strlen($targetTrustRaw)))$reject('foundation_target_trust_invalid');
         }
         foreach(array_keys($seen) as $path){$parent=dirname($path);while($parent!=='.'){if(isset($seen[$parent]))$reject('foundation_target_manifest_invalid');$parent=dirname($parent);}}
         // No implicit deletion of any protected path. A separate exact
         // lifecycle plan must still verify ZIP bytes, backup and handoff.
-        if(array_diff_key($protected,$targetProtected)!==[]||($targetProtected['resources/update-trust-v1.json']??null)!==$targetTrustSha||$this->treeDigest($targetProtected)!==($f['target_protected_tree_sha256']??null)||$this->treeDigest($targetManaged)!==($m['target_managed_tree_sha256']??null)||$this->treeDigest($targetProtected)===$pin['protected_tree_sha256'])$reject('foundation_target_manifest_invalid');
-        return ['publisher_signature_verified'=>true,'manifest_sha256'=>hash('sha256',$manifestRaw),'source_version'=>$source,'target_version'=>$target,'source_epoch'=>$epoch,'target_epoch'=>$nextEpoch,'rotation_verified'=>$rotates,'target_protected_tree_sha256'=>$f['target_protected_tree_sha256'],'scope'=>'publisher_manifest_authority_only','payload_verified'=>false,'mutation_authorized'=>false];
+        if(array_diff_key($protected,$targetProtected)!==[]||($targetProtected['resources/update-trust-v1.json']??null)!==$targetTrustSha||$this->treeDigest($targetProtected)!==($f['target_protected_tree_sha256']??null)||$this->treeDigest($targetManaged)!==($m['target_managed_tree_sha256']??null)||$this->treeDigest($targetProtected)===$sourceProtectedSha)$reject('foundation_target_manifest_invalid');
+    }
+
+    /** Operator-approved exact ZIP: the independently supplied archive digest
+     * binds this manifest and its source/target inventories. This is NOT a
+     * signature or an automatic trust mechanism. Never downgrade an installation
+     * that has any committed publisher authority or an existing trust file. */
+    private function verifyOperatorFoundationEvidence(string $manifestRaw,string $stateRaw,array $managed,array $protected,string $sourceVersion,int $admittedAt,?string $hostRaw=null):array
+    {
+        $reject=static function(string $code):never{throw new PublicUpdateException($code,'Operator-approved protected transition is not qualified.',409);};
+        $digest=static fn(mixed $v):bool=>is_string($v)&&preg_match('/\A[a-f0-9]{64}\z/D',$v)===1;
+        if(strlen($manifestRaw)>4194304||strlen($stateRaw)>8388608)$reject('foundation_contract_invalid');
+        try{$s=json_decode($stateRaw,true,64,JSON_THROW_ON_ERROR);$m=json_decode($manifestRaw,true,32,JSON_THROW_ON_ERROR);}catch(\Throwable){$reject('foundation_contract_invalid');}
+        if(!is_array($s)||!is_array($m)||array_key_exists('active_foundation_v1',$s)||array_key_exists('publisher_genesis_evidence_v1',$s)||isset($protected['resources/update-trust-v1.json']))$reject('foundation_signature_required');
+        if(($s['format']??null)!==self::STATE_FORMAT||($s['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY)$reject('foundation_contract_invalid');
+        foreach(['staged','activation_journal','pending_verification','db_forward_fence'] as $name)if(!array_key_exists($name,$s)||$s[$name]!==null)$reject('foundation_lifecycle_busy');
+        $f=$m['foundation_transition_v1']??null;
+        if(($m['format']??null)!=='sokna-component-package-v1'||($m['schema_version']??null)!==1||($m['component']??null)!=='public-edge'||($m['contracts']['public_managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY||($m['contracts']['local_public_contract']??null)!==1||!is_array($f)||($f['authority_mode']??null)!=='operator_hash_v1')$reject('foundation_contract_invalid');
+        foreach(['source_epoch','target_epoch','source_trust_sha256','target_trust_sha256'] as $field)if(array_key_exists($field,$f))$reject('foundation_contract_invalid');
+        $source=$f['source_version']??null;$target=$m['version']??null;
+        if(!is_string($source)||!is_string($target)||!preg_match('/\A[0-9A-Za-z][0-9A-Za-z._+-]{0,63}\z/D',$target)||$source!==($s['active_version']??null)||$source!==$sourceVersion||self::compareWorkspaceBuilds($target,$source)<=0)$reject('foundation_source_or_order_invalid');
+        $issued=$f['issued_at']??null;$expires=$f['expires_at']??null;
+        if(!is_int($issued)||!is_int($expires)||$issued<1||$issued>$admittedAt||$expires<=$admittedAt||$expires-$issued>604800||!is_string($f['source_commit']??null)||!preg_match('/\A[a-f0-9]{40}\z/D',$f['source_commit']))$reject('foundation_authority_expired_or_invalid');
+        $sourceProtectedSha=$this->treeDigest($protected);$rawTree=$this->treeDigest($managed);$canonical=$managed;$hostSha=null;
+        if(!$digest($s['active_product_tree_sha256']??null)||$rawTree!==$s['active_product_tree_sha256']||($f['source_protected_tree_sha256']??null)!==$sourceProtectedSha)$reject('foundation_source_drift');
+        $this->validateFoundationTarget($m,$f,$protected,$sourceProtectedSha,null,null,$reject,$digest);
+        // Reuse the exact same host-handler grammar as ordinary full upgrades.
+        // The protected code-only transaction preserves the actual rules byte
+        // for byte. The ZIP carries canonical rules, not per-host configuration.
+        if(array_key_exists('host_handler_policy',$f)){
+            if(($f['host_handler_policy']??null)!=='sokna-public-host-handler-v1'||!is_string($f['product_htaccess_base64']??null)||strlen($f['product_htaccess_base64'])>21848||!is_string($hostRaw))$reject('host_handler_contract_invalid');
+            $base=base64_decode($f['product_htaccess_base64'],true);
+            if(!is_string($base)||$base===''||strlen($base)>16384||!str_ends_with($base,"\n")||base64_encode($base)!==$f['product_htaccess_base64'])$reject('host_handler_contract_invalid');
+            $baseSha=hash('sha256',$base);$hostSha=hash('sha256',$hostRaw);
+            if(($managed['.htaccess']??null)!==$hostSha)$reject('host_handler_source_invalid');
+            if(!class_exists(PublicHostHandler::class,false))require_once __DIR__.'/PublicHostHandler.php';
+            try{PublicHostHandler::classify($base,$baseSha,$hostRaw);}catch(Throwable){$reject('host_handler_source_not_qualified');}
+            $canonical['.htaccess']=$baseSha;
+            $rows=array_column($m['files'],null,'path');if(($rows['.htaccess']['sha256']??null)!==$baseSha||($rows['.htaccess']['size']??null)!==strlen($base))$reject('foundation_code_only_required');
+        }elseif(array_key_exists('product_htaccess_base64',$f))$reject('host_handler_contract_invalid');
+        if(($f['source_product_tree_sha256']??null)!==$this->treeDigest($canonical))$reject('foundation_source_drift');
+        $target=[];foreach($m['files'] as $row)if(!$this->stable($row['path']))$target[$row['path']]=$row['sha256'];
+        if($hostSha!==null)$target['.htaccess']=$hostSha;
+        return ['publisher_signature_verified'=>false,'operator_hash_verified'=>true,'manifest_sha256'=>hash('sha256',$manifestRaw),'source_version'=>$source,'target_version'=>$m['version'],'source_raw_tree_sha256'=>$rawTree,'target_raw_tree_sha256'=>$this->treeDigest($target),'preserved_host_sha256'=>$hostSha,'target_protected_tree_sha256'=>$f['target_protected_tree_sha256'],'scope'=>'operator_manifest_bound_to_approved_zip','payload_verified'=>false,'mutation_authorized'=>false];
+    }
+
+    private function inspectOperatorFoundationAuthority(string $raw):array
+    {
+        $statePath=$this->root().'/state.json';$trustPath=$this->componentRoot.'/resources/update-trust-v1.json';
+        if(@lstat($trustPath)!==false||@lstat(dirname($statePath).'/activation.lock')!==false)throw new PublicUpdateException('foundation_signature_required','Keyless admission requires an idle installation without publisher trust.',409);
+        $stateRaw=$this->firstHopExactBytes($statePath,8388608);[$managed,$protected]=$this->foundationInventory();
+        $proof=$this->verifyOperatorFoundationEvidence($raw,$stateRaw,$managed,$protected,$this->currentVersion(),time(),isset($managed['.htaccess'])?$this->firstHopExactBytes($this->componentRoot.'/.htaccess',16896):null);
+        if($this->firstHopExactBytes($statePath,8388608)!==$stateRaw||@lstat($trustPath)!==false||@lstat(dirname($statePath).'/activation.lock')!==false)throw new PublicUpdateException('foundation_evidence_changed','Admission evidence changed.',409);
+        return $proof;
     }
 
     /** Verify the exact signed full ZIP in private storage. This uses the same
@@ -1915,9 +1974,9 @@ final class RoutinePublicUpdateService
      * grants the ordinary stage/activation methods a protected exception.
      * Future handoff must independently persist and verify this exact evidence.
      */
-    public function inspectFoundationTransitionPackage(string $package,string $expectedSha):array
+    public function inspectFoundationTransitionPackage(string $package,string $expectedSha,bool $operatorApproved=false):array
     {
-        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha):array{
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha,$operatorApproved):array{
             $reject=static function(string $code):never{throw new PublicUpdateException($code,'Protected Public ZIP admission failed.',409);};
             if(!class_exists(ZipArchive::class))$reject('zip_unavailable');
             clearstatcache(true,$package);$st=@lstat($package);
@@ -1938,9 +1997,10 @@ final class RoutinePublicUpdateService
                     if(!is_array($stat)||$stat['size']<1||$stat['size']>$limit)$reject('foundation_archive_layout');
                     $raw=$z->getFromIndex($seen[$n],$limit+1);if(!is_string($raw)||strlen($raw)!==$stat['size'])$reject('foundation_archive_layout');return $raw;
                 };
-                $raw=$read('manifest.json',4194304);$sig=$read('signature.json',65536);$trust=$read('payload/resources/update-trust-v1.json',65536);
-                $proof=$this->inspectFoundationTransitionAuthority($raw,$sig,$trust);
-                $m=json_decode($raw,true,32,JSON_THROW_ON_ERROR);$expected=['manifest.json'=>true,'signature.json'=>true];
+                $raw=$read('manifest.json',4194304);$m=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+                $keyless=($m['foundation_transition_v1']['authority_mode']??null)==='operator_hash_v1';
+                if($keyless){if(!$operatorApproved||isset($seen['signature.json'])||isset($seen['payload/resources/update-trust-v1.json']))$reject('foundation_operator_hash_required');$proof=$this->inspectOperatorFoundationAuthority($raw);$expected=['manifest.json'=>true];}
+                else{$sig=$read('signature.json',65536);$trust=$read('payload/resources/update-trust-v1.json',65536);$proof=$this->inspectFoundationTransitionAuthority($raw,$sig,$trust);$expected=['manifest.json'=>true,'signature.json'=>true];}
                 foreach($m['files'] as $row){$n='payload/'.$row['path'];$expected[$n]=true;
                     if(!isset($seen[$n]))$reject('foundation_payload_missing');$stat=$z->statIndex($seen[$n]);if(!is_array($stat)||$stat['size']!==$row['size'])$reject('foundation_payload_hash');
                     $stream=$z->getStream($n);if(!is_resource($stream))$reject('foundation_payload_hash');
@@ -1952,8 +2012,8 @@ final class RoutinePublicUpdateService
                 if(trim($read('payload/VERSION.txt',4096))!==$proof['target_version'])$reject('foundation_target_version_mismatch');
             }finally{$z->close();}
             clearstatcache(true,$package);
-            if(!hash_equals($expectedSha,(string)hash_file('sha256',$package))||$this->inspectFoundationTransitionAuthority($raw,$sig,$trust)!==$proof)$reject('foundation_evidence_changed');
-            $proof['payload_verified']=true;$proof['package_sha256']=$expectedSha;$proof['scope']='signed_protected_zip_inspection_only';return $proof;
+            if(!hash_equals($expectedSha,(string)hash_file('sha256',$package))||($keyless?$this->inspectOperatorFoundationAuthority($raw):$this->inspectFoundationTransitionAuthority($raw,$sig,$trust))!==$proof)$reject('foundation_evidence_changed');
+            $proof['payload_verified']=true;$proof['package_sha256']=$expectedSha;$proof['scope']=$keyless?'operator_approved_protected_zip_inspection_only':'signed_protected_zip_inspection_only';return $proof;
         });
     }
 
@@ -1973,9 +2033,11 @@ final class RoutinePublicUpdateService
         $reject=static function(string $code):never{throw new PublicUpdateException($code,'Protected Public transaction plan is not qualified.',409);};
         $source=$managed+$protected;ksort($source,SORT_STRING);
         $f=$manifest['foundation_transition_v1'];
-        if($this->treeDigest($managed)!==$f['source_product_tree_sha256']||$this->treeDigest($protected)!==$f['source_protected_tree_sha256']||($authority['payload_verified']??false)!==true)$reject('foundation_source_drift');
+        if($this->treeDigest($managed)!==($authority['source_raw_tree_sha256']??$f['source_product_tree_sha256'])||$this->treeDigest($protected)!==$f['source_protected_tree_sha256']||($authority['payload_verified']??false)!==true)$reject('foundation_source_drift');
         $target=[];$rows=[];$delta=[];$deletes=[];$protectedChanges=[];
         foreach($manifest['files'] as $row){$rel=$row['path'];$target[$rel]=$row['sha256'];$rows[$rel]=$row;}
+        if(is_string($authority['preserved_host_sha256']??null)){$hostSha=$authority['preserved_host_sha256'];if(($source['.htaccess']??null)!==$hostSha||!isset($rows['.htaccess']))$reject('host_handler_source_invalid');$target['.htaccess']=$hostSha;$rows['.htaccess']['sha256']=$hostSha;}
+        if($this->treeDigest(array_filter($target,fn($p)=>!$this->stable($p),ARRAY_FILTER_USE_KEY))!==($authority['target_raw_tree_sha256']??$manifest['target_managed_tree_sha256']))$reject('foundation_target_manifest_invalid');
         ksort($target,SORT_STRING);ksort($rows,SORT_STRING);
         foreach($source+$target as $rel=>$h){
             if(preg_match('/\.sokna-v2-[a-f0-9]+$/D',$rel)||$rel==='sokna-first-hop.php')$reject('foundation_reserved_path');
@@ -2000,11 +2062,11 @@ final class RoutinePublicUpdateService
      * This intentionally publishes no ordinary activation pointer. The next
      * owner must requalify the same signed evidence before opening a journal.
      */
-    public function prepareFoundationTransitionStage(string $package,string $expectedSha):array
+    public function prepareFoundationTransitionStage(string $package,string $expectedSha,bool $operatorApproved=false):array
     {
-        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha):array{
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha,$operatorApproved):array{
             $reject=static function(string $code):never{throw new PublicUpdateException($code,'Protected Public private stage is not qualified.',409);};
-            $proof=$this->inspectFoundationTransitionPackage($package,$expectedSha);
+            $proof=$this->inspectFoundationTransitionPackage($package,$expectedSha,$operatorApproved);
             $safeDir=static function(string $p)use($reject):void{
                 clearstatcache(true,$p);$st=@lstat($p);
                 if(!is_array($st)||($st['mode']&0170000)!==0040000||($st['mode']&0077)!==0||realpath($p)!==$p)$reject('foundation_stage_path');
@@ -2031,12 +2093,12 @@ final class RoutinePublicUpdateService
                 $safeDir($dir);$it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST);
                 foreach($it as $e){if($e->isLink())$reject('foundation_stage_path');if($e->isDir())$safeDir($e->getPathname());else $safeFile($e->getPathname());}
             };
-            $verify=function(string $dir)use($safeDir,$safeFile,$walk,$binding,$expectedSha,$proof,$readManifest,$reject):void{
+            $verify=function(string $dir)use($safeDir,$safeFile,$walk,$binding,$expectedSha,$proof,$readManifest,$reject,$operatorApproved):void{
                 $safeDir($dir);$names=array_values(array_diff(scandir($dir)?:[],['.','..']));sort($names,SORT_STRING);
                 if($names!==['manifest.json','package.json','package.zip','payload'])$reject('foundation_stage_changed');
                 foreach(['manifest.json','package.json','package.zip'] as $name)$safeFile($dir.'/'.$name,true);
                 if(!hash_equals($expectedSha,$safeFile($dir.'/package.zip',true))||$this->readJson($dir.'/package.json')!==$binding)$reject('foundation_stage_changed');
-                if($this->inspectFoundationTransitionPackage($dir.'/package.zip',$expectedSha)!==$proof)$reject('foundation_stage_changed');
+                if($this->inspectFoundationTransitionPackage($dir.'/package.zip',$expectedSha,$operatorApproved)!==$proof)$reject('foundation_stage_changed');
                 [$m,$raw]=$readManifest($dir.'/package.zip');
                 if($this->firstHopExactBytes($dir.'/manifest.json',4194304)!==$raw)$reject('foundation_stage_changed');
                 $walk($dir.'/payload');$this->verifyDirectory($dir.'/payload',$m['files']);
@@ -2050,7 +2112,7 @@ final class RoutinePublicUpdateService
                 $this->mkdir($tmp.'/payload');
                 try{
                     $this->copyFileWithRetry($package,$tmp.'/package.zip','stage_package','package.zip',0600);
-                    if($this->inspectFoundationTransitionPackage($tmp.'/package.zip',$expectedSha)!==$proof)$reject('foundation_stage_changed');
+                    if($this->inspectFoundationTransitionPackage($tmp.'/package.zip',$expectedSha,$operatorApproved)!==$proof)$reject('foundation_stage_changed');
                     $this->extractPayload($tmp.'/package.zip',$tmp.'/payload',$m['files']);
                     $this->firstHopWriteDurable($tmp.'/manifest.json',$raw);
                     $this->firstHopWriteDurable($tmp.'/package.json',json_encode($binding,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
@@ -2067,10 +2129,10 @@ final class RoutinePublicUpdateService
      * This is not a DB backup, journal publication, or permission to replace
      * a protected owner. The next actual activation must bind this exact
      * recovery identity and verified restore receipt before any live write. */
-    public function prepareFoundationTransitionRecovery(string $package,string $expectedSha):array
+    public function prepareFoundationTransitionRecovery(string $package,string $expectedSha,bool $operatorApproved=false):array
     {
-        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha):array{
-            $prepared=$this->prepareFoundationTransitionStage($package,$expectedSha);
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha,$operatorApproved):array{
+            $prepared=$this->prepareFoundationTransitionStage($package,$expectedSha,$operatorApproved);
             $dir=$this->stageDir($prepared['authority']['target_version'],$expectedSha);$binding=$this->readJson($dir.'/package.json');
             $raw=$this->firstHopExactBytes($this->root().'/state.json',8388608);
             if(($binding['authority']??null)!==$prepared['authority']||hash('sha256',$raw)!==$binding['source_state_sha256'])throw new PublicUpdateException('foundation_recovery_unqualified','Signed private stage differs.',409);
@@ -2079,7 +2141,7 @@ final class RoutinePublicUpdateService
             $tx=gmdate('Ymd-His').'-'.bin2hex(random_bytes(5));
             $recovery=$this->createRecoveryPoint('before_signed_foundation_'.$prepared['authority']['target_version'],'foundation',$files,$plan['deletes'],$tx,null,$raw,$binding);
             $rd=$this->root().'/recovery-points/'.$recovery['id'];$pin=hash('sha256',$this->firstHopExactBytes($rd.'/manifest.json',8388608));
-            if($this->firstHopExactBytes($this->root().'/state.json',8388608)!==$raw||$this->prepareFoundationTransitionStage($package,$expectedSha)['reused']!==true)throw new PublicUpdateException('foundation_recovery_unqualified','Source changed after signed recovery preparation.',409);
+            if($this->firstHopExactBytes($this->root().'/state.json',8388608)!==$raw||$this->prepareFoundationTransitionStage($package,$expectedSha,$operatorApproved)['reused']!==true)throw new PublicUpdateException('foundation_recovery_unqualified','Source changed after signed recovery preparation.',409);
             $this->verifyFoundationPreparedEvidence($prepared['authority']['target_version'],$expectedSha,$recovery['id'],$pin,time());
             return ['recovery_id'=>$recovery['id'],'transaction_id'=>$tx,'recovery_manifest_sha256'=>$pin,'protected_preimages'=>count($plan['protected_changes']),'private_recovery_verified'=>true,'db_backup_verified'=>false,'activation_pointer_published'=>false,'mutation_authorized'=>false];
         });
@@ -2101,9 +2163,9 @@ final class RoutinePublicUpdateService
         $r=json_decode($raw,true,64,JSON_THROW_ON_ERROR);$b=$r['foundation_v1']??null;
         $tx=$r['transaction_id']??null;
         if(($r['format']??null)!=='sokna-public-routine-recovery-v3-differential'||($r['id']??null)!==$rid||($r['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY||!is_array($b)||($b['format']??null)!=='sokna-foundation-private-stage-v1'||!is_string($tx)||!preg_match('/\A[0-9]{8}-[0-9]{6}-[a-f0-9]{10}\z/D',$tx)||$this->readJson($dir.'/package.json')!==$b)$reject();
-        $originRaw=$this->firstHopExactBytes($rd.'/origin-state.json',8388608);$oldTrust=$this->firstHopExactBytes($rd.'/origin-trust.json',65536);
+        $originRaw=$this->firstHopExactBytes($rd.'/origin-state.json',8388608);$keyless=($b['authority']['operator_hash_verified']??false)===true;$oldTrust=$keyless?null:$this->firstHopExactBytes($rd.'/origin-trust.json',65536);
         $plan=$b['plan']??null;$source=$plan['source']??null;
-        if(!is_array($source)||!is_array($plan)||hash('sha256',$originRaw)!==($b['source_state_sha256']??null)||hash('sha256',$oldTrust)!==($source['resources/update-trust-v1.json']??null))$reject();
+        if(!is_array($source)||!is_array($plan)||hash('sha256',$originRaw)!==($b['source_state_sha256']??null)||($keyless?(isset($source['resources/update-trust-v1.json'])||@lstat($rd.'/origin-trust.json')!==false):hash('sha256',$oldTrust)!==($source['resources/update-trust-v1.json']??null)))$reject();
         $managed=[];$protected=[];
         foreach($source as $rel=>$h){if(!is_string($rel)||$this->safeRelative($rel)!==$rel||!is_string($h)||!preg_match('/\A[a-f0-9]{64}\z/D',$h)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||in_array($rel,['storage','tools','sokna-first-hop.php'],true))$reject();if(!$this->stable($rel))$managed[$rel]=$h;if($this->stable($rel)||$this->recoveryOwner($rel))$protected[$rel]=$h;}
         if(($r['product_tree_sha256']??null)!==$this->treeDigest($managed))$reject();
@@ -2113,9 +2175,10 @@ final class RoutinePublicUpdateService
         $z=new ZipArchive();if($z->open($zip,ZipArchive::RDONLY)!==true)$reject();
         try{
             $wire=$z->getFromName('manifest.json',4194305);$sig=$z->getFromName('signature.json',65537);$trust=$z->getFromName('payload/resources/update-trust-v1.json',65537);
-            if($wire!==$mraw||!is_string($sig)||!is_string($trust)||strlen($sig)>65536||strlen($trust)>65536)$reject();
-            $proof=$this->verifyFoundationAuthorityEvidence($mraw,$sig,$trust,$originRaw,$oldTrust,$managed,$protected,(string)$r['version'],$admittedAt);
-            $proof['payload_verified']=true;$proof['package_sha256']=$packageSha;$proof['scope']='signed_protected_zip_inspection_only';
+            if($wire!==$mraw)$reject();
+            if($keyless){if($sig!==false||$trust!==false)$reject();$proof=$this->verifyOperatorFoundationEvidence($mraw,$originRaw,$managed,$protected,(string)$r['version'],$admittedAt,isset($managed['.htaccess'])?$this->firstHopExactBytes($rd.'/payload/.htaccess',16896):null);}
+            else{if(!is_string($sig)||!is_string($trust)||strlen($sig)>65536||strlen($trust)>65536)$reject();$proof=$this->verifyFoundationAuthorityEvidence($mraw,$sig,$trust,$originRaw,$oldTrust,$managed,$protected,(string)$r['version'],$admittedAt);}
+            $proof['payload_verified']=true;$proof['package_sha256']=$packageSha;$proof['scope']=$keyless?'operator_approved_protected_zip_inspection_only':'signed_protected_zip_inspection_only';
             if($proof!==($b['authority']??null)||$proof['target_version']!==$version||$this->foundationPlanFromOrigin($m,$proof,$managed,$protected)!==$plan)$reject();
             // Every staged byte must still match the signed full snapshot.
             // Check ZIP identity again below; the original ZIP admission has
@@ -2134,7 +2197,7 @@ final class RoutinePublicUpdateService
         }
         if(count($seen)!==count($wanted))$reject();$this->verifyDirectory($rd.'/payload',$existing);
         foreach(['config.php'=>'config_sha256','install.lock'=>'install_lock_sha256'] as $rel=>$key)if(hash('sha256',$this->firstHopExactBytes($this->componentRoot.'/'.$rel,1048576))!==($b[$key]??null))$reject();
-        if(!hash_equals($packageSha,(string)hash_file('sha256',$zip))||$this->firstHopExactBytes($rd.'/manifest.json',8388608)!==$raw||$this->firstHopExactBytes($rd.'/origin-state.json',8388608)!==$originRaw||$this->firstHopExactBytes($rd.'/origin-trust.json',65536)!==$oldTrust)$reject();
+        if(!hash_equals($packageSha,(string)hash_file('sha256',$zip))||$this->firstHopExactBytes($rd.'/manifest.json',8388608)!==$raw||$this->firstHopExactBytes($rd.'/origin-state.json',8388608)!==$originRaw||($keyless?@lstat($rd.'/origin-trust.json')!==false:$this->firstHopExactBytes($rd.'/origin-trust.json',65536)!==$oldTrust))$reject();
         return ['binding'=>$b,'recovery'=>$r,'origin_state_raw'=>$originRaw,'source_authority_verified'=>true,'mutation_authorized'=>false];
     }
 
@@ -2227,7 +2290,7 @@ final class RoutinePublicUpdateService
             if($previous!==$origin||$j['foundation_v1']!==$b||$r['transaction_id']!==$tx||($st['version']??null)!==$version||($j['previous_version']??null)!==$b['authority']['source_version'])$reject();
             $stage=$this->stageDir($version,$sha);$rd=$this->root().'/recovery-points/'.$rid;$old=$this->firstHopExactBytes($rd.'/payload/.htaccess',4096);$fenceSha=hash('sha256',$this->firstHopFenceBytes($old,$j));
             $manifest=$this->readJson($stage.'/manifest.json');
-            if(($j['target_tree_sha256']??null)!==($manifest['target_managed_tree_sha256']??null)||($st['target_tree_sha256']??null)!==$j['target_tree_sha256'])$reject();
+            if(($j['target_tree_sha256']??null)!==($b['authority']['target_raw_tree_sha256']??$manifest['target_managed_tree_sha256']??null)||($st['target_tree_sha256']??null)!==$j['target_tree_sha256'])$reject();
             return ($this->labDrain)($tx,function()use($s,$j,$st,$tx,$version,$sha,$rid,$pin,$at,$proof,$entrySha,$baseUrl,$fenceSha,$stage,$rd,$restore,$reject):array{
                 if($this->state()!==$s||!$this->labOwnedMarker($tx)||$this->verifyFoundationPreparedEvidence($version,$sha,$rid,$pin,$at)!==$proof||($this->migrationPending)()!==[])$reject();
                 ($this->labVerify)($this->labBackupContext($j,$st));$this->firstHopProbeFence($baseUrl,$j,$proof['recovery']);
@@ -2263,9 +2326,9 @@ final class RoutinePublicUpdateService
     /** Standard authenticated Emergency upload. Private exact stage and old
      * owner snapshot first, then a durable journal reserves the temporary entry.
      * No publisher trust is adopted here and no target code is executed. */
-    public function beginFoundationTransition(string $uploaded,string $baseUrl,string $basePath):array
+    public function beginFoundationTransition(string $uploaded,string $baseUrl,string $basePath,?string $approvedSha=null):array
     {
-        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($uploaded,$baseUrl,$basePath):array{
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($uploaded,$baseUrl,$basePath,$approvedSha):array{
             $this->requireFoundationInstalledRequest('stage');
             if(!is_uploaded_file($uploaded)||!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labBackup===null||$this->labVerify===null||$this->labAbortRestore===null||$this->migrationPending===null||$this->environmentPreflight===null)throw new PublicUpdateException('foundation_runtime_unqualified','Qualified installed runtime is required.',409);
             $this->firstHopProbeOrigin($baseUrl,$basePath);
@@ -2275,17 +2338,18 @@ final class RoutinePublicUpdateService
             try{
                 $this->copyFileWithRetry($uploaded,$path,'foundation_upload','package.zip',0600);
                 $sha=hash_file('sha256',$path);if(!is_string($sha))throw new PublicUpdateException('foundation_package_hash','Signed upload cannot be hashed.',409);
-                $stage=$this->prepareFoundationTransitionStage($path,$sha);$version=$stage['authority']['target_version'];$dir=$this->stageDir($version,$sha);$binding=$this->readJson($dir.'/package.json');
+                if($approvedSha!==null&&(!preg_match('/\A[a-f0-9]{64}\z/D',$approvedSha)||!hash_equals($approvedSha,$sha)))throw new PublicUpdateException('foundation_package_hash','Uploaded package differs from the independently approved SHA-256.',409);
+                $stage=$this->prepareFoundationTransitionStage($path,$sha,$approvedSha!==null);$version=$stage['authority']['target_version'];$dir=$this->stageDir($version,$sha);$binding=$this->readJson($dir.'/package.json');
                 $plan=$binding['plan'];$preflight=$this->requireEnvironment('activate_prepare',(int)filesize($path),$plan['files'],$plan['deletes']);
                 if(($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_schema_change','Protected transition requires an idle schema.',409);
-                $rec=$this->prepareFoundationTransitionRecovery($path,$sha);$rid=$rec['recovery_id'];$tx=$rec['transaction_id'];$pin=$rec['recovery_manifest_sha256'];$at=time();
+                $rec=$this->prepareFoundationTransitionRecovery($path,$sha,$approvedSha!==null);$rid=$rec['recovery_id'];$tx=$rec['transaction_id'];$pin=$rec['recovery_manifest_sha256'];$at=time();
                 $proof=$this->verifyFoundationPreparedEvidence($version,$sha,$rid,$pin,$at);$raw=$proof['origin_state_raw'];
                 if($this->firstHopExactBytes($this->root().'/state.json',8388608)!==$raw||!$this->foundationMixedTree($proof)['origin_exact'])throw new PublicUpdateException('foundation_source_drift','Original committed source changed.',409);
                 $rd=$this->root().'/recovery-points/'.$rid;$runner=$this->foundationLauncherBytes($proof);$entrySha=hash('sha256',$runner);$this->firstHopWriteDurable($rd.'/foundation-launcher.php',$runner);
                 $tmp=$this->transactionTemporaryPath('sokna-first-hop.php',$tx);foreach(['sokna-first-hop.php',$tmp] as $rel){clearstatcache(true,$this->componentRoot.'/'.$rel);if(@lstat($this->componentRoot.'/'.$rel)!==false)throw new PublicUpdateException('foundation_launcher_collision','Temporary owner path is occupied.',409);}
                 $m=$this->readJson($dir.'/manifest.json');$s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
-                $s['staged']=['version'=>$version,'base_version'=>$binding['authority']['source_version'],'base_tree_sha256'=>$m['foundation_transition_v1']['source_product_tree_sha256'],'target_tree_sha256'=>$m['target_managed_tree_sha256'],'package_sha256'=>$sha,'stage_key'=>$version.'/'.$sha,'signature_status'=>'publisher_ed25519_verified','strict_multibaseline_v1'=>true,'staged_at'=>gmdate('c'),'foundation_v1'=>$binding];
-                $s['activation_journal']=['transaction_id'=>$tx,'version'=>$version,'previous_version'=>$binding['authority']['source_version'],'target_tree_sha256'=>$m['target_managed_tree_sha256'],'recovery_id'=>$rid,'phase'=>'db_backup_prepare','started_at'=>gmdate('c'),'recovery_ready_at'=>gmdate('c'),'recovery_owner_manifest_sha256'=>$pin,'foundation_v1'=>$binding,'foundation_launcher_sha256'=>$entrySha,'foundation_launcher_temp'=>$tmp,'foundation_admitted_at'=>$at,'first_hop_web_fence'=>['token'=>bin2hex(random_bytes(24)),'base_path'=>$basePath],'environment_preflight'=>$preflight,'lab_db_backup_required'=>true,'restore_proof_required'=>true];
+                $s['staged']=['version'=>$version,'base_version'=>$binding['authority']['source_version'],'base_tree_sha256'=>$binding['authority']['source_raw_tree_sha256']??$m['foundation_transition_v1']['source_product_tree_sha256'],'target_tree_sha256'=>$binding['authority']['target_raw_tree_sha256']??$m['target_managed_tree_sha256'],'package_sha256'=>$sha,'stage_key'=>$version.'/'.$sha,'signature_status'=>(($binding['authority']['operator_hash_verified']??false)===true?'operator_approved_sha256':'publisher_ed25519_verified'),'strict_multibaseline_v1'=>true,'staged_at'=>gmdate('c'),'foundation_v1'=>$binding];
+                $s['activation_journal']=['transaction_id'=>$tx,'version'=>$version,'previous_version'=>$binding['authority']['source_version'],'target_tree_sha256'=>$binding['authority']['target_raw_tree_sha256']??$m['target_managed_tree_sha256'],'recovery_id'=>$rid,'phase'=>'db_backup_prepare','started_at'=>gmdate('c'),'recovery_ready_at'=>gmdate('c'),'recovery_owner_manifest_sha256'=>$pin,'foundation_v1'=>$binding,'foundation_launcher_sha256'=>$entrySha,'foundation_launcher_temp'=>$tmp,'foundation_admitted_at'=>$at,'first_hop_web_fence'=>['token'=>bin2hex(random_bytes(24)),'base_path'=>$basePath],'environment_preflight'=>$preflight,'lab_db_backup_required'=>true,'restore_proof_required'=>true];
                 $this->firstHopSaveState($s);
                 return $this->publishFoundationLauncher($baseUrl,$basePath);
             }finally{if(is_file($path)&&!is_link($path))@unlink($path);}
@@ -2314,7 +2378,7 @@ final class RoutinePublicUpdateService
         $proof=$this->verifyFoundationPreparedEvidence($j['version'],$st['package_sha256'],$j['recovery_id'],$j['recovery_owner_manifest_sha256'],$at);$b=$proof['binding'];$r=$proof['recovery'];$origin=json_decode($proof['origin_state_raw'],true,64,JSON_THROW_ON_ERROR);
         $previous=$s;$previous['staged']=null;$previous['activation_journal']=null;$previous['pending_verification']=null;
         $dir=$this->stageDir($j['version'],$st['package_sha256']);$rd=$this->root().'/recovery-points/'.$j['recovery_id'];$m=$this->readJson($dir.'/manifest.json');
-        if($previous!==$origin||$j['foundation_v1']!==$b||$r['transaction_id']!==$tx||($st['version']??null)!==$j['version']||($j['previous_version']??null)!==$b['authority']['source_version']||($j['target_tree_sha256']??null)!==($m['target_managed_tree_sha256']??null)||($st['target_tree_sha256']??null)!==$j['target_tree_sha256']||hash('sha256',$this->firstHopExactBytes($rd.'/foundation-launcher.php',12582912))!==$entry)$reject();
+        if($previous!==$origin||$j['foundation_v1']!==$b||$r['transaction_id']!==$tx||($st['version']??null)!==$j['version']||($j['previous_version']??null)!==$b['authority']['source_version']||($j['target_tree_sha256']??null)!==($b['authority']['target_raw_tree_sha256']??$m['target_managed_tree_sha256']??null)||($st['target_tree_sha256']??null)!==$j['target_tree_sha256']||hash('sha256',$this->firstHopExactBytes($rd.'/foundation-launcher.php',12582912))!==$entry)$reject();
         if(in_array($j['phase'],['pending_external_verification','foundation_cleanup'],true)){if($s['pending_verification']!==$this->firstHopPending($j,$st))$reject();}elseif($s['pending_verification']!==null)$reject();
         return [$s,$j,$st,$proof,$dir,$rd];
     }
@@ -2428,7 +2492,9 @@ final class RoutinePublicUpdateService
         $entry=$this->componentRoot.'/sokna-first-hop.php';clearstatcache(true,$entry);$pin=$j['foundation_launcher_sha256'];
         $exists=@lstat($entry)!==false;if(!$exists&&$j['phase']!=='foundation_cleanup')$reject();
         if(!$this->foundationMixedTree($proof,$exists?$pin:null)['target_exact']||$this->currentVersion()!==$j['version']||($this->migrationPending)()!==[])$reject();
-        $m=$this->readJson($dir.'/manifest.json');$f=$m['foundation_transition_v1'];$trust=json_decode($this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536),true,32,JSON_THROW_ON_ERROR);
+        $m=$this->readJson($dir.'/manifest.json');$f=$m['foundation_transition_v1'];
+        if(($proof['binding']['authority']['operator_hash_verified']??false)===true){if(array_key_exists('active_foundation_v1',$s)||@lstat($this->componentRoot.'/resources/update-trust-v1.json')!==false)$reject();return ['tree'=>$j['target_tree_sha256'],'pin'=>null];}
+        $trust=json_decode($this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536),true,32,JSON_THROW_ON_ERROR);
         if(hash('sha256',$this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536))!==$f['target_trust_sha256']||($trust['foundation_epoch']??null)!==$f['target_epoch'])$reject();
         return ['tree'=>$j['target_tree_sha256'],'pin'=>['epoch'=>$f['target_epoch'],'key_id'=>$trust['active_key_id'],'trust_sha256'=>$f['target_trust_sha256'],'protected_tree_sha256'=>$f['target_protected_tree_sha256']]];
     }
@@ -2627,9 +2693,10 @@ final class RoutinePublicUpdateService
             if($foundation!==null){
                 $m['foundation_v1']=$foundation;
                 $this->firstHopWriteDurable($dir.'/origin-state.json',$originState);
-                $trust=$this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536);
+                if(($foundation['authority']['operator_hash_verified']??false)===true){if(@lstat($this->componentRoot.'/resources/update-trust-v1.json')!==false)throw new PublicUpdateException('foundation_signature_required','Publisher trust appeared.',409);}
+                else{$trust=$this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536);
                 if(hash('sha256',$trust)!==($foundation['plan']['source']['resources/update-trust-v1.json']??null))throw new PublicUpdateException('foundation_recovery_unqualified','Original publisher trust changed.',409);
-                $this->firstHopWriteDurable($dir.'/origin-trust.json',$trust);
+                $this->firstHopWriteDurable($dir.'/origin-trust.json',$trust);}
                 [$managed,$protected]=$this->foundationInventory();$source=$managed+$protected;ksort($source,SORT_STRING);
                 if($source!==$foundation['plan']['source'])throw new PublicUpdateException('foundation_recovery_unqualified','Source changed during recovery copy.',409);
                 foreach($entries as $e)if($e['existed']&&($source[$e['path']]??null)!==$e['sha256'])throw new PublicUpdateException('foundation_recovery_unqualified','Copied pre-image differs from signed source.',409);
@@ -2957,7 +3024,7 @@ final class RoutinePublicUpdateService
             // Preserve a matching full stage for the currently committed raw identity,
             // even if its mtime predates several abandoned candidate stages.
             $active=$this->state();$keep=null;
-            foreach($leaves as $dir){$m=$this->readJson($dir.'/manifest.json');if(($m['version']??null)===($active['active_version']??null)&&((($m['mode']??null)==='unified-full-v1'&&($m['target']['managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null))||(isset($m['foundation_transition_v1'])&&($m['target_managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null)&&basename($dir)===($active['active_foundation_package_sha256']??null)))){$keep=$dir;break;}}
+            foreach($leaves as $dir){$m=$this->readJson($dir.'/manifest.json');if(($m['version']??null)===($active['active_version']??null)&&((($m['mode']??null)==='unified-full-v1'&&($m['target']['managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null))||(isset($m['foundation_transition_v1'])&&basename($dir)===($active['active_foundation_package_sha256']??null)&&(($m['target_managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null)||(($m['foundation_transition_v1']['authority_mode']??null)==='operator_hash_v1'&&($this->readJson($dir.'/package.json')['authority']['target_raw_tree_sha256']??null)===($active['active_product_tree_sha256']??null)))))){$keep=$dir;break;}}
             $recent=array_slice($leaves,0,5);if($keep!==null&&!in_array($keep,$recent,true)){$recent[4]=$keep;}
             foreach($leaves as $dir)if(!in_array($dir,$recent,true))$this->removeTree($dir);
         }
