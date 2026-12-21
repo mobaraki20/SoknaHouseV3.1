@@ -475,115 +475,83 @@ internal sealed partial class MainForm : Form
 
     private Control BuildUi() => BuildDashboard();
 
+    private readonly Dictionary<string,Label> _artifactMetrics=new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string,Button> _artifactDownloadActions=new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string,long> _artifactBytes=new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _verifiedArtifactFiles=new(StringComparer.OrdinalIgnoreCase);
+    private readonly Label _artifactSummary=Caption("وضعیت فایل‌ها هنوز بررسی نشده است",true);
+    private readonly Label _artifactByteSummary=Caption("",false,true);
+    private readonly ProgressBar _artifactTotal=new(){Dock=DockStyle.Fill,Minimum=0,Maximum=100,Margin=new Padding(8,3,8,3)};
+
     private Control BuildArtifactSourcesBox()
     {
-        var box = new GroupBox
+        var outer=Table(1,4);outer.BackColor=SetupPalette.Canvas;
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,42));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,14));
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,52));outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var summary=Table(2,1);summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,45));summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
+        _artifactSummary.Font=SetupPalette.Font(12f,FontStyle.Bold);_artifactSummary.AutoEllipsis=false;
+        _artifactByteSummary.Font=SetupPalette.Font(10f);summary.Controls.Add(_artifactByteSummary,0,0);summary.Controls.Add(_artifactSummary,1,0);outer.Controls.Add(summary,0,0);
+        outer.Controls.Add(_artifactTotal,0,1);
+        var toolbar=Table(2,1);toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,310));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        toolbar.Controls.Add(Flow(_downloadAll,_offlineFolder),0,0);
+        var help=Caption("دریافت فایل مستقل از نصب است. توقف، فایل ناقص را برای ادامه حفظ می‌کند.");help.AutoEllipsis=false;
+        toolbar.Controls.Add(help,1,0);outer.Controls.Add(toolbar,0,2);
+        var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Surface,Margin=new Padding(0,4,0,0)};
+        var list=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=3,RowCount=5,RightToLeft=RightToLeft.No,BackColor=SetupPalette.Surface,Padding=new Padding(5)};
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,212));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
+        list.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
+        for(int i=0;i<4;i++)list.RowStyles.Add(new RowStyle(SizeType.Absolute,76));
+        string[] columns=["عملیات فایل","وضعیت دریافت و اعتبارسنجی","جزء / نسخه و حجم"];
+        for(int i=0;i<3;i++){var h=Caption(columns[i],true);h.BackColor=SetupPalette.BrandSoft;list.Controls.Add(h,i,0);}
+        int row=1;
+        foreach(var dependency in DownloadDependencies)
         {
-            Text = "فایل‌های پیش‌نیاز و نصب آفلاین",
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Padding = new Padding(14, 12, 14, 14),
-            RightToLeft = RightToLeft.Yes
-        };
-
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            ColumnCount = 5,
-            RowCount = 5,
-            RightToLeft = RightToLeft.No
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        var kitHelp = new Label
-        {
-            Text = "فایل‌ها را مستقل از تعمیر دریافت کنید. توقف دانلود فایل ناقص را حفظ می‌کند. فایل معتبر دوباره دانلود نمی‌شود. همه فایل‌ها پیش از تغییر سرویس‌ها بررسی می‌شوند.",
-            AutoSize = true,
-            Dock = DockStyle.Fill,
-            RightToLeft = RightToLeft.Yes,
-            TextAlign = ContentAlignment.TopRight,
-            MaximumSize = new Size(980, 0),
-            Padding = new Padding(4, 0, 4, 8)
-        };
-        var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        actions.Controls.Add(_offlineFolder);
-        actions.Controls.Add(_downloadAll);
-        layout.Controls.Add(actions, 0, 0);
-        layout.Controls.Add(kitHelp, 1, 0);
-        layout.SetColumnSpan(kitHelp, 4);
-
-        var row = 1;
-        foreach (var dependency in DownloadDependencies)
-        {
-            var artifact = Artifact(dependency);
-            var select = new Button
-            {
-                Text = "انتخاب فایل",
-                AutoSize = true,
-                MinimumSize = new Size(105, 34),
-                Margin = new Padding(4, 5, 4, 5)
-            };
-            var progress = new ProgressBar
-            {
-                Dock = DockStyle.Fill,
-                Minimum = 0,
-                Maximum = 100,
-                Margin = new Padding(8, 9, 8, 9)
-            };
-            var status = new Label
-            {
-                Text = "در انتظار بررسی",
-                AutoSize = true,
-                Dock = DockStyle.Fill,
-                RightToLeft = RightToLeft.Yes,
-                TextAlign = ContentAlignment.MiddleRight,
-                Padding = new Padding(6, 8, 6, 6)
-            };
-            var details = new Label
-            {
-                Text = $"{artifact.Version}  •  {FormatBytes(artifact.Size)}",
-                AutoSize = true,
-                Dock = DockStyle.Fill,
-                RightToLeft = RightToLeft.No,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(6, 4, 6, 4)
-            };
-            var name = new Label
-            {
-                Text = DependencyDisplayName(dependency),
-                AutoSize = true,
-                Anchor = AnchorStyles.Right,
-                RightToLeft = RightToLeft.Yes,
-                TextAlign = ContentAlignment.MiddleRight,
-                Font = new Font(Font, FontStyle.Bold),
-                Padding = new Padding(8, 8, 0, 0)
-            };
-
-            _artifactSelectButtons[dependency] = select;
-            _artifactProgressBars[dependency] = progress;
-            _artifactStatusLabels[dependency] = status;
-            select.Click += async (_, _) => await ImportOnlyAsync(dependency);
-            var download = new Button { Text = "دریافت / ادامه", AutoSize = true, MinimumSize = new Size(105, 34) };
-            _downloadButtons.Add(download);
-            download.Click += async (_, _) => await DownloadOnlyAsync([dependency]);
-            var sourceActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-            sourceActions.Controls.Add(select);
-            sourceActions.Controls.Add(download);
-            layout.Controls.Add(sourceActions, 0, row);
-            layout.Controls.Add(progress, 1, row);
-            layout.Controls.Add(status, 2, row);
-            layout.Controls.Add(details, 3, row);
-            layout.Controls.Add(name, 4, row);
-            row++;
+            var artifact=Artifact(dependency);
+            var select=new Button{Text="انتخاب فایل",AutoSize=true};var download=new Button{Text="دریافت",AutoSize=true};
+            _artifactSelectButtons[dependency]=select;_artifactDownloadActions[dependency]=download;_downloadButtons.Add(download);
+            select.Click+=async(_,_)=>await ImportOnlyAsync(dependency);download.Click+=async(_,_)=>await DownloadOnlyAsync([dependency]);
+            var buttons=Flow(download,select);buttons.WrapContents=false;buttons.Padding=new Padding(0,15,0,0);
+            list.Controls.Add(buttons,0,row);
+            var state=Table(1,3);state.Margin=new Padding(6,4,6,4);state.BackColor=row%2==0?SetupPalette.Canvas:SetupPalette.Surface;
+            state.RowStyles.Add(new RowStyle(SizeType.Absolute,28));state.RowStyles.Add(new RowStyle(SizeType.Absolute,13));state.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var status=Caption("در انتظار بررسی");status.AutoEllipsis=false;status.Margin=new Padding(3,0,3,0);
+            var bar=new ProgressBar{Minimum=0,Maximum=100,Dock=DockStyle.Fill,Margin=new Padding(3,1,3,1)};
+            var metrics=Caption("",false,true);metrics.Margin=new Padding(3,0,3,0);
+            _artifactProgressBars[dependency]=bar;_artifactStatusLabels[dependency]=status;_artifactMetrics[dependency]=metrics;
+            state.Controls.Add(status,0,0);state.Controls.Add(bar,0,1);state.Controls.Add(metrics,0,2);list.Controls.Add(state,1,row);
+            var label=Table(1,2);label.Margin=new Padding(6,4,6,4);label.BackColor=state.BackColor;
+            label.RowStyles.Add(new RowStyle(SizeType.Percent,54));label.RowStyles.Add(new RowStyle(SizeType.Percent,46));
+            var name=Caption(dependency=="vc_runtime"?"Visual C++ Runtime x64":DependencyDisplayName(dependency),true,true);name.TextAlign=ContentAlignment.MiddleRight;
+            var detail=Caption($"{CompactVersion(artifact.Version)}  •  {FormatBytes(artifact.Size)}",false,true);detail.TextAlign=ContentAlignment.MiddleRight;_detailsTip.SetToolTip(detail,artifact.Version+" | "+artifact.FileName);
+            label.Controls.Add(name,0,0);label.Controls.Add(detail,0,1);list.Controls.Add(label,2,row);row++;
         }
+        scroll.Controls.Add(list);outer.Controls.Add(scroll,0,3);return outer;
+    }
 
-        box.Controls.Add(layout);
-        return box;
+    private long ReadArtifactBytes(LockedArtifact artifact)
+    {
+        try{
+            var final=Path.Combine(PrerequisiteCacheRoot(),artifact.FileName);var partial=final+".partial";
+            return File.Exists(final)?Math.Min(artifact.Size,new FileInfo(final).Length):
+                File.Exists(partial)?Math.Min(artifact.Size,new FileInfo(partial).Length):0;
+        }catch(IOException){return 0;}catch(UnauthorizedAccessException){return 0;}
+    }
+    private void RefreshArtifactSummary()
+    {
+        long total=DownloadDependencies.Sum(dep=>Artifact(dep).Size);
+        long received=DownloadDependencies.Sum(dep=>Math.Clamp(_artifactBytes.GetValueOrDefault(dep),0,Artifact(dep).Size));
+        int percent=total<=0?0:(int)Math.Clamp(received*100L/total,0,100);
+        _artifactSummary.Text=$"{_verifiedArtifactFiles.Count} از {DownloadDependencies.Length} فایل تأیید شده";
+        _artifactByteSummary.Text=$"{FormatBytes(received)} / {FormatBytes(total)}   •   {percent}%";
+        _artifactTotal.Value=percent;
+        if(_downloadOnly){_progress.Value=percent;_progressText.Text=$"دریافت فایل‌ها: {_verifiedArtifactFiles.Count} از ۴ فایل تأیید شده؛ باقی‌مانده {Technical(FormatBytes(total-received))}";}
+    }
+    private void MarkArtifactReady(string dependency,string source)
+    {
+        if(InvokeRequired){BeginInvoke(new Action(()=>MarkArtifactReady(dependency,source)));return;}
+        _verifiedArtifactFiles.Add(dependency);
+        _artifactBytes[dependency]=Artifact(dependency).Size;
+        UpdateArtifactProgress(dependency,100,"فایل تأیید شد — "+source);
     }
 
     private static string DependencyDisplayName(string dependency) => dependency switch
@@ -744,10 +712,12 @@ internal sealed partial class MainForm : Form
         {
             var artifact = Artifact(dependency);
             var cached = Path.Combine(PrerequisiteCacheRoot(), artifact.FileName);
+            _artifactBytes[dependency]=ReadArtifactBytes(artifact);
             if (File.Exists(cached) && new FileInfo(cached).Length == artifact.Size)
-                UpdateArtifactProgress(dependency, 0, "فایل ذخیره شده؛ اعتبار هنگام استفاده بررسی می‌شود.");
-            else
-                UpdateArtifactProgress(dependency, 0, "فایل آماده نیست؛ دانلود خودکار یا انتخاب فایل دستی.");
+                UpdateArtifactProgress(dependency, 0, "ذخیره شده؛ اعتبارسنجی نشده");
+            else if(_artifactBytes[dependency]>0)
+                UpdateArtifactProgress(dependency,0,"دانلود ناقص؛ امکان ادامه دریافت");
+            else UpdateArtifactProgress(dependency, 0, "دریافت نشده؛ دریافت آنلاین یا انتخاب فایل");
         }
     }
 
@@ -759,10 +729,18 @@ internal sealed partial class MainForm : Form
             return;
         }
 
-        if (_artifactProgressBars.TryGetValue(dependency, out var progress))
-            progress.Value = Math.Clamp(percent, 0, 100);
-        if (_artifactStatusLabels.TryGetValue(dependency, out var label))
-            label.Text = status;
+        var artifact=Artifact(dependency);
+        if(percent==0){_artifactBytes[dependency]=ReadArtifactBytes(artifact);if(!File.Exists(Path.Combine(PrerequisiteCacheRoot(),artifact.FileName)))_verifiedArtifactFiles.Remove(dependency);}
+        long bytes=Math.Clamp(_artifactBytes.GetValueOrDefault(dependency),0,artifact.Size);
+        int actual=artifact.Size<=0?0:(int)(bytes*100L/artifact.Size);
+        if (_artifactProgressBars.TryGetValue(dependency, out var progress))progress.Value=actual;
+        if (_artifactStatusLabels.TryGetValue(dependency, out var label)){
+            label.Text=status;label.ForeColor=_verifiedArtifactFiles.Contains(dependency)?SetupPalette.Good:SetupPalette.Text;
+            _detailsTip.SetToolTip(label,status);
+        }
+        if(_artifactMetrics.TryGetValue(dependency,out var metrics))metrics.Text=$"{FormatBytes(bytes)} / {FormatBytes(artifact.Size)}   •   {actual}%";
+        if(_artifactDownloadActions.TryGetValue(dependency,out var button))button.Text=_verifiedArtifactFiles.Contains(dependency)?"بررسی فایل":bytes>0&&bytes<artifact.Size?"ادامه دانلود":"دریافت";
+        RefreshArtifactSummary();
     }
 
     private async Task<string?> SelectManualArtifactAsync(string dependency, bool fallbackFromDownload)
@@ -819,7 +797,7 @@ internal sealed partial class MainForm : Form
             var temp = final + ".importing-" + Guid.NewGuid().ToString("N");
             try
             {
-                File.Copy(sourceFull, temp, true);
+                await Task.Run(()=>File.Copy(sourceFull,temp,true));
                 // Verify the exact copied bytes, not merely the earlier source.
                 if (!await Task.Run(() => VerifyFile(temp, artifact)))
                     throw new InvalidOperationException("فایل هنگام کپی تغییر کرد؛ Cache جایگزین نشد.");
@@ -834,7 +812,7 @@ internal sealed partial class MainForm : Form
         var partial = final + ".partial";
         try { if (File.Exists(partial)) File.Delete(partial); } catch { }
         try { File.Delete(partial + ".resume.json"); } catch { }
-        UpdateArtifactProgress(artifact.Dependency, 100, "فایل دستی تأیید شد و آماده استفاده است.");
+        MarkArtifactReady(artifact.Dependency,"فایل محلی");
         Log($"Manual artifact accepted: {artifact.Dependency}; file={artifact.FileName}; sha256={artifact.Sha256}");
         return final;
     }
@@ -843,7 +821,7 @@ internal sealed partial class MainForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "پوشه Offline Kit شامل فایل‌های رسمی PHP، Apache و MariaDB را انتخاب کنید.",
+            Description = "پوشه شامل چهار فایل رسمی PHP، Apache، MariaDB و Visual C++ را انتخاب کنید.",
             ShowNewFolderButton = false
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -1454,7 +1432,7 @@ internal sealed partial class MainForm : Form
         if(action==VcRuntimePolicy.Action.Preserve)
         {
             Log("VC_RUNTIME_PRESERVED_COMPATIBLE");
-            UpdateArtifactProgress("vc_runtime",100,"نسخه سازگار موجود حفظ شد.");return;
+            SetProgress(5,"Visual C++ سازگار موجود حفظ شد.");return;
         }
         if(action==VcRuntimePolicy.Action.Refuse)throw new InvalidOperationException("VC_RUNTIME_IDENTITY_OR_NEWER_VERSION_UNVERIFIED");
         var path=await DownloadVerifiedAsync(artifact,ct);
@@ -1468,7 +1446,7 @@ internal sealed partial class MainForm : Form
         if(confirmed.HasValue&&action!=confirmed.Value&&action!=VcRuntimePolicy.Action.Preserve)throw new InvalidOperationException("PREREQUISITE_CONFIRMED_PLAN_CHANGED");
         if(action==VcRuntimePolicy.Action.Preserve){Log("VC_RUNTIME_PRESERVED_AFTER_STAGING");return;}
         if(action==VcRuntimePolicy.Action.Refuse)throw new InvalidOperationException("VC_RUNTIME_IDENTITY_CHANGED_AFTER_STAGING");
-        UpdateArtifactProgress("vc_runtime",50,"در حال اجرای نصاب رسمی Microsoft...");
+        SetProgress(6,"در حال نصب یا تعمیر Visual C++...");
         var args=(action==VcRuntimePolicy.Action.Repair?"/repair":"/install")+" /quiet /norestart";
         var result=await Task.Run(()=>RunProcess(path,args,args,timeoutMs:900000,allowFailure:true));
         Log("VC_RUNTIME_VENDOR_EXIT="+result.ExitCode);
@@ -1477,7 +1455,7 @@ internal sealed partial class MainForm : Form
         if(result.ExitCode!=0&&result.ExitCode!=1638)throw new InvalidOperationException("VC_RUNTIME_VENDOR_INSTALL_FAILED:"+result.ExitCode);
         if(VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target)!=VcRuntimePolicy.Action.Preserve)
             throw new InvalidOperationException("VC_RUNTIME_READBACK_FAILED");
-        UpdateArtifactProgress("vc_runtime",100,"پیش‌نیاز Microsoft آماده است.");
+        SetProgress(7,"Visual C++ آماده است.");
         Log("VC_RUNTIME_VERIFIED_AFTER_VENDOR_SETUP");
     }
 
@@ -1580,13 +1558,13 @@ internal sealed partial class MainForm : Form
     private async Task InstallPhpAsync(CancellationToken ct)
     {
         SetProgress(5, "PHP: بررسی وضعیت...");
-        UpdateArtifactProgress("php", 2, "در حال بررسی نصب موجود...");
+
         var a = Artifact("php");
         if (PhpReady(a.Version))
         {
             Log($"PHP {a.Version} already ready; install step skipped.");
             SetProgress(25, "PHP از قبل آماده است؛ ادامه نصب...");
-            UpdateArtifactProgress("php", 100, "PHP از قبل نصب و آماده است.");
+
             return;
         }
 
@@ -1604,7 +1582,7 @@ internal sealed partial class MainForm : Form
                 throw new InvalidOperationException("PHP بعد از نصب یا تنظیم extensionهای لازم آماده نشد.");
             Log($"PHP {a.Version} ready.");
             SetProgress(25, "PHP آماده شد.");
-            UpdateArtifactProgress("php", 100, "PHP آماده است.");
+
         }
         finally { SafeDelete(tmp); }
     }
@@ -1658,12 +1636,12 @@ internal sealed partial class MainForm : Form
     private async Task InstallApacheAsync(CancellationToken ct)
     {
         SetProgress(30, "Apache: بررسی وضعیت...");
-        UpdateArtifactProgress("apache", 2, "در حال بررسی نصب و سرویس موجود...");
+
         if (ApacheReady())
         {
             Log("Apache already ready; install step skipped.");
             SetProgress(55, "Apache از قبل آماده است؛ ادامه به MariaDB...");
-            UpdateArtifactProgress("apache", 100, "Apache از قبل نصب، ثبت و در حال اجراست.");
+
             return;
         }
 
@@ -1689,7 +1667,7 @@ internal sealed partial class MainForm : Form
             if (!WaitForPort(ApachePort(), TimeSpan.FromSeconds(30)))
                 throw new InvalidOperationException($"سرویس Apache ثبت شد اما روی پورت {ApachePort()} پاسخ نداد.");
             SetProgress(55, "Apache و سرویس SoknaApache آماده شدند.");
-            UpdateArtifactProgress("apache", 100, "Apache نصب و سرویس آن آماده است.");
+
         }
         finally { SafeDelete(tmp); }
     }
@@ -2203,7 +2181,7 @@ DirectoryIndex index.php index.html
     private async Task InstallMariaAsync(OperationMode mode, CancellationToken ct)
     {
         SetProgress(60, "MariaDB: آماده‌سازی binary...");
-        UpdateArtifactProgress("mariadb", 2, "در حال بررسی MariaDB...");
+
         await EnsureMariaBinariesAsync(ct);
         var initialized = MariaDataInitialized();
 
@@ -2239,7 +2217,7 @@ DirectoryIndex index.php index.html
         EnsureMariaLoopback();
         RunProcess("sc.exe", "config SoknaMariaDB start= auto", "config SoknaMariaDB start= auto", allowFailure: true);
         SetProgress(82, "MariaDB آماده شد؛ Data موجود حفظ شده است.");
-        UpdateArtifactProgress("mariadb", 100, "MariaDB و سرویس آن آماده است.");
+
     }
 
     private void VerifyMariaLoopback()
@@ -2441,7 +2419,7 @@ DirectoryIndex index.php index.html
             if (await Task.Run(() => VerifyFile(partial, artifact), ct))
             {
                 File.Move(partial, final, true);
-                UpdateArtifactProgress(artifact.Dependency, 100, "دانلود قبلی کامل و تأیید شد.");
+                MarkArtifactReady(artifact.Dependency,"دانلود قبلی");
                 return final;
             }
             try { File.Delete(partial); } catch { }
@@ -2454,9 +2432,10 @@ DirectoryIndex index.php index.html
             if (await Task.Run(() => VerifyFile(final, artifact), ct))
             {
                 Log($"Cache hit verified: {artifact.FileName}");
-                UpdateArtifactProgress(artifact.Dependency, 100, "فایل Cache تأیید شد.");
+                MarkArtifactReady(artifact.Dependency,"حافظه محلی");
                 return final;
             }
+            _verifiedArtifactFiles.Remove(artifact.Dependency);_artifactBytes[artifact.Dependency]=0;
             Log($"Cache artifact invalid and removed: {artifact.FileName}");
             try { File.Delete(final); } catch { }
         }
@@ -2506,7 +2485,8 @@ DirectoryIndex index.php index.html
                 if (!file.Exists || file.Length != artifact.Size)
                     throw new InvalidOperationException($"حجم نهایی دانلود صحیح نیست. انتظار: {FormatBytes(artifact.Size)}؛ دریافت‌شده: {(file.Exists ? FormatBytes(file.Length) : "0 B")}.");
 
-                UpdateArtifactProgress(artifact.Dependency, 96, "دانلود کامل شد؛ در حال بررسی SHA-256...");
+                _artifactBytes[artifact.Dependency]=artifact.Size;
+                UpdateArtifactProgress(artifact.Dependency,96,"دریافت کامل؛ در حال اعتبارسنجی SHA-256");
                 if (!await Task.Run(() => VerifyFile(partial, artifact), ct))
                 {
                     try { File.Delete(partial); } catch { }
@@ -2515,12 +2495,12 @@ DirectoryIndex index.php index.html
 
                 File.Move(partial, final, true);
                 try { File.Delete(partial + ".resume.json"); } catch { }
-                UpdateArtifactProgress(artifact.Dependency, 100, "فایل دانلود و SHA-256 تأیید شد.");
+                MarkArtifactReady(artifact.Dependency,"دریافت آنلاین");
                 return final;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                UpdateArtifactProgress(artifact.Dependency, 0, "عملیات توسط کاربر لغو شد؛ فایل ناقص برای Resume نگه داشته شد.");
+                UpdateArtifactProgress(artifact.Dependency,0,"دانلود متوقف شد؛ فایل ناقص حفظ شده است");
                 throw;
             }
             catch (Exception ex)
@@ -2741,19 +2721,12 @@ DirectoryIndex index.php index.html
         var pct = artifact.Size <= 0 ? 0 : (int)Math.Clamp(done * 100L / artifact.Size, 0, 100);
         var remaining = Math.Max(0, artifact.Size - done);
         var eta = bytesPerSecond > 0 ? remaining / bytesPerSecond : double.NaN;
-        var server = serverLength.HasValue ? $" • حجم پاسخ سرور: {FormatBytes(serverLength.Value)}" : "";
-        var text = $"{FormatBytes(done)} / {FormatBytes(artifact.Size)} • {pct}% • {FormatSpeed(bytesPerSecond)} • باقی‌مانده {FormatEta(eta)}{server}";
-        UpdateArtifactProgress(artifact.Dependency, pct, text);
-
-        var (start, end) = artifact.Dependency switch
-        {
-            "php" => (8, 20),
-            "apache" => (34, 48),
-            "mariadb" => (60, 74),
-            _ => (0, 100)
-        };
-        _progress.Value = Math.Clamp(start + (end - start) * pct / 100, 0, 100);
-        _progressText.Text = $"{DependencyDisplayName(artifact.Dependency)} — {text}";
+        _artifactBytes[artifact.Dependency]=Math.Clamp(done,0,artifact.Size);
+        _verifiedArtifactFiles.Remove(artifact.Dependency);
+        UpdateArtifactProgress(artifact.Dependency,Math.Max(1,pct),"در حال دریافت • زمان باقی‌مانده "+Technical(FormatEta(eta)));
+        if(_artifactMetrics.TryGetValue(artifact.Dependency,out var metrics))
+            metrics.Text=$"{FormatBytes(done)} / {FormatBytes(artifact.Size)}   •   {pct}%   •   {FormatSpeed(bytesPerSecond)}";
+        if(!_downloadOnly)_progressText.Text="در حال دریافت ورودی معتبر: "+Technical(artifact.Dependency);
     }
 
     private static bool VerifyFile(string path, LockedArtifact a)
@@ -3012,17 +2985,41 @@ DirectoryIndex index.php index.html
         finally{SetBusy(false,"آماده");}
     }
 
+    private static string ExplainOperationError(Exception ex)
+    {
+        string code=ex.Message;
+        string details=ex.ToString();
+        if(code.StartsWith("PREREQUISITE_UPGRADE_FAILED_BEFORE_SNAPSHOT_SERVICES_RECOVERED",StringComparison.Ordinal))
+            return "ارتقا پیش از ایجاد پشتیبان سرد متوقف شد. فایل‌ها یا داده از پشتیبان بازنویسی نشده‌اند.\n\n"+
+                (details.Contains("access_log",StringComparison.OrdinalIgnoreCase)?"علت: فایل گزارش Apache در اختیار یک فرایند دیگر بود.\n":"علت: آماده‌سازی یا کنترل ورودی‌ها ناموفق بود.\n")+
+                "اقدام: وضعیت سرویس‌ها و سامانه محلی را بررسی کنید. گزارش را برای پشتیبانی نگه دارید؛ فایل فعال یا سرویس را دستی حذف نکنید.";
+        if(code.StartsWith("PREREQUISITE_UPGRADE_FAILED_AND_ROLLED_BACK",StringComparison.Ordinal))
+            return "ارتقا کامل نشد؛ تغییرات پیش از مرز قطعی پایگاه داده بازگردانی شدند. پشتیبان سرد حفظ شده است.\n\nاقدام: سلامت سامانه را بررسی و گزارش را نگه دارید؛ تا مشخص شدن علت، ارتقا را تکرار نکنید.";
+        if(code.StartsWith("PREREQUISITE_UPGRADE_FORWARD_RESUME_REQUIRED",StringComparison.Ordinal))
+            return "ارتقا از مرز تغییر موتور پایگاه داده عبور کرده اما کامل نشده است. بازگردانی خودکار فایل‌های داده مجاز نیست.\n\nاقدام: از مسیر ادامه تراکنش در همین نصاب و با فایل‌های معتبر استفاده کنید. داده‌ها و پشتیبان را حذف نکنید.";
+        if(code.Contains("ROLLBACK_INCOMPLETE")||code.Contains("SERVICE_RECOVERY_INCOMPLETE"))
+            return "بازگشت کامل احراز نشد. دفترچه تراکنش و پشتیبان موجود حفظ شده‌اند.\n\nاقدام: عملیات دیگری اجرا نکنید و بسته پشتیبانی تهیه کنید.";
+        if(code.Contains("BACKUP_SPACE_INSUFFICIENT"))
+            return "فضای آزاد برای پشتیبان سرد کافی نیست.\n\nاقدام: فضای آزاد همان درایو را افزایش دهید؛ پوشه داده و پشتیبان‌های معتبر را حذف نکنید.";
+        if(code.Contains("PLAN_CHANGED")||code.Contains("IDENTITY_CHANGED"))
+            return "وضعیت نصب پس از بررسی تغییر کرده است.\n\nاقدام: دوباره «بررسی وضعیت» را اجرا و طرح جدید را تأیید کنید.";
+        if(code.Contains("LOCK_WOULD_DOWNGRADE"))
+            return "نسخه موجود یکی از اجزا از نسخه این بسته جدیدتر است. جایگزینی با نسخه قدیمی مجاز نیست.\n\nاقدام: از بسته سازگار و جدیدتر استفاده کنید.";
+        if(code.Contains("VC_RUNTIME_IDENTITY"))
+            return "هویت یا سازگاری Visual C++ موجود احراز نشد.\n\nاقدام: نسخه ثبت‌شده و فایل‌های سیستم را بررسی کنید؛ Runtime مشترک را دستی حذف نکنید.";
+        return code.Any(c=>c>='\u0600'&&c<='\u06ff')?code+"\n\nاقدام: در صورت تداوم مشکل، بسته پشتیبانی تهیه کنید.":
+            "عملیات کامل نشد و مرحله موفقیت تأیید نشده است.\n\nاقدام: وضعیت نصب را بررسی کنید و جزئیات فنی را با بسته پشتیبانی ارسال کنید.";
+    }
+
     private void ShowError(Exception ex)
     {
         if(_visualTest)_qaLastError=ex.ToString();
         _lastResult="آخرین عملیات ناموفق بود؛ نوع خطا: "+ex.GetType().Name;
-        Log("ERROR: " + ex);
-        AppendStatus($"\nخطا: {ex.Message}\n");
-        var logPath = !string.IsNullOrWhiteSpace(_currentLog) ? _currentLog : _sessionLog;
-        ShowNotice(
-            "خطای آماده‌سازی زیرساخت",
-            $"{ex.Message}\n\nفایل گزارش:\n{logPath}\n\nبرای بررسی بیشتر از «ساخت بسته پشتیبانی» استفاده کنید.",
-            true);
+        Log("ERROR: "+ex);AppendStatus("\nخطا: "+ex.Message+"\n");
+        var logPath=!string.IsNullOrWhiteSpace(_currentLog)?_currentLog:_sessionLog;
+        if(_visualTest)return;
+        using var dialog=BuildNotice("عملیات زیرساخت کامل نشد",ExplainOperationError(ex),true,ex.Message+"\r\n\r\n"+logPath);
+        dialog.ShowDialog(this);
     }
 
     private void ShowNotice(string title,string message,bool isError)

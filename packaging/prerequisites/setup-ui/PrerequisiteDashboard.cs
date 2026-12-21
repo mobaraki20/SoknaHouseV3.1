@@ -96,8 +96,7 @@ internal sealed partial class MainForm
         _tabs.TabPages.AddRange([overview,sources,details]);root.Controls.Add(_tabs,0,1);
         var body=Table(2,1);body.BackColor=SetupPalette.Canvas;body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,52));body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,48));
         body.Controls.Add(Card(BuildOperationCard()),0,0);body.Controls.Add(Card(BuildStatusCard()),1,0);overview.Controls.Add(body);
-        var sourceScroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Canvas};
-        sourceScroll.Controls.Add(BuildArtifactSourcesBox());sources.Controls.Add(sourceScroll);
+        sources.Controls.Add(BuildArtifactSourcesBox());
         var diagnostic=Table(1,3);diagnostic.RowStyles.Add(new RowStyle(SizeType.Absolute,34));diagnostic.RowStyles.Add(new RowStyle(SizeType.Percent,100));diagnostic.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
         var identity=Table(2,1);identity.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));identity.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
         var build=Caption(BuildIdentity,false,true);build.AutoEllipsis=true;_detailsTip.SetToolTip(build,BuildIdentity);identity.Controls.Add(build,0,0);identity.Controls.Add(Caption("هویت ساخت"),1,0);
@@ -458,12 +457,23 @@ internal sealed partial class MainForm
         RefreshAddresses(preview?VisualAdapters(x.ActualPort):PrerequisiteDiagnostics.Network(null,x.ActualPort));f.ActiveControl=close;return f;
     }
 
-    private Form BuildNotice(string title,string message,bool isError)
+    private Form BuildNotice(string title,string message,bool isError,string? technical=null)
     {
-        var f=new Form{Text=isError?"عملیات کامل نشد":"نتیجه عملیات",ClientSize=new Size(660,330),MinimumSize=new Size(580,310),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
-        var t=Table(1,3);t.BackColor=SetupPalette.Canvas;t.Padding=new Padding(20);t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+        var f=new Form{Text=isError?"عملیات کامل نشد":"نتیجه عملیات",ClientSize=new Size(740,440),MinimumSize=new Size(640,380),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(10.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
+        var t=Table(1,technical==null?3:5);t.BackColor=SetupPalette.Canvas;t.Padding=new Padding(20);
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var h=Caption(title,true);h.ForeColor=isError?SetupPalette.Danger:SetupPalette.Good;h.Font=SetupPalette.Font(15f,FontStyle.Bold);t.Controls.Add(h,0,0);
-        var msg=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,TextAlign=HorizontalAlignment.Right,BorderStyle=BorderStyle.FixedSingle,RightToLeft=RightToLeft.Yes,BackColor=SetupPalette.Surface,ForeColor=SetupPalette.Text};t.Controls.Add(msg,0,1);msg.Text=message;
-        var ok=new Button{Text="بستن",DialogResult=DialogResult.OK};StyleButton(ok,true);t.Controls.Add(Flow(ok),0,2);f.Controls.Add(t);f.AcceptButton=ok;f.CancelButton=ok;return f;
+        var msg=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,ScrollBars=RichTextBoxScrollBars.Vertical,BorderStyle=BorderStyle.None,RightToLeft=RightToLeft.Yes,BackColor=SetupPalette.Surface,ForeColor=SetupPalette.Text,Font=SetupPalette.Font(11f),TabStop=false,Text=message};
+        t.Controls.Add(msg,0,1);
+        var ok=new Button{Text="بستن",DialogResult=DialogResult.OK};
+        if(technical!=null){
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute,26));t.RowStyles.Add(new RowStyle(SizeType.Absolute,82));
+            t.Controls.Add(Caption("جزئیات فنی / مسیر گزارش",true),0,2);
+            var tech=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,RightToLeft=RightToLeft.No,TextAlign=HorizontalAlignment.Left,Text=technical,Font=new Font("Consolas",9.5f),TabStop=false};
+            t.Controls.Add(tech,0,3);t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            var copy=new Button{Text="کپی جزئیات"};copy.Click+=(_,_)=>Clipboard.SetText(technical);
+            t.Controls.Add(Flow(ok,copy),0,4);
+        }else{t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));t.Controls.Add(Flow(ok),0,2);}
+        f.Controls.Add(t);StyleTree(f);StyleButton(ok,true);f.AcceptButton=ok;f.CancelButton=ok;f.ActiveControl=ok;return f;
     }
 }
