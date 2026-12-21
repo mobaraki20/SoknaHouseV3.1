@@ -457,6 +457,7 @@ final class RoutinePublicUpdateService
             if($postMigrationReadback===null||$requiredStrictMultiBaseline!==true||$expectedReleaseResume!==null)throw new PublicUpdateException('first_hop_owner_required','Use the installed managed Emergency owner to verify first-hop Commit.',409);
             $firstHopTree=$this->firstHopCommitEvidence($s);
         }
+        if(!$firstHop)$this->assertOrdinaryFoundationPreserved($s);
         if($expectedReleaseResume!==null){
             $actual=$this->snapshotFromState($s)['maintenance_release_resume']??null;
             if(!is_array($actual)||count($expectedReleaseResume)!==4||$requiredStrictMultiBaseline!==$actual['strict_multibaseline_v1'])
@@ -772,8 +773,9 @@ final class RoutinePublicUpdateService
             }
 
             $active=trim((string)($s['active_version']??''));$expected=trim((string)($s['active_product_tree_sha256']??''));
-            if($active===$diskVersion&&$expected!==''&&hash_equals($expected,$diskTree))return ['reconciled'=>false,'reason'=>'already_aligned','version'=>$diskVersion,'managed_tree_sha256'=>$diskTree,'migrations'=>[]];
+            if($active===$diskVersion&&$expected!==''&&hash_equals($expected,$diskTree)){if($s['activation_journal']===null)$this->assertOrdinaryFoundationPreserved($s);return ['reconciled'=>false,'reason'=>'already_aligned','version'=>$diskVersion,'managed_tree_sha256'=>$diskTree,'migrations'=>[]];}
             if(is_array($s['pending_verification']??null)||is_array($s['activation_journal']??null))return ['reconciled'=>false,'reason'=>'routine_activation_in_progress','version'=>$diskVersion,'managed_tree_sha256'=>$diskTree,'migrations'=>[]];
+            if(array_key_exists('active_foundation_v1',$s))throw new PublicUpdateException('foundation_signed_transition_required','Legacy external adoption is not permitted after publisher trust is committed.',409);
             $emergency=$this->readJson(rtrim($this->storageRoot,"\\/").'/emergency/update/state.json');$emergencyActive=trim((string)($emergency['active_version']??''));
             if($diskVersion===''||$diskVersion==='unknown'||$emergencyActive===''||!hash_equals($diskVersion,$emergencyActive))return ['reconciled'=>false,'reason'=>'no_matching_emergency_activation','version'=>$diskVersion,'managed_tree_sha256'=>$diskTree,'migrations'=>[]];
             // The old reconcile flow ran target migrations without setting the DB-forward
@@ -1633,6 +1635,7 @@ final class RoutinePublicUpdateService
             $expected['.htaccess']['sha256']=hash('sha256',$composed);$expected['.htaccess']['size']=strlen($composed);
             $overrides['.htaccess']=$composed;
         }else $this->assertUnifiedFullSourceCompatibility($compat,$baseVersion,$baseTree,$version);
+        $this->assertOrdinaryFoundationPreserved($this->state(),array_values($expected),array_keys(array_diff_key($present,$expected)));
         $delta=[];$target=[];
         foreach($expected as $rel=>$e){
             $target[$rel]=$e['sha256'];
@@ -1735,6 +1738,45 @@ final class RoutinePublicUpdateService
         return $matches[0];
     }
 
+    /** Exact ownership inventory shared by publisher admission and ordinary
+     * transitions after a publisher identity has actually been committed. */
+    private function foundationInventory():array
+    {
+        $reject=static function(string $code):never{throw new PublicUpdateException($code,'Protected Public inventory is not qualified.',409);};
+        $root=$this->componentRoot;
+        if(realpath($root)!==$root)$reject('foundation_inventory_invalid');
+        $managed=[];$protected=[];
+        $walk=function(string $dir,string $prefix='')use(&$walk,&$managed,&$protected,$reject):void{
+            $entries=scandir($dir);if(!is_array($entries))$reject('foundation_inventory_invalid');
+            foreach($entries as $name){if($name==='.'||$name==='..')continue;$rel=$prefix.$name;$p=$dir.'/'.$name;
+                if($rel==='storage'||$rel==='tools'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel))continue;
+                if($this->safeRelative($rel)!==$rel||preg_match('/[\x00-\x1f\x7f:]/',$rel))$reject('foundation_inventory_invalid');
+                clearstatcache(true,$p);$st=@lstat($p);if(!is_array($st)||realpath($p)!==$p)$reject('foundation_inventory_invalid');
+                if(($st['mode']&0170000)===0040000){$walk($p,$rel.'/');continue;}
+                if(($st['mode']&0170000)!==0100000||$st['nlink']!==1)$reject('foundation_inventory_invalid');
+                $h=hash_file('sha256',$p);if(!is_string($h))$reject('foundation_inventory_invalid');
+                if(!$this->stable($rel))$managed[$rel]=$h;if($this->stable($rel)||$this->recoveryOwner($rel))$protected[$rel]=$h;
+                if(count($managed+$protected)>self::MAX_FILES)$reject('foundation_inventory_invalid');
+            }
+        };$walk($root);
+        ksort($managed,SORT_STRING);ksort($protected,SORT_STRING);
+        return [$managed,$protected];
+    }
+
+    /** The historical keyless Recovery implementation exception is retained
+     * for installations without a committed foundation identity. Once a key
+     * is provisioned, ordinary packages must preserve every protected byte. */
+    private function assertOrdinaryFoundationPreserved(array $state,array $files=[],array $deletes=[]):void
+    {
+        if(!array_key_exists('active_foundation_v1',$state))return;
+        $pin=$state['active_foundation_v1'];
+        if(!is_array($pin)||!is_string($pin['trust_sha256']??null)||!is_string($pin['protected_tree_sha256']??null)||!preg_match('/\A[a-f0-9]{64}\z/D',$pin['trust_sha256'])||!preg_match('/\A[a-f0-9]{64}\z/D',$pin['protected_tree_sha256']))throw new PublicUpdateException('foundation_genesis_missing','Committed publisher identity is invalid.',409);
+        [, $protected]=$this->foundationInventory();
+        if(($protected['resources/update-trust-v1.json']??null)!==$pin['trust_sha256']||!hash_equals($pin['protected_tree_sha256'],$this->treeDigest($protected)))throw new PublicUpdateException('foundation_source_drift','Committed protected code or trust differs.',409);
+        foreach($files as $row){$rel=$this->safeRelative((string)($row['path']??''));if(($this->stable($rel)||$this->recoveryOwner($rel))&&($protected[$rel]??null)!==($row['sha256']??null))throw new PublicUpdateException('foundation_signed_transition_required','Changing a committed protected component requires its publisher-signed transition.',409,['path'=>$rel]);}
+        foreach($deletes as $rel){$rel=$this->safeRelative((string)$rel);if($this->stable($rel)||$this->recoveryOwner($rel))throw new PublicUpdateException('foundation_signed_transition_required','Protected deletion is not an ordinary update.',409,['path'=>$rel]);}
+    }
+
     /** Read-only publisher authorization for a future protected-owner handoff.
      * Uses the existing Ed25519 manifest signature and trust-file vocabulary.
      * Genesis must be installed by an independently authorized release and
@@ -1783,20 +1825,7 @@ final class RoutinePublicUpdateService
             if(($f['source_epoch']??null)!==$epoch||($f['source_trust_sha256']??null)!==$pin['trust_sha256']||($f['source_protected_tree_sha256']??null)!==$pin['protected_tree_sha256']||!$digest($s['active_product_tree_sha256']??null)||($f['source_product_tree_sha256']??null)!==$s['active_product_tree_sha256'])$reject('foundation_source_or_order_invalid');
             // Inventory both ownership sets under the SAME exclusive lease.
             // Recovery files are in the managed tree as well as protected scope.
-            $managed=[];$protected=[];
-            $walk=function(string $dir,string $prefix='')use(&$walk,&$managed,&$protected,$reject):void{
-                $entries=scandir($dir);if(!is_array($entries))$reject('foundation_inventory_invalid');
-                foreach($entries as $name){if($name==='.'||$name==='..')continue;$rel=$prefix.$name;$p=$dir.'/'.$name;
-                    if($rel==='storage'||$rel==='tools'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel))continue;
-                    if($this->safeRelative($rel)!==$rel||preg_match('/[\x00-\x1f\x7f:]/',$rel))$reject('foundation_inventory_invalid');
-                    clearstatcache(true,$p);$st=@lstat($p);if(!is_array($st)||realpath($p)!==$p)$reject('foundation_inventory_invalid');
-                    if(($st['mode']&0170000)===0040000){$walk($p,$rel.'/');continue;}
-                    if(($st['mode']&0170000)!==0100000||$st['nlink']!==1)$reject('foundation_inventory_invalid');
-                    $h=hash_file('sha256',$p);if(!is_string($h))$reject('foundation_inventory_invalid');
-                    if(!$this->stable($rel))$managed[$rel]=$h;if($this->stable($rel)||$this->recoveryOwner($rel))$protected[$rel]=$h;
-                    if(count($managed)+count($protected)>self::MAX_FILES)$reject('foundation_inventory_invalid');
-                }
-            };$walk($root);
+            [$managed,$protected]=$this->foundationInventory();
             if($this->treeDigest($managed)!==$s['active_product_tree_sha256']||$this->treeDigest($protected)!==$pin['protected_tree_sha256'])$reject('foundation_source_drift');
             $targetTrustSha=hash('sha256',$targetTrustRaw);if(($f['target_trust_sha256']??null)!==$targetTrustSha)$reject('foundation_target_trust_invalid');
             [$nextKey,$nextEpoch,$nextPub]=$key($json($targetTrustRaw,65536));
@@ -1871,6 +1900,38 @@ final class RoutinePublicUpdateService
     }
 
 
+    /** Derive the exact protected-owner delta from the already authenticated
+     * full snapshot. This is a private plan, never ordinary activation authority.
+     * Owner replacement is code-only; schema work stays in Routine's existing
+     * separately verified migration lifecycle. Host rules are retained exactly. */
+    private function foundationTransitionPlan(array $manifest,array $authority):array
+    {
+        $reject=static function(string $code):never{throw new PublicUpdateException($code,'Protected Public transaction plan is not qualified.',409);};
+        [$managed,$protected]=$this->foundationInventory();$source=$managed+$protected;ksort($source,SORT_STRING);
+        $f=$manifest['foundation_transition_v1'];
+        if($this->treeDigest($managed)!==$f['source_product_tree_sha256']||$this->treeDigest($protected)!==$f['source_protected_tree_sha256']||($authority['payload_verified']??false)!==true)$reject('foundation_source_drift');
+        $target=[];$rows=[];$delta=[];$deletes=[];$protectedChanges=[];
+        foreach($manifest['files'] as $row){$rel=$row['path'];$target[$rel]=$row['sha256'];$rows[$rel]=$row;}
+        ksort($target,SORT_STRING);ksort($rows,SORT_STRING);
+        foreach($source+$target as $rel=>$h){
+            if(preg_match('/\.sokna-v2-[a-f0-9]+$/D',$rel)||$rel==='sokna-first-hop.php')$reject('foundation_reserved_path');
+            $parent=dirname($rel);while($parent!=='.'){if(isset($source[$parent])||isset($target[$parent]))$reject('foundation_path_type_conflict');$parent=dirname($parent);}
+        }
+        foreach($rows as $rel=>$row){
+            $row['mode']=$row['mode']??420;
+            if(($source[$rel]??null)===$row['sha256'])continue;
+            if($rel==='.htaccess'||str_starts_with($rel,'database/migrations/'))$reject('foundation_code_only_required');
+            if($this->stable($rel)||$this->recoveryOwner($rel))$protectedChanges[$rel]=['before'=>$source[$rel]??null,'after'=>$row['sha256']];
+            $delta[]=$row;
+        }
+        foreach(array_diff_key($source,$target) as $rel=>$h){
+            if($rel==='.htaccess'||str_starts_with($rel,'database/migrations/'))$reject('foundation_code_only_required');
+            $this->assertMutable($rel);$deletes[]=$rel;
+        }
+        if($protectedChanges===[])$reject('foundation_target_manifest_invalid');
+        return ['format'=>'sokna-foundation-exact-delta-v1','source'=>$source,'target'=>$target,'files'=>$delta,'deletes'=>$deletes,'protected_changes'=>$protectedChanges];
+    }
+
     /** Prepare the exact signed full package in the EXISTING private stage.
      * This intentionally publishes no ordinary activation pointer. The next
      * owner must requalify the same signed evidence before opening a journal.
@@ -1890,16 +1951,18 @@ final class RoutinePublicUpdateService
                 $h=hash_file('sha256',$p);if(!is_string($h))$reject('foundation_stage_path');return $h;
             };
             $safeDir($this->storageRoot);$safeDir($this->root());
-            $bind=function()use($safeFile,$proof):array{return ['format'=>'sokna-foundation-private-stage-v1','authority'=>$proof,
-                'source_state_sha256'=>$safeFile($this->root().'/state.json'),
-                'config_sha256'=>$safeFile($this->componentRoot.'/config.php'),
-                'install_lock_sha256'=>$safeFile($this->componentRoot.'/install.lock')];};
-            $binding=$bind();$version=$proof['target_version'];$target=$this->stageDir($version,$expectedSha);
-            foreach([$this->root().'/staged',dirname($target)] as $dir){if(@lstat($dir)===false)$this->mkdir($dir);$safeDir($dir);}
             $readManifest=function(string $zip)use($proof,$reject):array{
                 $z=new ZipArchive();if($z->open($zip,ZipArchive::RDONLY)!==true)$reject('foundation_stage_changed');
                 try{$raw=$z->getFromName('manifest.json',4194305);if(!is_string($raw)||strlen($raw)>4194304||!hash_equals($proof['manifest_sha256'],hash('sha256',$raw)))$reject('foundation_stage_changed');return [json_decode($raw,true,32,JSON_THROW_ON_ERROR),$raw];}finally{$z->close();}
             };
+            [$signedManifest]=$readManifest($package);
+            $bind=function()use($safeFile,$proof,$signedManifest):array{return ['format'=>'sokna-foundation-private-stage-v1','authority'=>$proof,
+                'source_state_sha256'=>$safeFile($this->root().'/state.json'),
+                'config_sha256'=>$safeFile($this->componentRoot.'/config.php'),
+                'install_lock_sha256'=>$safeFile($this->componentRoot.'/install.lock'),
+                'plan'=>$this->foundationTransitionPlan($signedManifest,$proof)];};
+            $binding=$bind();$version=$proof['target_version'];$target=$this->stageDir($version,$expectedSha);
+            foreach([$this->root().'/staged',dirname($target)] as $dir){if(@lstat($dir)===false)$this->mkdir($dir);$safeDir($dir);}
             $walk=function(string $dir)use($safeDir,$safeFile,$reject):void{
                 $safeDir($dir);$it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST);
                 foreach($it as $e){if($e->isLink())$reject('foundation_stage_path');if($e->isDir())$safeDir($e->getPathname());else $safeFile($e->getPathname());}
@@ -1932,7 +1995,28 @@ final class RoutinePublicUpdateService
                 }finally{if(is_dir($tmp)&&!is_link($tmp))$this->removeTree($tmp);}
             }
             $verify($target);if($bind()!==$binding)$reject('foundation_stage_changed');
-            return ['stage_key'=>$version.'/'.$expectedSha,'authority'=>$proof,'private_stage_verified'=>true,'reused'=>$reused,'activation_pointer_published'=>false,'mutation_authorized'=>false];
+            return ['stage_key'=>$version.'/'.$expectedSha,'authority'=>$proof,'private_stage_verified'=>true,'reused'=>$reused,'protected_delta_count'=>count($binding['plan']['protected_changes']),'changed_count'=>count($binding['plan']['files']),'deleted_count'=>count($binding['plan']['deletes']),'activation_pointer_published'=>false,'mutation_authorized'=>false];
+        });
+    }
+
+    /** Prepare the existing differential recovery format for a signed stage.
+     * This is not a DB backup, journal publication, or permission to replace
+     * a protected owner. The next actual activation must bind this exact
+     * recovery identity and verified restore receipt before any live write. */
+    public function prepareFoundationTransitionRecovery(string $package,string $expectedSha):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($package,$expectedSha):array{
+            $prepared=$this->prepareFoundationTransitionStage($package,$expectedSha);
+            $dir=$this->stageDir($prepared['authority']['target_version'],$expectedSha);$binding=$this->readJson($dir.'/package.json');
+            $raw=$this->firstHopExactBytes($this->root().'/state.json',8388608);
+            if(($binding['authority']??null)!==$prepared['authority']||hash('sha256',$raw)!==$binding['source_state_sha256'])throw new PublicUpdateException('foundation_recovery_unqualified','Signed private stage differs.',409);
+            $plan=$binding['plan'];$files=$plan['files'];
+            if(isset($plan['source']['.htaccess']))$files[]=['path'=>'.htaccess'];
+            $tx=gmdate('Ymd-His').'-'.bin2hex(random_bytes(5));
+            $recovery=$this->createRecoveryPoint('before_signed_foundation_'.$prepared['authority']['target_version'],'foundation',$files,$plan['deletes'],$tx,null,$raw,$binding);
+            $rd=$this->root().'/recovery-points/'.$recovery['id'];$pin=hash('sha256',$this->firstHopExactBytes($rd.'/manifest.json',8388608));
+            if($this->firstHopExactBytes($this->root().'/state.json',8388608)!==$raw||$this->prepareFoundationTransitionStage($package,$expectedSha)['reused']!==true)throw new PublicUpdateException('foundation_recovery_unqualified','Source changed after signed recovery preparation.',409);
+            return ['recovery_id'=>$recovery['id'],'transaction_id'=>$tx,'recovery_manifest_sha256'=>$pin,'protected_preimages'=>count($plan['protected_changes']),'private_recovery_verified'=>true,'db_backup_verified'=>false,'activation_pointer_published'=>false,'mutation_authorized'=>false];
         });
     }
 
@@ -2010,6 +2094,7 @@ final class RoutinePublicUpdateService
             throw new PublicUpdateException('downgrade_or_reinstall_forbidden','Target Public version is not newer than installed Public version.',409);
         if(!hash_equals($wantVersion,$current))throw new PublicUpdateException('base_version_mismatch','Routine delta base version does not match the installed Public version.',409,['expected'=>$wantVersion,'actual'=>$current]);
         if(!hash_equals($wantTree,$tree))throw new PublicUpdateException('base_tree_mismatch','Installed Public tree does not match the delta baseline.',409,['expected'=>$wantTree,'actual'=>$tree]);
+        $this->assertOrdinaryFoundationPreserved($s,(array)($m['files']??[]),(array)($m['deletes']??[]));
         // Prove the manifest target identity is the exact result of applying
         // changed/add/delete records to the live managed map before staging.
         $map=$this->managedFileMap($this->componentRoot);foreach((array)($m['deletes']??[]) as $rel){$this->assertMutable((string)$rel);unset($map[(string)$rel]);}foreach((array)($m['files']??[]) as $e){$rel=(string)$e['path'];if($rel===self::RECOVERY_SERVICE){if(($m['mode']??null)!=='unified-full-v1'||!isset($map[$rel]))throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation must already exist in the exact full baseline.',409);}else $this->assertMutable($rel);$map[$rel]=(string)$e['sha256'];}$wantTarget=(string)(($m['target']??[])['managed_tree_sha256']??'');$sim=$this->treeDigest($map);if(!hash_equals($wantTarget,$sim))throw new PublicUpdateException('target_tree_contract_mismatch','Delta records do not produce the declared target identity.',422,['expected'=>$wantTarget,'simulated'=>$sim]);
@@ -2049,17 +2134,28 @@ final class RoutinePublicUpdateService
      * Differential recovery point. Only pre-images of paths touched by this
      * delta are stored. Unmanaged/runtime/stable files are never snapshotted.
      */
-    private function createRecoveryPoint(string $reason,string $actor,array $files=[],array $deletes=[],string $transactionId='',?array $firstHop=null,?string $originState=null): array
+    private function createRecoveryPoint(string $reason,string $actor,array $files=[],array $deletes=[],string $transactionId='',?array $firstHop=null,?string $originState=null,?array $foundation=null): array
     {
         $id=gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));$dir=$this->root().'/recovery-points/'.$id;$this->mkdir($dir.'/payload');
         $paths=[];foreach($files as $e)$paths[$this->safeRelative((string)($e['path']??''))]=true;foreach($deletes as $rel)$paths[$this->safeRelative((string)$rel)]=true;ksort($paths,SORT_STRING);
         $entries=[];$temporaryPaths=[];
         try{
+            $protectedScope=[];
+            if($foundation!==null){
+                // No generic allowlist: this is only an exact already verified
+                // signed plan, under the same exclusive owner lease. The
+                // recovery manifest is not itself authority to mutate.
+                if($firstHop!==null||($foundation['format']??null)!=='sokna-foundation-private-stage-v1'||!is_string($originState)||!hash_equals($foundation['source_state_sha256'],hash('sha256',$originState))||($foundation['authority']['payload_verified']??false)!==true)throw new PublicUpdateException('foundation_recovery_unqualified','Signed recovery scope is invalid.',409);
+                $plan=$foundation['plan'];[$managed,$protected]=$this->foundationInventory();$source=$managed+$protected;ksort($source,SORT_STRING);
+                if($source!==$plan['source']||$deletes!==$plan['deletes']||array_values(array_filter($files,static fn(array $e):bool=>$e['path']!=='.htaccess'))!==$plan['files'])throw new PublicUpdateException('foundation_recovery_unqualified','Signed recovery source or delta differs.',409);
+                $protectedScope=$plan['protected_changes'];
+                foreach($protectedScope as $rel=>$pair)if(!isset($paths[$rel])||(!$this->stable($rel)&&!$this->recoveryOwner($rel))||($source[$rel]??null)!==$pair['before']||($plan['target'][$rel]??null)!==$pair['after'])throw new PublicUpdateException('foundation_recovery_unqualified','Signed protected pre-image differs.',409);
+            }
             // Reserve every sibling replacement path in the durable recovery
             // manifest while the original tree is still untouched. The frozen
             // independent recovery owner already handles absent-before entries.
             foreach(array_keys($paths) as $rel){
-                $tmp=$this->transactionTemporaryPath($rel,$transactionId);if($rel!==self::RECOVERY_SERVICE)$this->assertMutable($tmp);
+                $tmp=$this->transactionTemporaryPath($rel,$transactionId);if($rel!==self::RECOVERY_SERVICE&&!isset($protectedScope[$rel]))$this->assertMutable($tmp);
                 clearstatcache(true,$this->componentRoot.'/'.$tmp);
                 if(isset($paths[$tmp])||in_array($tmp,$temporaryPaths,true)||@lstat($this->componentRoot.'/'.$tmp)!==false)
                     throw new PublicUpdateException('replacement_temp_collision','Recovery cannot reserve an absent replacement path.',409,['file'=>$rel]);
@@ -2067,7 +2163,10 @@ final class RoutinePublicUpdateService
             }
             foreach(array_keys($paths) as $rel){
                 $src=$this->componentRoot.'/'.$rel;
-                if($rel===self::RECOVERY_SERVICE||($firstHop!==null&&$rel==='recovery.php')){$st=@lstat($src);if($st===false||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($src)!==realpath($this->componentRoot).'/'.$rel)throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation pre-image must be a single existing regular file.',409);}
+                if(isset($protectedScope[$rel])){
+                    $before=$protectedScope[$rel]['before'];clearstatcache(true,$src);
+                    if($before===null?@lstat($src)!==false:!hash_equals($before,hash('sha256',$this->firstHopExactBytes($src,self::MAX_EXPANDED))))throw new PublicUpdateException('foundation_recovery_unqualified','Protected source changed before recovery copy.',409);
+                }elseif($rel===self::RECOVERY_SERVICE||($firstHop!==null&&$rel==='recovery.php')){$st=@lstat($src);if($st===false||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($src)!==realpath($this->componentRoot).'/'.$rel)throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation pre-image must be a single existing regular file.',409);}
                 else $this->assertMutable($rel);
                 if(is_file($src)){
                     $dst=$dir.'/payload/'.$rel;$this->copyFileWithRetry($src,$dst,'recovery_preimage',$rel,is_executable($src)?0755:0644,$transactionId);
@@ -2088,8 +2187,19 @@ final class RoutinePublicUpdateService
                 $m['first_hop_v1']=$firstHop;
                 $this->firstHopWriteDurable($dir.'/origin-state.json',$originState);
             }
+            if($foundation!==null){
+                $m['foundation_v1']=$foundation;
+                $this->firstHopWriteDurable($dir.'/origin-state.json',$originState);
+                $trust=$this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536);
+                if(hash('sha256',$trust)!==($foundation['plan']['source']['resources/update-trust-v1.json']??null))throw new PublicUpdateException('foundation_recovery_unqualified','Original publisher trust changed.',409);
+                $this->firstHopWriteDurable($dir.'/origin-trust.json',$trust);
+                [$managed,$protected]=$this->foundationInventory();$source=$managed+$protected;ksort($source,SORT_STRING);
+                if($source!==$foundation['plan']['source'])throw new PublicUpdateException('foundation_recovery_unqualified','Source changed during recovery copy.',409);
+                foreach($entries as $e)if($e['existed']&&($source[$e['path']]??null)!==$e['sha256'])throw new PublicUpdateException('foundation_recovery_unqualified','Copied pre-image differs from signed source.',409);
+                $this->verifyDirectory($dir.'/payload',array_values(array_filter($entries,static fn(array $e):bool=>$e['existed'])));
+            }
             $this->writeJson($dir.'/manifest.json',$m);
-            if($firstHop!==null)$this->firstHopSyncRecovery($dir);
+            if($firstHop!==null||$foundation!==null)$this->firstHopSyncRecovery($dir);
             return $m;
         }catch(Throwable $e){$this->removeTree($dir);if($e instanceof PublicUpdateException)throw $e;throw new PublicUpdateException('recovery_preflight_failed','Routine differential recovery preparation failed.',500,['transaction_id'=>$transactionId]);}
     }
@@ -2100,6 +2210,7 @@ final class RoutinePublicUpdateService
         $dir=$this->root().'/recovery-points/'.$id;$m=$this->readJson($dir.'/manifest.json');$format=(string)($m['format']??'');
         if(!in_array($format,['sokna-public-routine-recovery-v2','sokna-public-routine-recovery-v3-differential'],true))throw new PublicUpdateException('recovery_missing','Routine recovery point is invalid.',404);
         if($format!=='sokna-public-routine-recovery-v3-differential')throw new PublicUpdateException('recovery_policy_mismatch','Historical full recovery requires its original qualified owner.',409);
+        if(isset($m['foundation_v1']))throw new PublicUpdateException('foundation_owner_required','Protected recovery requires its authenticated signed transaction owner.',409);
         if(isset($m['first_hop_v1'])&&($firstHop['binding']??null)!==$m['first_hop_v1'])throw new PublicUpdateException('first_hop_owner_required','First-hop recovery requires its authenticated transaction.',409);
         if($firstHop!==null){
             $ownerPaths=[];foreach(['recovery.php',self::RECOVERY_SERVICE] as $rel){$ownerPaths[$rel]=true;$ownerPaths[$this->transactionTemporaryPath($rel,$m['transaction_id'])]=true;}

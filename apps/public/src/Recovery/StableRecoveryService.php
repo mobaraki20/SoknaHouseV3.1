@@ -127,7 +127,7 @@ final class StableRecoveryService
             foreach(array_values(array_filter(glob($root.'/*')?:[],'is_dir')) as $dir){
                 $m=$this->readJson($dir.'/manifest.json');$format=(string)($m['format']??'');
                 $valid=$owner==='routine'?in_array($format,[self::ROUTINE_RECOVERY_V2,self::ROUTINE_RECOVERY_V3],true):$format===self::EMERGENCY_RECOVERY_V1;
-                if(!$valid)continue;
+                if(!$valid||isset($m['foundation_v1']))continue;
                 $out[]=['selector'=>$owner.':'.basename($dir),'owner'=>$owner,'id'=>basename($dir),'format'=>$format,'version'=>(string)($m['version']??''),'created_at'=>(string)($m['created_at']??''),'reason'=>(string)($m['reason']??''),'transaction_id'=>(string)($m['transaction_id']??'')];
             }
         }
@@ -166,6 +166,7 @@ final class StableRecoveryService
         }
         $this->assertSafeFilePath($this->routineRoot(),'recovery-points/'.$id.'/manifest.json',true);
         $dir=$this->routineRoot().'/recovery-points/'.$id;$m=$this->readJson($dir.'/manifest.json');
+        if(isset($m['foundation_v1']))throw new RuntimeException('Protected recovery must use its authenticated transaction owner.');
         $want=$m['managed_tree_sha256']??null;
         if(($m['format']??null)!==self::ROUTINE_RECOVERY_V3||($m['id']??null)!==$id||($m['transaction_id']??null)!==$tx||($m['version']??null)!==$previous||!is_string($want)||!preg_match('/^[a-f0-9]{64}$/D',$want)||!is_array($m['entries']??null)||$m['entries']===[])
             throw new RuntimeException('Recovery manifest does not prove the pre-DB transaction.');
@@ -261,6 +262,7 @@ final class StableRecoveryService
     private function restoreRoutine(string $id): array
     {
         $this->assertRecoveryId($id);$dir=$this->routineRoot().'/recovery-points/'.$id;$m=$this->readJson($dir.'/manifest.json');$format=(string)($m['format']??'');
+        if(isset($m['foundation_v1']))throw new RuntimeException('Protected recovery must use its authenticated transaction owner.');
         if(!in_array($format,[self::ROUTINE_RECOVERY_V2,self::ROUTINE_RECOVERY_V3],true))throw new RuntimeException('Routine recovery point is invalid.');
         if($format===self::ROUTINE_RECOVERY_V2){
             $this->verifyLegacyPayload($dir.'/payload',(array)($m['files']??[]));
