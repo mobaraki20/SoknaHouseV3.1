@@ -486,21 +486,21 @@ internal sealed partial class MainForm : Form
     private Control BuildArtifactSourcesBox()
     {
         var outer=Table(1,4);outer.BackColor=SetupPalette.Canvas;
-        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,42));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,14));
-        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,52));outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,33));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,12));
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,46));outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var summary=Table(2,1);summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,45));summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
         _artifactSummary.Font=SetupPalette.Font(12f,FontStyle.Bold);_artifactSummary.AutoEllipsis=false;
         _artifactByteSummary.Font=SetupPalette.Font(10f);summary.Controls.Add(_artifactByteSummary,0,0);summary.Controls.Add(_artifactSummary,1,0);outer.Controls.Add(summary,0,0);
         outer.Controls.Add(_artifactTotal,0,1);
-        var toolbar=Table(2,1);toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,310));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        toolbar.Controls.Add(Flow(_downloadAll,_offlineFolder),0,0);
+        var toolbar=Table(2,1);toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,420));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        var toolsRow=Flow(_downloadAll,_offlineFolder);toolsRow.WrapContents=false;toolsRow.AutoSize=false;toolbar.Controls.Add(toolsRow,0,0);
         var help=Caption("دریافت فایل مستقل از نصب است. توقف، فایل ناقص را برای ادامه حفظ می‌کند.");help.AutoEllipsis=false;
         toolbar.Controls.Add(help,1,0);outer.Controls.Add(toolbar,0,2);
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Surface,Margin=new Padding(0,4,0,0)};
         var list=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=3,RowCount=5,RightToLeft=RightToLeft.No,BackColor=SetupPalette.Surface,Padding=new Padding(5)};
         list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,212));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
-        list.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-        for(int i=0;i<4;i++)list.RowStyles.Add(new RowStyle(SizeType.Absolute,76));
+        list.RowStyles.Add(new RowStyle(SizeType.Absolute,27));
+        for(int i=0;i<4;i++)list.RowStyles.Add(new RowStyle(SizeType.Absolute,62));
         string[] columns=["عملیات فایل","وضعیت دریافت و اعتبارسنجی","جزء / نسخه و حجم"];
         for(int i=0;i<3;i++){var h=Caption(columns[i],true);h.BackColor=SetupPalette.BrandSoft;list.Controls.Add(h,i,0);}
         int row=1;
@@ -510,10 +510,10 @@ internal sealed partial class MainForm : Form
             var select=new Button{Text="انتخاب فایل",AutoSize=true};var download=new Button{Text="دریافت",AutoSize=true};
             _artifactSelectButtons[dependency]=select;_artifactDownloadActions[dependency]=download;_downloadButtons.Add(download);
             select.Click+=async(_,_)=>await ImportOnlyAsync(dependency);download.Click+=async(_,_)=>await DownloadOnlyAsync([dependency]);
-            var buttons=Flow(download,select);buttons.WrapContents=false;buttons.Padding=new Padding(0,15,0,0);
+            var buttons=Flow(download,select);buttons.WrapContents=false;buttons.Padding=new Padding(0,7,0,0);
             list.Controls.Add(buttons,0,row);
-            var state=Table(1,3);state.Margin=new Padding(6,4,6,4);state.BackColor=row%2==0?SetupPalette.Canvas:SetupPalette.Surface;
-            state.RowStyles.Add(new RowStyle(SizeType.Absolute,28));state.RowStyles.Add(new RowStyle(SizeType.Absolute,13));state.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var state=Table(1,3);state.Margin=new Padding(6,2,6,2);state.BackColor=row%2==0?SetupPalette.Canvas:SetupPalette.Surface;
+            state.RowStyles.Add(new RowStyle(SizeType.Absolute,23));state.RowStyles.Add(new RowStyle(SizeType.Absolute,11));state.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var status=Caption("در انتظار بررسی");status.AutoEllipsis=false;status.Margin=new Padding(3,0,3,0);
             var bar=new ProgressBar{Minimum=0,Maximum=100,Dock=DockStyle.Fill,Margin=new Padding(3,1,3,1)};
             var metrics=Caption("",false,true);metrics.Margin=new Padding(3,0,3,0);
@@ -544,7 +544,7 @@ internal sealed partial class MainForm : Form
         _artifactSummary.Text=$"{_verifiedArtifactFiles.Count} از {DownloadDependencies.Length} فایل تأیید شده";
         _artifactByteSummary.Text=$"{FormatBytes(received)} / {FormatBytes(total)}   •   {percent}%";
         _artifactTotal.Value=percent;
-        if(_downloadOnly){_progress.Value=percent;_progressText.Text=$"دریافت فایل‌ها: {_verifiedArtifactFiles.Count} از ۴ فایل تأیید شده؛ باقی‌مانده {Technical(FormatBytes(total-received))}";}
+        if(_downloadOnly){_progress.Value=percent;_progressText.Text=received==total&&_verifiedArtifactFiles.Count<DownloadDependencies.Length?"دریافت کامل؛ بررسی اعتبار فایل‌ها ادامه دارد":$"دریافت فایل‌ها: {_verifiedArtifactFiles.Count} از ۴ فایل تأیید شده؛ باقی‌مانده {Technical(FormatBytes(total-received))}";}
     }
     private void MarkArtifactReady(string dependency,string source)
     {

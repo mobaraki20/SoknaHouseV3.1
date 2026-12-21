@@ -83,12 +83,12 @@ internal sealed partial class MainForm
     private Control BuildDashboard()
     {
         var root=Table(1,4);root.BackColor=SetupPalette.Canvas;root.Padding=new Padding(16,12,16,10);
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute,70));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,42));root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-        var head=Table(2,1);head.BackColor=SetupPalette.Brand;head.Padding=new Padding(16,8,16,8);head.Margin=new Padding(0,0,0,8);head.RowStyles.Add(new RowStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,196));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute,94));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,42));root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+        var head=Table(2,1);head.BackColor=SetupPalette.Brand;head.Padding=new Padding(16,5,16,5);head.Margin=new Padding(0,0,0,8);head.RowStyles.Add(new RowStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,196));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var badge=Caption("Prerequisites "+ShortVersion,true,true);badge.ForeColor=SetupPalette.BrandDark;badge.BackColor=Color.White;badge.TextAlign=ContentAlignment.MiddleCenter;badge.Dock=DockStyle.Fill;badge.AutoSize=false;badge.Margin=new Padding(6,7,12,7);badge.Padding=new Padding(4);head.Controls.Add(badge,0,0);
-        var titles=Table(1,2);titles.AutoSize=false;titles.BackColor=SetupPalette.Brand;titles.RowStyles.Add(new RowStyle(SizeType.Percent,58));titles.RowStyles.Add(new RowStyle(SizeType.Percent,42));
-        var title=Caption("زیرساخت سامانه سکنا",true);title.ForeColor=Color.White;title.Font=SetupPalette.Font(16f,FontStyle.Bold);title.RightToLeft=RightToLeft.No;title.TextAlign=ContentAlignment.MiddleRight;
-        var sub=Caption("نصب، وضعیت، تعمیر و دسترسی شبکه داخلی");sub.ForeColor=Color.FromArgb(221,239,236);sub.RightToLeft=RightToLeft.No;sub.TextAlign=ContentAlignment.MiddleRight;titles.Controls.Add(title,0,0);titles.Controls.Add(sub,0,1);head.Controls.Add(titles,1,0);root.Controls.Add(head,0,0);
+        var titles=Table(1,2);titles.AutoSize=false;titles.BackColor=SetupPalette.Brand;titles.RowStyles.Add(new RowStyle(SizeType.Absolute,41));titles.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var title=Caption("زیرساخت سامانه سکنا",true);title.ForeColor=Color.White;title.Font=SetupPalette.Font(16f,FontStyle.Bold);title.RightToLeft=RightToLeft.Yes;title.TextAlign=ContentAlignment.MiddleLeft;title.AutoEllipsis=false;
+        var sub=Caption("نصب، وضعیت، تعمیر و دسترسی شبکه داخلی");sub.ForeColor=Color.FromArgb(221,239,236);sub.RightToLeft=RightToLeft.Yes;sub.TextAlign=ContentAlignment.MiddleLeft;sub.AutoEllipsis=false;titles.Controls.Add(title,0,0);titles.Controls.Add(sub,0,1);head.Controls.Add(titles,1,0);root.Controls.Add(head,0,0);
         _tabs.RightToLeft=RightToLeft.Yes;_tabs.RightToLeftLayout=true;_tabs.Font=SetupPalette.Font(10.2f,FontStyle.Bold);_tabs.Padding=new Point(16,6);
         var overview=new TabPage("وضعیت و عملیات"){Padding=new Padding(4)};
         var sources=new TabPage("فایل‌های پیش‌نیاز"){Padding=new Padding(8)};
@@ -459,7 +459,7 @@ internal sealed partial class MainForm
 
     private Form BuildNotice(string title,string message,bool isError,string? technical=null)
     {
-        var f=new Form{Text=isError?"عملیات کامل نشد":"نتیجه عملیات",ClientSize=new Size(740,440),MinimumSize=new Size(640,380),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(10.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
+        var f=new Form{Text=isError?"عملیات کامل نشد":"نتیجه عملیات",ClientSize=new Size(740,technical==null?285:400),MinimumSize=new Size(640,technical==null?250:360),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(10.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
         var t=Table(1,technical==null?3:5);t.BackColor=SetupPalette.Canvas;t.Padding=new Padding(20);
         t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var h=Caption(title,true);h.ForeColor=isError?SetupPalette.Danger:SetupPalette.Good;h.Font=SetupPalette.Font(15f,FontStyle.Bold);t.Controls.Add(h,0,0);

@@ -439,6 +439,19 @@ internal static class PrerequisiteUpgradeSnapshot
             File.WriteAllText(Path.Combine(root,"Data/MariaDB/mysql/user.frm"),"accounts-and-grants-original");
             File.WriteAllText(Path.Combine(root,"config.php"),"config-original");
             File.WriteAllText(Path.Combine(root,"install.lock"),"install-lock-original");
+            var aclSource=Path.Combine(root,"acl-live-source");var aclStage=Path.Combine(root,"acl-live-stage");
+            Directory.CreateDirectory(aclSource);Directory.CreateDirectory(aclStage);
+            var activeLog=Path.Combine(aclSource,"access_log");
+            File.WriteAllText(activeLog,"qa-active-log");File.Copy(activeLog,Path.Combine(aclStage,"access_log"));
+            using(var writer=new FileStream(activeLog,FileMode.Open,FileAccess.Write,FileShare.ReadWrite))
+            {
+                bool blocked=false;
+                try{using var probe=File.OpenRead(activeLog);}catch(IOException){blocked=true;}
+                if(!blocked)return 119;
+                ApplyExistingAcl(aclSource,aclStage);
+            }
+            if(File.ReadAllText(Path.Combine(aclStage,"access_log"))!="qa-active-log")return 120;
+            Directory.Delete(aclSource,true);Directory.Delete(aclStage,true);
             File.WriteAllText(Path.Combine(root,"Infrastructure/infrastructure-state.json"),"state-original");
             File.WriteAllText(Path.Combine(root,"Infrastructure/lan-access-v1.json"),"lan-original");
             var fixtureUser=WindowsIdentity.GetCurrent().User??throw new InvalidOperationException("SNAPSHOT_FIXTURE_USER_SID_MISSING");

@@ -75,6 +75,7 @@ internal sealed partial class MainForm
             else UpdateDownloadUi(a,a.Size/3,1200000,a.Size);
         }
         _downloadOnly=kind=="active"||kind=="validating";
+        SetBusy(_downloadOnly,_downloadOnly?"در حال دریافت":"آماده");
         _cancel.Enabled=_downloadOnly;_run.Enabled=!_downloadOnly;
         RefreshArtifactSummary();
         _downloadOnly=false;
@@ -86,7 +87,7 @@ internal sealed partial class MainForm
         bool upgrade=kind=="upgrade";
         string[] old={"8.2.34","2.4.68","11.4.12"};
         string[] deps={"php","apache","mariadb"};
-        var rows=deps.Select((dep,i)=>new ComponentPlan(dep.ToUpperInvariant(),kind=="install"?"—":old[i],Artifact(dep).Version,kind=="install"?"نصب":upgrade?"ارتقا":"حفظ و بررسی")).ToList();
+        var rows=deps.Select((dep,i)=>new ComponentPlan(dep.ToUpperInvariant(),kind=="install"?"—":old[i],PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact(dep).Version),kind=="install"?"نصب":upgrade?"ارتقا":"حفظ و بررسی")).ToList();
         rows.Add(new ComponentPlan("VC++ x64","14.51.36247.0",Artifact("vc_runtime").Version,"حفظ نسخه سازگار"));
         return BuildPlanDialog(mode,x,new OperationPreview(upgrade?"ارتقای زیرساخت موجود":kind=="install"?"نصب زیرساخت جدید":kind=="recovery"?"بازیابی زیرساخت":"تعمیر زیرساخت موجود",upgrade,"fixture",VcRuntimePolicy.Action.Preserve,rows.ToArray()));
     }
@@ -166,6 +167,7 @@ internal static class PrerequisiteVisualQa
             {
                 using var f=new MainForm(true){ClientSize=size};f.VisualState("existing");
                 rows.Add(Capture(f,output,$"existing-{size.Width}x{size.Height}"));
+                if(size.Width!=1100){f.VisualDownloadState("active");rows.Add(Capture(f,output,$"download-active-{size.Width}x{size.Height}"));}
                 if(size.Width==1100)
                 {
                     foreach(var state in new[]{"new","path_conflict","recoverable","partial","linked"}){f.VisualState(state);rows.Add(Capture(f,output,"overview-"+state));}
