@@ -360,6 +360,7 @@ final class RoutinePublicUpdateService
 
         $s=$this->state();
         if(isset($s['activation_journal']['first_hop_v1'])||isset($s['staged']['first_hop_v1']))throw new PublicUpdateException('first_hop_owner_required','Use the exact authenticated first-hop entry.',409);
+        $this->assertNoFoundationFileTransaction($s);
         $this->requireNoLabPendingUnlock($s);
         if(\Sokna\PublicEdge\Core\PublicLifecycleAdmission::isHttp()&&$this->labDrain===null)throw new \RuntimeException('db_update_backup_provider_required');
         if($this->labDrain!==null&&($s['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY)throw new \RuntimeException('lab_backup_requires_managed_baseline');
@@ -451,6 +452,7 @@ final class RoutinePublicUpdateService
         return $this->withSharedLifecycleLock(function() use ($actor,$postMigrationReadback,$requiredStrictMultiBaseline,$expectedReleaseResume) {
 
         $s=$this->state();
+        $this->assertNoFoundationFileTransaction($s);
         $firstHop=isset($s['activation_journal']['first_hop_v1'])||isset($s['staged']['first_hop_v1']);
         $firstHopTree=null;
         if($firstHop){
@@ -720,6 +722,7 @@ final class RoutinePublicUpdateService
         return $this->withSharedLifecycleLock(function() use ($actor) {
 
         $firstHopState=$this->state();if(isset($firstHopState['activation_journal']['first_hop_v1'])||isset($firstHopState['staged']['first_hop_v1']))throw new PublicUpdateException('first_hop_owner_required','Use the exact authenticated first-hop entry.',409);
+        $this->assertNoFoundationFileTransaction($firstHopState);
         $this->requireNoLabPendingUnlock($firstHopState);
         if(($firstHopState['activation_journal']['phase']??null)==='db_backup_prepare')
             throw new \RuntimeException('lab_backup_prepare_requires_readonly_reconciliation');
@@ -1763,6 +1766,11 @@ final class RoutinePublicUpdateService
         return [$managed,$protected];
     }
 
+    private function assertNoFoundationFileTransaction(array $s):void
+    {
+        if(isset($s['activation_journal']['foundation_v1'])||isset($s['staged']['foundation_v1']))throw new PublicUpdateException('foundation_owner_required','Ordinary lifecycle cannot operate a signed protected transaction.',409);
+    }
+
     /** The historical keyless Recovery implementation exception is retained
      * for installations without a committed foundation identity. Once a key
      * is provisioned, ordinary packages must preserve every protected byte. */
@@ -2088,6 +2096,109 @@ final class RoutinePublicUpdateService
         foreach(['config.php'=>'config_sha256','install.lock'=>'install_lock_sha256'] as $rel=>$key)if(hash('sha256',$this->firstHopExactBytes($this->componentRoot.'/'.$rel,1048576))!==($b[$key]??null))$reject();
         if(!hash_equals($packageSha,(string)hash_file('sha256',$zip))||$this->firstHopExactBytes($rd.'/manifest.json',8388608)!==$raw||$this->firstHopExactBytes($rd.'/origin-state.json',8388608)!==$originRaw||$this->firstHopExactBytes($rd.'/origin-trust.json',65536)!==$oldTrust)$reject();
         return ['binding'=>$b,'recovery'=>$r,'origin_state_raw'=>$originRaw,'source_authority_verified'=>true,'mutation_authorized'=>false];
+    }
+
+    /** Exact mixed-tree check for the signed owner. Unlike ordinary managed
+     * tree verification this includes every protected byte. The temporary
+     * launcher and fence may be omitted only by an exact transaction pin. */
+    private function foundationMixedTree(array $proof,?string $entrySha=null,?string $fenceSha=null):array
+    {
+        $reject=static function():never{throw new PublicUpdateException('foundation_mixed_tree_unqualified','Signed transaction does not account for the live file tree.',409);};
+        $b=$proof['binding'];$p=$b['plan'];$source=$p['source'];$target=$p['target'];$r=$proof['recovery'];
+        [$managed,$protected]=$this->foundationInventory();$actual=$managed+$protected;$temps=[];
+        if($entrySha!==null){if(($actual['sokna-first-hop.php']??null)!==$entrySha)$reject();unset($actual['sokna-first-hop.php']);}
+        foreach($r['temporary_paths'] as $tmp)if(isset($actual[$tmp])){$temps[]=$tmp;unset($actual[$tmp]);}
+        if($fenceSha!==null){if(($actual['.htaccess']??null)!==$fenceSha||!isset($source['.htaccess'])||$source['.htaccess']!==($target['.htaccess']??null))$reject();$actual['.htaccess']=$source['.htaccess'];}
+        foreach($actual as $rel=>$h)if(!in_array($h,[$source[$rel]??null,$target[$rel]??null],true))$reject();
+        foreach(array_intersect_key($source,$target) as $rel=>$h)if(!isset($actual[$rel]))$reject();
+        ksort($actual,SORT_STRING);ksort($source,SORT_STRING);ksort($target,SORT_STRING);
+        return ['origin_exact'=>$actual===$source&&$temps===[],'target_exact'=>$actual===$target&&$temps===[],'temporaries'=>$temps,'actual'=>$actual];
+    }
+
+    /** Scoped file phase only, shared atomic writer and differential preimages.
+     * This is not an entry point: only an authenticated, drained, fenced owner
+     * may call it after verifying the durable journal, DB backup, and the
+     * independent runner. The caller retains the fence throughout. The
+     * component tests use disposable files; no production route calls this
+     * until the independent owner handoff is qualified. */
+    private function writeFoundationFilePhase(array $proof,string $stage,string $recoveryDir,bool $restore,?string $entrySha,?string $fenceSha):void
+    {
+        $reject=static function():never{throw new PublicUpdateException('foundation_file_phase_unqualified','Protected file phase is not qualified.',409);};
+        $b=$proof['binding'];$p=$b['plan'];$r=$proof['recovery'];$tx=$r['transaction_id'];
+        if(($proof['source_authority_verified']??null)!==true||($b['authority']['payload_verified']??null)!==true||$stage!==$this->stageDir($b['authority']['target_version'],$b['authority']['package_sha256'])||$recoveryDir!==$this->root().'/recovery-points/'.$r['id'])$reject();
+        $inv=$this->foundationMixedTree($proof,$entrySha,$fenceSha);
+        if(!$restore&&!$inv['origin_exact'])$reject();
+        $write=function(array $e,string $dir,string $phase)use($p,$r,$tx,$reject):void{
+            $rel=$this->safeRelative($e['path']);if($rel==='.htaccess')$reject();
+            // No general protected exception: one exact path in the signed
+            // plan and one exact hash from that side of the transition.
+            if($this->stable($rel)||$this->recoveryOwner($rel)){
+                $change=$p['protected_changes'][$rel]??null;$side=$phase==='recovery_restore'?'before':'after';
+                if(!is_array($change)||($change[$side]??null)!==($e['sha256']??null))$reject();
+            }else $this->assertMutable($rel);
+            $tmp=$this->transactionTemporaryPath($rel,$tx);if(($r['temporary_paths'][$rel]??null)!==$tmp)$reject();
+            $src=$dir.'/payload/'.$rel;$dst=$this->componentRoot.'/'.$rel;
+            if(hash('sha256',$this->firstHopExactBytes($src,self::MAX_EXPANDED))!==$e['sha256'])$reject();
+            $this->replaceFileWithRetry($src,$dst,(int)$e['mode'],$phase,$rel,$tx,$tmp);
+            if(hash('sha256',$this->firstHopExactBytes($dst,self::MAX_EXPANDED))!==$e['sha256'])$reject();
+            $this->firstHopSyncFile($dst);$this->firstHopSyncDirectory(dirname($dst));
+        };
+        $remove=function(string $rel)use($p,$tx,$reject):void{
+            $rel=$this->safeRelative($rel);
+            if($this->stable($rel)||$this->recoveryOwner($rel)){
+                $change=$p['protected_changes'][$rel]??null;
+                if(!is_array($change)||!array_key_exists('before',$change)||$change['before']!==null)$reject();
+            }else $this->assertMutable($rel);
+            $dst=$this->componentRoot.'/'.$rel;clearstatcache(true,$dst);
+            if(@lstat($dst)!==false){$this->deleteFileWithRetry($dst,'foundation_remove',$rel,$tx);$this->firstHopSyncDirectory(dirname($dst));}
+        };
+        if($restore){
+            // A cut may leave a reserved sibling; only exact recorded
+            // absent-before paths may be removed (including protected ones).
+            foreach($inv['temporaries'] as $tmp){$path=$this->componentRoot.'/'.$tmp;$this->deleteFileWithRetry($path,'recovery_reserved_temp_remove',$tmp,$tx);$this->firstHopSyncDirectory(dirname($path));}
+            foreach($r['entries'] as $e){$rel=$e['path'];if($rel==='.htaccess'||in_array($rel,$r['temporary_paths'],true))continue;
+                if($e['existed'])$write($e,$recoveryDir,'recovery_restore');else $remove($rel);
+            }
+        }else{
+            $late=['VERSION.txt'=>true,'emergency.php'=>true,'recovery.php'=>true,'index.php'=>true,'bootstrap.php'=>true,'src/Core/Bootstrap.php'=>true,'src/Update/RoutinePublicUpdateService.php'=>true];$ordered=[];$last=[];
+            foreach($p['files'] as $e){if(isset($late[$e['path']]))$last[]=$e;else $ordered[]=$e;}
+            foreach(array_merge($ordered,$last) as $e)$write($e,$stage,'apply_replace');
+            foreach($p['deletes'] as $rel)$remove($rel);
+        }
+        $final=$this->foundationMixedTree($proof,$entrySha,$fenceSha);
+        if(($final[$restore?'origin_exact':'target_exact']??false)!==true)$reject();
+    }
+
+    /** Signed file-phase owner, deliberately not exposed by the ordinary or
+     * first-hop HTTP operations. Recheck the existing durable journal, old
+     * authority, exact independent runner, DB backup and real HTTPS fence.
+     * Never commits or reopens the gate in the same request as a file write. */
+    private function runFoundationFilePhase(string $entrySha,string $baseUrl,bool $restore):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($entrySha,$baseUrl,$restore):array{
+            $reject=static function():never{throw new PublicUpdateException('foundation_owner_required','An authenticated independent protected transaction owner is required.',409);};
+            $s=$this->state();$j=$s['activation_journal']??null;$st=$s['staged']??null;
+            if(!is_array($j)||!is_array($st)||!is_array($j['foundation_v1']??null)||($st['foundation_v1']??null)!==$j['foundation_v1']||($j['foundation_launcher_sha256']??null)!==$entrySha||!preg_match('/\A[a-f0-9]{64}\z/D',$entrySha)||($j['lab_db_backup_required']??null)!==true||($j['lab_db_backup_verified']??null)!==true||($j['restore_proof_required']??null)!==true||$s['pending_verification']!==null||$s['db_forward_fence']!==null||!in_array($j['phase']??null,$restore?['foundation_fence','foundation_apply','foundation_applied','foundation_rollback']:['foundation_fence'],true))$reject();
+            $tx=$j['transaction_id'];$version=$j['version'];$sha=$st['package_sha256'];$rid=$j['recovery_id'];$pin=$j['recovery_owner_manifest_sha256'];$at=$j['foundation_admitted_at']??null;
+            $entry=$this->componentRoot.'/sokna-first-hop.php';
+            if(!is_int($at)||($_SERVER['SCRIPT_FILENAME']??null)!==$entry||hash('sha256',$this->firstHopExactBytes($entry,12582912))!==$entrySha||!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null||!$this->labOwnedMarker($tx))$reject();
+            $proof=$this->verifyFoundationPreparedEvidence($version,$sha,$rid,$pin,$at);$b=$proof['binding'];$r=$proof['recovery'];$origin=json_decode($proof['origin_state_raw'],true,64,JSON_THROW_ON_ERROR);
+            $previous=$s;$previous['staged']=null;$previous['activation_journal']=null;$previous['pending_verification']=null;
+            if($previous!==$origin||$j['foundation_v1']!==$b||$r['transaction_id']!==$tx||($st['version']??null)!==$version||($j['previous_version']??null)!==$b['authority']['source_version'])$reject();
+            $stage=$this->stageDir($version,$sha);$rd=$this->root().'/recovery-points/'.$rid;$old=$this->firstHopExactBytes($rd.'/payload/.htaccess',4096);$fenceSha=hash('sha256',$this->firstHopFenceBytes($old,$j));
+            $manifest=$this->readJson($stage.'/manifest.json');
+            if(($j['target_tree_sha256']??null)!==($manifest['target_managed_tree_sha256']??null)||($st['target_tree_sha256']??null)!==$j['target_tree_sha256'])$reject();
+            return ($this->labDrain)($tx,function()use($s,$j,$st,$tx,$version,$sha,$rid,$pin,$at,$proof,$entrySha,$baseUrl,$fenceSha,$stage,$rd,$restore,$reject):array{
+                if($this->state()!==$s||!$this->labOwnedMarker($tx)||$this->verifyFoundationPreparedEvidence($version,$sha,$rid,$pin,$at)!==$proof||($this->migrationPending)()!==[])$reject();
+                ($this->labVerify)($this->labBackupContext($j,$st));$this->firstHopProbeFence($baseUrl,$j,$proof['recovery']);
+                $this->foundationMixedTree($proof,$entrySha,$fenceSha);
+                $s['activation_journal']['phase']=$restore?'foundation_rollback':'foundation_apply';$this->firstHopSaveState($s);
+                $this->writeFoundationFilePhase($proof,$stage,$rd,$restore,$entrySha,$fenceSha);
+                $this->firstHopProbeFence($baseUrl,$j,$proof['recovery']);$this->healthCheck();
+                $s['activation_journal']['phase']=$restore?'foundation_rolled_back':'foundation_applied';$this->firstHopSaveState($s);
+                return ['transaction_id'=>$tx,'files_exact'=>true,'restored'=>$restore,'fence_retained'=>true,'commit_authorized'=>false];
+            });
+        });
     }
 
     private function verifySignature(ZipArchive $z,string $manifestRaw): string
