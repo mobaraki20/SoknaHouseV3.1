@@ -143,7 +143,7 @@ public static class F09NativeWindows {
          foreach($c in @(Controls $el ([System.Windows.Automation.ControlType]::CheckBox))){if($c.Current.IsEnabled -and !$c.Current.IsOffscreen){$tp=$null;if($c.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern,[ref]$tp) -and $tp.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On){$tp.Toggle()}}}
          ClickNative $finish[0];$installed=$true;break
        }
-       $go=@($bs|Where-Object {$_.Text.Replace('&','') -match '^(Next\s*>|Install)$'})
+       $go=@($bs|Where-Object {$_.Text.Replace('&','') -match '^(Next(?:\s*>)?|Install)$'})
        if($go.Count-eq1){ClickNative $go[0];Start-Sleep -Milliseconds 800;break}
      }
      if($installed){break};Start-Sleep -Milliseconds 500
