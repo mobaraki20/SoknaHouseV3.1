@@ -3134,9 +3134,9 @@ jobs:
           retention-days: 1
 
   c70-hn5-pairing-admission:
-    needs: [c70-pairing-source, c81-compose]
+    needs: [c70-pairing-source, c81-compose, f09-compose]
     name: C70 native HN5 recovery pairing admission
-    if: always() && github.event_name == 'push' && ((contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) || (contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.result == 'success') || (contains(github.event.head_commit.message, '[c82-target-only]') && (!contains(github.event.head_commit.message, '[c81-compose]') || needs.c81-compose.result == 'success')))
+    if: always() && github.event_name == 'push' && ((contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) || (contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.result == 'success') || (contains(github.event.head_commit.message, '[c82-target-only]') && (!contains(github.event.head_commit.message, '[c81-compose]') || needs.c81-compose.result == 'success'))) && (!contains(github.event.head_commit.message, '[f09-compose]') || needs.f09-compose.result == 'success')
     runs-on: windows-2025
     timeout-minutes: 55
     env:
@@ -3148,7 +3148,7 @@ jobs:
       SOKNA_C59_CROSS_MACHINE: target
       SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: ${{ (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && 'YES' || 'NO' }}
-      SOKNA_C82_BUILD_SHA: ${{ (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) && (contains(github.event.head_commit.message, '[f09-custom-recovery]') && '89591a8c23a40f0c3bb266bad37f11dc86945e96' || '9b3bd9968bdb0b1b8da5f751d75c5026c615adce') || (contains(github.event.head_commit.message, '[c81-compose]') && github.sha || '383545a73b983bbef8570ad52566be14ec2a9efd') }}
+      SOKNA_C82_BUILD_SHA: ${{ (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) && (contains(github.event.head_commit.message, '[f09-custom-recovery]') && (contains(github.event.head_commit.message, '[f09-compose]') && github.sha || '89591a8c23a40f0c3bb266bad37f11dc86945e96') || '9b3bd9968bdb0b1b8da5f751d75c5026c615adce') || (contains(github.event.head_commit.message, '[c81-compose]') && github.sha || '383545a73b983bbef8570ad52566be14ec2a9efd') }}
       SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '50745759567' || github.run_id }}
       SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
@@ -3214,7 +3214,7 @@ jobs:
             Start-Sleep -Seconds 10
           }while($true)
       - name: Require exact custom F09 build before artifact download
-        if: env.SOKNA_F09_CUSTOM_RECOVERY == 'YES'
+        if: env.SOKNA_F09_CUSTOM_RECOVERY == 'YES' && !contains(github.event.head_commit.message, '[f09-compose]')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -3239,7 +3239,7 @@ jobs:
         if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.SOKNA_F09_RECOVERY == 'YES' && (env.SOKNA_F09_CUSTOM_RECOVERY == 'YES' && '50792126049' || '50787330631') || (contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50755013565' || '50697557235')) }}
+          run-id: ${{ env.SOKNA_F09_RECOVERY == 'YES' && (env.SOKNA_F09_CUSTOM_RECOVERY == 'YES' && (contains(github.event.head_commit.message, '[f09-compose]') && github.run_id || '50792126049') || '50787330631') || (contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50755013565' || '50697557235')) }}
           name: ${{ env.SOKNA_F09_RECOVERY == 'YES' && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           path: exact1133
       - name: Install existing Windows UI automation dependency
@@ -3562,17 +3562,15 @@ jobs:
 
   f09-compose:
     name: Compose F09 admission and state changes using exact accepted R6 component bytes
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[f09-compose]') || contains(github.event.head_commit.message, '[f09-wrapper-audit]'))
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-compose]')
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         with:
           dotnet-version: '8.0.x'
       - uses: actions/setup-python@v5
-        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
@@ -3581,25 +3579,13 @@ jobs:
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1132
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Audit exact packaged wrappers, without lifecycle or rebuild
-        if: contains(github.event.head_commit.message, '[f09-wrapper-audit]')
-        shell: pwsh
-        run: ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission -AuditWrapper
-      - uses: actions/upload-artifact@v4
-        if: contains(github.event.head_commit.message, '[f09-wrapper-audit]')
-        with:
-          name: SOKNA-F09-EXACT-R6-WRAPPERS-AUDIT-ONLY
-          path: ${{ runner.temp }}/f09-wrapper-audit/
-          if-no-files-found: error
       - name: Build the changed shell, not components
-        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
           if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
           ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission
       - uses: actions/upload-artifact@v4
-        if: "!contains(github.event.head_commit.message, '[f09-wrapper-audit]')"
         with:
           name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
           path: ${{ runner.temp }}/f09-1134/

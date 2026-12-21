@@ -1,5 +1,4 @@
-param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$AuditWrapper)
-if($AuditWrapper-and-not$UniversalAdmission){throw 'F09_AUDIT_REQUIRES_EXACT_R6'}
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission)
 $Version=if($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
 $ExpectedExe=if($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore=if($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
@@ -87,25 +86,6 @@ CheckServicesAbsent
 
 if($UniversalAdmission){
   Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
-  if($AuditWrapper){
-    $audit=Join-Path $env:RUNNER_TEMP 'f09-wrapper-audit';New-Item $audit -ItemType Directory -Force|Out-Null
-    $files=@()
-    foreach($name in @('setup-windows-components-v4.ps1')){
-      $rows=@($m.files|Where-Object path -ceq $name)
-      Need ($rows.Count-eq1) ('F09_WRAPPER_MANIFEST_'+$name)
-      $p=Join-Path $original $name
-      Need ((Get-ExactSha $p)-ceq$rows[0].sha256-and(Get-Item $p).Length-eq[long]$rows[0].size-and((Get-Item $p -Force).Attributes-band[IO.FileAttributes]::ReparsePoint)-eq0) ('F09_WRAPPER_PIN_'+$name)
-      $tokens=$null;$errors=$null
-      $null=[System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$tokens,[ref]$errors)
-      Need ($errors.Count-eq0) ('F09_WRAPPER_PARSE_'+$name)
-      Copy-Item -LiteralPath $p -Destination $audit
-      $files+=@([ordered]@{path=$name;sha256=(Get-ExactSha $p);size=(Get-Item $p).Length})
-    }
-    CheckServicesAbsent
-    Copy-Item -LiteralPath $mp -Destination $audit
-    [ordered]@{status='EXACT_R6_WRAPPERS_ACQUIRED_READ_ONLY';source=$idx.source_git_sha;installer_sha256=(Get-ExactSha $ExactExe);manifest_sha256=(Get-ExactSha $mp);files=$files;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $audit 'receipt.json') -Encoding utf8
-    return
-  }
   $nextVersion='1.1.34'
   Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'F09_TARGET_VERSION'
   $shell=Join-Path $lab 'f09-shell';New-Item $shell -ItemType Directory|Out-Null
@@ -122,13 +102,16 @@ if($UniversalAdmission){
   $coreDst=Join-Path $shell 'setup-windows-components-core-v5.ps1'
   & python ./packaging/windows/scripts/patch-core-f09.py $coreDst
   Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'2e6ba88e8325f6e064c725ea05830ca2fe61b75c4e5ef958349cbe78c7a91095') 'F09_CORE_PIN'
+  $wrapperDst=Join-Path $shell 'setup-windows-components-v4.ps1'
+  & python ./packaging/windows/scripts/patch-core-f09.py --wrapper $wrapperDst
+  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $wrapperDst)-ceq'3db41c752a7e3167e643233d5d45ea443cce274f8ffce4abeeb7e6d928d6aa2b') 'F09_WRAPPER_PIN'
   $c.package_version=$nextVersion
   $c|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'windows-services-component-manifest-v2.json') -Encoding UTF8
   Set-Content (Join-Path $shell 'WINDOWS_SERVICES_VERSION.txt') $nextVersion -Encoding UTF8
   foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1')){
     Copy-Item (Join-Path 'packaging/windows/scripts' $name) (Join-Path $shell $name) -Force
   }
-  foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1')){
+  foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1')){
     $tokens=$null;$errors=$null
     $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $shell $name),[ref]$tokens,[ref]$errors)
     if($errors.Count-ne0){$errors|ForEach-Object{Write-Host $_.Message};throw 'F09_NATIVE_SCRIPT_PARSE'}
@@ -148,7 +131,7 @@ if($UniversalAdmission){
     if($h-cne$before[$row.path]){$changed+=@([string]$row.path)}
     $row.sha256=$h;$row.size=(Get-Item $p).Length
   }
-  $allowed=@('SoknaSetupUi.exe','SoknaSetupHost.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1')
+  $allowed=@('SoknaSetupUi.exe','SoknaSetupHost.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1')
   Need ($changed.Count-eq$allowed.Count-and@($changed|Where-Object{$_-notin$allowed}).Count-eq0) 'F09_UNRELATED_DELTA'
   Need (@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'F09_UNEXPECTED_FILE'
   $m.package_version=$nextVersion;$m.source_git_sha=$env:GITHUB_SHA
@@ -160,7 +143,7 @@ if($UniversalAdmission){
   Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
   $delivery=Join-Path $env:RUNNER_TEMP 'f09-1134';New-Item $delivery -ItemType Directory|Out-Null
   Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
-  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
   return
 }
 

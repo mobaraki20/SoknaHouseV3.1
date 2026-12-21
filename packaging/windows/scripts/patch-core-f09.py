@@ -5,18 +5,10 @@ from pathlib import Path
 import hashlib, sys
 BASE='d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'
 def sha(data): return hashlib.sha256(data).hexdigest()
-def patch(raw):
-    if sha(raw)!=BASE: raise ValueError('F09_EXACT_R6_CORE_REQUIRED')
-    s=raw.decode('utf-8-sig'); bom=raw.startswith(b'\xef\xbb\xbf')
-    def rep(a,b):
-        nonlocal s
-        if s.count(a)!=1: raise ValueError('F09_CORE_ANCHOR '+a[:90])
-        s=s.replace(a,b)
-    # The elevated Host already admits the same discovered roots; retain all
-    # pristine/no-service/no-marker checks and require independent persistent
-    # Print Agent root proof for custom data before initial provisioning.
-    a=r"""    if(-not$shell.Equals($install,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals((Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'),[StringComparison]::OrdinalIgnoreCase)){return $false}"""
-    b=r"""    if(-not$shell.Equals($install,[StringComparison]::OrdinalIgnoreCase)-or$shell.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$shell.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($shell+'\',[StringComparison]::OrdinalIgnoreCase)){return $false}
+# Single source for both elevated first-install gates; the exact shipped
+# wrapper otherwise rejects the custom root before the lifecycle core runs.
+FIRST_RECOVERY_OLD=r"""    if(-not$shell.Equals($install,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals((Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'),[StringComparison]::OrdinalIgnoreCase)){return $false}"""
+FIRST_RECOVERY_NEW=r"""    if(-not$shell.Equals($install,[StringComparison]::OrdinalIgnoreCase)-or$shell.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$shell.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($shell+'\',[StringComparison]::OrdinalIgnoreCase)){return $false}
     $default=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
     if(-not$data.Equals($default,[StringComparison]::OrdinalIgnoreCase)){
       $proof=$false;$expectedPrint=Join-Path $data 'print-worker'
@@ -28,7 +20,21 @@ def patch(raw):
       if(-not$proof){return $false}
       foreach($rel in @('setup\windows-services-state.json','setup\maintenance-only-component-receipt-v1.json','runtime\runtime-config.json','print-worker\secret.dat','print-worker\config.json','setup\pairing-resume-v1\checkpoint.dpapi','Installer\disaster-v1\current.json')){if(Test-Path -LiteralPath (Join-Path $default $rel) -ErrorAction Stop){return $false}}
     }"""
-    rep(a,b)
+WRAPPER_BASE='a6f42e75257bdeb2bd9146e96d1ed12bb2846a58ef35bf126773c43235980939'
+def patch_wrapper(raw):
+    if sha(raw)!=WRAPPER_BASE: raise ValueError('F09_EXACT_R6_WRAPPER_REQUIRED')
+    s=raw.decode('utf-8-sig'); bom=raw.startswith(b'\xef\xbb\xbf')
+    if s.count(FIRST_RECOVERY_OLD)!=1: raise ValueError('F09_WRAPPER_GUARD_ANCHOR')
+    s=s.replace(FIRST_RECOVERY_OLD,FIRST_RECOVERY_NEW)
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+def patch(raw):
+    if sha(raw)!=BASE: raise ValueError('F09_EXACT_R6_CORE_REQUIRED')
+    s=raw.decode('utf-8-sig'); bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1: raise ValueError('F09_CORE_ANCHOR '+a[:90])
+        s=s.replace(a,b)
+    rep(FIRST_RECOVERY_OLD,FIRST_RECOVERY_NEW)
     a="$statePath=Join-Path $DataRoot 'setup\\windows-services-state.json';$oldState=$null;if(Test-Path $statePath){try{$oldState=Get-Content $statePath -Raw|ConvertFrom-Json}catch{}};$paired=[bool](Prop $oldState 'paired' $false)"
     b=r'''$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;$oldStateBytes=$null;$oldStateSha='';$stateCommitted=$false;$committedStateSha=''
 function StateBytesSha([byte[]]$bytes){$h=[Security.Cryptography.SHA256]::Create();try{return ([BitConverter]::ToString($h.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$h.Dispose()}}
@@ -131,4 +137,9 @@ function Registration-Matches([string]$id,[string]$image,[string]$installed,[str
     rep("$rb=Rollback;if($firstRecoveryProvision", "$rb=Rollback;if($stateCommitted){try{if((Sha $statePath)-cne$committedStateSha){throw 'INSTALL_STATE_CHANGED_AFTER_COMMIT'};if($null-ne$oldStateBytes){WriteStateAtomically $statePath $oldStateBytes}else{Remove-Item -LiteralPath $statePath -Force -ErrorAction Stop};Event 'install_state_rollback' 'completed'}catch{$rb=$false;Event 'install_state_rollback' 'failed' @{error=(Safe $_.Exception.Message)}}};if($firstRecoveryProvision")
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 if __name__=='__main__':
-    path=Path(sys.argv[1]); result=patch(path.read_bytes()); path.write_bytes(result); print('F09_CORE_SHA256='+sha(result))
+    if len(sys.argv)==3 and sys.argv[1]=='--wrapper':
+        path=Path(sys.argv[2]); result=patch_wrapper(path.read_bytes()); label='F09_WRAPPER_SHA256='
+    elif len(sys.argv)==2:
+        path=Path(sys.argv[1]); result=patch(path.read_bytes()); label='F09_CORE_SHA256='
+    else: raise ValueError('F09_PATCH_ARGUMENTS')
+    path.write_bytes(result); print(label+sha(result))

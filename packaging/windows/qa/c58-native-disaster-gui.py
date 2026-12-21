@@ -151,6 +151,14 @@ def c82_install():
  print('INTEGRATION_LIFECYCLE_STATUS',receipt.get('status'),receipt.get('exit_code'),receipt.get('failed_component'),receipt.get('failed_phase'),flush=True)
  events=[json.loads(line) for line in (receipt_path.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
  print('INTEGRATION_LIFECYCLE_EVENTS',json.dumps([(e.get('event_name'),e.get('result'),e.get('component'),e.get('phase')) for e in events],ensure_ascii=True),flush=True)
+ if receipt.get('status')!='completed':
+  # Only stable symbolic error codes, never arbitrary exception text or paths.
+  errors=[]
+  for event in events:
+   if event.get('result')!='failed':continue
+   code=str((event.get('data') or {}).get('error','')).split(':',1)[0].strip()
+   if code.isascii() and code.isidentifier() and code.isupper() and 4<=len(code)<=100:errors.append(code)
+  print('INTEGRATION_LIFECYCLE_ERROR_CODES',json.dumps(errors),flush=True)
  assert receipt['status']=='completed' and receipt['exit_code']==0,'LIFECYCLE_NOT_COMPLETED'
  assert result.exists(timeout=1) and result.is_visible(),'SUCCESS_RESULT_DIALOG_MISSING'
  actions={x['component_id']:x['action'] for x in receipt['components']}
@@ -161,7 +169,7 @@ def c82_install():
  installroot=WINDOWS_PROGRAM
  pins=json.loads((shell.parent/'payload-manifest.json').read_text(encoding='utf-8-sig'))
  mapping={r['path']:r['sha256'] for r in pins['files']}
- for name in ('SoknaSetupUi.exe','SoknaSetupHost.exe','recovery-pairing-bridge.php','pair-windows-services.ps1','setup-windows-components-core-v5.ps1'):
+ for name in ('SoknaSetupUi.exe','SoknaSetupHost.exe','recovery-pairing-bridge.php','pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1'):
   assert sha(installroot/name)==mapping[name],'C82_INSTALLED_SHELL_HASH'
  components=json.loads((shell.parent/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
  for item in components['components']:
