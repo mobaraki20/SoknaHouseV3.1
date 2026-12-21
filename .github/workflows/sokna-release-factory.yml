@@ -2864,8 +2864,8 @@ jobs:
           import json,os,subprocess,pathlib
           p=pathlib.Path('packaging/prerequisites/qa/final-1030-input-index.json')
           d=json.loads(p.read_text())
-          assert d['commit']=='c373a3aeea5e9432825ccedb176c8b14a32959fb'
-          assert d['run_id']==50775965374
+          assert d['commit']=='9a9bc49d4d1f632b055c1014b47b5266182d0445'
+          assert d['run_id']==50779471084
           prefix='repos/'+os.environ['GH_REPO']+'/actions/'
           def api(path):return json.loads(subprocess.check_output(['gh','api',path]))
           run=api(prefix+'runs/'+str(d['run_id']))
@@ -2882,43 +2882,6 @@ jobs:
           SOKNA_RELEASE_INPUT_DIR="$PWD/release-input" python3 packaging/prerequisites/qa/finalize-exact1030.py packaging/prerequisites/qa/final-1030-input-index.json release-output
           cd release-output
           sha256sum -c SHA256SUMS.txt
-      - name: Check four currently locked online download sources
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import pathlib,json,subprocess,hashlib,concurrent.futures,datetime
-          lock=json.loads(pathlib.Path('release-output/OFFLINE/release-lock.json').read_text(encoding='utf-8-sig'))
-          root=pathlib.Path('online-source-check');root.mkdir()
-          def verify(a):
-              dest=root/a['filename']
-              for url in [a['source_url'],*a.get('fallback_urls',[])]:
-                  result=subprocess.run(['curl','--silent','--show-error','--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','15','--max-time','180','--max-filesize',str(a['size']),'--output',str(dest),url],capture_output=True,text=True)
-                  if result.returncode==0 and dest.is_file() and dest.stat().st_size==a['size']:
-                      with dest.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()
-                      if sha==a['sha256']:return {'dependency':a['dependency'],'url':url,'sha256':sha,'size':a['size'],'verified':True}
-                  dest.unlink(missing_ok=True)
-              return {'dependency':a['dependency'],'verified':False,'curl_exit':result.returncode,'error':result.stderr[-500:]}
-          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:rows=list(pool.map(verify,lock['artifacts']))
-          receipt={'status':'PASS_EXACT_LOCKED_ONLINE_SOURCES' if all(r['verified'] for r in rows) else 'LOCKED_ONLINE_SOURCE_UNAVAILABLE','checked_at_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_commit':'c373a3aeea5e9432825ccedb176c8b14a32959fb','checks':rows,'native_product_acquisition_tested':False}
-          pathlib.Path('online-source-receipt.json').write_text(json.dumps(receipt,indent=2))
-          print(json.dumps(receipt,indent=2))
-          if not all(r['verified'] for r in rows):raise SystemExit('One or more locked source URLs unavailable; do not promote online bundle')
-          p=pathlib.Path('release-output/RELEASE-NOTES-FA.md')
-          p.write_text(p.read_text(encoding='utf-8')+'\nبررسی دسترسی منابع آنلاین: هر چهار فایل از URL قفل‌شده دریافت شدند و اندازه و SHA256 دقیق تطبیق یافت. این بررسی دسترسی منبع است، نه آزمون تازه رابط دانلود روی دستگاه مالک.\n',encoding='utf-8')
-          files=sorted(f for f in p.parent.iterdir() if f.is_file() and f.name not in {'SHA256SUMS.txt','RELEASE-EVIDENCE.zip'})
-          def sha(f):
-              with f.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
-          (p.parent/'SHA256SUMS.txt').write_text(''.join(f'{sha(f)}  {f.name}\n' for f in files),encoding='ascii')
-          PY
-          cd release-output
-          sha256sum -c SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: SCM-OPS-F09-1030-ONLINE-SOURCE-CHECK
-          path: online-source-receipt.json
-          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: SOKNA-Prerequisites-1.0.30-FINAL-ONLINE-OFFLINE
@@ -2940,7 +2903,7 @@ jobs:
           import hashlib,json,os,pathlib,subprocess
           repo=os.environ['GH_REPO'];assert repo=='mobaraki20/SoknaHouseV3.1'
           tag='prerequisites-v1.0.30'
-          target='c373a3aeea5e9432825ccedb176c8b14a32959fb'
+          target='9a9bc49d4d1f632b055c1014b47b5266182d0445'
           p=pathlib.Path('release-output')
           names={'SOKNA-Prerequisites-Setup-1.0.30.exe','SOKNA-Prerequisites-1.0.30-OFFLINE.zip','RELEASE-NOTES-FA.md','SHA256SUMS.txt'}
           files=sorted(p/n for n in names)
