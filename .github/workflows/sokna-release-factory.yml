@@ -18,6 +18,7 @@ on:
       - 'release-ops/tests/prepare_first_hop_target.py'
       - 'release-ops/tests/test_first_hop_browser.py'
       - 'release-ops/tests/first_hop_cut_unlink.c'
+      - 'release-ops/tests/test_foundation_authority.php'
   workflow_dispatch:
     inputs:
       track:
@@ -130,6 +131,7 @@ jobs:
           cases="$RUNNER_TEMP/first-hop-target-cases"
           mkdir -p "$RUNNER_TEMP/first-hop-target-proof"
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
+          php release-ops/tests/test_foundation_authority.php "$RUNNER_TEMP/first-hop-target-proof/foundation-authority-receipt.json"
           php -l release-ops/first-hop/browser-entry.php
           python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           php -l "$cases/valid/sokna-first-hop.php"
