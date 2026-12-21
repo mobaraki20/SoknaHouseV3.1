@@ -1007,6 +1007,41 @@ internal sealed partial class MainForm : Form
         _status.AppendText(message);
     }
 
+
+    private sealed record ComponentPlan(string Name,string Current,string Target,string Action);
+    private sealed record OperationPreview(string Kind,bool Upgrade,string CoreKey,VcRuntimePolicy.Action RuntimeAction,ComponentPlan[] Components);
+    private OperationPreview CreateOperationPreview(OperationMode mode,InstallObservation x)
+    {
+        var rows=new List<ComponentPlan>();
+        bool upgrade=false;
+        foreach(var dependency in new[]{"php","apache","mariadb"})
+        {
+            var current=CurrentVendorVersion(dependency);
+            var target=PrerequisiteUpgradeVersionPolicy.CoreVersion(Artifact(dependency).Version);
+            int cmp=current==null?0:PrerequisiteUpgradeVersionPolicy.Compare(current,target);
+            if(cmp>0)throw new InvalidOperationException($"PREREQUISITE_LOCK_WOULD_DOWNGRADE:{dependency}:{current}:{target}");
+            bool older=current!=null&&cmp<0;
+            upgrade|=mode==OperationMode.Repair&&x.CanRepair&&!x.RetainedServiceRecovery&&older;
+            rows.Add(new(DependencyDisplayName(dependency),current??"یافت نشد",target,older?"نیازمند ارتقا":current==null?"نیازمند نصب":"هم‌نسخه؛ بررسی سلامت"));
+        }
+        if(x.RetainedServiceRecovery&&rows.Any(r=>r.Action=="نیازمند ارتقا"||r.Current=="یافت نشد"))
+            throw new InvalidOperationException("RECOVERY_SAME_PROFILE_REQUIRED");
+        string kind=x.RetainedServiceRecovery?"بازیابی سرویس‌های موجود":mode==OperationMode.Install?"نصب زیرساخت جدید":
+            upgrade?"ارتقای زیرساخت موجود":x.RetainedLinkedRepair?"تعمیر محدود زیرساخت":"تعمیر یا بازیابی زیرساخت";
+        if(upgrade&&rows[0].Action=="نیازمند ارتقا"&&rows[1].Current==rows[1].Target)
+            rows[1]=rows[1] with { Action="بازسازی ماژول سازگار PHP" };
+        if(upgrade&&rows[2].Current==rows[2].Target)rows[2]=rows[2] with { Action="حفظ موتور؛ توقف و کنترل سلامت" };
+        if(x.RetainedLinkedRepair&&!upgrade)rows[1]=rows[1] with { Action="بررسی؛ شروع سرویس در صورت توقف" };
+        var runtime=VcRuntimePolicy.Observe();
+        var action=VcRuntimePolicy.Decide(runtime,VcRuntimePolicy.Target(Artifact("vc_runtime")));
+        if(action==VcRuntimePolicy.Action.Refuse)throw new InvalidOperationException("VC_RUNTIME_IDENTITY_OR_NEWER_VERSION_UNVERIFIED");
+        rows.Add(new("Visual C++ x64",runtime.Registered?.ToString()??"یافت نشد",Artifact("vc_runtime").Version,
+            action==VcRuntimePolicy.Action.Preserve?"حفظ نسخه سازگار":action==VcRuntimePolicy.Action.Repair?"تعمیر":"نصب"));
+        string key=string.Join("|",new[]{kind,mode.ToString(),x.SelectedRoot,x.DetectedRoot??"",x.ActualPort?.ToString()??"",x.Web.WebVersion??"",x.ResolvedWebRoot??"",
+            x.Apache.ToString(),x.Maria.ToString(),x.LanEnabled?.ToString()??"",x.LanNetwork??"",x.DataStatus,
+            string.Join(";",rows.Take(3).Select(r=>r.Current+":"+r.Action)),upgrade?UpgradeIdentity(x):""});
+        return new(kind,upgrade,key,action,rows.ToArray());
+    }
     private string RootPath() => _workerInputs.Value?.Root??Path.GetFullPath(Environment.ExpandEnvironmentVariables(_root.Text.Trim()));
     private string InfraPath() => Path.Combine(RootPath(), "Infrastructure");
     private string PhpPath() => Path.Combine(InfraPath(), "PHP");
@@ -1108,15 +1143,22 @@ internal sealed partial class MainForm : Form
                 throw new InvalidOperationException("ابتدا عملیات مجاز را انتخاب کنید.");
             var mode = SelectedMode();
             var plan=await RunWorkerAsync(()=>ValidateInputs(mode));
+            var preview=await RunWorkerAsync(()=>CreateOperationPreview(mode,plan));
             if(!_visualTest)
             {
-                using var confirm=BuildPlanDialog(mode,plan);
+                using var confirm=BuildPlanDialog(mode,plan,preview);
                 if(confirm.ShowDialog(this)!=DialogResult.OK)return;
             }
-            await RunWorkerAsync(()=>ValidateInputs(mode));
-            // Standard confirmed operation, before starting vendor executables or changing app services.
-            await EnsureVcRuntimeAsync(token);
-            await RunWorkerAsync(()=>ValidateInputs(mode));
+            var verifiedPlan=await RunWorkerAsync(()=>ValidateInputs(mode));
+            var verifiedPreview=await RunWorkerAsync(()=>CreateOperationPreview(mode,verifiedPlan));
+            if(preview.CoreKey!=verifiedPreview.CoreKey||preview.RuntimeAction!=verifiedPreview.RuntimeAction)
+                throw new InvalidOperationException("PREREQUISITE_CONFIRMED_PLAN_CHANGED");
+            token.ThrowIfCancellationRequested();
+            await EnsureVcRuntimeAsync(token,preview.RuntimeAction);
+            var currentPlan=await RunWorkerAsync(()=>ValidateInputs(mode));
+            var currentPreview=await RunWorkerAsync(()=>CreateOperationPreview(mode,currentPlan));
+            if(preview.CoreKey!=currentPreview.CoreKey)
+                throw new InvalidOperationException("PREREQUISITE_CONFIRMED_PLAN_CHANGED");
             if(plan.RetainedServiceRecovery)
             {
                 if(mode!=OperationMode.Recover)throw new InvalidOperationException("RETAINED_RECOVERY_MODE_REQUIRED");
@@ -1128,7 +1170,7 @@ internal sealed partial class MainForm : Form
             RetainedRepairJournal.RequireNoPending(InfraPath());
             await RunWorkerAsync(ValidateExistingVendorVersions);
 
-            if(await RunWorkerAsync(()=>NeedsUpgradeTransaction(mode,plan)))
+            if(preview.Upgrade)
             {
                 await StageRequiredArtifactsAsync(token);
                 await RunWorkerAsync(AssertRequiredArtifactsStaged);
@@ -1404,10 +1446,11 @@ internal sealed partial class MainForm : Form
         ValidateExistingVendorVersionsForUpgrade();
     }
 
-    private async Task EnsureVcRuntimeAsync(CancellationToken ct)
+    private async Task EnsureVcRuntimeAsync(CancellationToken ct,VcRuntimePolicy.Action? confirmed=null)
     {
         var artifact=Artifact("vc_runtime");var target=VcRuntimePolicy.Target(artifact);
-        var action=VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target);
+        var action=await RunWorkerAsync(()=>VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target));
+        if(confirmed.HasValue&&confirmed.Value!=action)throw new InvalidOperationException("PREREQUISITE_CONFIRMED_PLAN_CHANGED");
         if(action==VcRuntimePolicy.Action.Preserve)
         {
             Log("VC_RUNTIME_PRESERVED_COMPATIBLE");
@@ -1422,6 +1465,7 @@ internal sealed partial class MainForm : Form
         AssertSharedLease(lease);
         ct.ThrowIfCancellationRequested();
         action=VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),target);
+        if(confirmed.HasValue&&action!=confirmed.Value&&action!=VcRuntimePolicy.Action.Preserve)throw new InvalidOperationException("PREREQUISITE_CONFIRMED_PLAN_CHANGED");
         if(action==VcRuntimePolicy.Action.Preserve){Log("VC_RUNTIME_PRESERVED_AFTER_STAGING");return;}
         if(action==VcRuntimePolicy.Action.Refuse)throw new InvalidOperationException("VC_RUNTIME_IDENTITY_CHANGED_AFTER_STAGING");
         UpdateArtifactProgress("vc_runtime",50,"در حال اجرای نصاب رسمی Microsoft...");

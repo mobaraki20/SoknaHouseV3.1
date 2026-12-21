@@ -53,7 +53,7 @@ internal sealed partial class MainForm
     private readonly Label _footerTime=new(){AutoSize=true,ForeColor=SetupPalette.Muted};
     private static string ShortVersion=>Application.ProductVersion.Split('+')[0];
     private static string BuildIdentity=>ShortVersion+" · "+(System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute),false).OfType<System.Reflection.AssemblyMetadataAttribute>().FirstOrDefault(a=>a.Key=="SoknaSourceCommit")?.Value??"unknown");
-    private static Label Caption(string text,bool bold=false, bool technical=false)=>new(){Text=text,AutoSize=false,Dock=DockStyle.Fill,TextAlign=technical?ContentAlignment.MiddleLeft:ContentAlignment.MiddleRight,RightToLeft=technical?RightToLeft.No:RightToLeft.Yes,AutoEllipsis=true,Font=SetupPalette.Font(bold?10.3f:9.2f,bold?FontStyle.Bold:FontStyle.Regular),ForeColor=bold?SetupPalette.BrandDark:SetupPalette.Muted,Margin=new Padding(3)};
+    private static Label Caption(string text,bool bold=false, bool technical=false)=>new(){Text=text,AutoSize=false,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,RightToLeft=technical?RightToLeft.No:RightToLeft.Yes,AutoEllipsis=true,Font=SetupPalette.Font(bold?10.8f:10.0f,bold?FontStyle.Bold:FontStyle.Regular),ForeColor=bold?SetupPalette.BrandDark:SetupPalette.Text,Margin=new Padding(3)};
     private static Panel Card(Control body)=>new(){Dock=DockStyle.Fill,BackColor=SetupPalette.Surface,BorderStyle=BorderStyle.FixedSingle,Padding=new Padding(12),Margin=new Padding(4),Controls={body}};
     private static TableLayoutPanel Table(int cols,int rows)=>new(){Dock=DockStyle.Fill,ColumnCount=cols,RowCount=rows,Margin=Padding.Empty,RightToLeft=RightToLeft.No,BackColor=SetupPalette.Surface};
     private static FlowLayoutPanel Flow(params Control[] cs)
@@ -83,13 +83,13 @@ internal sealed partial class MainForm
     private Control BuildDashboard()
     {
         var root=Table(1,4);root.BackColor=SetupPalette.Canvas;root.Padding=new Padding(16,12,16,10);
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute,84));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,42));root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-        var head=Table(2,1);head.BackColor=SetupPalette.Brand;head.Padding=new Padding(16,8,16,8);head.Margin=new Padding(0,0,0,8);head.RowStyles.Add(new RowStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,226));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        var badge=Caption("Prerequisites "+ShortVersion,true,true);badge.ForeColor=SetupPalette.BrandDark;badge.BackColor=Color.White;badge.TextAlign=ContentAlignment.MiddleCenter;badge.Dock=DockStyle.Fill;badge.AutoSize=false;badge.Margin=new Padding(6,12,12,12);badge.Padding=new Padding(4);head.Controls.Add(badge,0,0);
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute,70));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,42));root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+        var head=Table(2,1);head.BackColor=SetupPalette.Brand;head.Padding=new Padding(16,8,16,8);head.Margin=new Padding(0,0,0,8);head.RowStyles.Add(new RowStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,196));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        var badge=Caption("Prerequisites "+ShortVersion,true,true);badge.ForeColor=SetupPalette.BrandDark;badge.BackColor=Color.White;badge.TextAlign=ContentAlignment.MiddleCenter;badge.Dock=DockStyle.Fill;badge.AutoSize=false;badge.Margin=new Padding(6,7,12,7);badge.Padding=new Padding(4);head.Controls.Add(badge,0,0);
         var titles=Table(1,2);titles.AutoSize=false;titles.BackColor=SetupPalette.Brand;titles.RowStyles.Add(new RowStyle(SizeType.Percent,58));titles.RowStyles.Add(new RowStyle(SizeType.Percent,42));
         var title=Caption("زیرساخت سامانه سکنا",true);title.ForeColor=Color.White;title.Font=SetupPalette.Font(16f,FontStyle.Bold);title.RightToLeft=RightToLeft.No;title.TextAlign=ContentAlignment.MiddleRight;
         var sub=Caption("نصب، وضعیت، تعمیر و دسترسی شبکه داخلی");sub.ForeColor=Color.FromArgb(221,239,236);sub.RightToLeft=RightToLeft.No;sub.TextAlign=ContentAlignment.MiddleRight;titles.Controls.Add(title,0,0);titles.Controls.Add(sub,0,1);head.Controls.Add(titles,1,0);root.Controls.Add(head,0,0);
-        _tabs.RightToLeft=RightToLeft.Yes;_tabs.RightToLeftLayout=true;_tabs.Font=SetupPalette.Font(9.4f,FontStyle.Bold);
+        _tabs.RightToLeft=RightToLeft.Yes;_tabs.RightToLeftLayout=true;_tabs.Font=SetupPalette.Font(10.2f,FontStyle.Bold);_tabs.Padding=new Point(16,6);
         var overview=new TabPage("وضعیت و عملیات"){Padding=new Padding(4)};
         var sources=new TabPage("فایل‌های پیش‌نیاز"){Padding=new Padding(8)};
         var details=new TabPage("جزئیات و عیب‌یابی"){Padding=new Padding(8)};
@@ -103,7 +103,7 @@ internal sealed partial class MainForm
         var build=Caption(BuildIdentity,false,true);build.AutoEllipsis=true;_detailsTip.SetToolTip(build,BuildIdentity);identity.Controls.Add(build,0,0);identity.Controls.Add(Caption("هویت ساخت"),1,0);
         diagnostic.Controls.Add(identity,0,0);
         var diagnosticBody=new Panel{Dock=DockStyle.Fill,BackColor=SetupPalette.Surface,Padding=new Padding(8)};
-        _diagnosticSummary.Font=SetupPalette.Font(10f);_diagnosticSummary.Text="برای مشاهده وضعیت واقعی، «بررسی وضعیت» را اجرا کنید.";
+        _diagnosticSummary.Font=SetupPalette.Font(11f);_diagnosticSummary.Text="برای مشاهده وضعیت واقعی، «بررسی وضعیت» را اجرا کنید.";
         _status.BorderStyle=BorderStyle.FixedSingle;_status.Font=new Font("Consolas",9.5f);_status.RightToLeft=RightToLeft.No;_status.SelectionAlignment=HorizontalAlignment.Left;
         _status.Dock=DockStyle.Fill;_status.Visible=false;diagnosticBody.Controls.Add(_status);diagnosticBody.Controls.Add(_diagnosticSummary);
         diagnostic.Controls.Add(diagnosticBody,0,1);
@@ -117,7 +117,7 @@ internal sealed partial class MainForm
         diagnostic.Controls.Add(Flow(_logs,_support,_technicalToggle,copyDetails),0,2);details.Controls.Add(diagnostic);
         var progress=Table(2,1);progress.BackColor=SetupPalette.Canvas;progress.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,28));progress.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,72));
         _progress.Height=18;_progress.Dock=DockStyle.Fill;_progress.Margin=new Padding(8,11,8,11);_progressText.AutoSize=false;_progressText.AutoEllipsis=true;_progressText.ForeColor=SetupPalette.Muted;progress.Controls.Add(_progress,0,0);progress.Controls.Add(_progressText,1,0);root.Controls.Add(progress,0,2);
-        var footer=Table(2,1);footer.BackColor=SetupPalette.Canvas;footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,60));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,40));footer.Controls.Add(Flow(_run,_analyze,_cancel),0,0);footer.Controls.Add(_footerTime,1,0);_footerTime.Dock=DockStyle.Fill;_footerTime.TextAlign=ContentAlignment.MiddleRight;root.Controls.Add(footer,0,3);
+        var footer=Table(2,1);footer.BackColor=SetupPalette.Canvas;footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,60));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,40));footer.Controls.Add(Flow(_run,_analyze,_cancel),0,0);footer.Controls.Add(_footerTime,1,0);_footerTime.Dock=DockStyle.Fill;_footerTime.RightToLeft=RightToLeft.Yes;_footerTime.TextAlign=ContentAlignment.MiddleLeft;_footerTime.Font=SetupPalette.Font(9.5f);root.Controls.Add(footer,0,3);
         StyleTree(root);StyleButton(_run,true);return root;
     }
 
@@ -131,7 +131,7 @@ internal sealed partial class MainForm
         var path=Table(2,1);path.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,112));path.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));_root.RightToLeft=RightToLeft.No;_root.TextAlign=HorizontalAlignment.Left;_root.Dock=DockStyle.Fill;_root.Margin=new Padding(4,6,4,4);path.Controls.Add(_browse,0,0);path.Controls.Add(_root,1,0);t.Controls.Add(path,0,2);
         var port=Table(3,1);port.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,154));port.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));port.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,94));port.Controls.Add(_useDetectedRoot,0,0);_apachePort.RightToLeft=RightToLeft.No;_apachePort.Dock=DockStyle.Fill;_apachePort.Margin=new Padding(8,6,8,4);port.Controls.Add(_apachePort,1,0);port.Controls.Add(Caption("پورت Apache"),2,0);t.Controls.Add(port,0,3);
         var modes=Flow(_install,_repair,_recover);t.Controls.Add(modes,0,4);t.SetRowSpan(modes,2);
-        _modeHelp.AutoSize=false;_modeHelp.Padding=Padding.Empty;_modeHelp.AutoEllipsis=true;_modeHelp.ForeColor=SetupPalette.Muted;t.Controls.Add(_modeHelp,0,6);
+        _modeHelp.AutoSize=false;_modeHelp.Padding=Padding.Empty;_modeHelp.AutoEllipsis=false;_modeHelp.TextAlign=ContentAlignment.TopLeft;_modeHelp.ForeColor=SetupPalette.Muted;t.Controls.Add(_modeHelp,0,6);
         var pw=Table(2,3);pw.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pw.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,126));pw.RowStyles.Add(new RowStyle(SizeType.Absolute,30));pw.RowStyles.Add(new RowStyle(SizeType.Absolute,30));pw.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         foreach(var p in new[]{_password,_password2}){p.Dock=DockStyle.Fill;p.RightToLeft=RightToLeft.No;}
         pw.Controls.Add(_password,0,0);pw.Controls.Add(Caption("رمز مدیر MariaDB"),1,0);pw.Controls.Add(_password2,0,1);pw.Controls.Add(Caption("تکرار رمز"),1,1);pw.Controls.Add(_showPassword,0,2);_passwordPanel.Controls.Add(pw);t.Controls.Add(_passwordPanel,0,7);
@@ -145,9 +145,9 @@ internal sealed partial class MainForm
         var t=Table(1,8);int[] heights=[26,34,44,28,34,124,32,38];
         for(int i=0;i<heights.Length;i++)t.RowStyles.Add(new RowStyle(i==2?SizeType.Percent:SizeType.Absolute,i==2?100:heights[i]));
         t.Controls.Add(Caption("وضعیت نصب شناسایی‌شده",true),0,0);
-        _installStatus.Font=SetupPalette.Font(12f,FontStyle.Bold);_installStatus.TextAlign=ContentAlignment.MiddleRight;t.Controls.Add(_installStatus,0,1);
-        _installReason.ForeColor=SetupPalette.Muted;_installReason.TextAlign=ContentAlignment.TopRight;t.Controls.Add(_installReason,0,2);
-        _webStatus.TextAlign=ContentAlignment.MiddleRight;_webStatus.Font=SetupPalette.Font(9.5f,FontStyle.Bold);t.Controls.Add(_webStatus,0,3);
+        _installStatus.Font=SetupPalette.Font(12f,FontStyle.Bold);_installStatus.RightToLeft=RightToLeft.Yes;_installStatus.TextAlign=ContentAlignment.MiddleLeft;t.Controls.Add(_installStatus,0,1);
+        _installReason.ForeColor=SetupPalette.Text;_installReason.RightToLeft=RightToLeft.Yes;_installReason.TextAlign=ContentAlignment.TopLeft;_installReason.AutoEllipsis=false;t.Controls.Add(_installReason,0,2);
+        _webStatus.RightToLeft=RightToLeft.Yes;_webStatus.TextAlign=ContentAlignment.MiddleLeft;_webStatus.Font=SetupPalette.Font(9.5f,FontStyle.Bold);t.Controls.Add(_webStatus,0,3);
         _localAddress.Margin=new Padding(2,5,2,5);t.Controls.Add(_localAddress,0,4);
         var grid=Table(4,4);grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,26));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,24));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,24));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,26));
         for(int i=0;i<4;i++)grid.RowStyles.Add(new RowStyle(SizeType.Percent,25));
@@ -158,7 +158,7 @@ internal sealed partial class MainForm
             var health=Caption("بررسی نشده");var current=Caption("—",false,true);_componentHealth[dep]=health;_currentVersions[dep]=current;
             grid.Controls.Add(health,0,row);var target=Caption(CompactVersion(Artifact(dep).Version),false,true);_detailsTip.SetToolTip(target,Artifact(dep).Version);grid.Controls.Add(target,1,row);grid.Controls.Add(current,2,row);grid.Controls.Add(Caption(DependencyDisplayName(dep),true),3,row);row++;
         }
-        t.Controls.Add(grid,0,5);_lanStatus.TextAlign=ContentAlignment.MiddleRight;t.Controls.Add(_lanStatus,0,6);t.Controls.Add(Flow(_lan),0,7);
+        t.Controls.Add(grid,0,5);_lanStatus.RightToLeft=RightToLeft.Yes;_lanStatus.TextAlign=ContentAlignment.MiddleLeft;t.Controls.Add(_lanStatus,0,6);t.Controls.Add(Flow(_lan),0,7);
         return t;
     }
 
@@ -232,8 +232,8 @@ internal sealed partial class MainForm
         void Line(string title,string state,string next,bool warn=false)
         {
             _diagnosticSummary.SelectionColor=warn?SetupPalette.Warning:SetupPalette.BrandDark;
-            _diagnosticSummary.SelectionFont=SetupPalette.Font(10.2f,FontStyle.Bold);_diagnosticSummary.AppendText(title+"\n");
-            _diagnosticSummary.SelectionColor=SetupPalette.Text;_diagnosticSummary.SelectionFont=SetupPalette.Font(9.8f);_diagnosticSummary.AppendText(state+"\n");
+            _diagnosticSummary.SelectionFont=SetupPalette.Font(11.5f,FontStyle.Bold);_diagnosticSummary.AppendText(title+"\n");
+            _diagnosticSummary.SelectionColor=SetupPalette.Text;_diagnosticSummary.SelectionFont=SetupPalette.Font(10.5f);_diagnosticSummary.AppendText(state+"\n");
             _diagnosticSummary.SelectionColor=SetupPalette.Muted;_diagnosticSummary.AppendText("اقدام: "+next+"\n\n");
         }
         Line("پایگاه داده",sec.DatabaseText+" وضعیت داده: "+(x.DataStatus=="present"?"موجود":x.DataStatus=="missing"?"یافت نشد":"نامشخص"),
@@ -254,21 +254,46 @@ internal sealed partial class MainForm
     private static bool ModeAllowed(OperationMode mode,InstallObservation x)=>mode switch{OperationMode.Install=>x.CanInstall,OperationMode.Repair=>x.CanRepair,_=>x.CanRecover};
     private string ObservedDetails(InstallObservation x)=>$"مسیر انتخابی: {Technical(x.SelectedRoot)}\nمسیر شناسایی‌شده: {Technical(x.DetectedRoot??"نامشخص")}\nوضعیت: {InstallLabel(x.State)}\n{ x.Reason }\nApache: {Technical(x.Apache.Executable??"نامشخص")}\nپیکربندی: {Technical(x.Apache.Config??"نامشخص")}\nDocumentRoot: {Technical(x.DocumentRoot??"نامشخص")}\nپورت واقعی تنظیم‌شده: {x.ActualPort?.ToString()??"نامشخص"}\nMariaDB: {Technical(x.Maria.Executable??"نامشخص")}\nData: {Technical(x.ActualData??"نامشخص")}\nتشخیص داده: {x.DataStatus}\nWeb: {PrerequisiteInspection.WebLabel(x.Web.State)} / {x.Web.Error??"OK"}\nMarker: config={x.Web.ConfigPresent}, lock={x.Web.LockPresent}, binding={x.Web.BindingPresent}, valid={x.Web.BindingValid}, current={x.Web.BindingCurrent}\nLAN: {PrerequisiteInspection.LanReason(x)}\n{_lastResult}";
 
-    private Form BuildPlanDialog(OperationMode mode,InstallObservation x)
+    private Form BuildPlanDialog(OperationMode mode,InstallObservation x,OperationPreview? preview=null)
     {
-        var f=new Form{Text="برنامه عملیات زیرساخت",ClientSize=new Size(650,350),MinimumSize=new Size(600,340),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false};
-        var t=Table(1,4);t.Padding=new Padding(20);t.BackColor=SetupPalette.Canvas;t.RowStyles.Add(new RowStyle(SizeType.Absolute,38));t.RowStyles.Add(new RowStyle(SizeType.Absolute,72));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-        var title=Caption(mode==OperationMode.Install?"نصب زیرساخت جدید":mode==OperationMode.Repair?"تعمیر زیرساخت موجود":"بازیابی زیرساخت",true);title.Font=SetupPalette.Font(16f,FontStyle.Bold);t.Controls.Add(title,0,0);
-        var path=Caption("مسیر و آدرس:\n"+Technical(x.SelectedRoot)+"\n"+Technical(LocalWebUrl()));path.AutoEllipsis=false;t.Controls.Add(path,0,1);
-        var box=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.FixedSingle,RightToLeft=RightToLeft.Yes,Text=mode==OperationMode.Install?"PHP، Apache و MariaDB از فایل‌های معتبر آماده می‌شوند. Local Web و حساب‌های کاربردی در این مرحله نصب نمی‌شوند.": "فایل‌ها و سرویس‌های زیرساخت بررسی و در صورت نیاز ترمیم می‌شوند. داده MariaDB و حساب‌ها دوباره ایجاد نمی‌شوند. پورت نصب فعلی حفظ می‌شود. در صورت نیاز سرویس‌ها موقتاً متوقف می‌شوند."};
-        if(x.RetainedServiceRecovery)box.Text="بازیابی هم‌نسخه سرویس‌های مفقود: پیش از هر شروع MariaDB، کپی سرد داده و تنظیمات با کنترل هش و ACL ثبت می‌شود. هیچ داده‌ای بازنویسی و هیچ نسخه‌ای ارتقا داده نمی‌شود. پس از شروع موتور، بازگشت خودکار داده مجاز نیست. شبکه LAN فعال نیازمند مسیر بازیابی مستقل است.";
-        else if(x.RetainedLinkedRepair)box.Text="فقط بررسی نسخه و سلامت اجزای فعلی و در صورت توقف، راه‌اندازی Apache ثبت‌شده. MariaDB باید در حال اجرا و فقط محلی باشد. فایل‌های Web، PHP، تنظیمات، حساب‌ها، LAN و داده جایگزین نمی‌شوند. اگر نسخه جدید لازم باشد عملیات بدون تغییر متوقف می‌شود.\nپشتیبان معتبر داده را حفظ کنید.";
-        else if(mode!=OperationMode.Install)box.Text+="\nپیش از اجرا نسخه پشتیبان معتبر داشته باشید. اگر شنونده MariaDB فراگیر باشد، تعمیر پس از احراز مالکیت آن را به localhost محدود می‌کند. سیاست عمومی Windows Firewall تغییر نمی‌کند.";box.Text+="\nVisual C++ x64: نسخه سازگار موجود حفظ می‌شود؛ در صورت نیاز فایل رسمی Microsoft با امضا و هش معتبر به‌صورت خودکار نصب یا تعمیر می‌شود. در صورت نیاز به restart، عملیات زیرساخت پیش از تغییر سرویس‌ها متوقف می‌شود.";t.Controls.Add(box,0,2);var proceed=new Button{Text="اجرای عملیات",DialogResult=DialogResult.OK,Enabled=ModeAllowed(mode,x)};var cancel=new Button{Text="انصراف",DialogResult=DialogResult.Cancel};t.Controls.Add(Flow(proceed,cancel),0,3);f.Controls.Add(t);StyleTree(f);f.AcceptButton=proceed;f.CancelButton=cancel;return f;
+        string kind=preview?.Kind??(mode==OperationMode.Install?"نصب زیرساخت جدید":mode==OperationMode.Recover?"بازیابی سرویس‌های موجود":x.RetainedLinkedRepair?"تعمیر محدود زیرساخت":"تعمیر زیرساخت موجود");
+        var f=new Form{Text="برنامه عملیات زیرساخت",ClientSize=new Size(780,530),MinimumSize=new Size(680,460),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(10f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
+        var t=Table(1,5);t.Padding=new Padding(20);t.BackColor=SetupPalette.Canvas;
+        foreach(int h in new[]{40,72,172})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+        t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+        var title=Caption(kind,true);title.Font=SetupPalette.Font(16f,FontStyle.Bold);t.Controls.Add(title,0,0);
+        var paths=Table(2,2);paths.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));
+        for(int i=0;i<2;i++)paths.RowStyles.Add(new RowStyle(SizeType.Percent,50));
+        paths.Controls.Add(Caption(x.SelectedRoot,false,true),0,0);paths.Controls.Add(Caption("مسیر زیرساخت",true),1,0);
+        var address=x.ActualPort is int port?$"http://127.0.0.1:{port}/":mode==OperationMode.Install?LocalWebUrl():"آدرس احراز نشد";
+        paths.Controls.Add(Caption(address,false,true),0,1);paths.Controls.Add(Caption("آدرس محلی",true),1,1);t.Controls.Add(paths,0,1);
+        var grid=Table(4,5);foreach(int width in new[]{36,21,21,22})grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,width));
+        for(int i=0;i<5;i++)grid.RowStyles.Add(new RowStyle(SizeType.Percent,20));
+        string[] labels=["اقدام برنامه‌ریزی‌شده","نسخه هدف","نسخه فعلی","جزء"];for(int i=0;i<4;i++){var h=Caption(labels[i],true);h.BackColor=SetupPalette.BrandSoft;grid.Controls.Add(h,i,0);}
+        var rows=preview?.Components??new[]{
+            new ComponentPlan("PHP","نمونه",Artifact("php").Version,"بررسی سلامت"),
+            new ComponentPlan("Apache","نمونه",CompactVersion(Artifact("apache").Version),"بررسی سرویس"),
+            new ComponentPlan("MariaDB","نمونه",Artifact("mariadb").Version,"حفظ داده"),
+            new ComponentPlan("Visual C++ x64","نمونه",Artifact("vc_runtime").Version,"بررسی سازگاری")};
+        for(int i=0;i<rows.Length;i++){var r=rows[i];grid.Controls.Add(Caption(r.Action),0,i+1);grid.Controls.Add(Caption(r.Target,false,true),1,i+1);grid.Controls.Add(Caption(r.Current,false,true),2,i+1);grid.Controls.Add(Caption(r.Name,true,true),3,i+1);}
+        t.Controls.Add(grid,0,2);
+        var box=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.None,RightToLeft=RightToLeft.Yes,BackColor=SetupPalette.Surface,Font=SetupPalette.Font(10f),TabStop=false};
+        string impact=preview?.Upgrade==true?"سرویس‌های متعلق به نصب موقتاً متوقف می‌شوند. پیش از جایگزینی، پشتیبان سرد با هش و مجوز معتبر ثبت می‌شود. داده، حساب‌ها، Web و پورت موجود حفظ می‌شوند.":
+            x.RetainedServiceRecovery?"پشتیبان سرد و کنترل مجوز و هش پیش از شروع موتور؛ بازیابی هم‌نسخه. پس از شروع موتور، بازگشت خودکار داده مجاز نیست.":
+            x.RetainedLinkedRepair?"بررسی سلامت؛ فقط Apache ثبت‌شده در صورت توقف راه‌اندازی می‌شود. Web، تنظیمات، حساب‌ها و داده جایگزین نمی‌شوند.":
+            mode==OperationMode.Install?"اجزای زیرساخت نصب می‌شوند؛ برنامه Local Web و حساب‌های کاربردی در این مرحله ایجاد نمی‌شوند.":
+            "فایل‌ها و سرویس‌های زیرساخت در صورت نیاز ترمیم می‌شوند؛ داده و پورت موجود حفظ می‌شوند. توقف موقت سرویس ممکن است.";
+        box.Text="محدوده عملیات\n"+impact+"\n\nپیش از اجرا\n"+(mode==OperationMode.Install?"مسیر و پورت انتخابی را بررسی کنید.":"وجود پشتیبان مستقل داده در این پنجره احراز نشده است؛ آن را بررسی کنید.")+
+            "\nدر صورت نیاز به راه‌اندازی مجدد ویندوز یا تغییر طرح، ادامه عملیات متوقف می‌شود. Visual C++ مطابق اقدام جدول بررسی می‌شود.";
+        t.Controls.Add(box,0,3);
+        var proceed=new Button{Text=preview?.Upgrade==true?"شروع ارتقا":mode==OperationMode.Install?"شروع نصب":mode==OperationMode.Recover?"شروع بازیابی":"شروع تعمیر",DialogResult=DialogResult.OK,Enabled=ModeAllowed(mode,x)};
+        var cancel=new Button{Text="انصراف",DialogResult=DialogResult.Cancel};t.Controls.Add(Flow(proceed,cancel),0,4);f.Controls.Add(t);StyleTree(f);StyleButton(proceed,true);
+        f.CancelButton=cancel;f.ActiveControl=cancel;return f;
     }
 
     private Form BuildMariaRepairDialog(InstallObservation x)
     {
-        var f=new Form{Text="اصلاح محدود MariaDB",ClientSize=new Size(650,350),MinimumSize=new Size(600,340),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false};
+        var f=new Form{Text="اصلاح محدود MariaDB",ClientSize=new Size(650,350),MinimumSize=new Size(600,340),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
         var t=Table(1,4);t.Padding=new Padding(20);t.BackColor=SetupPalette.Canvas;
         t.RowStyles.Add(new RowStyle(SizeType.Absolute,42));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,38));t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
         var title=Caption("فقط محدودسازی پایگاه داده به کامپیوتر",true);title.Font=SetupPalette.Font(14f,FontStyle.Bold);t.Controls.Add(title,0,0);
@@ -277,7 +302,7 @@ internal sealed partial class MainForm
         var backup=new CheckBox{Text="از داده‌های سامانه نسخه پشتیبان معتبر دارم.",AutoSize=true,Dock=DockStyle.Fill};t.Controls.Add(backup,0,2);
         var ok=new Button{Text="اصلاح MariaDB",DialogResult=DialogResult.OK,Enabled=false};var cancel=new Button{Text="انصراف",DialogResult=DialogResult.Cancel};
         backup.CheckedChanged+=(_,_)=>ok.Enabled=backup.Checked;
-        t.Controls.Add(Flow(ok,cancel),0,3);f.Controls.Add(t);StyleTree(f);f.AcceptButton=ok;f.CancelButton=cancel;return f;
+        t.Controls.Add(Flow(ok,cancel),0,3);f.Controls.Add(t);StyleTree(f);f.CancelButton=cancel;f.ActiveControl=cancel;return f;
     }
 
     private Form BuildLanDialog(InstallObservation x,bool preview,bool firewallOffPreview=false)
@@ -285,12 +310,12 @@ internal sealed partial class MainForm
         bool canDisable=x.CanDisableLan;
         JsonElement? observedRuntime=preview?VisualRuntime(x.Web.State=="unknown"||!x.CanEnableLan,x.LanWarnings.Length>0,firewallOffPreview):null;
         AdapterObservation[] current=Array.Empty<AdapterObservation>();
-        var f=new Form{Text="مدیریت دسترسی شبکه داخلی",ClientSize=new Size(780,620),MinimumSize=new Size(700,590),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false};
+        var f=new Form{Text="مدیریت دسترسی شبکه داخلی",ClientSize=new Size(780,620),MinimumSize=new Size(700,590),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
         var t=Table(1,11);t.Padding=new Padding(16);t.BackColor=SetupPalette.Canvas;
         foreach(int h in new[]{34,62,24,34,26,40,24,40,38})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
         t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
         var heading=Caption("دسترسی شبکه داخلی",true);heading.Font=SetupPalette.Font(16f,FontStyle.Bold);t.Controls.Add(heading,0,0);
-        var status=Caption(PrerequisiteInspection.LanReason(x));status.AutoEllipsis=false;status.ForeColor=SetupPalette.Warning;status.TextAlign=ContentAlignment.TopRight;t.Controls.Add(status,0,1);
+        var status=Caption(PrerequisiteInspection.LanReason(x));status.AutoEllipsis=false;status.ForeColor=SetupPalette.Warning;status.TextAlign=ContentAlignment.TopLeft;t.Controls.Add(status,0,1);
         t.Controls.Add(Caption("آدرس روی خود کامپیوتر",true),0,2);
         var local=new TextBox{ReadOnly=true,Dock=DockStyle.Fill,RightToLeft=RightToLeft.No,Text=x.ActualPort is int port?$"http://127.0.0.1:{port}/":"آدرس احراز نشد"};local.Margin=new Padding(4);t.Controls.Add(local,0,3);
         t.Controls.Add(Caption("رابط و IP شناسایی‌شده (پیش‌نمایش، نه تأیید اتصال)",true),0,4);
@@ -333,8 +358,8 @@ internal sealed partial class MainForm
                 (x.ResolvedWebRoot==null&&x.WebResolutionDetail!=null?"مقصد Web: "+PrerequisiteInspection.WebResolutionLabel(x.WebResolutionDetail)+"\n":"")+
                 (x.LanWarnings.Length>0?"توصیه: "+string.Join("؛ ",x.LanWarnings)+"\n":"")+
                 string.Join("\n",x.PathLinks.Select(p=>Technical(p.Path)+(p.Target!=null?" ← "+Technical(p.Target):" — مقصد احراز نشد")).Distinct())+(x.PathLinks.Length>0?"\n":"")+
-                "الزام امنیتی پایگاه داده: "+sec.DatabaseText+"\n"+(sec.MariaScope=="non_loopback"?(x.MariaRepairReason=="ready"?"اقدام: دکمه اصلاح MariaDB؛ بدون تعمیر سایر اجزا.":PrerequisiteInspection.MariaRepairLabel(x.MariaRepairReason))+"\n":"")+
-                "وضعیت فایروال: "+sec.FirewallText+"\n"+
+                "\nامنیت پایگاه داده\n"+sec.DatabaseText+"\n"+(sec.MariaScope=="non_loopback"?(x.MariaRepairReason=="ready"?"اقدام: دکمه اصلاح MariaDB؛ بدون تعمیر سایر اجزا.":PrerequisiteInspection.MariaRepairLabel(x.MariaRepairReason))+"\n":"")+
+                "\nوضعیت فایروال\n"+sec.FirewallText+"\n"+
                 (!sec.FirewallAdmitted?"اقدام: وضعیت قواعد اختصاصی یا سیاست فعال را بررسی کنید؛ سیاست سازمانی خودکار تغییر نمی‌کند.\n":"")+
                 (selected?.Category=="Public"?"هشدار: پروفایل Public؛ فقط در شبکه داخلی مورد اعتماد و جدا از مهمانان فعال کنید.\n":"")+
                 (selected is {Candidate:true}&&!PrerequisiteDiagnostics.ProfileAdmitted(observedRuntime,selected.Category)?"سیاست فعال پروفایل انتخابی اجازه قواعد ورودی را نمی‌دهد.\n":"")+
@@ -430,7 +455,7 @@ internal sealed partial class MainForm
         f.FormClosed+=(_,_)=>{closed=true;timer.Stop();};
         f.Disposed+=(_,_)=>{closed=true;timer.Stop();timer.Dispose();};
         t.Controls.Add(Flow(apply,repairDb,firewallSettings,close),0,10);f.Controls.Add(t);StyleTree(f);f.CancelButton=close;
-        RefreshAddresses(preview?VisualAdapters(x.ActualPort):PrerequisiteDiagnostics.Network(null,x.ActualPort));return f;
+        RefreshAddresses(preview?VisualAdapters(x.ActualPort):PrerequisiteDiagnostics.Network(null,x.ActualPort));f.ActiveControl=close;return f;
     }
 
     private Form BuildNotice(string title,string message,bool isError)
