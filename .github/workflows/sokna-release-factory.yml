@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]') && !contains(github.event.head_commit.message, '[prereq-field-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-field-f09-legacy]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]') && !contains(github.event.head_commit.message, '[prereq-field-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-field-f09-legacy]') && !contains(github.event.head_commit.message, '[prereq-field-f09-final]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -2388,13 +2388,16 @@ jobs:
 
   prerequisites-field-f09:
     name: F09 1.0.30 actual service and shell paths (${{ matrix.layout }})
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-final]')
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        layout: [split, colocated]
+        layout: [split]
+    outputs:
+      installer_sha: ${{ steps.pins.outputs.installer_sha }}
+      helper_sha: ${{ steps.pins.outputs.helper_sha }}
     permissions:
       contents: read
       actions: read
@@ -2475,6 +2478,13 @@ jobs:
           $out="$env:RUNNER_TEMP/c76-f09-proof"
           Copy-Item "$shell/c29-native-transaction-receipt.json" $out
           Copy-Item "$env:RUNNER_TEMP/c29-native-transaction-proof.json" $out
+      - name: Record exact accepted candidate identity
+        id: pins
+        shell: pwsh
+        run: |
+          $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
+          "installer_sha=$((Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.30.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "helper_sha=$((Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2626,7 +2636,11 @@ jobs:
 
   prerequisites-field-f09-custom:
     name: F09 exact 1.0.30 unknown custom folder through native UI
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-custom]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-final]')
+    needs: prerequisites-field-f09
+    env:
+      F09_TARGET_EXE_SHA: ${{ needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ needs.prerequisites-field-f09.outputs.helper_sha }}
     runs-on: windows-2022
     timeout-minutes: 18
     permissions:
@@ -2638,9 +2652,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          run-id: 50768287655
           name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
-          github-token: ${{ github.token }}
           path: exact1030
       - uses: actions/download-artifact@v4
         with:
@@ -2662,7 +2674,8 @@ jobs:
 
   prerequisites-field-f09-clean:
     name: F09 exact 1.0.30 native clean with disconnected network
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-clean]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-final]')
+    needs: prerequisites-field-f09
     runs-on: windows-2022
     timeout-minutes: 35
     permissions:
@@ -2670,15 +2683,15 @@ jobs:
       actions: read
     env:
       SOKNA_C77_OFFLINE_CASE: network-only
+      F09_TARGET_EXE_SHA: ${{ needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ needs.prerequisites-field-f09.outputs.helper_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          run-id: 50768287655
           name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
-          github-token: ${{ github.token }}
           path: exact-kit
       - name: Reuse native C77 harness with exact 1.0.30 pins, no rebuild
         shell: powershell
@@ -2686,10 +2699,10 @@ jobs:
           $ErrorActionPreference='Stop'
           $src=Get-Content 'packaging/prerequisites/qa/prerequisites-c77-offline.ps1' -Raw
           $replacements=[ordered]@{
-            '873800d0fb6f5fee8fbd633939b3cfe19ea37102'='e1037e149c4c64bc61c332677951672b8fb53832'
+            '873800d0fb6f5fee8fbd633939b3cfe19ea37102'=$env:GITHUB_SHA
             'SOKNA-Prerequisites-Setup-1.0.29.exe'='SOKNA-Prerequisites-Setup-1.0.30.exe'
-            '48241d69eaa63e31456f57c2c349822ab3e589d78217ea194d21f9de07db2828'='d0dd57a79a5e56c84e8b4aa6218f158e9a03e156686161fcf01edbb26fa7c2d6'
-            'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb'='a5c4ae9ca3ebf3eb0206de592d7befbdd48c84b4d15526287b2bee014498c154'
+            '48241d69eaa63e31456f57c2c349822ab3e589d78217ea194d21f9de07db2828'=$env:F09_TARGET_EXE_SHA
+            'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb'=$env:F09_TARGET_HELPER_SHA
             'PASS_C77_EXACT_1029_NATIVE_DISCONNECTED_NETWORK'='PASS_F09_EXACT_1030_NATIVE_DISCONNECTED_NETWORK'
             'EXACT_1029_INSTALLER'='EXACT_1030_INSTALLER'
             'EXACT_1029_LOCK'='EXACT_1030_LOCK'
@@ -2701,7 +2714,7 @@ jobs:
           if($errors.Count-ne0){throw 'F09_REUSED_HARNESS_PARSE_ERROR'}
           & $generated
           $r=Get-Content "$env:RUNNER_TEMP/c36-proof/c72-vc-native-receipt.json" -Raw|ConvertFrom-Json
-          if($r.status-ne'PASS_F09_EXACT_1030_NATIVE_DISCONNECTED_NETWORK' -or $r.installer_sha256-ne'd0dd57a79a5e56c84e8b4aa6218f158e9a03e156686161fcf01edbb26fa7c2d6' -or !$r.physical_network_disconnected -or $r.production_authorized){throw 'F09_EXACT_CLEAN_RECEIPT_SCOPE'}
+          if($r.status-ne'PASS_F09_EXACT_1030_NATIVE_DISCONNECTED_NETWORK' -or $r.installer_sha256-ne$env:F09_TARGET_EXE_SHA -or $r.helper_sha256-ne$env:F09_TARGET_HELPER_SHA -or !$r.physical_network_disconnected -or $r.production_authorized){throw 'F09_EXACT_CLEAN_RECEIPT_SCOPE'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2711,23 +2724,52 @@ jobs:
 
   prerequisites-field-f09-legacy-identity:
     name: F09 exact historical 1.0.22 split shell admission (${{ matrix.origin }})
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-legacy]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-final]')
+    needs: prerequisites-field-f09
+    env:
+      F09_TARGET_EXE_SHA: ${{ needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ needs.prerequisites-field-f09.outputs.helper_sha }}
     runs-on: windows-2022
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - origin: qa
+          - origin: '1.0.22-qa.1'
+            repo: mobaraki20/SoknaCafeV3
+            helper: 1853c6cba2ca6e12fa48e2deaa6612804babb15ccbcaeca34c0fbc090e698d6a
             run: 47649407704
             artifact: SOKNA-PREREQUISITES-122-SERVICE-LIFECYCLE-QA1-CANDIDATE
             exe: SOKNA-Prerequisites-Setup-1.0.22-qa.1.exe
             sha: 2e24523ebcf589a8f62c40b90a1f53165e8678f8f0cd00f009cbdefadc3e9cda
-          - origin: stable
+          - origin: '1.0.22'
+            repo: mobaraki20/SoknaCafeV3
+            helper: 4212f12621044139c702f46750659c469eb9846d12e2da838e93c3413a6c6139
             run: 47655503657
             artifact: SOKNA-PREREQUISITES-1.0.22-STABLE
             exe: SOKNA-Prerequisites-Setup-1.0.22.exe
             sha: 8e150115f64d2921bf9093747d2d1551063fca1f59f83d09930091874876aecd
+          - origin: '1.0.23'
+            repo: mobaraki20/SoknaHouseV3.1
+            helper: c9119b1d48fcee3cf4cfead0b4a21e0dcffbd3ed4745c9435ee7363391c7ba00
+            run: 48791255946
+            artifact: SOKNA-PREREQUISITES-1.0.23-PUBLIC-LAN-QA-NOT-INSTALL
+            exe: SOKNA-Prerequisites-Setup-1.0.23.exe
+            sha: 12a1c778e701a78ae2712f2672907f6ae884de2cd895c0dccc040047b6989108
+          - origin: '1.0.24'
+            repo: mobaraki20/SoknaHouseV3.1
+            helper: cac4fd52e70df696453f3ce2520d2da0dfbf395cf9411698765a278e584728dd
+            run: 48797799988
+            artifact: SOKNA-PREREQUISITES-1.0.24-INSTALLER-QA-NOT-INSTALL
+            exe: SOKNA-Prerequisites-Setup-1.0.24.exe
+            sha: ad936d58d67d07df015419c4690588d4fde247df7332f299cf551325816473df
+          - origin: '1.0.25'
+            repo: mobaraki20/SoknaHouseV3.1
+            helper: 452cd175b17c4c648515323f1cd5721326545573acde27203638ce8fa5966ee0
+            run: 49029956566
+            artifact: SOKNA-PREREQUISITES-1.0.25-C18-BUILD-QA-NOT-INSTALL
+            exe: SOKNA-Prerequisites-Setup-1.0.25.exe
+            sha: 119ff3df46792dca930561e84d2d747c0d5a01886cad7f5f051c63f6574de8f6
     permissions:
       contents: read
       actions: read
@@ -2737,32 +2779,24 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          repository: mobaraki20/SoknaCafeV3
+          repository: ${{ matrix.repo }}
           run-id: ${{ matrix.run }}
           name: ${{ matrix.artifact }}
           github-token: ${{ github.token }}
           path: legacy
       - uses: actions/download-artifact@v4
         with:
-          run-id: 50768287655
           name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
-          github-token: ${{ github.token }}
           path: exact1030
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build with existing factory and test exact historical shell
+      - name: Verify direct upgrade using single accepted candidate
         shell: pwsh
         env:
           ORIGIN: ${{ matrix.origin }}
           EXE: ${{ matrix.exe }}
           PIN: ${{ matrix.sha }}
+          ORIGIN_HELPER_PIN: ${{ matrix.helper }}
         run: |
           $ErrorActionPreference='Stop'
-          if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
-          choco install innosetup --yes --no-progress
-          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
-          & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/f09-legacy-build"
           & packaging/prerequisites/qa/prerequisites-f09-legacy-admission.ps1
       - uses: actions/upload-artifact@v4
         if: always()

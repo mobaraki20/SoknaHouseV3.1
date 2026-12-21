@@ -156,6 +156,9 @@ begin
     if ((CompareText(Digest, '4212f12621044139c702f46750659c469eb9846d12e2da838e93c3413a6c6139') = 0) or
         (CompareText(Digest, '1853c6cba2ca6e12fa48e2deaa6612804babb15ccbcaeca34c0fbc090e698d6a') = 0)) and
         (CompareText(LockDigest, 'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b') = 0) then Actual := '1.0.22'
+    else if (CompareText(Digest, 'c9119b1d48fcee3cf4cfead0b4a21e0dcffbd3ed4745c9435ee7363391c7ba00') = 0) and (CompareText(LockDigest, 'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b') = 0) then Actual := '1.0.23'
+    else if (CompareText(Digest, 'cac4fd52e70df696453f3ce2520d2da0dfbf395cf9411698765a278e584728dd') = 0) and (CompareText(LockDigest, 'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b') = 0) then Actual := '1.0.24'
+    else if (CompareText(Digest, '452cd175b17c4c648515323f1cd5721326545573acde27203638ce8fa5966ee0') = 0) and (CompareText(LockDigest, 'd911181a462629459fe9941ae38ff652ac8d4be520185c257b4a68c984738d3b') = 0) then Actual := '1.0.25'
     else if (CompareText(Digest, '{#Known1026HelperSha256}') = 0) and (CompareText(LockDigest, OriginalLockHash) = 0) then Actual := '1.0.26'
     else if (CompareText(Digest, 'ec4fde9714ec6844a85c2d84a340e2f77c58839851090c78e2429688ff733f24') = 0) and (CompareText(LockDigest, OriginalLockHash) = 0) then Actual := '1.0.27'
     { Two exact previously observed 1.0.28 variants, not a version-label trust shortcut. }

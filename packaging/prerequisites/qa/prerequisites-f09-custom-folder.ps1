@@ -10,9 +10,14 @@ $custom=Join-Path $env:RUNNER_TEMP 'f09 unknown shell location'
 function Need($ok,$code){if(!$ok){throw $code}}
 function Hash($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 Need (!(Test-Path $key) -and !(Test-Path $default) -and !(Test-Path $root) -and !(Test-Path $custom) -and !(Get-Service SoknaApache,SoknaMariaDB -ErrorAction SilentlyContinue)) 'RUNNER_NOT_CLEAN'
+$candidateManifest=Get-Content 'exact1030/kit-manifest.json' -Raw|ConvertFrom-Json
+Need ($candidateManifest.source_commit-ceq$env:GITHUB_SHA -and $candidateManifest.version-ceq'1.0.30' -and $candidateManifest.status-ceq'QA_ONLY_NOT_INSTALL' -and !$candidateManifest.production_authorized -and $candidateManifest.files.Count-eq8) 'SAME_RUN_KIT_IDENTITY'
+foreach($f in $candidateManifest.files){Need ($f.file-eq[IO.Path]::GetFileName($f.file)) 'KIT_PATH';$p=Join-Path 'exact1030' $f.file;Need ((Get-Item $p).Length-eq$f.size -and (Hash $p)-ceq$f.sha256) ('KIT_PIN_'+$f.file)}
 $setup=(Resolve-Path 'exact1030/SOKNA-Prerequisites-Setup-1.0.30.exe').Path
+$index=Get-Content 'exact1030/artifact-index.json' -Raw|ConvertFrom-Json
+Need ($index.version-ceq'1.0.30' -and (Hash $setup)-ceq$index.sha256 -and (Hash $setup)-ceq$env:F09_TARGET_EXE_SHA) 'EXACT_TARGET_PIN'
+Need ($env:F09_TARGET_HELPER_SHA-match'^[0-9a-f]{64}$') 'TARGET_HELPER_PIN_REQUIRED'
 $old=(Get-ChildItem exact1026 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.26.exe'|Select-Object -First 1).FullName
-Need ((Hash $setup)-ceq'd0dd57a79a5e56c84e8b4aa6218f158e9a03e156686161fcf01edbb26fa7c2d6') 'EXACT_1030_PIN'
 Need ((Hash $old)-ceq'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3') 'EXACT_1026_PIN'
 $helper=Join-Path $custom 'SoknaPrerequisitesSetup.exe'
 $lock=Join-Path $custom 'release-lock.json'
@@ -131,12 +136,21 @@ public static class F09NativeWindows {
    }
    $ok=WaitElement {foreach($b in ButtonsNative $dlg){if($b.Text.Replace('&','') -in @('OK','Select Folder')){return $b}}} 20 'FOLDER_SELECT_NOT_ENABLED';ClickNative $ok
    $checks.actual_folder_dialog_selected_custom_path=$true
+   $folderConfirmation=$false
    # Advance visible normal wizard controls; no silent path override.
    $installed=$false;$end=(Get-Date).AddSeconds(180)
    do{
      $wins=@(OwnedNativeWindows)
      foreach($w in $wins){
        $bs=@(ButtonsNative $w)
+       if($w.Text-eq'Folder Exists'){
+         $texts=@([F09NativeWindows]::Children($w.Handle)|Where-Object {$_.Class-eq'Static'}|ForEach-Object {$_.Text})
+         $expected="The folder:`r`n`r`n$custom`r`n`r`nalready exists. Would you like to install to that folder anyway?"
+         Need ($texts -contains $expected) 'EXISTING_FOLDER_CONFIRMATION_NOT_EXACT'
+         $yes=@($bs|Where-Object {$_.Text.Replace('&','')-eq'Yes'})
+         Need ($yes.Count-eq1) 'EXISTING_FOLDER_YES_NOT_UNIQUE'
+         ClickNative $yes[0];$folderConfirmation=$true;Start-Sleep -Milliseconds 800;break
+       }
        $finish=@($bs|Where-Object {$_.Text.Replace('&','') -eq 'Finish'})
        if($finish.Count-eq1){
          $el=$AE::FromHandle($w.Handle)
@@ -150,10 +164,12 @@ public static class F09NativeWindows {
    }while((Get-Date)-lt$end)
    if(!$installed){DumpWindows;throw 'WIZARD_DID_NOT_COMPLETE'}
    Need ($proc.WaitForExit(30000) -and $proc.ExitCode-eq0) 'INTERACTIVE_SETUP_EXIT'
+   Need $folderConfirmation 'EXISTING_FOLDER_CONFIRMATION_NOT_OBSERVED'
+   $checks.existing_folder_confirmation_exact=$true
  }finally{if(!$proc.HasExited){$null=$proc.CloseMainWindow()}}
  $reg=Get-ItemProperty $key
- Need ($reg.DisplayVersion-ceq'1.0.30' -and $reg.InstallLocation.TrimEnd('\')-ieq$custom -and (Hash $helper)-ceq'a5c4ae9ca3ebf3eb0206de592d7befbdd48c84b4d15526287b2bee014498c154' -and (Hash $lock)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'RECOVERED_CUSTOM_ROOT_READBACK'
+ Need ($reg.DisplayVersion-ceq'1.0.30' -and $reg.InstallLocation.TrimEnd('\')-ieq$custom -and (Hash $helper)-ceq$env:F09_TARGET_HELPER_SHA -and (Hash $lock)-ceq'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') 'RECOVERED_CUSTOM_ROOT_READBACK'
  Need ((Get-Content $uiLog -Raw)-match 'SOKNA_F09_SCM_ROOT_OBSERVED=') 'CUSTOM_ADMISSION_WITNESS'
  Preserved;$checks.exact_custom_shell_upgrade_and_no_mutation=$true
- [ordered]@{status='PASS_F09_EXACT_1030_CUSTOM_FOLDER_UI';source_commit=$env:GITHUB_SHA;product_source='e1037e149c4c64bc61c332677951672b8fb53832';installer_sha256=Hash $setup;helper_sha256=Hash $helper;checks=$checks;actual_service_registration=$true;services_started=$false;database_upgrade_tested=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$proof/custom-folder-receipt.json" -Encoding utf8
+ [ordered]@{status='PASS_F09_EXACT_1030_CUSTOM_FOLDER_UI';source_commit=$env:GITHUB_SHA;product_source=$candidateManifest.source_commit;installer_sha256=Hash $setup;helper_sha256=Hash $helper;checks=$checks;actual_service_registration=$true;services_started=$false;database_upgrade_tested=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$proof/custom-folder-receipt.json" -Encoding utf8
 }finally{foreach($s in @('SoknaApache','SoknaMariaDB')){if(Get-Service $s -ErrorAction SilentlyContinue){& sc.exe delete $s|Out-Null}}}
