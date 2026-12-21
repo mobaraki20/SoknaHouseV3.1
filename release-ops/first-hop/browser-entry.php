@@ -10,7 +10,7 @@ use Sokna\PublicEdge\Update\RoutinePublicUpdateService;
 
 /** Temporary browser adapter, bundled into one file by the existing release tooling.
  * It has no new credential, no activation method and no independent lifecycle.
- * This revision is INTERNAL QA ONLY: successful inspection never authorizes mutation.
+ * This revision is INTERNAL QA ONLY: private preparation never authorizes live product mutation.
  */
 final class BrowserEntry
 {
@@ -71,10 +71,13 @@ final class BrowserEntry
         if($method==='GET'){
             $csrf=htmlspecialchars($_SESSION['csrf'],ENT_QUOTES,'UTF-8');
             header('Content-Type: text/html; charset=utf-8');
-            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button></form></html>';
+            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار آزمایش داخلی است و فقط نصب و بسته مقصد را بررسی می‌کند؛ هیچ ارتقایی انجام نمی‌دهد. آماده‌سازی فقط در فضای خصوصی انجام می‌شود.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button></form></html>';
             exit;
         }
-        if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password'])!==[])self::finish(400,'request_fields_unqualified');
+        if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password','action'])!==[])self::finish(400,'request_fields_unqualified');
+        $action=$_POST['action']??'inspect';
+        if(!in_array($action,['inspect','prepare'],true))self::finish(400,'request_fields_unqualified');
+        if($action==='prepare'&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
         $csrf=$_POST['csrf']??null;$password=$_POST['password']??null;
         if(!is_string($csrf)||!hash_equals($_SESSION['csrf'],$csrf))self::finish(403,'csrf_invalid');
         // Single-use CSRF. A fresh request must have the existing owner credential again.
@@ -131,11 +134,12 @@ final class BrowserEntry
                 try{
                     if(!@chmod($path,0600)||fwrite($f,$bytes)!==strlen($bytes)||!fflush($f)||!function_exists('fsync')||!fsync($f))throw new \RuntimeException('package_scratch_unqualified');
                     fclose($f);$f=null;unset($bytes,$packageBase64);
-                    $proof=$routine->inspectFirstHopPackage($reference,$baseline,$entrySha,$path,$packageSha);
+                    $proof=$action==='prepare'?$routine->prepareFirstHopStage($reference,$baseline,$entrySha,$path,$packageSha):$routine->inspectFirstHopPackage($reference,$baseline,$entrySha,$path,$packageSha);
                 }finally{
                     if(is_resource($f))fclose($f);
                     if(!@unlink($path))throw new \RuntimeException('package_scratch_cleanup_failed');
                 }
+                if($action==='prepare')self::finish(200,'private_stage_prepared',['preparation'=>$proof,'scope'=>'private_stage_only','release_ready'=>false]);
                 self::finish(200,'target_inspected',['target'=>$proof,'scope'=>'target_plan_only','release_ready'=>false]);
             }
             $proof=PublicLifecycleAdmission::owner($storage,fn()=> $routine->inspectFirstHopOrigin($reference,$baseline,$entrySha));

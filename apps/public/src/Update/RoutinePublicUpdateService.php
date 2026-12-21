@@ -312,6 +312,7 @@ final class RoutinePublicUpdateService
             $this->renameWithRetry($tmp,$target,'stage_publish',$version);
         }else{
             $old=$this->readJson($target.'/package.json');
+            if(($old['format']??null)==='sokna-first-hop-private-stage-v1')throw new PublicUpdateException('first_hop_stage_not_ordinary','Private first-hop preparation is not an ordinary staged update.',409);
             if(($old['package_sha256']??'')!==$hash)throw new PublicUpdateException('staged_hash_identity_mismatch','Hash-keyed routine stage identity is inconsistent.',500,['version'=>$version,'package_sha256'=>$hash]);
             if(isset($m['provenance']['host_handler_v1'])||$this->recoveryServiceChanges((array)$m['files'])){
                 if($this->readJson($target.'/manifest.json')!==$m)throw new PublicUpdateException('host_handler_stage_mismatch','Staged successor differs from the original package.',409);
@@ -934,28 +935,115 @@ final class RoutinePublicUpdateService
     public function inspectFirstHopPackage(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha): array
     {
         return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$package,$trustedSha):array {
-            $reject=static function(string $code):never{throw new PublicUpdateException($code,'First-hop package is not qualified.',409);};
-            if(!class_exists(ZipArchive::class))$reject('zip_unavailable');
-            if(!preg_match('/\A[a-f0-9]{64}\z/D',$trustedSha)||!str_starts_with($package,rtrim($this->storageRoot,'/\\').'/')||realpath($package)!==$package)$reject('first_hop_package_path');
-            $st=@lstat($package);if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||($st['mode']&0077)!==0||$st['size']<1||$st['size']>self::MAX_PACKAGE)$reject('first_hop_package_path');
-            if(!hash_equals($trustedSha,(string)hash_file('sha256',$package)))$reject('first_hop_package_hash');
-            $origin=$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha);
-            $z=new ZipArchive();if($z->open($package,ZipArchive::RDONLY)!==true)$reject('invalid_zip');
-            try{
-                $stat=$z->statName('manifest.json');if(!is_array($stat)||$stat['size']<1||$stat['size']>4194304)$reject('first_hop_manifest_invalid');
-                $raw=$z->getFromName('manifest.json');if(!is_string($raw))$reject('first_hop_manifest_invalid');
-                $full=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
-                if(!is_array($full)||($full['format']??null)!=='sokna-component-package-v1')$reject('first_hop_manifest_invalid');
-                $wire=$this->verifyUnifiedFullZip($z,$full,$raw,['entry_sha256'=>$entrySha,'origin'=>$origin]);
-            }finally{$z->close();}
-            clearstatcache(true,$package);
-            if(!hash_equals($trustedSha,(string)hash_file('sha256',$package))||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$origin)$reject('first_hop_evidence_changed');
-            $m=$wire['manifest'];$host=$m['provenance']['host_handler_v1'];
-            return ['origin'=>$origin,'package_sha256'=>$trustedSha,'target_version'=>$m['version'],
-                'target_canonical_tree_sha256'=>$host['target_canonical_tree_sha256'],'target_raw_tree_sha256'=>$m['target']['managed_tree_sha256'],
-                'changed_count'=>count($m['files']),'deleted_count'=>count($m['deletes']),
-                'recovery_entry_change_planned'=>in_array('recovery.php',array_column($m['files'],'path'),true),
-                'mutation_authorized'=>false,'scope'=>'target_plan_only'];
+            [$proof]=$this->firstHopPackageWire($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
+            return $proof;
+        });
+    }
+
+    /** Internal verifier shared by read-only admission and private preparation.
+     * Its caller owns the same exclusive request-lifetime lifecycle lease. */
+    private function firstHopPackageWire(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha): array
+    {
+        $reject=static function(string $code):never{throw new PublicUpdateException($code,'First-hop package is not qualified.',409);};
+        if(!class_exists(ZipArchive::class))$reject('zip_unavailable');
+        if(!preg_match('/\A[a-f0-9]{64}\z/D',$trustedSha)||!str_starts_with($package,rtrim($this->storageRoot,'/\\').'/')||realpath($package)!==$package)$reject('first_hop_package_path');
+        $st=@lstat($package);if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||($st['mode']&0077)!==0||$st['size']<1||$st['size']>self::MAX_PACKAGE)$reject('first_hop_package_path');
+        if(!hash_equals($trustedSha,(string)hash_file('sha256',$package)))$reject('first_hop_package_hash');
+        $origin=$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha);
+        $z=new ZipArchive();if($z->open($package,ZipArchive::RDONLY)!==true)$reject('invalid_zip');
+        try{
+            $stat=$z->statName('manifest.json');if(!is_array($stat)||$stat['size']<1||$stat['size']>4194304)$reject('first_hop_manifest_invalid');
+            $raw=$z->getFromName('manifest.json');if(!is_string($raw))$reject('first_hop_manifest_invalid');
+            $full=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+            if(!is_array($full)||($full['format']??null)!=='sokna-component-package-v1')$reject('first_hop_manifest_invalid');
+            $wire=$this->verifyUnifiedFullZip($z,$full,$raw,['entry_sha256'=>$entrySha,'origin'=>$origin]);
+        }finally{$z->close();}
+        clearstatcache(true,$package);
+        if(!hash_equals($trustedSha,(string)hash_file('sha256',$package))||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$origin)$reject('first_hop_evidence_changed');
+        $m=$wire['manifest'];$host=$m['provenance']['host_handler_v1'];
+        $proof=['origin'=>$origin,'package_sha256'=>$trustedSha,'target_version'=>$m['version'],
+            'target_canonical_tree_sha256'=>$host['target_canonical_tree_sha256'],'target_raw_tree_sha256'=>$m['target']['managed_tree_sha256'],
+            'changed_count'=>count($m['files']),'deleted_count'=>count($m['deletes']),
+            'recovery_entry_change_planned'=>in_array('recovery.php',array_column($m['files'],'path'),true),
+            'mutation_authorized'=>false,'scope'=>'target_plan_only'];
+        return [$proof,$wire];
+    }
+
+    /** Prepare the existing hash-keyed Routine stage, without publishing an
+     * activation pointer. The exact original JX ledger stays byte-identical.
+     * Ordinary Routine/Emergency cannot activate this unpublished preparation.
+     * Re-entering with the same trusted launcher verifies rather than replaces it. */
+    public function prepareFirstHopStage(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha): array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$package,$trustedSha):array {
+            $reject=static function(string $code):never{throw new PublicUpdateException($code,'First-hop private preparation is not qualified.',409);};
+            [$proof,$wire]=$this->firstHopPackageWire($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
+            $m=$wire['manifest'];$version=$m['version'];
+            if(!is_string($version)||!preg_match('/\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\z/D',$version))$reject('first_hop_stage_version');
+            $safeDir=static function(string $p)use($reject):void{
+                clearstatcache(true,$p);$st=@lstat($p);
+                if(!is_array($st)||($st['mode']&0170000)!==0040000||($st['mode']&0077)!==0||realpath($p)!==$p)$reject('first_hop_stage_path');
+            };
+            $pinFile=static function(string $p)use($reject):string{
+                clearstatcache(true,$p);$st=@lstat($p);
+                if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p)$reject('first_hop_stage_evidence');
+                $sha=hash_file('sha256',$p);if(!is_string($sha))$reject('first_hop_stage_evidence');return $sha;
+            };
+            $bind=function()use($pinFile,$entrySha,$trustedSha,$proof):array{return [
+                'format'=>'sokna-first-hop-private-stage-v1','launcher_sha256'=>$entrySha,'package_sha256'=>$trustedSha,
+                'source_state_sha256'=>$pinFile($this->root().'/state.json'),
+                'config_sha256'=>$pinFile($this->componentRoot.'/config.php'),
+                'install_lock_sha256'=>$pinFile($this->componentRoot.'/install.lock'),
+                'origin'=>$proof['origin'],'target_version'=>$proof['target_version'],
+                'target_raw_tree_sha256'=>$proof['target_raw_tree_sha256']];};
+            $binding=$bind();$target=$this->stageDir($version,$trustedSha);
+            // Never follow aliases, or open a shared staging directory. Both
+            // parent directories and every prepared member must be private/regular.
+            foreach([$this->root(),$this->root().'/staged',dirname($target)] as $dir){
+                if(!file_exists($dir)&&!is_link($dir))$this->mkdir($dir);$safeDir($dir);
+            }
+            $verify=function(string $dir)use($m,$binding,$pinFile,$safeDir,$trustedSha,$reject):void{
+                $safeDir($dir);$safeDir($dir.'/payload');
+                foreach(['manifest.json','package.json','package.zip'] as $name)$pinFile($dir.'/'.$name);
+                $entries=array_values(array_diff(scandir($dir)?:[],['.','..']));sort($entries,SORT_STRING);
+                if($entries!==['manifest.json','package.json','package.zip','payload']||$this->readJson($dir.'/manifest.json')!==$m||$this->readJson($dir.'/package.json')!==$binding||!hash_equals($trustedSha,$pinFile($dir.'/package.zip')))$reject('first_hop_stage_changed');
+                $it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir.'/payload',\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST);
+                foreach($it as $e){if($e->isLink())$reject('first_hop_stage_path');if($e->isDir())$safeDir($e->getPathname());else $pinFile($e->getPathname());}
+                $this->verifyDirectory($dir.'/payload',(array)$m['files']);
+            };
+            $reused=file_exists($target)||is_link($target);
+            if($reused)$verify($target);
+            else{
+                $bytes=(int)filesize($package);foreach($m['files'] as $e)$bytes+=(int)$e['size'];
+                $free=@disk_free_space(dirname($target));if(!is_float($free)||$free<$bytes+16777216)$reject('first_hop_stage_space');
+                // The exact hash-keyed scratch belongs only to this private
+                // preparation under the exclusive lease. After a process cut,
+                // discard incomplete bytes rather than trusting/reusing them.
+                $tmp=$target.'.staging-first-hop';
+                if(file_exists($tmp)||is_link($tmp)){
+                    $safeDir($tmp);
+                    foreach(array_diff(scandir($tmp)?:[],['.','..']) as $n){
+                        if(!in_array($n,['payload','package.zip','manifest.json','package.json'],true)&&!preg_match('/\A(?:manifest|package)\.json\.tmp-[a-f0-9]{8}\z/D',$n))$reject('first_hop_stage_path');
+                    }
+                    $it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($tmp,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST);
+                    foreach($it as $e){if($e->isLink())$reject('first_hop_stage_path');if($e->isDir())$safeDir($e->getPathname());else $pinFile($e->getPathname());}
+                    $this->removeTree($tmp);clearstatcache(true,$tmp);
+                    if(file_exists($tmp)||is_link($tmp))$reject('first_hop_stage_cleanup');
+                }
+                $this->mkdir($tmp.'/payload');
+                try{
+                    $this->extractPayload($package,$tmp.'/payload',(array)$m['files'],(array)($wire['payload_overrides']??[]));
+                    $this->copyFileWithRetry($package,$tmp.'/package.zip','stage_package','package.zip',0600);
+                    $this->writeJson($tmp.'/manifest.json',$m);$this->writeJson($tmp.'/package.json',$binding);
+                    $verify($tmp);
+                    if($bind()!==$binding||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])$reject('first_hop_evidence_changed');
+                    $this->renameWithRetry($tmp,$target,'stage_publish',$version);
+                }finally{if(is_dir($tmp)&&!is_link($tmp))$this->removeTree($tmp);}
+                $verify($target);
+            }
+            if($bind()!==$binding||$this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])$reject('first_hop_evidence_changed');
+            return ['target'=>$proof,'stage_key'=>$version.'/'.$trustedSha,'private_stage_verified'=>true,'reused'=>$reused,
+                'activation_pointer_published'=>false,'mutation_authorized'=>false,'scope'=>'private_stage_only'];
         });
     }
 

@@ -43,7 +43,7 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
@@ -100,13 +100,58 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                 s=requests.Session();s.verify=str(cert);s.trust_env=False;return s
             def get(s,url):
                 r=s.get(url,timeout=10);assert r.status_code==200,(r.status_code,r.text[:300]);return re.search(r'name="csrf" value="([a-f0-9]{64})"',r.text).group(1),r
-            def post(s,url,code=PASS,csrf=None):
+            def post(s,url,code=PASS,csrf=None,action=None):
                 if csrf is None:csrf,_=get(s,url)
-                r=s.post(url,data={'csrf':csrf,'password':code},timeout=10)
+                data={'csrf':csrf,'password':code}
+                if action is not None:data['action']=action
+                r=s.post(url,data=data,timeout=10)
                 try: j=r.json()
                 except ValueError: raise AssertionError((r.status_code,r.text[:300]))
                 return r,j
-            if target_cases is not None:
+            if private_stage:
+                assert target_cases is not None
+                expected=json.loads((target_cases/'expectations.json').read_text())
+                root,base,_,storage,state=fixtures[0]
+                url=f'https://127.0.0.1:{tls}{base}/sokna-first-hop.php';s=client()
+                statebytes=state.read_bytes();original=tree(root)
+                staged=storage/'routine-update-v2/staged'/expected['target_version']/expected['cases']['valid']['sha256']
+                def prepare(status,expected_code,**kw):
+                    r,j=post(s,url,action='prepare',**kw)
+                    check(expected_code,r.status_code==status and j['code']==expected_code and j['mutation_authorized'] is False)
+                    return j
+                prepare(403,'csrf_invalid',csrf='0'*64)
+                prepare(403,'access_denied',code='wrong')
+                if expect_missing_zip:
+                    prepare(409,'zip_unavailable')
+                    check('no private stage or ledger write without ZIP',not staged.exists() and statebytes==state.read_bytes() and original==tree(root))
+                else:
+                    # Model a process cut during extraction, not a successful stage.
+                    incomplete=staged.with_name(staged.name+'.staging-first-hop')
+                    (incomplete/'payload').mkdir(parents=True,mode=0o700)
+                    (incomplete/'payload'/'partial').write_bytes(b'incomplete fixture')
+                    for d in [staged.parent.parent,staged.parent,incomplete,incomplete/'payload',incomplete/'payload'/'partial']:
+                        if d.is_dir():d.chmod(0o700)
+                        os.chown(d,user.pw_uid,user.pw_gid)
+                    j=prepare(200,'private_stage_prepared')['preparation']
+                    check('interrupted private extraction discarded and rebuilt',not incomplete.exists() and not (staged/'payload'/'partial').exists())
+                    check('private stage only; no activation pointer',j['private_stage_verified'] and not j['reused'] and not j['activation_pointer_published'] and not j['mutation_authorized'])
+                    check('existing Routine hash-keyed stage with original package',staged.is_dir() and hashlib.sha256((staged/'package.zip').read_bytes()).hexdigest()==expected['cases']['valid']['sha256'])
+                    manifest=json.loads((staged/'manifest.json').read_text());binding=json.loads((staged/'package.json').read_text())
+                    check('exact private source identity bound',binding['source_state_sha256']==hashlib.sha256(statebytes).hexdigest() and binding['launcher_sha256']==expected['cases']['valid']['entry_sha256'] and binding['format']=='sokna-first-hop-private-stage-v1')
+                    check('every staged member matches its delta manifest',all(hashlib.sha256((staged/'payload'/e['path']).read_bytes()).hexdigest()==e['sha256'] for e in manifest['files']))
+                    stagebytes=tree(staged)
+                    j=prepare(200,'private_stage_prepared')['preparation'];check('idempotent repeat',j['reused'] and tree(staged)==stagebytes)
+                    # Changed private member must be rejected, never silently rebuilt.
+                    member=staged/'payload'/manifest['files'][0]['path'];old=member.read_bytes();member.write_bytes(old+b'bad')
+                    prepare(409,'staged_integrity_failed');check('tampered stage not replaced',member.read_bytes()==old+b'bad');member.write_bytes(old)
+                    # Source state byte binding is stricter than logical equivalence.
+                    state.write_bytes(statebytes+b'\n');prepare(409,'first_hop_stage_changed');state.write_bytes(statebytes)
+                    with (storage/'public-update-lifecycle.lock').open('rb') as f:
+                        fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                        r,j=post(s,url,action='prepare');check('busy lifecycle lock rejected',r.status_code==409 and j['mutation_authorized'] is False)
+                    check('live product and original ledger untouched',tree(root)==original and state.read_bytes()==statebytes and not (storage/'routine-update-v2/activation.lock').exists())
+                    check('no package scratch remains',not list(storage.glob('.first-hop-inspect-*')))
+            elif target_cases is not None:
                 expected=json.loads((target_cases/'expectations.json').read_text())
                 root,base,_,storage,state=fixtures[0]
                 url=f'https://127.0.0.1:{tls}{base}/sokna-first-hop.php';s=client()
@@ -190,8 +235,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             server.terminate()
             try:server.wait(timeout=5)
             except subprocess.TimeoutExpired:server.kill();server.wait()
-    jsonwrite(out,{'scope':('HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage)
