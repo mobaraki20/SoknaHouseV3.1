@@ -68,14 +68,14 @@ internal static class ProgramV4
             }
             if (args.Length == 1 && args[0].Equals("--host-self-test", StringComparison.OrdinalIgnoreCase)) { SelfTest(); Console.WriteLine("SOKNA Setup Host v4 self-test PASS"); return 0; }
             if (args.Length == 1 && args[0] == "--admission-self-test") { InstallationAdmission.SelfTest(); return 0; }
-            if (args.Length == 3 && args[0] == "--inspect-installation" && args[2] is "discover" or "admit")
-                return InspectInstallation(args[1], args[2] == "admit");
+            if ((args.Length is 3 or 4) && args[0] == "--inspect-installation" && (args[2] is "discover" or "admit" or "admit-shell"))
+                return InspectInstallation(args[1], args[2], args.Length == 4 ? args[3] : null);
             var sourcePlanPath = ReadPlanArgument(args);
             var plan = LoadAndValidate(sourcePlanPath);
             activePlan = plan;
             // Do not create a transaction directory on a guessed data root.
             using var operation = WindowsOperationGate.Acquire();
-            var admission = InstallationAdmission.Inspect(plan.install_root);
+            var admission = InstallationAdmission.CheckTargetVersion(InstallationAdmission.Inspect(plan.install_root), plan.package_version);
             if (!admission.Allowed) throw new HostPlanException(admission.Message);
             if (!string.Equals(InstallationAdmission.Canonical(plan.data_root), admission.DataRoot, StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException(InstallationAdmission.Explain("INSTALL_DATA_ROOT_CONFLICT"));
@@ -106,11 +106,13 @@ internal static class ProgramV4
         }
     }
 
-    private static int InspectInstallation(string selected, bool requireSelected)
+    private static int InspectInstallation(string selected, string mode, string? dataHint)
     {
         // Called by elevated Inno, before [Files] or [InstallDelete].
         // Reports are confined to the extracted Host's own temporary directory.
-        var r = InstallationAdmission.Inspect(selected, requireSelected);
+        var r = InstallationAdmission.Inspect(selected, mode != "discover", selectedData: dataHint);
+        if (mode != "discover") r = InstallationAdmission.CheckTargetVersion(r, FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).FileVersion ?? "");
+        if (mode == "admit-shell") r = InstallationAdmission.CheckShellCopyTargets(r, Path.Combine(AppContext.BaseDirectory, "payload-manifest.json"));
         var directory = AppContext.BaseDirectory;
         void Save(string name, string content)
         {
@@ -119,7 +121,9 @@ internal static class ProgramV4
             File.WriteAllText(path, content);
         }
         Save("sokna-admission.txt", r.Message);
-        Save("sokna-admission.json", JsonSerializer.Serialize(new { allowed = r.Allowed, code = r.Code, install_root = r.InstallRoot, data_root = r.DataRoot, existing = r.Existing, paired = r.Paired, version = r.Version, evidence = r.Evidence }, Json));
+        Save("sokna-admission.code", r.Code);
+        Save("sokna-admission.version", r.Allowed && r.Version != "نامشخص" ? r.Version : "");
+        Save("sokna-admission.json", JsonSerializer.Serialize(new { allowed = r.Allowed, code = r.Code, install_root = r.InstallRoot, data_root = r.DataRoot, existing = r.Existing, paired = r.Paired, version = r.Version, shell_version = r.ShellVersion, evidence = r.Evidence }, Json));
         Save("sokna-admission.root", r.Allowed ? r.InstallRoot : "");
         Save("sokna-admission.data", r.Allowed ? r.DataRoot : "");
         return r.Allowed ? 0 : 64;

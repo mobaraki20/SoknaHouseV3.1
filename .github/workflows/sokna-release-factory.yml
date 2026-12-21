@@ -3517,6 +3517,10 @@ jobs:
           New-Item $fixture,$compiled -ItemType Directory -Force|Out-Null
           Copy-Item (Join-Path $out 'SoknaSetupHost.exe'),(Join-Path $out 'SoknaSetupUi.exe'),packaging/windows/Sokna.ico $fixture
           Set-Content (Join-Path $fixture 'f09-fixture-copy-witness.txt') 'synthetic admission fixture, not product'
+          New-Item (Join-Path $fixture 'guarded') -ItemType Directory|Out-Null
+          Set-Content (Join-Path $fixture 'guarded/witness.txt') 'fixture reparse guard'
+          $rows=@(Get-ChildItem $fixture -File -Recurse|ForEach-Object{@{path=$_.FullName.Substring($fixture.Length+1).Replace('\','/')}})
+          @{format='sokna-windows-services-shell-v3';files=$rows}|ConvertTo-Json -Depth 4|Set-Content (Join-Path $fixture 'payload-manifest.json') -Encoding UTF8
           $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           & $iscc "/DSourceRoot=$fixture" '/DProductVersion=1.1.33' "/O$compiled" packaging/windows/installer/SOKNA-v4.iss
           if($LASTEXITCODE-ne0){throw 'F09_INNO_COMPILE'}

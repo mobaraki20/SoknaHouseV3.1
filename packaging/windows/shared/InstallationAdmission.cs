@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -10,10 +11,10 @@ namespace Sokna.WindowsServices;
 internal static class InstallationAdmission
 {
     internal sealed record Result(string InstallRoot, string DataRoot, string Code, string Detail,
-        bool Existing, bool? Paired, string Version, string[] Evidence)
+        bool Existing, bool? Paired, string Version, string ShellVersion, string[] Evidence)
     {
         internal bool Allowed => Code == "OK";
-        internal string Message => $"{Detail}\r\nمسیر برنامه: {InstallRoot}\r\nمسیر داده: {DataRoot}\r\nکد بررسی: {Code}\r\nشواهد مسیر:\r\n{string.Join("\r\n", Evidence)}";
+        internal string Message => $"{Detail}\r\nمسیر برنامه: {InstallRoot}\r\nمسیر داده: {DataRoot}\r\nنسخه قطعی: {Version}؛ نسخه رابط: {ShellVersion}\r\nکد بررسی: {Code}\r\nشواهد مسیر:\r\n{string.Join("\r\n", Evidence)}";
     }
 
     private static readonly (string Name, string Relative)[] Services =
@@ -67,12 +68,66 @@ internal static class InstallationAdmission
     private static bool HasData(string root) => Exists(Path.Combine(root, State)) || DataWitnesses.Any(x => Exists(Path.Combine(root, x)));
     private static string Text(JsonElement root, string key) => root.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : "";
 
-    internal static Result Inspect(string proposedRoot, bool requireSelectedRoot = true, bool validatePairingGate = true)
+    private static bool HasProgram(string root) => Services.Any(x => Exists(Path.Combine(root, x.Relative))) ||
+        new[] { "Runtime", "PrintAgent", "Maintenance" }.Any(x => Exists(Path.Combine(root, x)));
+    private static bool HasShell(string root) => Exists(Path.Combine(root, "SoknaSetupUi.exe")) && Exists(Path.Combine(root, "payload-manifest.json"));
+    private static string ComparableVersion(string value)
+    {
+        if (!Regex.IsMatch(value, @"^\d+\.\d+\.\d+(?:\.\d+)?$") || !System.Version.TryParse(value, out var v)) return "نامشخص";
+        return new System.Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)).ToString();
+    }
+    internal static Result CheckTargetVersion(Result r, string target)
+    {
+        if (!r.Allowed) return r;
+        var canonical = ComparableVersion(target);
+        if (!System.Version.TryParse(canonical, out var t)) return r with { Code = "INSTALL_SHELL_VERSION_UNVERIFIED", Detail = Explain("INSTALL_SHELL_VERSION_UNVERIFIED") };
+        if (new[] { r.Version, r.ShellVersion }.Any(x => System.Version.TryParse(ComparableVersion(x), out var v) && v > t))
+            return r with { Code = "INSTALL_FOUNDATION_NEWER", Detail = Explain("INSTALL_FOUNDATION_NEWER") };
+        return r;
+    }
+
+    // The existing installer manifest describes every staged target. Check
+    // all existing destination ancestors before Inno can write any payload.
+    internal static Result CheckShellCopyTargets(Result r, string manifestPath)
+    {
+        if (!r.Allowed) return r;
+        try
+        {
+            using var doc = WindowsOperationGate.ParseUtf8Json(File.ReadAllBytes(manifestPath));
+            var manifest = doc.RootElement;
+            if (Text(manifest,"format") != "sokna-windows-services-shell-v3" || !manifest.TryGetProperty("files", out var rows) ||
+                rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() is < 1 or > 2048)
+                throw new InvalidOperationException("INSTALL_COPY_MANIFEST_INVALID");
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows.EnumerateArray())
+            {
+                var rel = Text(row,"path").Replace('/', '\\');
+                if (rel.Length == 0 || Path.IsPathRooted(rel) || rel.Contains(':') || rel.Split('\\').Any(x => x is "" or "." or "..") || !paths.Add(rel))
+                    throw new InvalidOperationException("INSTALL_COPY_MANIFEST_INVALID");
+                var target = Canonical(Path.Combine(r.InstallRoot, rel));
+                if (!target.StartsWith(r.InstallRoot + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("INSTALL_COPY_MANIFEST_INVALID");
+                _ = Exists(target);
+            }
+            foreach (var rel in new[] { "payload-manifest.json", @"setup\previous-windows-services-version.txt", @"setup\last-bootstrap-transaction.txt" })
+                _ = Exists(Path.Combine(rel == "payload-manifest.json" ? r.InstallRoot : r.DataRoot, rel));
+            return r;
+        }
+        catch (Exception ex)
+        {
+            var code = ex is InvalidOperationException && ex.Message == "WINDOWS_OPERATION_REPARSE_REFUSED" ? ex.Message : "INSTALL_COPY_MANIFEST_INVALID";
+            return r with { Code = code, Detail = Explain(code) };
+        }
+    }
+
+    internal static Result Inspect(string proposedRoot, bool requireSelectedRoot = true, bool validatePairingGate = true, string? selectedData = null)
     {
         string install = "نامشخص", data = DefaultData;
-        bool existing = false; bool? paired = null; string version = "نامشخص";
+        bool existing = false; bool? paired = null; string version = "نامشخص", shellVersion = "نامشخص";
         var installs = new List<string>(); var dataRoots = new List<string>();
-        string[] Evidence() => installs.Select(x => "Program: " + x).Concat(dataRoots.Select(x => "Data: " + x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var registryInstalls = new List<string>(); var registryData = new List<string>(); var notes = new List<string>();
+        string[] Evidence() => installs.Select(x => "Program (SCM/state): " + x).Concat(dataRoots.Select(x => "Data: " + x))
+            .Concat(registryInstalls.Select(x => "Program (registry): " + x)).Concat(registryData.Select(x => "Data (registry hint): " + x))
+            .Concat(notes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         try
         {
             var proposed = Canonical(proposedRoot);
@@ -83,18 +138,18 @@ internal static class InstallationAdmission
                 existing = true;
                 var cmd = Command(Convert.ToString(service.GetValue("ImagePath")) ?? "");
                 installs.Add(ParentOfKnown(cmd.Exe, relative));
-                _ = Exists(cmd.Exe); // reject inaccessible or redirected executable paths
+                _ = Exists(cmd.Exe);
                 if (name == "SoknaRuntime") dataRoots.Add(RuntimeData(cmd.Arguments));
                 else if (cmd.Arguments.Length != 0) throw new InvalidOperationException("INSTALL_SERVICE_COMMAND_UNSAFE");
             }
-            // Read the same product's uninstall path in both registry views;
-            // DisplayVersion is not proof of a committed lifecycle transaction.
             foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
                 using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
                 using var registration = hive.OpenSubKey(Uninstall);
                 var location = Convert.ToString(registration?.GetValue("InstallLocation"));
-                if (!string.IsNullOrWhiteSpace(location)) installs.Add(Canonical(location));
+                if (!string.IsNullOrWhiteSpace(location)) registryInstalls.Add(Canonical(location));
+                var priorData = Convert.ToString(registration?.GetValue("SoknaDataRoot"));
+                if (!string.IsNullOrWhiteSpace(priorData)) registryData.Add(Canonical(priorData));
                 foreach (var key in new[] { @"SOFTWARE\Sokna\Local\PrintWorker", @"SOFTWARE\Sokna\PrintAgent" })
                 {
                     using var print = hive.OpenSubKey(key);
@@ -107,45 +162,86 @@ internal static class InstallationAdmission
                 var value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
                 if (!string.IsNullOrWhiteSpace(value)) dataRoots.Add(ParentOfKnown(value, "print-worker"));
             }
-            install = Choose(installs, proposed, "INSTALL_ROOT_CONFLICT");
+            // Weak registration hints only count as data candidates if real
+            // Windows Services evidence is retained at that exact directory.
+            foreach (var hint in registryData.Distinct(StringComparer.OrdinalIgnoreCase))
+                if (HasData(hint)) dataRoots.Add(hint); else notes.Add("Stale empty data hint ignored: " + hint);
+            if (HasData(DefaultData)) dataRoots.Add(Canonical(DefaultData));
+            if (!string.IsNullOrWhiteSpace(selectedData))
+            {
+                var hint = Canonical(selectedData);
+                if (!Exists(Path.Combine(hint, State))) throw new InvalidOperationException("INSTALL_SELECTED_DATA_UNVERIFIED");
+                dataRoots.Add(hint);
+            }
             data = Choose(dataRoots, DefaultData, "INSTALL_DATA_ROOT_CONFLICT");
-            _ = Exists(install); _ = Exists(data);
-            // Separate roots must not overlap. Never admit drive roots or UNC paths.
+            _ = Exists(data);
+            string? recordedInstall = null;
+            var statePath = Path.Combine(data, State);
+            bool stateExists = Exists(statePath);
+            if (stateExists)
+            {
+                existing = true;
+                using var doc = WindowsOperationGate.ParseUtf8Json(File.ReadAllBytes(statePath));
+                var state = doc.RootElement;
+                if (state.ValueKind != JsonValueKind.Object || Text(state, "format") is not ("sokna-windows-services-install-state-v1" or "sokna-windows-services-install-state-v2") ||
+                    Text(state, "package_owner") != "windows-services-packaging" ||
+                    !state.TryGetProperty("paired", out var status) || status.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new InvalidOperationException("INSTALL_STATE_UNVERIFIED");
+                var stateInstall = Text(state,"install_root"); var stateData = Text(state,"data_root");
+                if (stateInstall.Length == 0 || stateData.Length == 0 || !Same(Canonical(stateData), data))
+                    throw new InvalidOperationException("INSTALL_STATE_ROOT_CONFLICT");
+                recordedInstall = Canonical(stateInstall);
+                if (installs.Any(x => !Same(x, recordedInstall))) throw new InvalidOperationException("INSTALL_STATE_ROOT_CONFLICT");
+                installs.Add(recordedInstall);
+                paired = status.GetBoolean();
+                var v = ComparableVersion(Text(state,"package_version"));
+                version = v.EndsWith(".0", StringComparison.Ordinal) ? v[..^2] : v;
+            }
+            // SCM and committed state are stronger than an uninstall path.
+            // A second real program tree is a conflict, an empty stale hint is not.
+            var strong = installs.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (strong.Length > 0)
+            {
+                install = Choose(strong, proposed, "INSTALL_ROOT_CONFLICT");
+                foreach (var hint in registryInstalls.Distinct(StringComparer.OrdinalIgnoreCase))
+                    if (!Same(hint, install))
+                    {
+                        if (HasProgram(hint)) throw new InvalidOperationException("INSTALL_ROOT_CONFLICT");
+                        notes.Add("Stale program registration ignored: " + hint);
+                    }
+                if (!Same(install, proposed) && HasProgram(proposed)) throw new InvalidOperationException("INSTALL_ROOT_CONFLICT");
+            }
+            else
+            {
+                var physical = registryInstalls.Append(proposed).Distinct(StringComparer.OrdinalIgnoreCase).Where(HasProgram).ToArray();
+                var shellHints = registryInstalls.Append(proposed).Distinct(StringComparer.OrdinalIgnoreCase).Where(HasShell).ToArray();
+                install = Choose(physical.Length > 0 ? physical : shellHints, proposed, "INSTALL_ROOT_CONFLICT");
+            }
+            _ = Exists(install);
             if (Same(install, data) || install.StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase) || data.StartsWith(install + "\\", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("INSTALL_ROOT_OVERLAP");
-            if (!Same(data, Canonical(DefaultData)) && HasData(DefaultData))
-                throw new InvalidOperationException("INSTALL_DATA_ROOT_CONFLICT");
-            if (!Same(install, proposed) && Services.Any(s => Exists(Path.Combine(proposed, s.Relative))))
-                throw new InvalidOperationException("INSTALL_ROOT_CONFLICT");
-            existing |= Services.Any(s => Exists(Path.Combine(install, s.Relative))) || HasData(data);
-            var statePath = Path.Combine(data, State);
-            if (Exists(statePath))
+            existing |= HasProgram(install) || HasData(data);
+            if (!stateExists && existing) throw new InvalidOperationException("INSTALL_STATE_MISSING_WITH_EVIDENCE");
+            if (!stateExists) paired = false;
+            var uiPath = Path.Combine(install, "SoknaSetupUi.exe");
+            if (Exists(uiPath))
             {
-                using var doc = WindowsOperationGate.ParseUtf8Json(File.ReadAllBytes(statePath));
-                var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object || Text(root, "format") is not ("sokna-windows-services-install-state-v1" or "sokna-windows-services-install-state-v2") ||
-                    !root.TryGetProperty("paired", out var status) || status.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    throw new InvalidOperationException("INSTALL_STATE_UNVERIFIED");
-                var stateInstall = Text(root,"install_root"); var stateData = Text(root,"data_root");
-                if ((stateInstall.Length != 0 && !Same(Canonical(stateInstall), install)) || (stateData.Length != 0 && !Same(Canonical(stateData), data)))
-                    throw new InvalidOperationException("INSTALL_STATE_ROOT_CONFLICT");
-                paired = status.GetBoolean();
-                version = Text(root,"package_version"); if (version.Length == 0) version = "نامشخص";
+                var v = ComparableVersion(FileVersionInfo.GetVersionInfo(uiPath).FileVersion ?? "");
+                shellVersion = v.EndsWith(".0", StringComparison.Ordinal) ? v[..^2] : v;
+                if (shellVersion == "نامشخص" && version == "نامشخص") throw new InvalidOperationException("INSTALL_SHELL_VERSION_UNVERIFIED");
             }
-            else if (existing) throw new InvalidOperationException("INSTALL_STATE_MISSING_WITH_EVIDENCE");
-            else paired = false;
             if (validatePairingGate)
             {
                 WindowsOperationGate.AssertNoDisaster(data);
                 WindowsOperationGate.AssertNoPairing(data);
             }
             if (requireSelectedRoot && !Same(install, proposed)) throw new InvalidOperationException("INSTALL_SELECT_DETECTED_ROOT");
-            return new(install, data, "OK", existing ? "نصب موجود و مسیرهای واقعی شناسایی شدند؛ برنامه تغییر اجزا جداگانه بررسی می‌شود." : "شاهدی از نصب عملیاتی قبلی یافت نشد؛ مسیر نصب جدید آماده بررسی است.", existing, paired, version, Evidence());
+            return new(install, data, "OK", existing ? "نصب موجود و مسیرهای واقعی شناسایی شدند؛ برنامه تغییر اجزا جداگانه بررسی می‌شود." : "شاهدی از نصب عملیاتی قبلی یافت نشد؛ مسیر نصب جدید آماده بررسی است.", existing, paired, version, shellVersion, Evidence());
         }
         catch (Exception ex)
         {
             var code = ex is InvalidOperationException && Regex.IsMatch(ex.Message, "^(INSTALL_|WINDOWS_|DISASTER_)[A-Z_]{1,70}$") ? ex.Message : ex is JsonException ? "INSTALL_STATE_UNVERIFIED" : "INSTALL_INSPECTION_FAILED";
-            return new(install, data, code, Explain(code), existing, null, version, Evidence());
+            return new(install, data, code, Explain(code), existing, null, version, shellVersion, Evidence());
         }
     }
     internal static string Explain(string code) => code switch
@@ -154,6 +250,10 @@ internal static class InstallationAdmission
         "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
         "INSTALL_STATE_MISSING_WITH_EVIDENCE" => "نصب قبلی شناسایی شد اما اطلاعات قطعی اتصال مفقود است. نصب تازه یا اتصال مجدد خودکار مجاز نیست؛ گزارش تشخیص را نگه دارید تا هویت از نسخه پشتیبان معتبر بررسی شود. نیازی به حذف سرویس یا داده نیست.",
         "INSTALL_STATE_UNVERIFIED" or "WINDOWS_PAIRING_STATE_UNVERIFIED" => "اطلاعات نصب یا اتصال قبلی خوانا یا معتبر نیست؛ قبل از تغییر باید هویت آن از شواهد معتبر بازیابی شود. اطلاعات را حذف نکنید.",
+        "INSTALL_COPY_MANIFEST_INVALID" => "مسیر یکی از فایل‌های بسته یا مانیفست کپی قابل تأیید نیست؛ پیش از هر جایگزینی متوقف شد. بسته معتبر و مسیر نصب را بررسی کنید.",
+        "INSTALL_SELECTED_DATA_UNVERIFIED" => "پوشه انتخاب‌شده نشانگر معتبر نصب قبلی ندارد؛ پوشه واقعی داده را انتخاب کنید. هیچ داده‌ای ساخته یا جایگزین نمی‌شود.",
+        "INSTALL_FOUNDATION_NEWER" => "نسخه قطعی نصب یا رابط فعلی از این نصاب جدیدتر است؛ برای حفظ نصب موجود بسته هم‌نسخه یا جدیدتر را به کار ببرید.",
+        "INSTALL_SHELL_VERSION_UNVERIFIED" => "نسخه رابط موجود و هویت نسخه قبلی قابل تأیید نیست؛ برای جلوگیری از جایگزینی نادرست، گزارش را بررسی کنید.",
         "INSTALL_SELECT_DETECTED_ROOT" => "مسیر واقعی نصب قبلی شناسایی شد. پوشه برنامه نشان‌داده‌شده را در نصاب انتخاب کنید؛ پوشه جدید نسازید.",
         "INSTALL_SERVICE_COMMAND_UNSAFE" or "INSTALL_SERVICE_PATH_UNRECOGNIZED" or "INSTALL_RUNTIME_CONFIG_UNRECOGNIZED" => "مسیر اجرایی یا تنظیمات سرویس با قرارداد شناخته‌شده سکنا تطبیق ندارد. ثبت سرویس و پوشه واقعی باید بررسی شوند؛ سرویس دیگری جایگزین نمی‌شود.",
         "INSTALL_PATH_INVALID" or "INSTALL_ROOT_OVERLAP" or "WINDOWS_OPERATION_REPARSE_REFUSED" or "WINDOWS_OPERATION_ROOT_INVALID" => "مسیر نصب یا داده ایمن نیست. پوشه مستقل و معتبر انتخاب کنید؛ مسیرهای شبکه، پیوندها و ریشه مشترک پذیرفته نمی‌شوند.",

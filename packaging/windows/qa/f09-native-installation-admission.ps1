@@ -19,17 +19,21 @@ $default=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKN
 Need (!(Test-Path $default)-and!(Test-Path $printKey)-and!(Test-Path $uninstall)) 'EXISTING_FIXTURE_STATE'
 Need (@(Get-Service | Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')).Count-eq0) 'EXISTING_SOKNA_SERVICES'
 $checks=[ordered]@{}
-function Inspect([string]$selected,[string]$mode,[string]$expected){
+function Inspect([string]$selected,[string]$mode,[string]$expected,[string]$dataHint=''){
  if(Test-Path $report){Remove-Item $report -Force}
- $p=Start-Process $hostPath -ArgumentList @('--inspect-installation',('"'+$selected+'"'),$mode) -Wait -PassThru
+ $argsList=@('--inspect-installation',('"'+$selected+'"'),$mode)
+ if($dataHint){$argsList+=('"'+$dataHint+'"')}
+ $p=Start-Process $hostPath -ArgumentList $argsList -Wait -PassThru
  Need (Test-Path $report) 'MISSING_ADMISSION_REPORT'
  $r=Get-Content $report -Raw|ConvertFrom-Json
  Need ($r.code-ceq$expected-and$p.ExitCode-eq$(if($expected-eq'OK'){0}else{64})) ('ADMISSION_'+$expected+'_ACTUAL_'+$r.code+'_EXIT_'+$p.ExitCode)
  return $r
 }
-function RunCore([string]$dir,[string]$name){
+function RunCore([string]$dir,[string]$name,[string]$dataHint=''){
  $log=Join-Path $lab ($name+'.log')
- $p=Start-Process $coreInstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$dir+'"'),'/NOICONS',('/LOG="'+$log+'"')) -Wait -PassThru
+ $argsList=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$dir+'"'),'/NOICONS',('/LOG="'+$log+'"'))
+ if($dataHint){$argsList+=('/SOKNA_DATA_ROOT="'+$dataHint+'"')}
+ $p=Start-Process $coreInstaller -ArgumentList $argsList -Wait -PassThru
  return [pscustomobject]@{Code=$p.ExitCode;Log=(Get-Content $log -Raw)}
 }
 function SaveState($s){[IO.File]::WriteAllText($state,($s|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($true))}
@@ -69,8 +73,12 @@ try{
  $checks.exact_target_readonly=$true
  New-Item $uninstall -Force|Out-Null
  New-ItemProperty $uninstall -Name InstallLocation -Value $wrong -Force|Out-Null
+ $null=Inspect $program 'admit' 'OK'
+ $checks.stale_empty_uninstall_hint_ignored=$true
+ New-Item -ItemType Directory -Force (Join-Path $wrong 'Runtime')|Out-Null
  $null=Inspect $program 'admit' 'INSTALL_ROOT_CONFLICT'
- $checks.stale_uninstall_conflict=$true
+ $checks.second_program_tree_conflict=$true
+ Remove-Item $wrong -Recurse -Force
  Remove-Item $uninstall -Force
  New-Item $printKey -Force|Out-Null
  New-ItemProperty $printKey -Name DataRoot -Value (Join-Path $wrong 'print-worker') -Force|Out-Null
@@ -100,12 +108,44 @@ try{
  Remove-Item $checkpoint
  Need ((Get-Service SoknaRuntime).Status-eq'Stopped'-and!(Test-Path $default)) 'READ_ONLY_SERVICE_OR_DEFAULT_DATA_CHANGED'
  $checks.no_service_start_or_default_root_created=$true
+ $s.package_version='1.1.34';SaveState $s
+ $r=RunCore $program 'newer-foundation'
+ Need ($r.Code-ne0-and$r.Log.Contains('INSTALL_FOUNDATION_NEWER')-and!(Test-Path (Join-Path $program 'f09-fixture-copy-witness.txt'))) 'NEWER_FOUNDATION_OVERWRITTEN'
+ $checks.newer_foundation_blocked_before_copy=$true
+ $s.package_version='1.1.29';SaveState $s
+ $outside=Join-Path $lab 'External'
+ New-Item -ItemType Directory $outside|Out-Null
+ $junction=Join-Path $program 'guarded'
+ New-Item -ItemType Junction -Path $junction -Target $outside|Out-Null
+ try {
+   $r=RunCore $program 'junction'
+   Need ($r.Code-ne0-and$r.Log.Contains('WINDOWS_OPERATION_REPARSE_REFUSED')-and!(Test-Path (Join-Path $outside 'witness.txt'))) 'COPY_REPARSE_NOT_BLOCKED'
+   $checks.copy_reparse_blocked_before_copy=$true
+ }finally{[IO.Directory]::Delete($junction)}
+ New-Item $uninstall -Force|Out-Null
+ New-ItemProperty $uninstall -Name InstallLocation -Value $wrong -Force|Out-Null
+ New-ItemProperty $uninstall -Name DisplayVersion -Value '9.9.9' -Force|Out-Null
  $stateBeforeCopy=(Get-FileHash $state).Hash
  $r=RunCore $wrong 'valid-custom-path-copy'
  Need ($r.Code-eq0-and(Test-Path (Join-Path $program 'f09-fixture-copy-witness.txt'))-and!(Test-Path (Join-Path $wrong 'f09-fixture-copy-witness.txt'))) 'INNO_DISCOVERED_ROOT_NOT_USED'
  Need ((Get-FileHash $state).Hash-eq$stateBeforeCopy-and(Get-FileHash $legacy).Hash-eq$oldLegacy-and!(Test-Path $default)-and(Get-Service SoknaRuntime).Status-eq'Stopped') 'INNO_CUSTOM_SHELL_COPY_MUTATED_STATE'
  $checks.actual_inno_selected_real_program_root=$true
  $checks.actual_inno_retained_legacy_and_data=$true
+ $checks.stale_registry_version_did_not_block=$true
+ & sc.exe delete SoknaRuntime|Out-Null
+ for($n=0;$n-lt20-and(Get-Service SoknaRuntime -ErrorAction SilentlyContinue);$n++){Start-Sleep -Milliseconds 500}
+ Need (!(Get-Service SoknaRuntime -ErrorAction SilentlyContinue)) 'SCM_DELETE_NOT_COMPLETE'
+ $serviceMade=$false
+ Remove-Item $printKey -Force;Remove-Item $uninstall -Force
+ $null=Inspect $program 'admit' 'INSTALL_STATE_MISSING_WITH_EVIDENCE'
+ $r=Inspect $program 'admit' 'OK' $data
+ Need ($r.data_root-eq$data-and$r.paired) 'EXPLICIT_DATA_HINT_NOT_RECOVERED'
+ $checks.manual_existing_data_without_scm=$true
+ $r=RunCore $program 'manual-data-root' $data
+ Need ($r.Code-eq0-and(Get-ItemProperty $uninstall).SoknaDataRoot-eq$data) 'DATA_HINT_NOT_PERSISTED'
+ $r=Inspect $program 'admit' 'OK'
+ Need ($r.data_root-eq$data-and$r.paired-and(Get-FileHash $state).Hash-eq$stateBeforeCopy) 'RETAINED_DATA_HINT_NOT_VERIFIED'
+ $checks.persisted_data_hint_without_scm=$true
  $receipt=[ordered]@{status='PASS_F09_NATIVE_ADMISSION_ONLY';source=$env:GITHUB_SHA;checks=$checks;actual_scm_registration=$true;synthetic_fixture=$true;actual_inno_shell_copy_fixture=$true;actual_install_upgrade=$false;production_authorized=$false}
  $receipt|ConvertTo-Json -Depth 6|Set-Content (Join-Path $env:RUNNER_TEMP 'f09-admission-receipt.json') -Encoding UTF8
  Write-Host ('PASS_F09_NATIVE_ADMISSION_ONLY '+$checks.Count)

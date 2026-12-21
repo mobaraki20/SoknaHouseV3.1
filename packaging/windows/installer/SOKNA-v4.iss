@@ -36,6 +36,7 @@ SetupIconFile={#SourceRoot}\Sokna.ico
 ; Legacy root entries are retained until their ownership is established by lifecycle repair.
 [Files]
 Source: "{#SourceRoot}\SoknaSetupHost.exe"; Flags: dontcopy noencryption
+Source: "{#SourceRoot}\payload-manifest.json"; Flags: dontcopy noencryption
 Source: "{#SourceRoot}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
@@ -56,6 +57,7 @@ var
   PreviousVersionComparison: Integer;
   BootstrapTransaction: String;
   AdmittedDataRoot: String;
+  RequestedDataRoot: String;
 
 function CompareInstalledToCurrent(const InstalledVersion: String): Integer;
 var InstalledPacked, CurrentPacked: Int64;
@@ -81,17 +83,14 @@ function InitializeSetup(): Boolean;
 var UninstallKey: String;
 begin
   BootstrapTransaction := ReadNamedParam('SOKNA_TX');
+  RequestedDataRoot := ReadNamedParam('SOKNA_DATA_ROOT');
   if BootstrapTransaction <> '' then Log('SOKNA_BOOTSTRAP_TRANSACTION=' + BootstrapTransaction);
   PreviousInstalledVersion := ''; PreviousVersionComparison := 0; InstallModeText := 'نصب جدید';
   UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7D6E9D44-9A2B-4D7E-8FB1-53C9375A84F1}_is1';
   RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', PreviousInstalledVersion);
   if PreviousInstalledVersion <> '' then begin
     PreviousVersionComparison := CompareInstalledToCurrent(PreviousInstalledVersion);
-    if PreviousVersionComparison > 0 then begin
-      InstallModeText := 'BLOCK_DOWNGRADE ' + PreviousInstalledVersion + ' > {#ProductVersion}'; Log('SOKNA_INSTALL_MODE=' + InstallModeText);
-      SuppressibleMsgBox('نسخه ' + PreviousInstalledVersion + ' از Windows Services سکنا روی این سیستم نصب است و از این بسته جدیدتر است.' + #13#10 + #13#10 + 'برای جلوگیری از Downgrade، نصب متوقف شد.', mbCriticalError, MB_OK, IDOK);
-      Result := False; Exit;
-    end;
+    if PreviousVersionComparison > 0 then Log('SOKNA_REGISTRY_VERSION_NEWER_HINT_ONLY');
     if PreviousVersionComparison < 0 then InstallModeText := 'آماده‌سازی بسته {#ProductVersion}؛ نسخهٔ عملیاتی در Dashboard بررسی می‌شود' else InstallModeText := 'بررسی اجزای بسته {#ProductVersion}';
   end;
   Log('SOKNA_PREVIOUS_VERSION=' + PreviousInstalledVersion); Log('SOKNA_INSTALL_MODE=' + InstallModeText); Result := True;
@@ -105,22 +104,30 @@ begin
 end;
 
 function InspectInstallation(const Selected, Mode: String): String;
-var Code: Integer; Host: String;
+var Code: Integer; Host, Args: String;
 begin
   Result := 'بررسی اولیه نصب اجرا نشد؛ هیچ فایلی جایگزین نمی‌شود. گزارش نصب را بررسی کنید.';
   try
     Host := ExpandConstant('{tmp}\SoknaSetupHost.exe');
     if not FileExists(Host) then ExtractTemporaryFile('SoknaSetupHost.exe');
+    if not FileExists(ExpandConstant('{tmp}\payload-manifest.json')) then ExtractTemporaryFile('payload-manifest.json');
     DeleteFile(ExpandConstant('{tmp}\sokna-admission.txt'));
     DeleteFile(ExpandConstant('{tmp}\sokna-admission.root'));
     DeleteFile(ExpandConstant('{tmp}\sokna-admission.data'));
-    if Exec(Host, '--inspect-installation "' + Selected + '" ' + Mode, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) then begin
+    DeleteFile(ExpandConstant('{tmp}\sokna-admission.code'));
+    DeleteFile(ExpandConstant('{tmp}\sokna-admission.version'));
+    Args := '--inspect-installation "' + Selected + '" ' + Mode;
+    if RequestedDataRoot <> '' then Args := Args + ' "' + RequestedDataRoot + '"';
+    if Exec(Host, Args, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) then begin
       Log('SOKNA_INSTALLATION_ADMISSION_EXIT=' + IntToStr(Code));
       if ReadAdmissionFile('sokna-admission.txt') <> '' then begin
         Log(ReadAdmissionFile('sokna-admission.txt'));
         if Code = 0 then begin
           AdmittedDataRoot := ReadAdmissionFile('sokna-admission.data');
-          if (AdmittedDataRoot <> '') and (ReadAdmissionFile('sokna-admission.root') <> '') then Result := '';
+          if (AdmittedDataRoot <> '') and (ReadAdmissionFile('sokna-admission.root') <> '') then begin
+            Result := '';
+            if Mode = 'admit-shell' then PreviousInstalledVersion := ReadAdmissionFile('sokna-admission.version');
+          end;
         end else Result := ReadAdmissionFile('sokna-admission.txt');
       end;
     end;
@@ -154,6 +161,7 @@ var MarkerDir, MarkerPath, TxPath: String;
 begin
   if CurStep = ssPostInstall then begin
     if AdmittedDataRoot = '' then Exit;
+    if not RegWriteStringValue(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7D6E9D44-9A2B-4D7E-8FB1-53C9375A84F1}_is1', 'SoknaDataRoot', AdmittedDataRoot) then Log('SOKNA_DATA_HINT_WRITE_FAILED');
     MarkerDir := AdmittedDataRoot + '\setup'; ForceDirectories(MarkerDir);
     MarkerPath := MarkerDir + '\previous-windows-services-version.txt';
     if PreviousInstalledVersion <> '' then SaveStringToFile(MarkerPath, PreviousInstalledVersion, False);
@@ -177,6 +185,7 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Chosen, AdmissionCode: String;
 begin
   Result := '';
   if ExistingServicesSetupOpen() then begin
@@ -185,5 +194,13 @@ begin
     Exit;
   end;
   AdmittedDataRoot := '';
-  Result := InspectInstallation(WizardDirValue, 'admit');
+  Result := InspectInstallation(WizardDirValue, 'admit-shell');
+  AdmissionCode := ReadAdmissionFile('sokna-admission.code');
+  if (Result <> '') and not WizardSilent and ((AdmissionCode = 'INSTALL_STATE_MISSING_WITH_EVIDENCE') or (AdmissionCode = 'INSTALL_SELECTED_DATA_UNVERIFIED')) then begin
+    Chosen := RequestedDataRoot;
+    if BrowseForFolder('پوشه داده نصب قبلی را انتخاب کنید؛ اطلاعات اتصال باید در آن موجود باشد.', Chosen, False) then begin
+      RequestedDataRoot := Chosen;
+      Result := InspectInstallation(WizardDirValue, 'admit-shell');
+    end;
+  end;
 end;
