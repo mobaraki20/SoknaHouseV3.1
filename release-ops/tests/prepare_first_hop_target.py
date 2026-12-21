@@ -78,6 +78,15 @@ def prepare(repo, origin, out):
         if change:change(m)
         d=out/name;d.mkdir();z=d/'qa-target.zip';sha=pack(z,{'manifest.json':J(m)}|{'payload/'+n:b for n,b in files.items()});entry=d/'sokna-first-hop.php';builder.build(repo,origin,entry,z);cases[name]={'sha256':sha,'entry_sha256':H(entry.read_bytes()),'target_tree':m['target_managed_tree_sha256']}
     case('valid',managed)
+    # The next ordinary update is a separate exact test snapshot, not an
+    # owner package. It preserves all protected paths and the Recovery entry.
+    successor_version='3.0.0-g3.6-workspace.36p-successor-qa'
+    successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
+    name='src/Update/emergency-owner-v1.json';o=json.loads(successor[name]);o['release_version']=successor_version;successor[name]=J(o)
+    name='resources/release-identity-v1.json';i=json.loads(successor[name]);i.update(version=successor_version,release_set_id='sokna-36p-successor-qa-not-install');i['baseline']['source_versions']=[V];ex=set(i['source']['digest_excludes']);i['source']['canonical_tree_sha256']=canon(successor,ex);successor[name]=J(i)
+    name='resources/build-provenance.json';p=json.loads(successor[name]);p.update(version=successor_version,release_set_id=i['release_set_id'],consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope='ordinary successor fixture only');successor[name]=J(p)
+    sm=deepcopy(manifest);sm.update(version=successor_version,files=rows(successor),target_managed_tree_sha256=tree(successor));sm['compatibility']['supported_baselines']=[{'version':V,'managed_tree_sha256':tree(managed),'product_htaccess_base64':base64.b64encode(managed['.htaccess']).decode('ascii')}]
+    sha=pack(out/'qa-successor.zip',{'manifest.json':J(sm)}|{'payload/'+n:b for n,b in successor.items()});successor_info={'version':successor_version,'package_sha256':sha,'target_tree':tree(successor),'target_raw_handler_tree':tree(successor|{'.htaccess':successor['.htaccess']+SUFFIX})}
     case('bad-baseline',managed,lambda m:m['compatibility']['supported_baselines'][0].update(managed_tree_sha256='0'*64))
     case('no-host-policy',managed,lambda m:m['compatibility'].pop('host_handler_policy'))
     case('bad-target-tree',managed,lambda m:m.update(target_managed_tree_sha256='0'*64))
@@ -94,7 +103,7 @@ def prepare(repo, origin, out):
         for n,b in sorted(data.items()):
             x=zipfile.ZipInfo(n,(2026,12,20,0,0,0));x.compress_type=zipfile.ZIP_DEFLATED;x.external_attr=(0o120777 if n=='payload/index.php' else 0o100644)<<16;a.writestr(x,b)
     builder.build(repo,origin,d/'sokna-first-hop.php',z);cases['special-member']={'sha256':H(z.read_bytes()),'entry_sha256':H((d/'sokna-first-hop.php').read_bytes())}
-    (out/'expectations.json').write_bytes(J({'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'release_ready':False}))
+    (out/'expectations.json').write_bytes(J({'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'successor':successor_info,'release_ready':False}))
 
 
 if __name__=='__main__':
