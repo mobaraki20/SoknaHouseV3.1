@@ -77,6 +77,8 @@ internal static class ProgramV4
             using var operation = WindowsOperationGate.Acquire();
             var admission = InstallationAdmission.CheckTargetVersion(InstallationAdmission.Inspect(plan.install_root), plan.package_version);
             if (!admission.Allowed) throw new HostPlanException(admission.Message);
+            try { InstallationAdmission.AssertOperationalRoots(admission); }
+            catch (InvalidOperationException e) { throw new HostPlanException(InstallationAdmission.Explain(e.Message)); }
             if (!string.Equals(InstallationAdmission.Canonical(plan.data_root), admission.DataRoot, StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException(InstallationAdmission.Explain("INSTALL_DATA_ROOT_CONFLICT"));
             if (!string.Equals(InstallationAdmission.Canonical(plan.shell_root), InstallationAdmission.Canonical(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
@@ -159,10 +161,10 @@ internal static class ProgramV4
         foreach (var required in new[] { "runtime", "print-agent", "maintenance", "maintenance-update-engine", "maintenance-recovery-console" }) if (!ids.Contains(required)) throw new HostPlanException("component ضروری در plan وجود ندارد: " + required);
         if (p.mode == "rebind")
         {
-            var ownedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SOKNA Windows Services");
-            var ownedData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
-            static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
-            if (!Same(p.shell_root, ownedRoot) || !Same(p.install_root, ownedRoot) || !Same(p.data_root, ownedData) || !Same(AppContext.BaseDirectory, ownedRoot))
+            static bool Same(string a, string b) => string.Equals(InstallationAdmission.Canonical(a), InstallationAdmission.Canonical(b), StringComparison.OrdinalIgnoreCase);
+            // The common elevated admission re-attests the actual data root.
+            // Retained Rebind still requires the installed shell itself.
+            if (!Same(p.shell_root, p.install_root) || !Same(AppContext.BaseDirectory, p.install_root))
                 throw new HostPlanException("مسیر بازیابی با ریشه معتبر نصب یکسان نیست.");
             if (p.components.Count != 5 || p.components.Any(x => x.action is not ("KEEP" or "REBIND")) || !p.components.Any(x => x.action == "REBIND"))
                 throw new HostPlanException("بازیابی ثبت فقط برای KEEP و REBIND مجاز است.");

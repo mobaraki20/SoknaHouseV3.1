@@ -1,7 +1,7 @@
-param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop)
-$Version=if($PatchPrintStop){'1.1.33'}else{'1.1.32'}
-$ExpectedExe=if($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
-$ExpectedCore='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission)
+$Version=if($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
+$ExpectedExe=if($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
+$ExpectedCore=if($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
 $ExactDir=(Resolve-Path exact1132).Path
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
@@ -82,6 +82,67 @@ $functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Langua
 CheckServicesAbsent
 [ordered]@{status=('EXACT_'+$Version.Replace('.','')+'_ELEVATED_CORE_ACQUIRED');installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
 
+
+
+if($UniversalAdmission){
+  Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
+  $nextVersion='1.1.34'
+  Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'F09_TARGET_VERSION'
+  $shell=Join-Path $lab 'f09-shell';New-Item $shell -ItemType Directory|Out-Null
+  $before=@{}
+  foreach($row in $m.files){
+    $rel=[string]$row.path
+    Need ($rel-notmatch '(^/|\\|(^|/)\.\.(/|$)|:)'-and-not$before.ContainsKey($rel)) 'F09_PATH_UNSAFE'
+    $src=Join-Path $original $rel
+    Need ((Get-ExactSha $src)-ceq$row.sha256-and(Get-Item $src).Length-eq[long]$row.size-and((Get-Item $src -Force).Attributes-band[IO.FileAttributes]::ReparsePoint)-eq0) 'F09_BASE_DRIFT'
+    $dst=Join-Path $shell $rel;New-Item -ItemType Directory -Force (Split-Path $dst -Parent)|Out-Null
+    Copy-Item $src $dst;$before[$rel]=$row.sha256
+  }
+  Need ($m.files.Count-eq36-and@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'F09_PAYLOAD_COUNT'
+  $coreDst=Join-Path $shell 'setup-windows-components-core-v5.ps1'
+  & python ./packaging/windows/scripts/patch-core-f09.py $coreDst
+  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49') 'F09_CORE_PIN'
+  $c.package_version=$nextVersion
+  $c|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'windows-services-component-manifest-v2.json') -Encoding UTF8
+  Set-Content (Join-Path $shell 'WINDOWS_SERVICES_VERSION.txt') $nextVersion -Encoding UTF8
+  foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1')){
+    Copy-Item (Join-Path 'packaging/windows/scripts' $name) (Join-Path $shell $name) -Force
+  }
+  foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1')){
+    $tokens=$null;$errors=$null
+    $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $shell $name),[ref]$tokens,[ref]$errors)
+    if($errors.Count-ne0){$errors|ForEach-Object{Write-Host $_.Message};throw 'F09_NATIVE_SCRIPT_PARSE'}
+  }
+  & ./packaging/windows/scripts/build-setup-ui.ps1 -RepoRoot $PWD.Path -OutputPath (Join-Path $shell 'SoknaSetupUi.exe')
+  & ./packaging/windows/scripts/build-setup-host.ps1 -RepoRoot $PWD.Path -OutputPath (Join-Path $shell 'SoknaSetupHost.exe')
+  foreach($n in @('SoknaSetupUi.exe','SoknaSetupHost.exe')){
+    Need (([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $shell $n)).FileVersion)-ceq($nextVersion+'.0')) 'F09_UI_HOST_PE_VERSION'
+  }
+  foreach($argument in @('--host-self-test','--admission-self-test')){
+    $hostTest=Start-Process (Join-Path $shell 'SoknaSetupHost.exe') -ArgumentList $argument -Wait -PassThru
+    Need ($hostTest.ExitCode-eq0) 'F09_HOST_SELFTEST'
+  }
+  $changed=@()
+  foreach($row in $m.files){
+    $p=Join-Path $shell $row.path;$h=Get-ExactSha $p
+    if($h-cne$before[$row.path]){$changed+=@([string]$row.path)}
+    $row.sha256=$h;$row.size=(Get-Item $p).Length
+  }
+  $allowed=@('SoknaSetupUi.exe','SoknaSetupHost.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1')
+  Need ($changed.Count-eq$allowed.Count-and@($changed|Where-Object{$_-notin$allowed}).Count-eq0) 'F09_UNRELATED_DELTA'
+  Need (@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'F09_UNEXPECTED_FILE'
+  $m.package_version=$nextVersion;$m.source_git_sha=$env:GITHUB_SHA
+  $m|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'payload-manifest.json') -Encoding UTF8
+  CheckServicesAbsent
+  & ./packaging/windows/scripts/build-installer-v4.ps1 -ShellPayloadRoot $shell -RepoRoot $PWD.Path
+  $out=Join-Path $PWD 'packaging/windows/installer/out-v4'
+  $exe=Join-Path $out "SOKNA-Windows-Services-Setup-$nextVersion.exe"
+  Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
+  $delivery=Join-Path $env:RUNNER_TEMP 'f09-1134';New-Item $delivery -ItemType Directory|Out-Null
+  Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  return
+}
 
 if($PatchPrintStop){
   # Use the exact accepted R5 shell; never rebuild its component binaries,

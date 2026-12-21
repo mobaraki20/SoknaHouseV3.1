@@ -58,6 +58,48 @@ internal static class InstallationAdmission
         if (!m.Success) throw new InvalidOperationException("INSTALL_RUNTIME_CONFIG_UNRECOGNIZED");
         return ParentOfKnown(Environment.ExpandEnvironmentVariables(m.Groups["cfg"].Value), @"runtime\runtime-config.json");
     }
+    private static string MaintenanceData(string args)
+    {
+        if (args.Length == 0) return Canonical(DefaultData);
+        var m = Regex.Match(args, "^--data-root\\s+(?:\"(?<root>[^\"]+)\"|(?<root>[^\\s\"]+))$", RegexOptions.IgnoreCase);
+        if (!m.Success) throw new InvalidOperationException("INSTALL_MAINTENANCE_CONFIG_UNRECOGNIZED");
+        return ParentOfKnown(Environment.ExpandEnvironmentVariables(m.Groups["root"].Value), "Maintenance");
+    }
+    internal static bool RegistrationMatches(string id, string image, string executable, string dataRoot)
+    {
+        try
+        {
+            var cmd = Command(image);
+            if (!Same(cmd.Exe, Canonical(executable))) return false;
+            return id switch
+            {
+                "runtime" => Same(RuntimeData(cmd.Arguments), Canonical(dataRoot)),
+                "maintenance" => Same(MaintenanceData(cmd.Arguments), Canonical(dataRoot)),
+                "print-agent" => cmd.Arguments.Length == 0,
+                _ => false
+            };
+        }
+        catch { return false; }
+    }
+    // Print Agent uses its own process environment/registry. A non-default
+    // lifecycle root must have a durable, 64-bit machine registry override
+    // (not a caller's process-only environment) before services can be recreated.
+    internal static void AssertOperationalRoots(Result r)
+    {
+        if (!r.Allowed) throw new InvalidOperationException(r.Code);
+        if (Same(Canonical(DefaultData), r.DataRoot)) return;
+        using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        var witnessed = false;
+        foreach (var key in new[] { @"SOFTWARE\Sokna\Local\PrintWorker", @"SOFTWARE\Sokna\PrintAgent" })
+        {
+            using var k = hive.OpenSubKey(key);
+            var value = Convert.ToString(k?.GetValue("DataRoot"));
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (!Same(ParentOfKnown(value, "print-worker"), r.DataRoot)) throw new InvalidOperationException("INSTALL_DATA_ROOT_CONFLICT");
+            witnessed = true;
+        }
+        if (!witnessed) throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
+    }
     private static string Choose(IEnumerable<string> roots, string fallback, string code)
     {
         var distinct = roots.Select(Canonical).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -125,6 +167,7 @@ internal static class InstallationAdmission
         bool existing = false; bool? paired = null; string version = "نامشخص", shellVersion = "نامشخص";
         var installs = new List<string>(); var dataRoots = new List<string>();
         var registryInstalls = new List<string>(); var registryData = new List<string>(); var notes = new List<string>();
+        bool printService = false; var printRoots = new List<string>();
         string[] Evidence() => installs.Select(x => "Program (SCM/state): " + x).Concat(dataRoots.Select(x => "Data: " + x))
             .Concat(registryInstalls.Select(x => "Program (registry): " + x)).Concat(registryData.Select(x => "Data (registry hint): " + x))
             .Concat(notes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -140,7 +183,19 @@ internal static class InstallationAdmission
                 installs.Add(ParentOfKnown(cmd.Exe, relative));
                 _ = Exists(cmd.Exe);
                 if (name == "SoknaRuntime") dataRoots.Add(RuntimeData(cmd.Arguments));
+                else if (name == "SoknaMaintenanceSupervisor") dataRoots.Add(MaintenanceData(cmd.Arguments));
                 else if (cmd.Arguments.Length != 0) throw new InvalidOperationException("INSTALL_SERVICE_COMMAND_UNSAFE");
+                if (name == "SoknaPrintWorker")
+                {
+                    printService = true;
+                    if (service.GetValue("Environment") is string[] serviceEnvironment)
+                        foreach (var item in serviceEnvironment)
+                        {
+                            var eq = item.IndexOf('=');
+                            if (eq > 0 && (item[..eq].Equals("SOKNA_PRINT_WORKER_DATA_ROOT", StringComparison.OrdinalIgnoreCase) || item[..eq].Equals("SOKNA_PRINT_AGENT_DATA_ROOT", StringComparison.OrdinalIgnoreCase)))
+                                printRoots.Add(ParentOfKnown(item[(eq + 1)..], "print-worker"));
+                        }
+                }
             }
             foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
@@ -154,14 +209,16 @@ internal static class InstallationAdmission
                 {
                     using var print = hive.OpenSubKey(key);
                     var printData = Convert.ToString(print?.GetValue("DataRoot"));
-                    if (!string.IsNullOrWhiteSpace(printData)) dataRoots.Add(ParentOfKnown(printData, "print-worker"));
+                    if (!string.IsNullOrWhiteSpace(printData)) printRoots.Add(ParentOfKnown(printData, "print-worker"));
                 }
             }
             foreach (var name in new[] { "SOKNA_PRINT_WORKER_DATA_ROOT", "SOKNA_PRINT_AGENT_DATA_ROOT" })
             {
                 var value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
-                if (!string.IsNullOrWhiteSpace(value)) dataRoots.Add(ParentOfKnown(value, "print-worker"));
+                if (!string.IsNullOrWhiteSpace(value)) printRoots.Add(ParentOfKnown(value, "print-worker"));
             }
+            if (printService && printRoots.Count == 0) printRoots.Add(Canonical(DefaultData));
+            dataRoots.AddRange(printRoots);
             // Weak registration hints only count as data candidates if real
             // Windows Services evidence is retained at that exact directory.
             foreach (var hint in registryData.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -252,6 +309,8 @@ internal static class InstallationAdmission
         "INSTALL_STATE_UNVERIFIED" or "WINDOWS_PAIRING_STATE_UNVERIFIED" => "اطلاعات نصب یا اتصال قبلی خوانا یا معتبر نیست؛ قبل از تغییر باید هویت آن از شواهد معتبر بازیابی شود. اطلاعات را حذف نکنید.",
         "INSTALL_COPY_MANIFEST_INVALID" => "مسیر یکی از فایل‌های بسته یا مانیفست کپی قابل تأیید نیست؛ پیش از هر جایگزینی متوقف شد. بسته معتبر و مسیر نصب را بررسی کنید.",
         "INSTALL_SELECTED_DATA_UNVERIFIED" => "پوشه انتخاب‌شده نشانگر معتبر نصب قبلی ندارد؛ پوشه واقعی داده را انتخاب کنید. هیچ داده‌ای ساخته یا جایگزین نمی‌شود.",
+        "INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN" => "مسیر سفارشی داده شناسایی شد اما مسیر پایدار عامل چاپ در رجیستری معتبر نیست؛ قبل از تغییر سرویس باید همین مسیر احراز و بازیابی شود. از نصب تازه یا انتقال دستی صف چاپ خودداری کنید.",
+        "INSTALL_MAINTENANCE_CONFIG_UNRECOGNIZED" => "مسیر داده سرویس Maintenance قابل احراز نیست؛ گزارش مسیر سرویس را بررسی کنید. هیچ سرویس جایگزین نمی‌شود.",
         "INSTALL_FOUNDATION_NEWER" => "نسخه قطعی نصب یا رابط فعلی از این نصاب جدیدتر است؛ برای حفظ نصب موجود بسته هم‌نسخه یا جدیدتر را به کار ببرید.",
         "INSTALL_SHELL_VERSION_UNVERIFIED" => "نسخه رابط موجود و هویت نسخه قبلی قابل تأیید نیست؛ برای جلوگیری از جایگزینی نادرست، گزارش را بررسی کنید.",
         "INSTALL_SELECT_DETECTED_ROOT" => "مسیر واقعی نصب قبلی شناسایی شد. پوشه برنامه نشان‌داده‌شده را در نصاب انتخاب کنید؛ پوشه جدید نسازید.",
@@ -265,6 +324,9 @@ internal static class InstallationAdmission
     {
         static void Need(bool b) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed"); }
         Need(Same(ParentOfKnown(@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"D:\Cafe Programs"));
+        Need(Same(MaintenanceData("--data-root \"E:\\Cafe Data\\Maintenance\""), @"E:\Cafe Data"));
+        Need(RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\" --data-root \"E:\\Cafe Data\\Maintenance\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
+        Need(!RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
         Need(Same(RuntimeData("--config \"E:\\Cafe Data\\runtime\\runtime-config.json\""), @"E:\Cafe Data"));
         Need(Same(Choose(new[]{@"D:\Cafe",@"d:\cafe\"},@"C:\Unused","test"),@"D:\Cafe"));
         Need(Same(Command("\"D:\\Cafe Programs\\Runtime\\SoknaRuntimeService.exe\" --config \"E:\\Cafe Data\\runtime\\runtime-config.json\"").Exe,@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe"));

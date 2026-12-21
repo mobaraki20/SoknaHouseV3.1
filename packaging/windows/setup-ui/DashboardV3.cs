@@ -294,8 +294,8 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private async Task RunLifecycleAsync(string mode, bool forceRepair)
     {
         if (!RefreshAdmission(true)) return;
-        if (mode == "rebind" && (!string.Equals(installRoot, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SOKNA Windows Services"), StringComparison.OrdinalIgnoreCase) || !string.Equals(dataRoot, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA"), StringComparison.OrdinalIgnoreCase)))
-        { ShowError("بازیابی ثبت سرویس‌ها در این چیدمان سفارشی هنوز تأیید نشده است. بسته عیب‌یابی را تهیه کنید؛ فایل یا داده حذف نکنید."); return; }
+        try { InstallationAdmission.AssertOperationalRoots(admission!); }
+        catch (InvalidOperationException e) { ShowError(InstallationAdmission.Explain(e.Message)); return; }
         if (DisasterRecoveryWorkflow.JournalExists()) { ShowError("بازیابی حادثه در journal باز است؛ شروع عملیات عادی مسدود است."); return; }
         ComponentPlanSnapshot current;
         try { current = mode == "rebind" ? ComponentUpdatePlanner.BuildRegistrationRecovery(shellRoot, installRoot, dataRoot) : ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
@@ -350,6 +350,8 @@ internal sealed class WindowsServicesDashboardV3 : Form
             return;
         }
         if (!RefreshAdmission(false)) return;
+        try { InstallationAdmission.AssertOperationalRoots(admission!); }
+        catch (InvalidOperationException e) { ShowError(InstallationAdmission.Explain(e.Message)); return; }
         var code = pairingCode.Text.Trim();
         if (code.Length == 0)
         {

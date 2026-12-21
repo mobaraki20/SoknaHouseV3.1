@@ -249,7 +249,7 @@ jobs:
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[c68-pairing-order]') && !contains(github.event.head_commit.message, '[c69-hn5-reconnect-db]') && !contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]') && !contains(github.event.head_commit.message, '[c79-state-admission]') && !contains(github.event.head_commit.message, '[c80-native-pairing-resume]') && !contains(github.event.head_commit.message, '[publish-print-6213-exact]') && !contains(github.event.head_commit.message, '[c81-compose]') && !contains(github.event.head_commit.message, '[c82-target-only]') && !contains(github.event.head_commit.message, '[c83-paired-native]') && !contains(github.event.head_commit.message, '[c83-rebind]') && !contains(github.event.head_commit.message, '[c83-print-stop]') && !contains(github.event.head_commit.message, '[publish-windows-1133]') && !contains(github.event.head_commit.message, '[c83-rollback]') && !contains(github.event.head_commit.message, '[f09-admission]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && !contains(github.event.head_commit.message, '[windows-1130-native]') && !contains(github.event.head_commit.message, '[recovery-017-offline]') && !contains(github.event.head_commit.message, '[windows-1130-installer]') && !contains(github.event.head_commit.message, '[windows-124-1130-integrated]') && !contains(github.event.head_commit.message, '[recovery-013-017-native]') && !contains(github.event.head_commit.message, '[windows-1130-existing]') && !contains(github.event.head_commit.message, '[c51-core-audit]') && !contains(github.event.head_commit.message, '[c51-agent-1130]') && !contains(github.event.head_commit.message, '[c51-guard]') && !contains(github.event.head_commit.message, '[c51-paired]') && !contains(github.event.head_commit.message, '[c51-1131-guard]') && !contains(github.event.head_commit.message, '[c51-1131-refusal]') && !contains(github.event.head_commit.message, '[c52-rebind-candidate]') && !contains(github.event.head_commit.message, '[c52-native-rebind]') && !contains(github.event.head_commit.message, '[c52-linux-pair-host]') && !contains(github.event.head_commit.message, '[c52-wsl-public]') && !contains(github.event.head_commit.message, '[c52-wsl-public-retry]') && !contains(github.event.head_commit.message, '[c53-diagnostic]') && !contains(github.event.head_commit.message, '[c53-paired-native]') && !contains(github.event.head_commit.message, '[c53-fresh-machine]') && !contains(github.event.head_commit.message, '[c54-fresh-restore]') && !contains(github.event.head_commit.message, '[c54-target-replay]') && !contains(github.event.head_commit.message, '[c55-target]') && !contains(github.event.head_commit.message, '[c55-tool-preparation]') && !contains(github.event.head_commit.message, '[c55-delivery-tools]') && !contains(github.event.head_commit.message, '[c56-backup-preflight]') && !contains(github.event.head_commit.message, '[c58-recovery-integration]') && !contains(github.event.head_commit.message, '[c58-disaster-gui]') && !contains(github.event.head_commit.message, '[c59-recovery-diagnose]') && !contains(github.event.head_commit.message, '[c59-recovery-transport]') && !contains(github.event.head_commit.message, '[c59-recovery-witness]') && !contains(github.event.head_commit.message, '[c59-recovery-resume]') && !contains(github.event.head_commit.message, '[c59-resume-archive]') && !contains(github.event.head_commit.message, '[c59-distinct-recovery]') && !contains(github.event.head_commit.message, '[c59-cross-target-receipt]') && !contains(github.event.head_commit.message, '[c65-hn5-native]') && !contains(github.event.head_commit.message, '[c68-pairing-order]') && !contains(github.event.head_commit.message, '[c69-hn5-reconnect-db]') && !contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && !contains(github.event.head_commit.message, '[maintenance-state-acl-lab]') && !contains(github.event.head_commit.message, '[c79-state-admission]') && !contains(github.event.head_commit.message, '[c80-native-pairing-resume]') && !contains(github.event.head_commit.message, '[publish-print-6213-exact]') && !contains(github.event.head_commit.message, '[c81-compose]') && !contains(github.event.head_commit.message, '[c82-target-only]') && !contains(github.event.head_commit.message, '[c83-paired-native]') && !contains(github.event.head_commit.message, '[c83-rebind]') && !contains(github.event.head_commit.message, '[c83-print-stop]') && !contains(github.event.head_commit.message, '[publish-windows-1133]') && !contains(github.event.head_commit.message, '[c83-rollback]') && !contains(github.event.head_commit.message, '[f09-admission]') && !contains(github.event.head_commit.message, '[f09-compose]')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -3522,11 +3522,44 @@ jobs:
           $rows=@(Get-ChildItem $fixture -File -Recurse|ForEach-Object{@{path=$_.FullName.Substring($fixture.Length+1).Replace('\','/')}})
           @{format='sokna-windows-services-shell-v3';files=$rows}|ConvertTo-Json -Depth 4|Set-Content (Join-Path $fixture 'payload-manifest.json') -Encoding UTF8
           $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          & $iscc "/DSourceRoot=$fixture" '/DProductVersion=1.1.33' "/O$compiled" packaging/windows/installer/SOKNA-v4.iss
+          $targetVersion=(Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()
+          & $iscc "/DSourceRoot=$fixture" "/DProductVersion=$targetVersion" "/O$compiled" packaging/windows/installer/SOKNA-v4.iss
           if($LASTEXITCODE-ne0){throw 'F09_INNO_COMPILE'}
-          ./packaging/windows/qa/f09-native-installation-admission.ps1 -HostPath (Join-Path $out 'SoknaSetupHost.exe') -CoreInstaller (Join-Path $compiled 'SOKNA-Windows-Services-Core-1.1.33.exe')
+          ./packaging/windows/qa/f09-native-installation-admission.ps1 -HostPath (Join-Path $out 'SoknaSetupHost.exe') -CoreInstaller (Join-Path $compiled "SOKNA-Windows-Services-Core-$targetVersion.exe")
       - uses: actions/upload-artifact@v4
         with:
           name: SOKNA-F09-NATIVE-ADMISSION-RECEIPT-ONLY
           path: ${{ runner.temp }}/f09-admission-receipt.json
           if-no-files-found: error
+
+  f09-compose:
+    name: Compose F09 admission and state changes using exact accepted R6 component bytes
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-compose]')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50761845732
+          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
+          path: exact1132
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the changed shell, not components
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/f09-1134/
+          if-no-files-found: error
+          retention-days: 7

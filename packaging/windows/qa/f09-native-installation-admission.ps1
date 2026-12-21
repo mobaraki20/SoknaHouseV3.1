@@ -87,6 +87,22 @@ try{
  Set-ItemProperty $printKey -Name DataRoot -Value (Join-Path $data 'print-worker')
  $null=Inspect $program 'admit' 'OK'
  $checks.consistent_registry_data=$true
+ $maint=Join-Path $program 'Maintenance/App/SoknaMaintenanceSupervisor.exe'
+ New-Item -ItemType Directory -Force (Split-Path $maint -Parent)|Out-Null
+ Set-Content $maint 'synthetic never executed'
+ try{
+  New-Service -Name 'SoknaMaintenanceSupervisor' -BinaryPathName ('"'+$maint+'" --data-root "'+(Join-Path $data 'Maintenance')+'"') -StartupType Manual|Out-Null
+  $null=Inspect $program 'admit' 'OK'
+  $checks.actual_maintenance_independent_data_argument=$true
+  $reg='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaMaintenanceSupervisor'
+  Set-ItemProperty $reg -Name ImagePath -Value ('"'+$maint+'"')
+  $null=Inspect $program 'admit' 'INSTALL_DATA_ROOT_CONFLICT'
+  $checks.maintenance_wrong_default_data_refused=$true
+ }finally{
+  & sc.exe delete SoknaMaintenanceSupervisor|Out-Null
+  for($n=0;$n-lt20-and(Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaMaintenanceSupervisor');$n++){Start-Sleep -Milliseconds 500}
+ }
+ Need (!(Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaMaintenanceSupervisor')) 'MAINTENANCE_FIXTURE_DELETE_NOT_COMPLETE'
  $s.data_root=$wrong;SaveState $s
  $null=Inspect $program 'admit' 'INSTALL_STATE_ROOT_CONFLICT'
  $checks.marker_root_conflict=$true
@@ -108,7 +124,8 @@ try{
  Remove-Item $checkpoint
  Need ((Get-Service SoknaRuntime).Status-eq'Stopped'-and!(Test-Path $default)) 'READ_ONLY_SERVICE_OR_DEFAULT_DATA_CHANGED'
  $checks.no_service_start_or_default_root_created=$true
- $s.package_version='1.1.34';SaveState $s
+ $version=[version][Diagnostics.FileVersionInfo]::GetVersionInfo($hostPath).FileVersion
+ $s.package_version=('{0}.{1}.{2}'-f$version.Major,$version.Minor,($version.Build+1));SaveState $s
  $r=RunCore $program 'newer-foundation'
  Need ($r.Code-ne0-and$r.Log.Contains('INSTALL_FOUNDATION_NEWER')-and!(Test-Path (Join-Path $program 'f09-fixture-copy-witness.txt'))) 'NEWER_FOUNDATION_OVERWRITTEN'
  $checks.newer_foundation_blocked_before_copy=$true

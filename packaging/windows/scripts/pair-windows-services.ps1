@@ -622,6 +622,7 @@ try{
     foreach($path in $proofPaths.Values){Assert-PairingLocalPath ([string]$path)}
     Assert-PairingServiceBindings $runtimeExe $runtimeConfig $printExe $printDataRoot
     $resume=Test-Path -LiteralPath $checkpointPath
+    if(-not(Test-Path -LiteralPath $statePath -PathType Leaf)){throw "INSTALL_STATE_MISSING_WITH_EVIDENCE"}
     $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot -AllowCheckpoint:$resume
     Initialize-PairingIdentity $state $InstallRoot $DataRoot
     $stateHash=Get-PairingStateHash $statePath

@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using Sokna.WindowsServices;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -258,9 +259,15 @@ internal static class ComponentUpdatePlanner
                 IsReadOnlyIndependentMaintenanceCandidate(
                     id, currentVersion, targetVersion, installedHash,
                     registrationHealthy, installRoot);
-            if (cmp > 0 && !keepIndependentMaintenance && !pendingPrivilegedProof)
+            var keepAcceptedNewer = cmp > 0 && (id is "runtime" or "print-agent" or "maintenance-recovery-console") && compatibleInstalledHash && registrationHealthy;
+            if (cmp > 0 && !keepIndependentMaintenance && !pendingPrivilegedProof && !keepAcceptedNewer)
             {
                 action = ComponentAction.Blocked; state = "blocked_incompatible"; reason = $"نسخه نصب‌شده {currentVersion} از نسخه هدف {targetVersion} جدیدتر است؛ downgrade خودکار مجاز نیست.";
+            }
+            else if (keepAcceptedNewer)
+            {
+                action = ComponentAction.Keep; state = "accepted_newer_fingerprint";
+                reason = "نسخه جدیدتر با اثرانگشت سازگار تأیید شده است؛ بدون تغییر باقی می‌ماند.";
             }
             else if (keepIndependentMaintenance)
             {
@@ -593,17 +600,7 @@ internal static class ComponentUpdatePlanner
     }
 
     private static bool RegistrationMatches(string id, string imagePath, string installedExe, string dataRoot)
-    {
-        if (string.IsNullOrWhiteSpace(imagePath)) return false;
-        var normalized = imagePath.Trim();
-        if (!normalized.Contains(installedExe, StringComparison.OrdinalIgnoreCase)) return false;
-        if (id == "runtime")
-        {
-            var cfg = Path.Combine(dataRoot, "runtime", "runtime-config.json");
-            return normalized.Contains("--config", StringComparison.OrdinalIgnoreCase) && normalized.Contains(cfg, StringComparison.OrdinalIgnoreCase);
-        }
-        return true;
-    }
+        => InstallationAdmission.RegistrationMatches(id, imagePath, installedExe, dataRoot);
 
     private sealed record ServiceProbe(bool Installed, string State, string ImagePath);
     private static ServiceProbe ProbeService(string name)

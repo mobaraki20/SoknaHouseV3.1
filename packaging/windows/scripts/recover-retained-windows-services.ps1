@@ -55,8 +55,10 @@ function AssertProtected([string]$p){
  }
 }
 $plan=ReadJson $PlanFile
-$install=Full (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SOKNA Windows Services')
-$data=Full (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA')
+$install=Full ([string]$plan.install_root)
+$data=Full ([string]$plan.data_root)
+$defaultData=Full (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA')
+Need ((!(Same $install $data))-and!$install.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-and!$data.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)) 'RECOVERY_ROOT_OVERLAP'
 Need ($plan.format-eq'sokna-windows-install-plan-v3' -and [int]$plan.schema_version-eq3 -and $plan.mode-eq'rebind') 'RECOVERY_PLAN_FORMAT'
 Need ((Same $plan.install_root $install)-and(Same $plan.shell_root $install)-and(Same $plan.data_root $data)-and(Same $PSScriptRoot $install)) 'RECOVERY_OWNED_ROOT_REQUIRED'
 $tx=Split-Path -Parent (Full $PlanFile)
@@ -117,6 +119,7 @@ function Command($component){
  $exe=Join-Path $install ($component.relative.Replace('/','\'))
  $cmd='"'+$exe+'"'
  if($component.id-eq'runtime'){$cmd+=' --config "'+$cfg+'"'}
+ if($component.id-eq'maintenance'-and!(Same $data $defaultData)){$cmd+=' --data-root "'+(Join-Path $data 'Maintenance')+'"'}
  return $cmd
 }
 function Service([string]$name){Get-CimInstance Win32_Service -Filter ("Name='"+$name+"'") -ErrorAction Stop}
@@ -143,7 +146,10 @@ $stateFiles=@{}
 function AssertState {
  AssertProtected $statePath
  $s=ReadJson $statePath
- Need ($s.format-in@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2') -and $s.package_owner-eq'windows-services-packaging' -and $s.package_version-in@('1.1.30','1.1.31','1.1.32','1.1.33') -and (Same $s.install_root $install) -and(Same $s.data_root $data)) 'RECOVERY_RETAINED_STATE_IDENTITY'
+ Need ($s.format-in@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2') -and $s.package_owner-eq'windows-services-packaging' -and $s.package_version-in@('1.1.30','1.1.31','1.1.32','1.1.33','1.1.34') -and (Same $s.install_root $install) -and(Same $s.data_root $data)) 'RECOVERY_RETAINED_STATE_IDENTITY'
+ Need ($s.paired-is[bool]) 'RECOVERY_PAIRING_STATE_UNVERIFIED'
+ if($s.PSObject.Properties.Name-contains'pairing_phase'){Need ($s.pairing_phase-in@('','confirmed')-and($s.pairing_phase-ne'confirmed'-or$s.paired)) 'RECOVERY_PAIRING_STATE_UNVERIFIED'}
+ if($s.PSObject.Properties.Name-contains'pending_pairing_id'){Need (![string]$s.pending_pairing_id) 'RECOVERY_PAIRING_STATE_UNVERIFIED'}
  $check=@($statePath)
  foreach($name in @('web-adapter.key','recovery-console.key','engine-delegation.key')){
   $key=Join-Path $data ('Maintenance\secrets\'+$name)
@@ -159,14 +165,19 @@ function AssertState {
   Need ((Same $runtime.runtimeTokenFile (Join-Path $data 'runtime\runtime-token.private'))-and(Same $runtime.localTokenFile (Join-Path $data 'runtime\local-token.private'))-and(Same $runtime.dataRoot (Join-Path $data 'runtime\state'))-and$runtime.printAgentServiceName-eq'SoknaPrintWorker') 'RECOVERY_RUNTIME_PATH_IDENTITY'
  }
  foreach($p in $check){AssertProtected $p;$hash=Sha $p;if($stateFiles.ContainsKey($p)){Need ($stateFiles[$p]-ceq$hash) 'RECOVERY_STATE_CHANGED'}else{$stateFiles[$p]=$hash}}
- # Reject conflicting machine-level data-root overrides; missing registry is
- # fine because the accepted Print Agent defaults to this same owned path.
- foreach($k in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){
-  if(Test-Path -LiteralPath $k){$v=(Get-Item -LiteralPath $k).GetValue('DataRoot');if($v){Need (Same ([string]$v) (Join-Path $data 'print-worker')) 'RECOVERY_PRINT_DATA_ROOT_CONFLICT'}}
+ # A custom root must retain a real 64-bit machine registry override.
+ $proof=$false
+ foreach($view in @([Microsoft.Win32.RegistryView]::Registry64,[Microsoft.Win32.RegistryView]::Registry32)){
+  $hive=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$view)
+  try{foreach($key in @('SOFTWARE\Sokna\Local\PrintWorker','SOFTWARE\Sokna\PrintAgent')){
+   $k=$hive.OpenSubKey($key);if($null-eq$k){continue}
+   try{$v=[string]$k.GetValue('DataRoot');if($v){Need (Same $v (Join-Path $data 'print-worker')) 'RECOVERY_PRINT_DATA_ROOT_CONFLICT';if($view-eq[Microsoft.Win32.RegistryView]::Registry64){$proof=$true}}}finally{$k.Dispose()}
+  }}finally{$hive.Dispose()}
  }
  foreach($n in @('SOKNA_PRINT_WORKER_DATA_ROOT','SOKNA_PRINT_AGENT_DATA_ROOT')){
   $v=[Environment]::GetEnvironmentVariable($n,'Machine');if($v){Need (Same $v (Join-Path $data 'print-worker')) 'RECOVERY_PRINT_DATA_ROOT_CONFLICT'}
  }
+ Need ((Same $data $defaultData)-or$proof) 'RECOVERY_PRINT_DATA_ROOT_UNPROVEN'
 }
 $mutex=[Threading.Mutex]::new($false,'Global\SOKNA.WindowsServices.RegistrationRecovery')
 $locked=$false
