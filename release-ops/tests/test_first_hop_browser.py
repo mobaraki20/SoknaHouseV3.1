@@ -216,7 +216,9 @@ php_admin_value[openssl.cafile] = {cert}
                         rollback=private/'rollback.php';rollback.write_text('<?php echo "restored-opcode";')
                         for d in (cache_dir,product,private,live,source,rollback):os.chown(d,user.pw_uid,user.pw_gid)
                         def php_str(v):return "'"+str(v).replace("'","\\'")+"'"
-                        src=repo/'apps/public/src'
+                        # Keep CI checkout private. Copy the exact component sources into
+                        # the disposable fixture, outside the web document root.
+                        src=private/'component-src';shutil.copytree(repo/'apps/public/src',src)
                         probe=cache_dir/'probe.php';probe.write_text('<?php declare(strict_types=1);header("Content-Type: application/json");'+''.join('require '+php_str(src/f)+';' for f in ('Emergency/PublicUpdateException.php','Update/PublicUpdatePreflight.php','Update/RoutinePublicUpdateService.php','Recovery/StableRecoveryService.php'))+r'''
 $root='''+php_str(product)+r''';$private='''+php_str(private)+r''';$dst=$root.'/cached.php';$r=new \Sokna\PublicEdge\Update\RoutinePublicUpdateService($root,$private,$root.'/unused-trust.json');$a=$_GET['action']??'';clearstatcache(true,$dst);$before=filemtime($dst);$cached=opcache_is_script_cached($dst);
 if($a==='replace'){$tx='20261221-000000-0123456789';$reserved=(new ReflectionMethod($r,'transactionTemporaryPath'))->invoke($r,'cached.php',$tx);(new ReflectionMethod($r,'replaceFileWithRetry'))->invoke($r,$private.'/next.php',$dst,420,'apply_replace','cached.php',$tx,$reserved);}
