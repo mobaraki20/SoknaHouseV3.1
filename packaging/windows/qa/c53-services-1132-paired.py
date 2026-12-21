@@ -340,8 +340,9 @@ assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition[
 patched=os.environ.get('SOKNA_C83_PATCHED_CORE')=='YES'
 idx=json.loads((shell1130.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
 assert idx['source_git_sha']==composition['source'] and idx['distributable_sha256']==sha(shell1130)
+metadata_test=os.environ.get('SOKNA_F09_METADATA')=='YES'
 if f09:
- assert sha(shell1130)=='b8c906f840df9b227f45236518f42bc8c564e81866e249495824658dc6345014'
+ assert sha(shell1130)==('2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989' if metadata_test else 'b8c906f840df9b227f45236518f42bc8c564e81866e249495824658dc6345014')
  assert composition['version']=='1.1.34' and set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1'}
  assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49'
  state_path=data/'setup/windows-services-state.json'
@@ -511,3 +512,49 @@ if f09:
 else:
  (evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
 print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO '+target_version.replace('.','')+' HN3 KD LINUX',flush=True)
+
+# Verify the new UI action on a real, already paired healthy installation.
+# Only the version field is removed in this disposable fixture. Never erase
+# pairing identity or a complete state marker to manufacture a successful case.
+if metadata_test:
+ assert f09 and not rollback_only
+ result.wrapper_object().close()
+ result.wait_not('exists visible',timeout=30)
+ before_marker=json.loads(state_path.read_text(encoding='utf-8-sig'))
+ assert before_marker['package_version']=='1.1.34' and before_marker['paired'] is True
+ def service_identity():
+  return json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Sort-Object Name | Select-Object Name,State,PathName,ProcessId,StartMode,StartName | ConvertTo-Json -Compress"))
+ services_before=service_identity()
+ component_tree={str(f):sha(f) for d in ('Runtime','PrintAgent','Maintenance') for f in (installroot/d).rglob('*') if f.is_file()}
+ missing=dict(before_marker); del missing['package_version']
+ state_path.write_text(json.dumps(missing,ensure_ascii=False),encoding='utf-8-sig')
+ before_receipts=set(logs.glob('*/install-result.json'))
+ dash.child_window(title='تازه‌سازی').wait('exists visible enabled',timeout=60)
+ dash.child_window(title='تازه‌سازی').wrapper_object().post_message(0x00F5)
+ btn=dash.child_window(title='ثبت اطلاعات نسخه');btn.wait('exists visible enabled',timeout=90)
+ btn.wrapper_object().post_message(0x00F5)
+ plan=desktop.window(title='ثبت اطلاعات نسخه');plan.wait('exists ready',timeout=60)
+ proceed=plan.child_window(title='اجرای برنامه');proceed.wait('exists visible enabled',timeout=30);proceed.wrapper_object().post_message(0x00F5)
+ deadline=time.monotonic()+240
+ while time.monotonic()<deadline:
+  if result.exists(timeout=1) and result.is_visible():break
+  if failure.exists(timeout=1) and failure.is_visible():break
+  time.sleep(1)
+ rows=set(logs.glob('*/install-result.json'))-before_receipts
+ assert rows,'F09_METADATA_RECEIPT_MISSING'
+ metadata_receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
+ metadata_actions={x['component_id']:x['action'] for x in metadata_receipt.get('components',[])}
+ print('F09_METADATA_DIAGNOSTIC',metadata_receipt.get('status'),metadata_receipt.get('exit_code'),safe_codes(metadata_receipt.get('summary')),metadata_actions,flush=True)
+ assert metadata_receipt.get('status')=='completed' and metadata_receipt.get('exit_code')==0 and set(metadata_actions)==set(actions) and all(a=='KEEP' for a in metadata_actions.values()),'F09_METADATA_NOT_KEEP'
+ marker=json.loads(state_path.read_text(encoding='utf-8-sig'))
+ assert marker['package_version']=='1.1.34' and all(marker.get(k)==v for k,v in old_pairing_fields.items()),'F09_METADATA_IDENTITY_DRIFT'
+ assert Path(marker['install_root']).resolve()==installroot.resolve() and Path(marker['data_root']).resolve()==data.resolve()
+ assert services_before==service_identity(),'F09_METADATA_SERVICE_DRIFT'
+ assert all(sha(Path(p))==h for p,h in component_tree.items()),'F09_METADATA_COMPONENT_TREE_DRIFT'
+ assert all(sha(Path(p))==h for p,h in preserved.items()),'F09_METADATA_RETAINED_DATA_DRIFT'
+ assert local_call('status')==paired_before and query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+ with sqlite3.connect(queue) as conn:
+  assert conn.execute('PRAGMA quick_check').fetchone()==('ok',)
+  assert all(row in conn.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall() for row in before_queue_keys)
+ (evidence/'f09-exact-version-metadata.json').write_text(json.dumps(dict(status='PASS_F09_EXACT_KEEP_ONLY_VERSION_METADATA',installer_sha256=sha(shell1130),missing_version_field_restored=True,component_actions=metadata_actions,service_identity_and_processes_preserved=True,component_tree_preserved=True,paired_identity_and_data_preserved=True,queue_quick_check=True,production_authorized=False),indent=2))
+ print('PASS_F09_EXACT_KEEP_ONLY_VERSION_METADATA',flush=True)
