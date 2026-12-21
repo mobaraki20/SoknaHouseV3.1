@@ -45,7 +45,7 @@ internal static class InstallationAdmission
         if (!full.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("INSTALL_SERVICE_PATH_UNRECOGNIZED");
         return Canonical(full[..^suffix.Length]);
     }
-    private static (string Exe, string Rest) Command(string image)
+    private static (string Exe, string Arguments) Command(string image)
     {
         var m = Regex.Match(image, "^\\s*(?:\"(?<exe>[^\"]+\\.exe)\"|(?<exe>[^\\s\"]+\\.exe))(?<rest>\\s.*|$)", RegexOptions.IgnoreCase);
         if (!m.Success) throw new InvalidOperationException("INSTALL_SERVICE_COMMAND_UNSAFE");
@@ -84,8 +84,8 @@ internal static class InstallationAdmission
                 var cmd = Command(Convert.ToString(service.GetValue("ImagePath")) ?? "");
                 installs.Add(ParentOfKnown(cmd.Exe, relative));
                 _ = Exists(cmd.Exe); // reject inaccessible or redirected executable paths
-                if (name == "SoknaRuntime") dataRoots.Add(RuntimeData(cmd.Rest));
-                else if (cmd.Rest.Length != 0) throw new InvalidOperationException("INSTALL_SERVICE_COMMAND_UNSAFE");
+                if (name == "SoknaRuntime") dataRoots.Add(RuntimeData(cmd.Arguments));
+                else if (cmd.Arguments.Length != 0) throw new InvalidOperationException("INSTALL_SERVICE_COMMAND_UNSAFE");
             }
             // Read the same product's uninstall path in both registry views;
             // DisplayVersion is not proof of a committed lifecycle transaction.

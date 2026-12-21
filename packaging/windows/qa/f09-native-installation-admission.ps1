@@ -1,9 +1,10 @@
-param([Parameter(Mandatory=$true)][string]$HostPath)
+param([Parameter(Mandatory=$true)][string]$HostPath,[Parameter(Mandatory=$true)][string]$CoreInstaller)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if($env:GITHUB_ACTIONS-ne'true'-or$env:RUNNER_OS-ne'Windows'-or$env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_ONLY'}
 function Need([bool]$b,[string]$why){if(!$b){throw $why}}
 $hostPath=(Resolve-Path $HostPath).Path
+$coreInstaller=(Resolve-Path $CoreInstaller).Path
 $report=Join-Path (Split-Path $hostPath -Parent) 'sokna-admission.json'
 $lab=Join-Path $env:RUNNER_TEMP ('sokna-f09-'+[guid]::NewGuid().ToString('N'))
 $program=Join-Path $lab 'Existing Programs'
@@ -26,6 +27,11 @@ function Inspect([string]$selected,[string]$mode,[string]$expected){
  Need ($r.code-ceq$expected-and$p.ExitCode-eq$(if($expected-eq'OK'){0}else{64})) ('ADMISSION_'+$expected+'_ACTUAL_'+$r.code+'_EXIT_'+$p.ExitCode)
  return $r
 }
+function RunCore([string]$dir,[string]$name){
+ $log=Join-Path $lab ($name+'.log')
+ $p=Start-Process $coreInstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$dir+'"'),'/NOICONS',('/LOG="'+$log+'"')) -Wait -PassThru
+ return [pscustomobject]@{Code=$p.ExitCode;Log=(Get-Content $log -Raw)}
+}
 function SaveState($s){[IO.File]::WriteAllText($state,($s|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($true))}
 $serviceMade=$false
 try{
@@ -43,6 +49,13 @@ try{
  $r=Inspect $wrong 'discover' 'INSTALL_STATE_MISSING_WITH_EVIDENCE'
  Need ($r.install_root-eq$program-and$r.data_root-eq$data-and$null-eq$r.paired-and!(Test-Path $state)) 'MISSING_STATE_NOT_FRESH'
  $checks.actual_scm_missing_marker_refused=$true
+ $legacy=Join-Path $program 'print-worker/retained-witness.txt'
+ New-Item (Split-Path $legacy -Parent) -ItemType Directory -Force|Out-Null
+ Set-Content $legacy 'synthetic retained legacy tree'
+ $oldLegacy=(Get-FileHash $legacy).Hash
+ $r=RunCore $program 'blocked-before-copy'
+ Need ($r.Code-ne0-and$r.Log.Contains('INSTALL_STATE_MISSING_WITH_EVIDENCE')-and!(Test-Path (Join-Path $program 'f09-fixture-copy-witness.txt'))-and!(Test-Path $state)-and(Get-FileHash $legacy).Hash-eq$oldLegacy) 'INNO_WROTE_BEFORE_ADMISSION'
+ $checks.actual_inno_pre_copy_refusal=$true
  $s=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version='1.1.29';install_root=$program;data_root=$data;paired=$true;pairing_phase='confirmed'}
  SaveState $s
  $before=(Get-FileHash $state).Hash
@@ -87,7 +100,13 @@ try{
  Remove-Item $checkpoint
  Need ((Get-Service SoknaRuntime).Status-eq'Stopped'-and!(Test-Path $default)) 'READ_ONLY_SERVICE_OR_DEFAULT_DATA_CHANGED'
  $checks.no_service_start_or_default_root_created=$true
- $receipt=[ordered]@{status='PASS_F09_NATIVE_ADMISSION_ONLY';source=$env:GITHUB_SHA;checks=$checks;actual_scm_registration=$true;synthetic_fixture=$true;actual_install_upgrade=$false;production_authorized=$false}
+ $stateBeforeCopy=(Get-FileHash $state).Hash
+ $r=RunCore $wrong 'valid-custom-path-copy'
+ Need ($r.Code-eq0-and(Test-Path (Join-Path $program 'f09-fixture-copy-witness.txt'))-and!(Test-Path (Join-Path $wrong 'f09-fixture-copy-witness.txt'))) 'INNO_DISCOVERED_ROOT_NOT_USED'
+ Need ((Get-FileHash $state).Hash-eq$stateBeforeCopy-and(Get-FileHash $legacy).Hash-eq$oldLegacy-and!(Test-Path $default)-and(Get-Service SoknaRuntime).Status-eq'Stopped') 'INNO_CUSTOM_SHELL_COPY_MUTATED_STATE'
+ $checks.actual_inno_selected_real_program_root=$true
+ $checks.actual_inno_retained_legacy_and_data=$true
+ $receipt=[ordered]@{status='PASS_F09_NATIVE_ADMISSION_ONLY';source=$env:GITHUB_SHA;checks=$checks;actual_scm_registration=$true;synthetic_fixture=$true;actual_inno_shell_copy_fixture=$true;actual_install_upgrade=$false;production_authorized=$false}
  $receipt|ConvertTo-Json -Depth 6|Set-Content (Join-Path $env:RUNNER_TEMP 'f09-admission-receipt.json') -Encoding UTF8
  Write-Host ('PASS_F09_NATIVE_ADMISSION_ONLY '+$checks.Count)
 }finally{

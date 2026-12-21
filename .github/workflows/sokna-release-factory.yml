@@ -3510,7 +3510,17 @@ jobs:
           $out=Join-Path $env:RUNNER_TEMP 'f09-host'
           ./packaging/windows/scripts/build-setup-host.ps1 -RepoRoot $PWD.Path -OutputPath (Join-Path $out 'SoknaSetupHost.exe')
           ./packaging/windows/scripts/build-setup-ui.ps1 -RepoRoot $PWD.Path -OutputPath (Join-Path $out 'SoknaSetupUi.exe')
-          ./packaging/windows/qa/f09-native-installation-admission.ps1 -HostPath (Join-Path $out 'SoknaSetupHost.exe')
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
+          $fixture=Join-Path $env:RUNNER_TEMP 'f09-shell-fixture'
+          $compiled=Join-Path $env:RUNNER_TEMP 'f09-inno-fixture'
+          New-Item $fixture,$compiled -ItemType Directory -Force|Out-Null
+          Copy-Item (Join-Path $out 'SoknaSetupHost.exe'),(Join-Path $out 'SoknaSetupUi.exe'),packaging/windows/Sokna.ico $fixture
+          Set-Content (Join-Path $fixture 'f09-fixture-copy-witness.txt') 'synthetic admission fixture, not product'
+          $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          & $iscc "/DSourceRoot=$fixture" '/DProductVersion=1.1.33' "/O$compiled" packaging/windows/installer/SOKNA-v4.iss
+          if($LASTEXITCODE-ne0){throw 'F09_INNO_COMPILE'}
+          ./packaging/windows/qa/f09-native-installation-admission.ps1 -HostPath (Join-Path $out 'SoknaSetupHost.exe') -CoreInstaller (Join-Path $compiled 'SOKNA-Windows-Services-Core-1.1.33.exe')
       - uses: actions/upload-artifact@v4
         with:
           name: SOKNA-F09-NATIVE-ADMISSION-RECEIPT-ONLY
