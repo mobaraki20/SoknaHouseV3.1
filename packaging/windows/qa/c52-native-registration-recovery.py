@@ -5,7 +5,8 @@ from pywinauto import Desktop
 assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
 root=Path(os.environ['C52_FIXTURE_INSTALL']).resolve()
 data=Path(os.environ['C52_FIXTURE_DATA']).resolve()
-assert root==Path(os.environ['ProgramFiles'])/'SOKNA Windows Services' and data==Path(os.environ['ProgramData'])/'SOKNA'
+f09=os.environ.get('SOKNA_F09_REBIND')=='YES'
+assert root==Path(os.environ['ProgramFiles'])/('SOKNA F09 Custom Program' if f09 else 'SOKNA Windows Services') and data==Path(os.environ['ProgramData'])/('SOKNA F09 Custom Data' if f09 else 'SOKNA')
 out=Path(os.environ['RUNNER_TEMP'])/'c52-native-rebind-proof';out.mkdir(exist_ok=True)
 def sha(p):
  with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -16,8 +17,8 @@ def services():
  return {x['Name']:x for x in json.loads(s)}
 assert not services()
 manifest=json.loads((root/'payload-manifest.json').read_text(encoding='utf-8-sig'))
-assert manifest['package_version']=='1.1.33' and len(manifest['components'])==5
-assert next(r['sha256'] for r in manifest['files'] if r['path']=='setup-windows-components-core-v5.ps1')=='f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'
+assert manifest['package_version']==('1.1.34' if f09 else '1.1.33') and len(manifest['components'])==5
+assert next(r['sha256'] for r in manifest['files'] if r['path']=='setup-windows-components-core-v5.ps1')==('985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49' if f09 else 'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960')
 files={}
 for p in (root/'Runtime',root/'PrintAgent',root/'Maintenance'):
  for f in p.rglob('*'):
@@ -83,6 +84,7 @@ assert actions=={'runtime':'REBIND','print-agent':'REBIND','maintenance':'REBIND
 srv=services()
 assert set(srv)=={'SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'}
 expected={'SoknaRuntime':'"'+str(root/'Runtime/SoknaRuntimeService.exe')+'" --config "'+str(data/'runtime/runtime-config.json')+'"','SoknaPrintWorker':'"'+str(root/'PrintAgent/Service/Sokna.PrintAgent.Service.exe')+'"','SoknaMaintenanceSupervisor':'"'+str(root/'Maintenance/App/SoknaMaintenanceSupervisor.exe')+'"'}
+if f09: expected['SoknaMaintenanceSupervisor']+=' --data-root "'+str(data/'Maintenance')+'"'
 # Windows canonicalizes separators; compare actual commands, not path substrings.
 for n,s in srv.items():
  assert s['PathName'].casefold()==expected[n].casefold() and s['StartName']=='LocalSystem' and s['State']=='Stopped' and s['StartMode']=='Manual'
@@ -99,6 +101,6 @@ assert {x['component_id']:x['action'] for x in r['components']}=={'runtime':'KEE
 assert services()==srv,'PARTIAL_RECOVERY_CHANGED_EXISTING_REGISTRATIONS'
 unchanged()
 # This readback is not a full Windows restore or paired activation.
-rec=dict(status='PASS_C83_EXACT_1133_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY',installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),prior_negative_refusal_separate=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
+rec=dict(status=('PASS_F09_EXACT_1134_CUSTOM_ROOTS_PACKED_UI_HOST_SCM_REBIND' if f09 else 'PASS_C83_EXACT_1133_PACKED_UI_HOST_POSITIVE_SCM_REGISTRATION_RECOVERY'),installer_sha256=os.environ['C52_EXACT_INSTALLER_SHA'],component_files=16,retained_file_hashes=len(files),prior_negative_refusal_separate=True,all_three_absent_registered=True,partial_one_absent_registered=True,existing_two_unchanged=True,all_created_stopped_manual=True,synthetic_pairing_state_preserved=True,synthetic_reserved_sqlite_witness_preserved=True,actual_ui_host=True,independent_custom_program_data_roots=f09,activation=False,fresh_windows_full_restore=False,paired_upgrade=False,production_authorized=False)
 (out/'receipt.json').write_text(json.dumps(rec,indent=2),encoding='utf-8')
 print(rec['status'],flush=True)

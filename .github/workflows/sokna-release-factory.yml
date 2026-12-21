@@ -1903,7 +1903,9 @@ jobs:
 
   c52-native-registration-recovery:
     name: Positive real packed UI Host SCM registration recovery on retained exact component trees
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c83-rebind]')
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[c83-rebind]') || contains(github.event.head_commit.message, '[f09-rebind]'))
+    env:
+      SOKNA_F09_REBIND: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && 'YES' || 'NO' }}
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -1914,8 +1916,8 @@ jobs:
         with: {python-version: '3.12'}
       - uses: actions/download-artifact@v4
         with:
-          run-id: 50757752851
-          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
+          run-id: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && '50779643009' || '50757752851' }}
+          name: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           github-token: ${{ github.token }}
           path: exact1132
       - run: python -m pip install pywinauto
@@ -1925,7 +1927,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SOKNA-C83-NATIVE-REGISTRATION-RECOVERY-PROOF
+          name: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && 'SOKNA-F09-CUSTOM-REGISTRATION-RECOVERY-PROOF' || 'SOKNA-C83-NATIVE-REGISTRATION-RECOVERY-PROOF' }}
           path: ${{ runner.temp }}/c52-native-rebind-proof/
           if-no-files-found: warn
 
