@@ -355,6 +355,22 @@ runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
 kept={str(p):sha(p) for p in (runtime,recovery)}
 runtime_pid_before=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")
 assert int(runtime_pid_before)>0
+rollback_only=os.environ.get('SOKNA_C83_ROLLBACK_ONLY')=='YES'
+lock_handle=None
+if rollback_only:
+ import ctypes,ctypes.wintypes as wt
+ print_root=printing.parent.parent
+ original_print_tree={str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}
+ startup_before=ps("Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker' | Select-Object Start,DelayedAutoStart,ImagePath | ConvertTo-Json -Compress")
+ locked=printing.parent/'e_sqlite3.dll'
+ assert locked.is_file() and len(original_print_tree)>=8
+ k=ctypes.WinDLL('kernel32',use_last_error=True)
+ k.CreateFileW.argtypes=[wt.LPCWSTR,wt.DWORD,wt.DWORD,ctypes.c_void_p,wt.DWORD,wt.DWORD,wt.HANDLE]
+ k.CreateFileW.restype=wt.HANDLE;k.CloseHandle.argtypes=[wt.HANDLE];k.CloseHandle.restype=wt.BOOL
+ # Read-sharing permits the original snapshot, but denies the updater's
+ # exclusive read/write preflight. Only the disposable installed fixture.
+ lock_handle=k.CreateFileW(str(locked),0x80000000,1,None,3,0x80,None)
+ assert lock_handle not in (None,ctypes.c_void_p(-1).value),'C83_INJECTED_LOCK_NOT_ACQUIRED'
 before=set(logs.glob('*/install-result.json'))
 proc=subprocess.Popen([str(shell1130)])
 wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.33.*$',class_name='TWizardForm')
@@ -400,6 +416,9 @@ while time.monotonic()<deadline:
 rows=set(logs.glob('*/install-result.json'))-before
 assert rows,'1130_EXISTING_RECEIPT_MISSING'
 receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
+if lock_handle is not None:
+ assert k.CloseHandle(lock_handle),'C83_INJECTED_LOCK_RELEASE_FAILED'
+ lock_handle=None
 actions={x['component_id']:x['action'] for x in receipt['components']}
 print('EXISTING_ACTIONS',json.dumps(actions),receipt.get('status'),receipt.get('exit_code'),flush=True)
 # Read the exact Host receipt before any assertion, export only structured allowlisted
@@ -421,6 +440,26 @@ for line in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig'
 diag=dict(status=receipt.get('status'),exit_code=receipt.get('exit_code'),failed_component=safe_tag(receipt.get('failed_component')),failed_phase=safe_tag(receipt.get('failed_phase')),rollback_complete=receipt.get('rollback_complete'),summary_codes=safe_codes(receipt.get('summary')),actions=actions,events=safe_events,production_authorized=False)
 (evidence/'paired-upgrade-safe-diagnostic.json').write_text(json.dumps(diag,indent=2))
 print('PAIRED_UPGRADE_SAFE_DIAGNOSTIC',json.dumps(diag),flush=True)
+if rollback_only:
+ assert receipt['status']=='failed' and receipt['exit_code']==2 and receipt['rollback_complete'] is True and 'PRINT_AGENT_LOCK_OR_FILE_ACL' in diag['summary_codes'],'C83_EXPECTED_LOCK_ROLLBACK_MISMATCH'
+ event_names={e['event_name'] for e in safe_events if e['result']=='completed'}
+ assert {'print_stop_restart_fenced','print_stop_startup_restored','print_rollback_original_registration_preserved','rollback_completed'}<=event_names,'C83_ROLLBACK_FENCE_PROOF_MISSING'
+ assert ps("Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker' | Select-Object Start,DelayedAutoStart,ImagePath | ConvertTo-Json -Compress")==startup_before,'C83_ORIGINAL_STARTUP_DRIFT'
+ assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before,'C83_RUNTIME_RESTARTED'
+ assert ps("(Get-Service SoknaPrintWorker).Status")=='Running','C83_PRINT_NOT_RESTORED'
+ assert {str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}==original_print_tree,'C83_PRINT_TREE_DRIFT'
+ assert all(sha(Path(x))==h for x,h in preserved.items()),'C83_RETAINED_DATA_DRIFT'
+ with sqlite3.connect(queue) as c:
+  assert c.execute('PRAGMA quick_check').fetchone()==('ok',)
+  keys=c.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall()
+  assert all(row in keys for row in before_queue_keys)
+ assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+ assert local_call('status')==paired_before
+ newer_heartbeat(heartbeat_before)
+ assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
+ (evidence/'c83-print-lock-rollback.json').write_text(json.dumps(dict(status='PASS_C83_EXACT_PRINT_LOCK_ROLLBACK',target_shell_sha256=sha(shell1130),actual_exclusive_write_refusal=True,rollback_complete=True,original_startup_preserved=True,runtime_pid_preserved=True,original_print_tree_preserved=True,keys_config_media_preserved=True,queue_preserved=True,paired_identity_preserved=True,production_authorized=False),indent=2))
+ print('PASS_C83_EXACT_PRINT_LOCK_ROLLBACK',flush=True)
+ sys.exit(0)
 assert receipt['status']=='completed' and receipt['exit_code']==0,'1133_EXISTING_LIFECYCLE_FAILED'
 if patched:
  assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['data'].get('startup_disabled') is True for e in [json.loads(l) for l in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if l.strip()])
