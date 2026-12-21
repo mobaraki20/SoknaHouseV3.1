@@ -382,12 +382,16 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
                 throw new PublicUpdateException('emergency_owner_recovery_required','The old owner is read-only. Reinstall a healthy Public update from the normal panel.',503);
             if($action==='stage'){
                 if(!isset($_FILES['package'])||!is_uploaded_file($_FILES['package']['tmp_name']))throw new PublicUpdateException('upload_missing','Update package is required.');
-                $st=$updates->stageUploadedZip($_FILES['package']['tmp_name'],$actor);
+                if(($_POST['foundation_transition']??null)==='1'){
+                    $st=$updates->stageFoundationUploadedZip($_FILES['package']['tmp_name'],$cfg->string('app.base_url'),rtrim($cfg->string('app.base_path'),'/'));
+                }else $st=$updates->stageUploadedZip($_FILES['package']['tmp_name'],$actor);
                 $access->audit('update_stage',null,$actor,['version'=>$st['version']]);
                 $notice='بسته با موفقیت اعتبارسنجی و برای فعال‌سازی آماده شد.';
             }elseif($action==='activate'){
                 g39_confirm('activate');
-                $updates->activateStaged($actor);
+                $current=$updates->snapshot();
+                if(isset($current['activation_journal']['foundation_v1']))$updates->resumeFoundationLauncher($cfg->string('app.base_url'),rtrim($cfg->string('app.base_path'),'/'));
+                else $updates->activateStaged($actor);
                 $access->audit('update_activate',null,$actor,[]);
                 $notice='فایل‌ها فعال شدند؛ تأیید نهایی هنوز انجام نشده است. در درخواست جداگانه، سلامت و دیتابیس مقصد باید بررسی شود.';
             }elseif($action==='commit'){
@@ -402,7 +406,8 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
                 $notice='ترمیم نسخه فعال با موفقیت انجام شد.';
             }elseif($action==='rollback'){
                 g39_confirm('ROLLBACK');
-                $updates->rollback($actor);
+                $current=$updates->snapshot();
+                if(($current['activation_journal']['phase']??null)==='foundation_abort_cleanup')$updates->resumeFoundationAbort();else $updates->rollback($actor);
                 $access->audit('update_rollback',null,$actor,[]);
                 $notice='Public Edge به آخرین نقطه بازیابی سالم بازگردانده شد.';
             }elseif($action==='kill_switch'){
@@ -463,7 +468,8 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
     // The pinned temporary launcher is deliberately retained until fresh
     // installed-owner health. Enable an attempt, not a bypass: Routine's
     // first-hop Commit assertion checks the complete target and the launcher.
-    $firstHopHandoff=isset($snap['activation_journal']['first_hop_v1'])&&in_array($snap['activation_journal']['phase']??null,['pending_external_verification','first_hop_cleanup'],true);
+    $foundationPending=isset($snap['activation_journal']['foundation_v1']);$foundationPhase=$foundationPending?($snap['activation_journal']['phase']??''):'';
+    $firstHopHandoff=(isset($snap['activation_journal']['first_hop_v1'])||$foundationPending)&&in_array($snap['activation_journal']['phase']??null,['pending_external_verification','first_hop_cleanup','foundation_cleanup'],true);
     $canCommit=$dbSafetyQualified&&(
         ($pending!==null&&($snap['current_version']??'')===($pending['version']??'')&&
          ($firstHopHandoff||hash_equals((string)($pending['target_tree_sha256']??''),(string)($snap['managed_tree_sha256']??''))))||
@@ -544,7 +550,8 @@ th,td{padding:10px 7px;line-height:1.65}th{font-weight:700}.events tr:nth-child(
 <section class="card"><h2>به‌روزرسانی و بازیابی</h2><p class="desc">یک ZIP را بررسی کنید؛ آماده‌سازی، فعال‌سازی، تأیید نهایی و بازگردانی مستقل چهار وضعیت جداگانه هستند.</p>
 <?php if(!$forwardBridgeAvailable):?><div class="warning" role="status">موتور Routine مشترک برای عملیات مستقل Emergency احراز نشده است؛ فقط مشاهده و عملیات مدیریت دسترسی مجازند.</div><?php elseif(!$dbReady):?><div class="warning" role="status">اتصال و سلامت دیتابیس برای عملیات به‌روزرسانی در دسترس نیست.</div><?php else:?><div class="warning" role="status">این مسیر فقط به‌روزرسانی رو‌به‌جلو را با همان موتور Routine انجام می‌دهد؛ ترمیم و بازگشت کد قدیمی فعال نمی‌شوند. پس از فعال‌سازی، یک تأیید نهایی مستقل لازم است.</div><?php endif;?>
 <?php if($staged):?><div class="status"><span class="caption">بسته آماده‌شده</span><strong><?=g39_e(g39_short_version((string)($staged['version']??'')))?></strong><details><summary>جزئیات بسته</summary><div class="detail-body mono"><?=g39_e($staged['version']??'—')?> · <?=g39_e($staged['staged_at']??'—')?></div></details></div><?php endif;?>
-<form class="stack panel" method="post" action="?ui=managed&amp;action=stage" enctype="multipart/form-data" data-pending="1"><input type="hidden" name="csrf" value="<?=g39_e(g39_csrf())?>"><label for="public-package">بسته به‌روزرسانی Public</label><div class="file-picker"><input type="file" id="public-package" name="package" accept=".zip,application/zip" required <?=($stageReady?'':'disabled')?>><label for="public-package" class="file-trigger">انتخاب فایل ZIP</label><output for="public-package" id="selected-package" class="file-name" aria-live="polite">فایلی انتخاب نشده است</output></div><div><button type="submit" <?=($stageReady?'':'disabled')?>>بررسی و آماده‌سازی بسته</button></div></form>
+<?php if($foundationPending):?><div class="warning"><strong>تراکنش امضاشده زیرساخت در جریان است.</strong><p><a href="sokna-first-hop.php">ادامه امن یا بازگشت از همان تراکنش</a></p><?php if($foundationPhase==='db_backup_prepare'):?><form method="post" action="?ui=managed&amp;action=activate"><input type="hidden" name="csrf" value="<?=g39_e(g39_csrf())?>"><label class="confirm"><input type="checkbox" name="confirmation" value="activate" required>ادامه آماده‌سازی همان تراکنش</label><button>بازیابی ورودی موقت</button></form><?php elseif($foundationPhase==='foundation_abort_cleanup'):?><form method="post" action="?ui=managed&amp;action=rollback"><input type="hidden" name="csrf" value="<?=g39_e(g39_csrf())?>"><label>تکمیل بازگشت: <input name="confirmation" required placeholder="ROLLBACK"></label><button>تکمیل پاک‌سازی</button></form><?php endif;?></div><?php endif;?>
+<form class="stack panel" method="post" action="?ui=managed&amp;action=stage" enctype="multipart/form-data" data-pending="1"><input type="hidden" name="csrf" value="<?=g39_e(g39_csrf())?>"><label for="public-package">بسته به‌روزرسانی Public</label><div class="file-picker"><input type="file" id="public-package" name="package" accept=".zip,application/zip" required <?=($stageReady?'':'disabled')?>><label for="public-package" class="file-trigger">انتخاب فایل ZIP</label><output for="public-package" id="selected-package" class="file-name" aria-live="polite">فایلی انتخاب نشده است</output></div><label class="confirm"><input type="checkbox" name="foundation_transition" value="1" <?=($stageReady?'':'disabled')?>>فقط برای بسته رسمی امضاشده زیرساخت: آماده‌سازی تراکنش مستقل و قفل نگهداری</label><div><button type="submit" <?=($stageReady?'':'disabled')?>>بررسی و آماده‌سازی بسته</button></div></form>
 <details><summary>نصب، ترمیم و بازیابی</summary><div class="detail-body"><p class="hint">فعال‌سازی نسخه جدید، ترمیم همان نسخه و بازگشت به کد قبلی عملیات متفاوتی هستند؛ تا تأیید ایمنی دیتابیس و نسخه مقصد اجرا نمی‌شوند.</p><div class="split">
 <form class="stack" method="post" action="?ui=managed&amp;action=activate" data-pending="1"><input type="hidden" name="csrf" value="<?=g39_e(g39_csrf())?>"><label class="confirm"><input type="checkbox" name="confirmation" value="activate" required>نسخه آماده‌شده را فعال می‌کنم.</label><button type="submit" <?=($canActivate&&($stageReady||$canResume)?'':'disabled')?>><?=($canResume?'ادامه امن فعال‌سازی ناتمام':'فعال‌سازی رو‌به‌جلو')?></button></form>
 <form class="stack" method="post" action="?ui=managed&amp;action=repair" data-pending="1"><input type="hidden" name="csrf" value="<?=g39_e(g39_csrf())?>"><label class="confirm"><input type="checkbox" name="confirmation" value="repair" required>ترمیم نسخه فعلی را تأیید می‌کنم.</label><button type="submit" class="secondary" <?=($canMutate&&$staged?'':'disabled')?>>ترمیم نسخه فعلی</button></form>

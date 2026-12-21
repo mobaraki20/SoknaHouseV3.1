@@ -46,7 +46,7 @@ def jsonwrite(p, x):
     p.write_text(json.dumps(x), encoding='utf-8')
 
 
-def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False, runtime_proof=False, fpm=False, cleanup_cut=False, active_cache=False):
+def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missing_zip=False, private_stage=False, database_preflight=False, repo=None, file_apply=False, handoff=False, runtime_proof=False, fpm=False, cleanup_cut=False, active_cache=False, foundation_transition=False):
     if os.geteuid() != 0:
         raise SystemExit('disposable Apache fixture provisioning requires root')
     assert hashlib.sha256(origin.read_bytes()).hexdigest() == '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
@@ -404,6 +404,75 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         script=r'''$r=$argv[1];require $r.'/src/Maintenance/MaintenanceException.php';require $r.'/src/Maintenance/PublicMaintenanceStorage.php';require $r.'/src/Maintenance/PublicMaintenanceKernel.php';$s=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceStorage($r,$argv[2],$argv[3]);$k=new \Sokna\PublicEdge\Maintenance\PublicMaintenanceKernel($r,$s);echo json_encode($k->health(),JSON_THROW_ON_ERROR);'''
                         mh=json.loads(subprocess.check_output(['php','-r',script,str(root),str(storage),str(doc)],text=True,timeout=30));check('successor installed Maintenance kernel executes its updated protocol',mh['protocol_minor']==5 and mh['public_version']==successor['version'] and mh['storage']['ready'])
                         check('functional successor preserves immutable independent loaders',all(tree(root)[n]==before[n] for n in ('emergency.php','src/Emergency/EmergencyAccessService.php','src/Emergency/PairingSecretStore.php','src/Emergency/PublicUpdateException.php')))
+                        if foundation_transition:
+                            # Disposable publisher genesis ONLY. This is not a release signer or
+                            # provisioning of an operational installation. Keys stay in process memory.
+                            import prepare_first_hop_target as producer
+                            H=producer.H;J=producer.J;digest=producer.tree
+                            trust_path='resources/update-trust-v1.json'
+                            def stable(n):return n in ('emergency.php',trust_path) or n.startswith('src/Emergency/')
+                            def protected(n):return stable(n) or n=='recovery.php' or n.startswith('src/Recovery/')
+                            def source_files():
+                                d={}
+                                for path in root.rglob('*'):
+                                    if not path.is_file():continue
+                                    n=path.relative_to(root).as_posix()
+                                    if n.lower() in ('config.php','install.lock','php.ini','.user.ini') or n in ('README.md','manifest.json') or n.startswith(('storage/','tools/','Q3_P1_')):continue
+                                    d[n]=path.read_bytes()
+                                return d
+                            def managed(d):return {n:b for n,b in d.items() if not stable(n)}
+                            def protected_files(d):return {n:b for n,b in d.items() if protected(n)}
+                            def keys():
+                                return json.loads(subprocess.check_output(['php','-r','$k=sodium_crypto_sign_keypair();echo json_encode([base64_encode(sodium_crypto_sign_publickey($k)),base64_encode(sodium_crypto_sign_secretkey($k))]);'],text=True))
+                            ks=[keys() for _ in range(3)]
+                            def trust(i):return J({'signature_policy':'required','active_key_id':'fixture-key-'+str(i+1),'foundation_epoch':i+1,'ed25519_public_keys':{'fixture-key-'+str(i+1):ks[i][0]}})
+                            def signed(raw,i):
+                                # Send keys over anonymous stdin, not command-line arguments, logs or files.
+                                data=json.dumps([base64.b64encode(raw).decode(),ks[i][1],ks[i+1][1]])
+                                sig=json.loads(subprocess.check_output(['php','-r','$a=json_decode(stream_get_contents(STDIN),true);$m=base64_decode($a[0]);echo json_encode([base64_encode(sodium_crypto_sign_detached($m,base64_decode($a[1]))),base64_encode(sodium_crypto_sign_detached($m,base64_decode($a[2])))]);'],input=data,text=True))
+                                return J({'algorithm':'ed25519','key_id':'fixture-key-'+str(i+1),'signature_base64':sig[0],'next_key_id':'fixture-key-'+str(i+2),'next_signature_base64':sig[1]})
+                            (root/trust_path).write_bytes(trust(0));os.chown(root/trust_path,user.pw_uid,user.pw_gid)
+                            origin=source_files();gs=json.loads(state.read_text())
+                            check('disposable genesis binds actual committed managed tree',digest(managed(origin))==gs['active_product_tree_sha256'])
+                            gs['active_foundation_v1']={'epoch':1,'key_id':'fixture-key-1','trust_sha256':H(origin[trust_path]),'protected_tree_sha256':digest(protected_files(origin))};jsonwrite(state,gs)
+                            def require_page(page,cond,what):
+                                if not cond:
+                                    errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
+                                    raise AssertionError((what,page.status_code,errors[:4],page.text[-700:],log.read_text()[-2500:]))
+                            for i in range(2):
+                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+('36q' if i==0 else '36r')+'-signed-owner-qa'
+                                dest['VERSION.txt']=(v+'\n').encode();dest[trust_path]=trust(i+1)
+                                # Executable protected changes: verify the independent loader,
+                                # AccessService and Recovery entry really run the new generation.
+                                tag=str(i+2).encode();oldtag=str(i+1).encode();a='src/Emergency/EmergencyAccessService.php'
+                                if i==0:
+                                    anchor=b'final class EmergencyAccessService\n{';assert dest[a].count(anchor)==1;dest[a]=dest[a].replace(anchor,anchor+b"\n    public static function qaPublisherGeneration():string{return '2';}\n")
+                                    anchor=b"require_once $root.'/src/Emergency/EmergencyAccessService.php';";assert dest['emergency.php'].count(anchor)==1;dest['emergency.php']=dest['emergency.php'].replace(anchor,anchor+b"\nheader('X-Sokna-QA-Foundation: '.\\Sokna\\PublicEdge\\Emergency\\EmergencyAccessService::qaPublisherGeneration());")
+                                    anchor=b'declare(strict_types=1);';assert dest['recovery.php'].count(anchor)==1;dest['recovery.php']=dest['recovery.php'].replace(anchor,anchor+b"\nheader('X-Sokna-QA-Recovery: 2');")
+                                else:
+                                    dest[a]=dest[a].replace(b"qaPublisherGeneration():string{return '2';}",b"qaPublisherGeneration():string{return '3';}");dest['recovery.php']=dest['recovery.php'].replace(b'X-Sokna-QA-Recovery: 2',b'X-Sokna-QA-Recovery: 3')
+                                a='src/Recovery/StableRecoveryService.php';anchor=b"'qa_successor_recovery_contract'=>'executed'," if i==0 else b"'qa_successor_recovery_contract'=>'signed-2',";assert dest[a].count(anchor)==1;dest[a]=dest[a].replace(anchor,b"'qa_successor_recovery_contract'=>'signed-"+tag+b"',")
+                                a='src/Update/emergency-owner-v1.json';o=json.loads(dest[a]);o['release_version']=v;dest[a]=J(o)
+                                a='resources/release-identity-v1.json';o=json.loads(dest[a]);o['version']=v;o['release_set_id']='scm-qa-signed-owner-'+tag.decode();o['baseline']['source_versions']=[st['active_version']];ex=set(o['source']['digest_excludes']);md=managed(dest);o['source'].update(canonical_tree_sha256=producer.canon(md,ex),canonical_file_count=len(set(md)-ex),managed_file_count=len(md));dest[a]=J(o)
+                                a='resources/build-provenance.json';bp=json.loads(dest[a]);bp.update(version=v,release_set_id=o['release_set_id'],consolidated_source_sha256=o['source']['canonical_tree_sha256'],scope='disposable signed owner fixture only');dest[a]=J(bp)
+                                f=st['active_foundation_v1'];m={'format':'sokna-component-package-v1','schema_version':1,'component':'public-edge','version':v,'target_managed_tree_sha256':digest(managed(dest)),'files':producer.rows(dest),'contracts':{'local_public_contract':1,'public_managed_tree_policy':'sokna-public-runtime-excluded-v1'},'foundation_transition_v1':{'source_version':st['active_version'],'source_product_tree_sha256':st['active_product_tree_sha256'],'source_protected_tree_sha256':f['protected_tree_sha256'],'source_trust_sha256':f['trust_sha256'],'source_epoch':i+1,'target_epoch':i+2,'target_trust_sha256':H(dest[trust_path]),'target_protected_tree_sha256':digest(protected_files(dest)),'source_commit':'a'*40,'issued_at':int(time.time())-10,'expires_at':int(time.time())+3600}}
+                                raw=J(m);package=t/('signed-owner-'+tag.decode()+'.zip');pin=producer.pack(package,{'manifest.json':raw,'signature.json':signed(raw,i)}|{'payload/'+n:b for n,b in dest.items()})
+                                def admit():
+                                    page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                                    with package.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':csrf,'foundation_transition':'1'},files={'package':('signed-owner.zip',f,'application/zip')},timeout=120)
+                                    j=json.loads(state.read_text()).get('activation_journal');require_page(page,isinstance(j,dict) and 'foundation_v1' in j,'signed normal upload');check('signed owner '+tag.decode()+' creates one durable authenticated transaction',j['phase']=='db_backup_prepare' and marker.exists() and (root/'sokna-first-hop.php').is_file() and H((root/'sokna-first-hop.php').read_bytes())==j['foundation_launcher_sha256'])
+                                def actions():
+                                    owner=client();r,j=post(owner,url,action='backup');assert r.status_code==200,(r.status_code,j,log.read_text()[-2500:]);check('signed owner '+tag.decode()+' verified real database backup',j['result']['backup_verified'] and json.loads(state.read_text())['activation_journal']['lab_db_backup_verified'])
+                                    r,j=post(owner,url,action='apply');assert r.status_code==200,(r.status_code,j,log.read_text()[-2500:]);check('signed owner '+tag.decode()+' actually replaces protected bytes under fence',marker.exists() and (root/trust_path).read_bytes()==dest[trust_path] and all((root/n).read_bytes()==b for n,b in protected_files(dest).items()))
+                                    r,j=post(owner,url,action='handoff');assert r.status_code==200,(r.status_code,j,log.read_text()[-2500:]);check('signed owner '+tag.decode()+' hands off exact target with writers locked',j['result']['target_ready_for_installed_owner'] and marker.exists())
+                                    return owner
+                                admit();owner=actions()
+                                if i==0:
+                                    r,j=post(owner,url,action='rollback');assert r.status_code==200,(r.status_code,j,log.read_text()[-2500:]);check('actual signed owner rollback restores exact source and ledger',j['result']['source_restored'] and state.read_bytes()==old_state and source_files()==origin and not marker.exists() and pairing_exact());admit();owner=actions()
+                                page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
+                                final=json.loads(state.read_text());require_page(page,final.get('active_version')==v and final.get('activation_journal') is None,'signed installed Commit');check('signed owner '+tag.decode()+' commits exact rotated trust and cleans owner',final['active_foundation_v1']['epoch']==i+2 and final['active_foundation_v1']['trust_sha256']==H(dest[trust_path]) and final['active_product_tree_sha256']==m['target_managed_tree_sha256'] and source_files()==dest and not marker.exists())
+                                q=normal.get(console,timeout=30);r=rescue.get(recover_url,timeout=30);h=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30)
+                                check('signed owner '+tag.decode()+' executes protected generation and health',q.headers.get('X-Sokna-QA-Foundation')==tag.decode() and r.headers.get('X-Sokna-QA-Recovery')==tag.decode() and h.status_code==200 and h.json()['version']==v and h.json()['pending_migrations']==0 and pairing_exact())
                     elif file_apply:
                         r,j=post(s,url,action='apply',csrf='0'*64);check('apply CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
                         r,j=post(s,url,action='apply',code='wrong');check('apply existing credential required',r.status_code==403 and j['code']=='access_denied')
@@ -597,8 +666,8 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                 fpm_server.terminate()
                 try:fpm_server.wait(timeout=5)
                 except subprocess.TimeoutExpired:fpm_server.kill();fpm_server.wait()
-    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'entry_sha256':hashlib.sha256(launcher.read_bytes()).hexdigest(),'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');p.add_argument('--runtime-proof',action='store_true');p.add_argument('--fpm',action='store_true');p.add_argument('--cleanup-cut',action='store_true');p.add_argument('--active-cache',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff,a.runtime_proof,a.fpm,a.cleanup_cut,a.active_cache)
+    p=argparse.ArgumentParser();p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--entry',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--browser-ui',action='store_true');p.add_argument('--target-cases',type=pathlib.Path);p.add_argument('--expect-missing-zip',action='store_true');p.add_argument('--private-stage',action='store_true');p.add_argument('--database-preflight',action='store_true');p.add_argument('--repo',type=pathlib.Path);p.add_argument('--file-apply',action='store_true');p.add_argument('--handoff',action='store_true');p.add_argument('--runtime-proof',action='store_true');p.add_argument('--fpm',action='store_true');p.add_argument('--cleanup-cut',action='store_true');p.add_argument('--active-cache',action='store_true');p.add_argument('--foundation-transition',action='store_true');a=p.parse_args();run(a.origin,a.entry,a.out,a.browser_ui,a.target_cases,a.expect_missing_zip,a.private_stage,a.database_preflight,a.repo,a.file_apply,a.handoff,a.runtime_proof,a.fpm,a.cleanup_cut,a.active_cache,a.foundation_transition)

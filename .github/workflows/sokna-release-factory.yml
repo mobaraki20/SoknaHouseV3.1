@@ -139,7 +139,7 @@ jobs:
           python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
           runtime_flags=(--runtime-proof)
           if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
-          if [ "${{ matrix.runtime }}" = mod_php_active_cache ]; then runtime_flags+=(--active-cache); fi
+          if [ "${{ matrix.runtime }}" = mod_php_active_cache ]; then runtime_flags+=(--active-cache --foundation-transition); fi
           sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           cp "$cases/expectations.json" "$RUNNER_TEMP/first-hop-target-proof/expectations.json"
           git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"

@@ -452,14 +452,19 @@ final class RoutinePublicUpdateService
         return $this->withSharedLifecycleLock(function() use ($actor,$postMigrationReadback,$requiredStrictMultiBaseline,$expectedReleaseResume) {
 
         $s=$this->state();
-        $this->assertNoFoundationFileTransaction($s);
+        $foundation=isset($s['activation_journal']['foundation_v1'])||isset($s['staged']['foundation_v1']);
+        $foundationEvidence=null;
+        if($foundation){
+            if($postMigrationReadback===null||$requiredStrictMultiBaseline!==true||$expectedReleaseResume!==null)throw new PublicUpdateException('foundation_owner_required','Use the installed managed Emergency owner to verify signed Commit.',409);
+            $foundationEvidence=$this->foundationCommitEvidence($s);
+        }else $this->assertNoFoundationFileTransaction($s);
         $firstHop=isset($s['activation_journal']['first_hop_v1'])||isset($s['staged']['first_hop_v1']);
         $firstHopTree=null;
         if($firstHop){
             if($postMigrationReadback===null||$requiredStrictMultiBaseline!==true||$expectedReleaseResume!==null)throw new PublicUpdateException('first_hop_owner_required','Use the installed managed Emergency owner to verify first-hop Commit.',409);
             $firstHopTree=$this->firstHopCommitEvidence($s);
         }
-        if(!$firstHop)$this->assertOrdinaryFoundationPreserved($s);
+        if(!$firstHop&&!$foundation)$this->assertOrdinaryFoundationPreserved($s);
         if($expectedReleaseResume!==null){
             $actual=$this->snapshotFromState($s)['maintenance_release_resume']??null;
             if(!is_array($actual)||count($expectedReleaseResume)!==4||$requiredStrictMultiBaseline!==$actual['strict_multibaseline_v1'])
@@ -469,11 +474,11 @@ final class RoutinePublicUpdateService
         }
         if($this->hasLabPendingUnlock($s))return $this->resumeLabPostcommit($actor,$postMigrationReadback,$requiredStrictMultiBaseline);
         $p=(array)($s['pending_verification']??[]);$version=(string)($p['version']??'');if($version==='')throw new PublicUpdateException('nothing_pending','No routine Public activation is awaiting verification.',409);
-        $bridge=($s['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY;$tree=(string)($p['target_tree_sha256']??'');if($version!==$this->currentVersion()||$tree===''||!hash_equals($tree,$firstHop?$firstHopTree:($bridge?$this->legacyRecoveryDigest():$this->managedTreeDigest())))throw new PublicUpdateException('post_activate_identity_mismatch','Public target identity changed before commit.',409);
+        $bridge=($s['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY;$tree=(string)($p['target_tree_sha256']??'');if($version!==$this->currentVersion()||$tree===''||!hash_equals($tree,$foundation?$foundationEvidence['tree']:($firstHop?$firstHopTree:($bridge?$this->legacyRecoveryDigest():$this->managedTreeDigest()))))throw new PublicUpdateException('post_activate_identity_mismatch','Public target identity changed before commit.',409);
         $guarded=($s['activation_journal']['lab_db_backup_required']??false)===true||
             ($p['lab_db_backup_required']??false)===true;
         if($guarded&&$this->labDrain===null)throw new \RuntimeException('lab_backup_providers_required');
-        $finish=function()use($guarded,$s,$p,$version,$bridge,$tree,$actor,$postMigrationReadback,$firstHop){
+        $finish=function()use($guarded,$s,$p,$version,$bridge,$tree,$actor,$postMigrationReadback,$firstHop,$foundation,$foundationEvidence){
         $labContext=null;
         if($guarded){
             $j=(array)$s['activation_journal'];
@@ -521,7 +526,7 @@ final class RoutinePublicUpdateService
                 throw new PublicUpdateException('migration_preflight_invalid', 'Public migration inventory returned an invalid result.', 503);
             }
             $pending = array_values(array_map('strval', $pending));
-            if($firstHop&&$pending!==[])throw new PublicUpdateException('first_hop_schema_change','First-hop Commit cannot execute migrations.',409);
+            if(($firstHop||$foundation)&&$pending!==[])throw new PublicUpdateException('first_hop_schema_change','First-hop Commit cannot execute migrations.',409);
             if($bridge&&$pending!==[])throw new PublicUpdateException('legacy_bridge_schema_unproven','Bridge cannot execute a migration.',409);
             if ($pending !== []) {
                 $s = $this->state();
@@ -574,15 +579,15 @@ final class RoutinePublicUpdateService
         // removal is transiently blocked, pending_verification stays persisted and commit is
         // safely retryable without losing recovery identity.
         $s=$this->state();
-        if($firstHop){
-            if($this->firstHopCommitEvidence($s)!==$tree)throw new PublicUpdateException('first_hop_handoff_unqualified','Target changed before Commit.',409);
+        if($firstHop||$foundation){
+            if($foundation?$this->foundationCommitEvidence($s)!==$foundationEvidence:$this->firstHopCommitEvidence($s)!==$tree)throw new PublicUpdateException('first_hop_handoff_unqualified','Target changed before Commit.',409);
             // Durable forward-completion boundary: the installed target has
             // passed fresh health with the writer marker held. A killed request
             // after unlink retries Commit from this same exact journal.
-            $s['activation_journal']['phase']='first_hop_cleanup';$this->firstHopSaveState($s);
+            $s['activation_journal']['phase']=$foundation?'foundation_cleanup':'first_hop_cleanup';$this->firstHopSaveState($s);
             $launcher=$this->componentRoot.'/sokna-first-hop.php';clearstatcache(true,$launcher);
             if(file_exists($launcher)||is_link($launcher)){
-                $pin=$s['activation_journal']['first_hop_v1']['launcher_sha256'];
+                $pin=$foundation?$s['activation_journal']['foundation_launcher_sha256']:$s['activation_journal']['first_hop_v1']['launcher_sha256'];
                 if(!hash_equals($pin,hash('sha256',$this->firstHopExactBytes($launcher,12582912))))throw new PublicUpdateException('first_hop_entry_changed','Temporary entry changed before cleanup.',409);
                 $this->deleteFileWithRetry($launcher,'first_hop_cleanup','sokna-first-hop.php',$p['transaction_id']);
             }
@@ -604,6 +609,7 @@ final class RoutinePublicUpdateService
         if($bridge){$s=$this->legacyTransition($s);$s['legacy_bridge_commit']=['version'=>$version,'transaction_id'=>$p['transaction_id'],'legacy_target_tree_sha256'=>$tree,'product_target_tree_sha256'=>$this->managedTreeDigest(),'package_sha256'=>$s['staged']['package_sha256']];$s['managed_tree_policy']=self::MANAGED_TREE_POLICY;$s['bridge_unlock_pending']=true;}
         else unset($s['legacy_bridge_commit']);
         $s['previous_version']=(string)($p['previous_version']??'');$s['active_version']=$version;$s['active_product_tree_sha256']=$this->managedTreeDigest();$s['active_managed_tree_sha256']=$this->legacyRecoveryDigest();$s['active_recovery_sha256']=(string)hash_file('sha256',$this->componentRoot.'/'.self::RECOVERY_SERVICE);
+        if($foundation){$s['active_foundation_v1']=$foundationEvidence['pin'];$s['active_foundation_package_sha256']=$s['staged']['package_sha256'];}
         // For legacy handoff retain maintenance until the new ledger is durable.
         if(!$bridge&&!$guarded)$this->clearMaintenance();
         // Any DB-forward fence forbids restoring an older code recovery point.
@@ -620,7 +626,7 @@ final class RoutinePublicUpdateService
             $s['lab_db_backup_unlock_tx']=$p['transaction_id'];
             $s['lab_db_backup_unlock']=['context'=>$labContext,'external_readback_required'=>$postMigrationReadback!==null,'strict_multibaseline_v1'=>($p['strict_multibaseline_v1']??false)===true];
         }
-        if($firstHop)$this->firstHopSaveState($s);else $this->save($s);
+        if($firstHop||$foundation)$this->firstHopSaveState($s);else $this->save($s);
         if($bridge){$this->clearMaintenance();$s['bridge_unlock_pending']=false;$this->save($s);}
         if($guarded){
             $this->callLabUnlockCheckpoint('postcommit_state_saved');
@@ -628,7 +634,7 @@ final class RoutinePublicUpdateService
                 throw new \RuntimeException('lab_backup_postcommit_marker_missing');
             $this->clearMaintenance();
             $this->callLabUnlockCheckpoint('postcommit_marker_cleared');
-            unset($s['lab_db_backup_unlock_tx'],$s['lab_db_backup_unlock']);if($firstHop){$this->firstHopSyncDirectory($this->root());$this->firstHopSaveState($s);}else $this->save($s);
+            unset($s['lab_db_backup_unlock_tx'],$s['lab_db_backup_unlock']);if($firstHop||$foundation){$this->firstHopSyncDirectory($this->root());$this->firstHopSaveState($s);}else $this->save($s);
         }
         $this->pruneLifecycle((string)$s['lkg_recovery_id']);return $this->snapshot();
         };
@@ -712,7 +718,7 @@ final class RoutinePublicUpdateService
     /** Preserve the original pre-DB phase for a code-only bridge health failure. */
     private function failedCommitJournal(array $journal,bool $bridge,Throwable $e): array
     {
-        if(!$bridge&&!isset($journal['first_hop_v1']))$journal['phase']='migration_failed';
+        if(!$bridge&&!isset($journal['first_hop_v1'])&&!isset($journal['foundation_v1']))$journal['phase']='migration_failed';
         $journal['migration_error']=$e instanceof PublicUpdateException?$e->errorCode:get_class($e);
         $journal['migration_failed_at']=gmdate('c');return $journal;
     }
@@ -2201,6 +2207,221 @@ final class RoutinePublicUpdateService
         });
     }
 
+
+    /** Compile a temporary, independent owner from the exact already-installed
+     * generation. It is not a second updater or a payload supplied by a caller. */
+    private function foundationLauncherBytes(array $proof):string
+    {
+        $parts=['Emergency/PublicUpdateException.php','Emergency/EmergencyAccessService.php','Core/PublicLifecycleAdmission.php','Maintenance/MaintenanceException.php','Maintenance/PublicMaintenanceStorage.php','Core/Config.php','Core/Database.php','Core/ResumablePublicSchema.php','Core/Migrations.php','Backup/PublicDatabaseWriteGate.php','Backup/PublicDatabaseRecovery.php','Backup/PublicBackupEnvelope.php','Backup/ActivationBackupReceipt.php','Backup/PublicRestoreNamespace.php','Backup/PublicUpdateDbBackupProvider.php','Update/PublicHostHandler.php','Update/PublicUpdatePreflight.php','Update/RoutinePublicUpdateService.php','Update/TransitionBrowserEntry.php'];
+        $out="<?php\ndeclare(strict_types=1);\n";
+        foreach($parts as $name){$rel='src/'.$name;$raw=$this->firstHopExactBytes($this->componentRoot.'/'.$rel,4194304);
+            if(hash('sha256',$raw)!==($proof['binding']['plan']['source'][$rel]??null)||str_contains($raw,'?'.'>'))throw new PublicUpdateException('foundation_launcher_source_unqualified','Independent owner source differs from the signed origin.',409);
+            $body=preg_replace('/\A<\?php\s*declare\(strict_types=1\);\s*(?=namespace\s)/','',$raw,1,$count);
+            if($count!==1||!is_string($body)||!str_starts_with($body,'namespace '))throw new PublicUpdateException('foundation_launcher_source_unqualified','Independent owner source cannot be bundled.',409);
+            $out.=rtrim($body)."\n";
+        }
+        $out.="\\Sokna\\PublicEdge\\FirstHop\\BrowserEntry::serve('','',null,null,true);\n";
+        if(strlen($out)>12582912)throw new PublicUpdateException('foundation_launcher_source_unqualified','Independent owner exceeds its bound.',409);
+        try{token_get_all($out,TOKEN_PARSE);}catch(\ParseError){throw new PublicUpdateException('foundation_launcher_source_unqualified','Independent owner PHP is invalid.',409);}
+        return $out;
+    }
+
+    /** Standard authenticated Emergency upload. Private exact stage and old
+     * owner snapshot first, then a durable journal reserves the temporary entry.
+     * No publisher trust is adopted here and no target code is executed. */
+    public function beginFoundationTransition(string $uploaded,string $baseUrl,string $basePath):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($uploaded,$baseUrl,$basePath):array{
+            $this->requireFoundationInstalledRequest('stage');
+            if(!is_uploaded_file($uploaded)||!$this->firstHopFileRuntimeQualified()||$this->labDrain===null||$this->labBackup===null||$this->labVerify===null||$this->labAbortRestore===null||$this->migrationPending===null||$this->environmentPreflight===null)throw new PublicUpdateException('foundation_runtime_unqualified','Qualified installed runtime is required.',409);
+            $this->firstHopProbeOrigin($baseUrl,$basePath);
+            $s=$this->state();$this->requireNoLabPendingUnlock($s);$this->assertNoFoundationFileTransaction($s);
+            $path=$this->storageRoot.'/.foundation-upload-'.bin2hex(random_bytes(16)).'.zip';
+            if((int)@filesize($uploaded)<1||(int)@filesize($uploaded)>self::MAX_PACKAGE)throw new PublicUpdateException('foundation_package_path','Signed package size is invalid.',409);
+            try{
+                $this->copyFileWithRetry($uploaded,$path,'foundation_upload','package.zip',0600);
+                $sha=hash_file('sha256',$path);if(!is_string($sha))throw new PublicUpdateException('foundation_package_hash','Signed upload cannot be hashed.',409);
+                $stage=$this->prepareFoundationTransitionStage($path,$sha);$version=$stage['authority']['target_version'];$dir=$this->stageDir($version,$sha);$binding=$this->readJson($dir.'/package.json');
+                $plan=$binding['plan'];$preflight=$this->requireEnvironment('activate_prepare',(int)filesize($path),$plan['files'],$plan['deletes']);
+                if(($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_schema_change','Protected transition requires an idle schema.',409);
+                $rec=$this->prepareFoundationTransitionRecovery($path,$sha);$rid=$rec['recovery_id'];$tx=$rec['transaction_id'];$pin=$rec['recovery_manifest_sha256'];$at=time();
+                $proof=$this->verifyFoundationPreparedEvidence($version,$sha,$rid,$pin,$at);$raw=$proof['origin_state_raw'];
+                if($this->firstHopExactBytes($this->root().'/state.json',8388608)!==$raw||!$this->foundationMixedTree($proof)['origin_exact'])throw new PublicUpdateException('foundation_source_drift','Original committed source changed.',409);
+                $rd=$this->root().'/recovery-points/'.$rid;$runner=$this->foundationLauncherBytes($proof);$entrySha=hash('sha256',$runner);$this->firstHopWriteDurable($rd.'/foundation-launcher.php',$runner);
+                $tmp=$this->transactionTemporaryPath('sokna-first-hop.php',$tx);foreach(['sokna-first-hop.php',$tmp] as $rel){clearstatcache(true,$this->componentRoot.'/'.$rel);if(@lstat($this->componentRoot.'/'.$rel)!==false)throw new PublicUpdateException('foundation_launcher_collision','Temporary owner path is occupied.',409);}
+                $m=$this->readJson($dir.'/manifest.json');$s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+                $s['staged']=['version'=>$version,'base_version'=>$binding['authority']['source_version'],'base_tree_sha256'=>$m['foundation_transition_v1']['source_product_tree_sha256'],'target_tree_sha256'=>$m['target_managed_tree_sha256'],'package_sha256'=>$sha,'stage_key'=>$version.'/'.$sha,'signature_status'=>'publisher_ed25519_verified','strict_multibaseline_v1'=>true,'staged_at'=>gmdate('c'),'foundation_v1'=>$binding];
+                $s['activation_journal']=['transaction_id'=>$tx,'version'=>$version,'previous_version'=>$binding['authority']['source_version'],'target_tree_sha256'=>$m['target_managed_tree_sha256'],'recovery_id'=>$rid,'phase'=>'db_backup_prepare','started_at'=>gmdate('c'),'recovery_ready_at'=>gmdate('c'),'recovery_owner_manifest_sha256'=>$pin,'foundation_v1'=>$binding,'foundation_launcher_sha256'=>$entrySha,'foundation_launcher_temp'=>$tmp,'foundation_admitted_at'=>$at,'first_hop_web_fence'=>['token'=>bin2hex(random_bytes(24)),'base_path'=>$basePath],'environment_preflight'=>$preflight,'lab_db_backup_required'=>true,'restore_proof_required'=>true];
+                $this->firstHopSaveState($s);
+                return $this->publishFoundationLauncher($baseUrl,$basePath);
+            }finally{if(is_file($path)&&!is_link($path))@unlink($path);}
+        });
+    }
+
+    private function requireFoundationInstalledRequest(string $action):void
+    {
+        if(!\Sokna\PublicEdge\Core\PublicLifecycleAdmission::isHttp()||($_SERVER['REQUEST_METHOD']??null)!=='POST'||($_GET['action']??null)!==$action||!in_array(realpath((string)($_SERVER['SCRIPT_FILENAME']??'')),[$this->componentRoot.'/emergency.php',$this->componentRoot.'/emergency-next.php'],true)||!in_array(strtolower((string)($_SERVER['HTTPS']??'')),['on','1','true'],true))throw new PublicUpdateException('foundation_owner_required','Installed authenticated Emergency owner required.',409);
+    }
+
+    /** Resume publication of exactly the already admitted independent owner.
+     * A cut before publication can be retried from the installed Activate route. */
+    public function resumeFoundationLauncher(string $baseUrl,string $basePath):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($baseUrl,$basePath):array{$this->requireFoundationInstalledRequest('activate');return $this->publishFoundationLauncher($baseUrl,$basePath);});
+    }
+
+    private function foundationJournalEvidence():array
+    {
+        $reject=static function():never{throw new PublicUpdateException('foundation_journal_unqualified','Saved signed transaction identity is not qualified.',409);};
+        $s=$this->state();$j=$s['activation_journal']??null;$st=$s['staged']??null;
+        if(!is_array($j)||!is_array($st)||!is_array($j['foundation_v1']??null)||($st['foundation_v1']??null)!==$j['foundation_v1']||($j['lab_db_backup_required']??null)!==true||($j['restore_proof_required']??null)!==true||$s['db_forward_fence']!==null||$this->hasLabPendingUnlock($s))$reject();
+        $tx=$j['transaction_id']??null;$at=$j['foundation_admitted_at']??null;$entry=$j['foundation_launcher_sha256']??null;
+        if(!is_string($tx)||!is_int($at)||!is_string($entry)||!preg_match('/\A[a-f0-9]{64}\z/D',$entry)||($j['foundation_launcher_temp']??null)!==$this->transactionTemporaryPath('sokna-first-hop.php',$tx))$reject();
+        $proof=$this->verifyFoundationPreparedEvidence($j['version'],$st['package_sha256'],$j['recovery_id'],$j['recovery_owner_manifest_sha256'],$at);$b=$proof['binding'];$r=$proof['recovery'];$origin=json_decode($proof['origin_state_raw'],true,64,JSON_THROW_ON_ERROR);
+        $previous=$s;$previous['staged']=null;$previous['activation_journal']=null;$previous['pending_verification']=null;
+        $dir=$this->stageDir($j['version'],$st['package_sha256']);$rd=$this->root().'/recovery-points/'.$j['recovery_id'];$m=$this->readJson($dir.'/manifest.json');
+        if($previous!==$origin||$j['foundation_v1']!==$b||$r['transaction_id']!==$tx||($st['version']??null)!==$j['version']||($j['previous_version']??null)!==$b['authority']['source_version']||($j['target_tree_sha256']??null)!==($m['target_managed_tree_sha256']??null)||($st['target_tree_sha256']??null)!==$j['target_tree_sha256']||hash('sha256',$this->firstHopExactBytes($rd.'/foundation-launcher.php',12582912))!==$entry)$reject();
+        if(in_array($j['phase'],['pending_external_verification','foundation_cleanup'],true)){if($s['pending_verification']!==$this->firstHopPending($j,$st))$reject();}elseif($s['pending_verification']!==null)$reject();
+        return [$s,$j,$st,$proof,$dir,$rd];
+    }
+
+    private function publishFoundationLauncher(string $baseUrl,string $basePath):array
+    {
+        [$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();$tx=$j['transaction_id'];$pin=$j['foundation_launcher_sha256'];$tmp=$j['foundation_launcher_temp'];$entry=$this->componentRoot.'/sokna-first-hop.php';
+        if($j['phase']!=='db_backup_prepare'||$j['first_hop_web_fence']['base_path']!==$basePath||!$this->firstHopFileRuntimeQualified())throw new PublicUpdateException('foundation_launcher_unqualified','Temporary owner publication is not pending.',409);
+        $this->firstHopProbeOrigin($baseUrl,$basePath);
+        // Only the journal-reserved absence may be reconciled after a cut.
+        [$managed,$protected]=$this->foundationInventory();$actual=$managed+$protected;
+        if(isset($actual['sokna-first-hop.php'])){if($actual['sokna-first-hop.php']!==$pin)throw new PublicUpdateException('foundation_launcher_collision','Temporary owner differs.',409);unset($actual['sokna-first-hop.php']);}
+        unset($actual[$tmp]);ksort($actual,SORT_STRING);
+        if($actual!==$proof['binding']['plan']['source']||hash('sha256',$this->foundationLauncherBytes($proof))!==$pin)throw new PublicUpdateException('foundation_source_drift','Original source differs before launcher publication.',409);
+        if(!$this->labOwnedMarker($tx)){$this->beginMaintenance($j['version'],'foundation',$tx);$this->firstHopSyncFile($this->maintenanceLockPath());$this->firstHopSyncDirectory($this->root());}
+        if(isset($managed[$tmp])){$this->deleteFileWithRetry($this->componentRoot.'/'.$tmp,'foundation_launcher_temp_cleanup',$tmp,$tx);$this->firstHopSyncDirectory($this->componentRoot);}
+        if(!isset($managed['sokna-first-hop.php']))$this->replaceFileWithRetry($rd.'/foundation-launcher.php',$entry,0644,'recovery_restore','sokna-first-hop.php',$tx,$tmp);
+        $this->firstHopSyncDirectory($this->componentRoot);
+        if(hash('sha256',$this->firstHopExactBytes($entry,12582912))!==$pin||!$this->foundationMixedTree($proof,$pin)['origin_exact'])throw new PublicUpdateException('foundation_launcher_unqualified','Published independent owner differs.',409);
+        return ['transaction_id'=>$tx,'version'=>$j['version'],'launcher_url'=>$basePath.'/sokna-first-hop.php','maintenance_locked'=>true,'files_applied'=>false];
+    }
+
+    private function reconcileFoundationRuleSibling(array $proof,string $entrySha,?string $fenceSha,string $side,string $reserved,string $tx):bool
+    {
+        $i=$this->foundationMixedTree($proof,$entrySha,$fenceSha);
+        if($i['actual']!==$proof['binding']['plan'][$side]||($i['temporaries']!==[]&&$i['temporaries']!==[$reserved]))return false;
+        if($i['temporaries']!==[]){$this->deleteFileWithRetry($this->componentRoot.'/'.$reserved,'recovery_reserved_temp_remove',$reserved,$tx);$this->firstHopSyncDirectory($this->componentRoot);}
+        return $this->foundationMixedTree($proof,$entrySha,$fenceSha)[$side==='source'?'origin_exact':'target_exact'];
+    }
+
+    /** The same temporary browser adapter authenticates each request, with its
+     * old source generation retained independent of files being replaced. */
+    public function continueFoundationTransition(string $entrySha,string $baseUrl,string $basePath,string $action):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($entrySha,$baseUrl,$basePath,$action):array{
+            [$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();$tx=$j['transaction_id'];$entry=$this->componentRoot.'/sokna-first-hop.php';$phase=$j['phase'];$plan=$proof['binding']['plan'];
+            if(($_SERVER['REQUEST_METHOD']??null)!=='POST'||($_SERVER['SCRIPT_FILENAME']??null)!==$entry||($_SERVER['REQUEST_URI']??null)!==$basePath.'/sokna-first-hop.php'||$j['foundation_launcher_sha256']!==$entrySha||hash('sha256',$this->firstHopExactBytes($entry,12582912))!==$entrySha||$j['first_hop_web_fence']['base_path']!==$basePath||!$this->firstHopFileRuntimeQualified()||!$this->labOwnedMarker($tx)||$this->labDrain===null||$this->labBackup===null||$this->labVerify===null||$this->labAbortRestore===null||$this->migrationPending===null)throw new PublicUpdateException('foundation_owner_required','Exact authenticated independent owner required.',409);
+            $this->firstHopProbeOrigin($baseUrl,$basePath);
+            $old=$this->firstHopExactBytes($rd.'/payload/.htaccess',16384);$fence=$this->firstHopFenceBytes($old,$j);$fenceSha=hash('sha256',$fence);$reserved=$this->requiredTemporaryPath($proof['recovery']['temporary_paths'],'.htaccess',$tx);
+            if($action==='backup'){
+                if($phase!=='db_backup_prepare'||!$this->foundationMixedTree($proof,$entrySha)['origin_exact']||($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_backup_unqualified','Only exact preapply source can be backed up.',409);
+                return ($this->labDrain)($tx,function()use($s,$j,$st,$proof,$dir,$plan):array{
+                    $this->requireEnvironment('activate_prepare',(int)filesize($dir.'/package.zip'),$plan['files'],$plan['deletes']);$ctx=$this->labBackupContext($j,$st);($this->labBackup)($ctx);($this->labVerify)($ctx);
+                    $s['activation_journal']['environment_preflight']=$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),$plan['files'],$plan['deletes']);$s['activation_journal']['lab_db_backup_verified']=true;$s['activation_journal']['backup_verified_at']=gmdate('c');$this->firstHopSaveState($s);return ['backup_verified'=>true,'restore_verified'=>true];
+                });
+            }
+            if($action==='apply'){
+                if(!in_array($phase,['db_backup_prepare','foundation_fence'],true)||($j['lab_db_backup_verified']??false)!==true)throw new PublicUpdateException('foundation_apply_unqualified','Verified backup is required before protected writes.',409);
+                ($this->labDrain)($tx,function()use($s,$j,$st,$proof,$dir,$rd,$plan,$entrySha,$tx,$phase,$old,$fence,$fenceSha,$reserved,$baseUrl):void{
+                    ($this->labVerify)($this->labBackupContext($j,$st));if(($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_schema_change','Schema is not idle.',409);
+                    $current=$this->firstHopExactBytes($this->componentRoot.'/.htaccess',16384);
+                    if($current===$old){$this->requireEnvironment('activate',(int)filesize($dir.'/package.zip'),$plan['files'],$plan['deletes']);if(!$this->reconcileFoundationRuleSibling($proof,$entrySha,null,'source',$reserved,$tx))throw new PublicUpdateException('foundation_source_drift','Origin is not exact.',409);$s['activation_journal']['phase']='foundation_fence';$this->firstHopSaveState($s);$this->firstHopWriteDurable($rd.'/foundation-fence.htaccess',$fence);$this->replaceFileWithRetry($rd.'/foundation-fence.htaccess',$this->componentRoot.'/.htaccess',0644,'recovery_restore','.htaccess',$tx,$reserved);$this->firstHopSyncDirectory($this->componentRoot);}
+                    elseif($current!==$fence||$phase!=='foundation_fence')throw new PublicUpdateException('foundation_fence_unqualified','Rules differ from the reserved fence.',409);
+                    $this->firstHopProbeFence($baseUrl,$s['activation_journal'],$proof['recovery']);
+                });
+                return $this->runFoundationFilePhase($entrySha,$baseUrl,false);
+            }
+            if($action==='rollback'&&in_array($phase,['foundation_handoff','pending_external_verification','foundation_refence'],true)){
+                ($this->labDrain)($tx,function()use($s,$j,$st,$proof,$entrySha,$rd,$old,$fence,$fenceSha,$reserved,$tx,$baseUrl):void{
+                    ($this->labVerify)($this->labBackupContext($j,$st));$current=$this->firstHopExactBytes($this->componentRoot.'/.htaccess',16384);
+                    if(!in_array($current,[$old,$fence],true)||!$this->reconcileFoundationRuleSibling($proof,$entrySha,$current===$fence?$fenceSha:null,'target',$reserved,$tx)||($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_rollback_unqualified','Exact target and unchanged schema required for rollback.',409);
+                    $s['pending_verification']=null;$s['activation_journal']['phase']='foundation_refence';$this->firstHopSaveState($s);
+                    if($current!==$fence){$this->firstHopWriteDurable($rd.'/foundation-fence.htaccess',$fence);$this->replaceFileWithRetry($rd.'/foundation-fence.htaccess',$this->componentRoot.'/.htaccess',0644,'recovery_restore','.htaccess',$tx,$reserved);$this->firstHopSyncDirectory($this->componentRoot);}
+                    $this->firstHopProbeFence($baseUrl,$s['activation_journal'],$proof['recovery']);$s['activation_journal']['phase']='foundation_rollback';$this->firstHopSaveState($s);
+                });[$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();$phase=$j['phase'];
+            }
+            if($action==='rollback'&&$phase==='foundation_fence'&&$this->firstHopExactBytes($this->componentRoot.'/.htaccess',16384)===$old){
+                ($this->labDrain)($tx,function()use($s,$j,$st,$proof,$entrySha,$reserved,$tx):void{
+                    ($this->labVerify)($this->labBackupContext($j,$st));if(!$this->reconcileFoundationRuleSibling($proof,$entrySha,null,'source',$reserved,$tx)||($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_rollback_unqualified','Exact pre-fence origin required.',409);
+                    $s['activation_journal']['phase']='foundation_rolled_back';$this->firstHopSaveState($s);
+                });[$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();$phase=$j['phase'];
+            }
+            if($action==='rollback'&&in_array($phase,['foundation_fence','foundation_apply','foundation_applied','foundation_rollback'],true)){
+                $this->runFoundationFilePhase($entrySha,$baseUrl,true);[$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();$phase=$j['phase'];
+            }
+            if(in_array($action,['abort','rollback'],true)&&$phase==='foundation_abort_cleanup')return $this->finishFoundationAbort();
+            if(($action==='abort'&&$phase==='db_backup_prepare')||($action==='rollback'&&$phase==='foundation_rolled_back')){
+                return ($this->labDrain)($tx,function()use($s,$j,$st,$proof,$rd,$entrySha,$entry,$tx,$phase,$old,$fence,$fenceSha,$reserved):array{
+                    $current=$this->firstHopExactBytes($this->componentRoot.'/.htaccess',16384);$fenced=$current===$fence;
+                    if(!$fenced&&$current!==$old||!$this->reconcileFoundationRuleSibling($proof,$entrySha,$fenced?$fenceSha:null,'source',$reserved,$tx)||($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_rollback_unqualified','Exact origin not proven.',409);
+                    ($this->labAbortRestore)($this->labBackupContext($j,$st),true);
+                    if($fenced){$this->replaceFileWithRetry($rd.'/payload/.htaccess',$this->componentRoot.'/.htaccess',0644,'recovery_restore','.htaccess',$tx,$reserved);$this->firstHopSyncDirectory($this->componentRoot);}
+                    // Keep the journal and marker until source files are exact.
+                    // Launcher cleanup continuation is handled by the installed
+                    // owner if a request is interrupted at this final boundary.
+                    $s['activation_journal']['phase']='foundation_abort_cleanup';$this->firstHopSaveState($s);return $this->finishFoundationAbort();
+                });
+            }
+            if($action==='handoff'&&in_array($phase,['foundation_applied','foundation_handoff','pending_external_verification'],true)){
+                return ($this->labDrain)($tx,function()use($s,$j,$st,$proof,$rd,$entrySha,$tx,$phase,$old,$fence,$fenceSha,$reserved,$basePath):array{
+                    ($this->labVerify)($this->labBackupContext($j,$st));$current=$this->firstHopExactBytes($this->componentRoot.'/.htaccess',16384);$fenced=$current===$fence;
+                    if(!$fenced&&$current!==$old||!$this->reconcileFoundationRuleSibling($proof,$entrySha,$fenced?$fenceSha:null,'target',$reserved,$tx)||($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_handoff_unqualified','Exact target is not proven.',409);
+                    if($phase==='foundation_applied'){$s['activation_journal']['phase']='foundation_handoff';$s['activation_journal']['applied_at']=gmdate('c');$this->firstHopSaveState($s);}
+                    if($fenced){$this->replaceFileWithRetry($rd.'/payload/.htaccess',$this->componentRoot.'/.htaccess',0644,'recovery_restore','.htaccess',$tx,$reserved);$this->firstHopSyncDirectory($this->componentRoot);}
+                    if(!$this->foundationMixedTree($proof,$entrySha)['target_exact'])throw new PublicUpdateException('foundation_handoff_unqualified','Target changed after restoring rules.',409);
+                    $s['activation_journal']['phase']='pending_external_verification';$s['pending_verification']=$this->firstHopPending($s['activation_journal'],$st);$this->firstHopSaveState($s);
+                    return ['target_ready_for_installed_owner'=>true,'maintenance_locked'=>true,'commit_url'=>$basePath.'/emergency.php?ui=managed'];
+                });
+            }
+            throw new PublicUpdateException('foundation_action_unqualified','Action is not valid for this signed transaction phase.',409);
+        });
+    }
+
+
+    private function foundationCommitEvidence(array $state):array
+    {
+        $this->requireFoundationInstalledRequest('commit');
+        [$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();
+        $reject=static function():never{throw new PublicUpdateException('foundation_commit_unqualified','Signed target and installed owner are not qualified.',409);};
+        if($s!==$state||!in_array($j['phase'],['pending_external_verification','foundation_cleanup'],true)||($j['lab_db_backup_verified']??false)!==true||!$this->labOwnedMarker($j['transaction_id'])||$this->labDrain===null||$this->labVerify===null||$this->migrationPending===null||$this->health===null||!$this->firstHopFileRuntimeQualified())$reject();
+        $entry=$this->componentRoot.'/sokna-first-hop.php';clearstatcache(true,$entry);$pin=$j['foundation_launcher_sha256'];
+        $exists=@lstat($entry)!==false;if(!$exists&&$j['phase']!=='foundation_cleanup')$reject();
+        if(!$this->foundationMixedTree($proof,$exists?$pin:null)['target_exact']||$this->currentVersion()!==$j['version']||($this->migrationPending)()!==[])$reject();
+        $m=$this->readJson($dir.'/manifest.json');$f=$m['foundation_transition_v1'];$trust=json_decode($this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536),true,32,JSON_THROW_ON_ERROR);
+        if(hash('sha256',$this->firstHopExactBytes($this->componentRoot.'/resources/update-trust-v1.json',65536))!==$f['target_trust_sha256']||($trust['foundation_epoch']??null)!==$f['target_epoch'])$reject();
+        return ['tree'=>$j['target_tree_sha256'],'pin'=>['epoch'=>$f['target_epoch'],'key_id'=>$trust['active_key_id'],'trust_sha256'=>$f['target_trust_sha256'],'protected_tree_sha256'=>$f['target_protected_tree_sha256']]];
+    }
+
+    /** Source cleanup is resumable even after the temporary entry is gone.
+     * Only after the old files are exact and restore scratch was reconciled. */
+    public function resumeFoundationAbort():array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function():array{$this->requireFoundationInstalledRequest('rollback');return $this->finishFoundationAbort();});
+    }
+    private function finishFoundationAbort():array
+    {
+        [$s,$j,$st,$proof,$dir,$rd]=$this->foundationJournalEvidence();$tx=$j['transaction_id'];$entry=$this->componentRoot.'/sokna-first-hop.php';clearstatcache(true,$entry);
+        if($j['phase']!=='foundation_abort_cleanup'||$this->migrationPending===null||($this->migrationPending)()!==[])throw new PublicUpdateException('foundation_rollback_unqualified','Signed source cleanup is not pending.',409);
+        $exists=@lstat($entry)!==false;
+        if(!$this->foundationMixedTree($proof,$exists?$j['foundation_launcher_sha256']:null)['origin_exact'])throw new PublicUpdateException('foundation_rollback_unqualified','Exact origin not proven.',409);
+        if($exists)$this->deleteFileWithRetry($entry,'foundation_abort_cleanup','sokna-first-hop.php',$tx);
+        $this->firstHopSyncDirectory($this->componentRoot);
+        if(!$this->foundationMixedTree($proof)['origin_exact'])throw new PublicUpdateException('foundation_rollback_unqualified','Exact source cleanup failed.',409);
+        // Exclusive lifecycle lock is still held. Retain the journal until the
+        // marker is removed; a cut leaves the already exact, unchanged source
+        // and a journal that the authenticated installed owner can finish.
+        if($this->labOwnedMarker($tx)){$this->clearMaintenance();$this->firstHopSyncDirectory($this->root());}
+        $this->firstHopWriteDurable($this->root().'/state.json',$proof['origin_state_raw']);
+        return ['source_restored'=>true,'maintenance_locked'=>false];
+    }
+
     private function verifySignature(ZipArchive $z,string $manifestRaw): string
     {
         // Operator-managed Public ZIP: integrity is checked from the file
@@ -2700,7 +2921,7 @@ final class RoutinePublicUpdateService
             // Preserve a matching full stage for the currently committed raw identity,
             // even if its mtime predates several abandoned candidate stages.
             $active=$this->state();$keep=null;
-            foreach($leaves as $dir){$m=$this->readJson($dir.'/manifest.json');if(($m['mode']??null)==='unified-full-v1'&&($m['version']??null)===($active['active_version']??null)&&($m['target']['managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null)){$keep=$dir;break;}}
+            foreach($leaves as $dir){$m=$this->readJson($dir.'/manifest.json');if(($m['version']??null)===($active['active_version']??null)&&((($m['mode']??null)==='unified-full-v1'&&($m['target']['managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null))||(isset($m['foundation_transition_v1'])&&($m['target_managed_tree_sha256']??null)===($active['active_product_tree_sha256']??null)&&basename($dir)===($active['active_foundation_package_sha256']??null)))){$keep=$dir;break;}}
             $recent=array_slice($leaves,0,5);if($keep!==null&&!in_array($keep,$recent,true)){$recent[4]=$keep;}
             foreach($leaves as $dir)if(!in_array($dir,$recent,true))$this->removeTree($dir);
         }

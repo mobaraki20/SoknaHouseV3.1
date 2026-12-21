@@ -32,7 +32,7 @@ function sr_recovery_service(string $root,string $storage): string{
     $j=$s['activation_journal'];
     // Never select the historical pre-image as a first-hop owner. Until the
     // installed Commit is durable, the authenticated temporary entry owns recovery.
-    if(isset($j['first_hop_v1'])||isset($s['staged']['first_hop_v1']))throw new RuntimeException('First-hop recovery requires its authenticated transaction owner.');
+    if(isset($j['first_hop_v1'])||isset($s['staged']['first_hop_v1'])||isset($j['foundation_v1'])||isset($s['staged']['foundation_v1']))throw new RuntimeException('First-hop recovery requires its authenticated transaction owner.');
     $hash=$s['active_recovery_sha256']??null;$version=$s['active_version']??null;$tree=$s['active_product_tree_sha256']??null;
     if(($s['format']??null)!=='sokna-public-routine-update-state-v2'||($s['managed_tree_policy']??null)!=='sokna-public-runtime-excluded-v1'||!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)||!is_string($version)||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$/D',$version)||!is_string($tree)||!preg_match('/^[a-f0-9]{64}$/D',$tree))throw new RuntimeException('Committed Recovery identity unavailable.');
     if(!is_array($j)||!array_key_exists('recovery_owner_manifest_sha256',$j)){
@@ -45,7 +45,10 @@ function sr_recovery_service(string $root,string $storage): string{
         $count=0;foreach(new FilesystemIterator($stages,FilesystemIterator::SKIP_DOTS) as $f){if(++$count>20)break;if(!$f->isDir()||$f->isLink()||!preg_match('/^[a-f0-9]{64}$/D',$f->getFilename()))continue;
             $d=$f->getPathname();try{
                 $m=json_decode(sr_read_exact($d.'/manifest.json',4194304),true,64,JSON_THROW_ON_ERROR);
-                if(($m['mode']??null)!=='unified-full-v1'||($m['version']??null)!==$version||($m['target']['managed_tree_sha256']??null)!==$tree)continue;
+                if(($m['version']??null)!==$version)continue;
+                $ordinary=($m['mode']??null)==='unified-full-v1'&&($m['target']['managed_tree_sha256']??null)===$tree;
+                $signed=isset($s['active_foundation_v1'],$m['foundation_transition_v1'])&&($m['target_managed_tree_sha256']??null)===$tree&&$f->getFilename()===($s['active_foundation_package_sha256']??null)&&is_file($d.'/package.zip')&&!is_link($d.'/package.zip')&&hash_equals($f->getFilename(),(string)hash_file('sha256',$d.'/package.zip'));
+                if(!$ordinary&&!$signed)continue;
                 $p=$d.'/payload/'.$rel;
                 if(@lstat($p)!==false){if(hash_equals($hash,hash('sha256',sr_read_exact($p,1048576))))return $p;continue;}
                 $p=$d.'/package.zip';$st=@lstat($p);

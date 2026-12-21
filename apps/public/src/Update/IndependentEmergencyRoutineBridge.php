@@ -53,6 +53,14 @@ final class IndependentEmergencyRoutineBridge
         return $staged;
     }
 
+    public function stageFoundationUploadedZip(string $path,string $baseUrl,string $basePath):array
+    {
+        $this->requireUnambiguousRoutineState(false);$this->requireNoPendingMigration();
+        return $this->routine->beginFoundationTransition($path,$baseUrl,$basePath);
+    }
+    public function resumeFoundationLauncher(string $baseUrl,string $basePath):array{return $this->routine->resumeFoundationLauncher($baseUrl,$basePath);}
+    public function resumeFoundationAbort():array{return $this->routine->resumeFoundationAbort();}
+
     /**
      * The original 35IC bridge rejected every staged schema migration.  Only a
      * byte-pinned, append-only plan may cross this gate; Routine remains the
@@ -94,18 +102,18 @@ final class IndependentEmergencyRoutineBridge
         if(!is_array($p) || !is_string($p['version']??null) || $p['version']==='')
             throw new PublicUpdateException('nothing_pending',
                 'No independently verifiable Routine activation is pending.', 409);
-        $firstHop=isset($snapshot['activation_journal']['first_hop_v1']);
+        $foundation=isset($snapshot['activation_journal']['foundation_v1']);$firstHop=isset($snapshot['activation_journal']['first_hop_v1']);
         if(!hash_equals((string)$p['version'],(string)$snapshot['current_version']) ||
-           (!$firstHop&&!hash_equals((string)($p['target_tree_sha256']??''),
+           (!$firstHop&&!$foundation&&!hash_equals((string)($p['target_tree_sha256']??''),
                (string)($snapshot['managed_tree_sha256']??''))))
             throw new PublicUpdateException('post_activate_identity_mismatch',
                 'Target code and exact managed-tree readback differ.',409);
-        $plan=$this->stagedMigrationPlan(true);
+        $plan=$foundation?[]:$this->stagedMigrationPlan(true);
         $pending=$this->pendingVersions();
         $expected=array_keys($plan);sort($expected,SORT_STRING);
         $pendingSorted=$pending;sort($pendingSorted,SORT_STRING);
         $fence=$snapshot['db_forward_fence']??null;
-        if($firstHop){
+        if($firstHop||$foundation){
             if($plan!==[]||$pending!==[]||$fence!==null)throw new PublicUpdateException('first_hop_schema_change','First-hop handoff cannot change schema.',409);
             return $this->routine->commitActivation('emergency:'.$actor,function(string $target):array{
                 $this->requireNoPendingMigration();$health=($this->freshHealthReadback)();

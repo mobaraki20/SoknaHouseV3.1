@@ -51,7 +51,7 @@ def build(repo, origin, output, target=None):
         'Backup/PublicBackupEnvelope.php', 'Backup/ActivationBackupReceipt.php',
         'Backup/PublicRestoreNamespace.php', 'Backup/PublicUpdateDbBackupProvider.php',
         'Update/PublicHostHandler.php', 'Update/PublicUpdatePreflight.php', 'Update/RoutinePublicUpdateService.php'))
-    source.append((repo / 'release-ops/first-hop/browser-entry.php').read_bytes())
+    source.append((repo / 'apps/public/src/Update/TransitionBrowserEntry.php').read_bytes())
     out = '<?php\ndeclare(strict_types=1);\n' + '\n'.join(body(raw) for raw in source)
     args = ["base64_decode('" + base64.b64encode(ref).decode('ascii') + "',true)",
             "base64_decode('" + base64.b64encode(ht).decode('ascii') + "',true)"]
