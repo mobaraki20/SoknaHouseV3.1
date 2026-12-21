@@ -180,6 +180,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
                         hs=json.loads(state.read_text());check('handoff pending keeps owner marker and original active ledger',hs['activation_journal']['phase']=='pending_external_verification' and hs['pending_verification']['transaction_id']==tx and hs['active_version']==VERSION and marker.exists() and (root/'sokna-first-hop.php').is_file())
                         r,j=post(s,url,action='handoff');check('handoff repeat idempotent',r.status_code==200 and hs==json.loads(state.read_text()))
                         q=s.get(url.rsplit('/',1)[0]+'/menu',timeout=10);check('ordinary app route remains fenced by existing marker',q.status_code==503)
+                        q=s.get(url.rsplit('/',1)[0]+'/recovery.php',timeout=10);check('independent recovery does not select historical owner during first-hop handoff',q.status_code==503 and hs==json.loads(state.read_text()) and marker.exists())
                         r,j=post(s,url,action='rollback');assert r.status_code==200,(r.status_code,j)
                         check('authenticated handoff rollback restores original bytes',before==tree(root) and statebytes==state.read_bytes() and not marker.exists())
                         r,j=post(s,url,action='backup');assert r.status_code==200,(r.status_code,j)

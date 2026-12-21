@@ -30,6 +30,9 @@ function sr_recovery_service(string $root,string $storage): string{
     $s=json_decode(sr_read_exact($statePath,4194304),true,64,JSON_THROW_ON_ERROR);
     foreach(['activation_journal','pending_verification','db_forward_fence','staged'] as $k)if(!array_key_exists($k,$s)||($s[$k]!==null&&(!is_array($s[$k])||array_is_list($s[$k]))))throw new RuntimeException('Invalid lifecycle state.');
     $j=$s['activation_journal'];
+    // Never select the historical pre-image as a first-hop owner. Until the
+    // installed Commit is durable, the authenticated temporary entry owns recovery.
+    if(isset($j['first_hop_v1'])||isset($s['staged']['first_hop_v1']))throw new RuntimeException('First-hop recovery requires its authenticated transaction owner.');
     $hash=$s['active_recovery_sha256']??null;$version=$s['active_version']??null;$tree=$s['active_product_tree_sha256']??null;
     if(($s['format']??null)!=='sokna-public-routine-update-state-v2'||($s['managed_tree_policy']??null)!=='sokna-public-runtime-excluded-v1'||!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)||!is_string($version)||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$/D',$version)||!is_string($tree)||!preg_match('/^[a-f0-9]{64}$/D',$tree))throw new RuntimeException('Committed Recovery identity unavailable.');
     if(!is_array($j)||!array_key_exists('recovery_owner_manifest_sha256',$j)){

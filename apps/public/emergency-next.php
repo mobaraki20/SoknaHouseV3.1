@@ -427,8 +427,14 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
             $errorCode=$e->errorCode;
             $error=g39_error_message($e->errorCode,$e->getMessage());
             $access->audit('action_failed',null,$actor,['action'=>$action,'error'=>$e->errorCode]);
-        }catch(Throwable){
+        }catch(Throwable $e){
             $errorCode='emergency_action_failed';$error='عملیات اضطراری با خطای داخلی متوقف شد.';
+            // Fixed internal identifiers only; never log exception messages that
+            // could contain a credential, SQL, a filesystem path or owner data.
+            if($action==='commit'){
+                $detail=$e->getMessage();$safe=preg_match('/\A(?:lab_backup|db_update_backup|public_lifecycle|write_gate)_[a-z0-9_]{1,80}\z/D',$detail)?$detail:'internal';
+                error_log('SOKNA Emergency Commit: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine().' '.$safe);
+            }
             $access->audit('action_failed',null,$actor,['action'=>$action,'error'=>'internal']);
         }
     }
