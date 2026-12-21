@@ -21,12 +21,11 @@ Need ((Hash $lockPath)-ceq'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd
 $lock=Get-Content $lockPath -Raw|ConvertFrom-Json
 foreach($a in $lock.artifacts){
  $dst=Join-Path $kit $a.filename
- if($a.dependency-eq'apache'){Copy-Item (Get-ChildItem apache-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
- elseif($a.dependency-eq'vc_runtime'){Copy-Item (Get-ChildItem vc-input -Recurse -File -Filter $a.filename|Select-Object -First 1).FullName $dst}
- else{
-  & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --output $dst $a.source_url
-  Need ($LASTEXITCODE-eq0) ('ORIGINAL_INPUT_ACQUISITION_'+$a.dependency)
- }
+ # Reuse the four original C34 locked vendor bytes; no mutable mirror.
+ $input=@(Get-ChildItem exact1029-inputs -Recurse -File -Filter $a.filename)
+ Need ($input.Count-eq1) ('C83_OFFLINE_INPUT_UNIQUE_'+$a.dependency)
+ Need ((Get-Item $input[0].FullName).Length-eq$a.size -and (Hash $input[0].FullName)-ceq$a.sha256) ('C83_OFFLINE_INPUT_PIN_'+$a.dependency)
+ Copy-Item $input[0].FullName $dst
  Need ((Get-Item $dst).Length-eq$a.size -and (Hash $dst)-ceq$a.sha256) ('C34_INPUT_PIN_'+$a.dependency)
  if($a.authenticode.required){$sig=Get-AuthenticodeSignature $dst;Need ($sig.Status-eq'Valid' -and $sig.SignerCertificate.Subject-like ('*'+$a.authenticode.publisher_contains+'*')) ('AUTHENTICODE_'+$a.dependency)}
  Need (!(Test-Path (Join-Path $cache $a.filename)) -and !(Test-Path (Join-Path $cache ($a.filename+'.partial')))) 'CACHE_NOT_EMPTY'

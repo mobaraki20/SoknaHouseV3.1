@@ -330,11 +330,11 @@ result.wrapper_object().close()
 result.wait_not('exists visible',timeout=30)
 dash.wrapper_object().close()
 dash.wait_not('exists visible',timeout=45)
-matches=list((temp/'services-1132').rglob('SOKNA-Windows-Services-Setup-1.1.32.exe'))
+matches=list((temp/'services-1132').rglob('SOKNA-Windows-Services-Setup-1.1.33.exe'))
 assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
 shell1130=matches[0]
 composition=json.loads((shell1130.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
-assert composition['source']=='6f268a12b33e7895d8af6b37160a3e496cc08989' and composition['status']=='QA_CANDIDATE_NOT_INSTALL' and not composition['production_authorized'] and sha(shell1130)==composition['installer_sha256'],'1132_PIN_MISMATCH'
+assert composition['source']=='bf5f3a65575eeaef259b1cf134249911b8208a8f' and composition['status']=='QA_CANDIDATE_NOT_INSTALL' and not composition['production_authorized'] and sha(shell1130)==composition['installer_sha256']=='80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94','1132_PIN_MISMATCH'
 printconfig=data/'print-worker/config.json';printsecret=data/'print-worker/secret.dat';queue=data/'print-worker/queue.db'
 assert printconfig.is_file() and printsecret.is_file() and queue.is_file()
 preserved[str(printconfig)]=sha(printconfig);preserved[str(printsecret)]=sha(printsecret)
@@ -348,7 +348,7 @@ runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
 kept={str(p):sha(p) for p in (runtime,recovery)}
 before=set(logs.glob('*/install-result.json'))
 proc=subprocess.Popen([str(shell1130)])
-wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.32.*$',class_name='TWizardForm')
+wizard=desktop.window(title_re=r'^سکنا \| .*1\.1\.33.*$',class_name='TWizardForm')
 wizard.wait('exists visible enabled',timeout=90)
 for i in range(12):
  if dash.exists(timeout=1):break
@@ -439,5 +439,5 @@ with sqlite3.connect(queue) as conn:
 assert local_call('status')==paired_before,'PAIRING_ASSOCIATION_DRIFT'
 newer_heartbeat(heartbeat_before)
 assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
-(evidence/'existing-services-1132-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1132',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
-print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1132 HN3 KD LINUX',flush=True)
+(evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,production_authorized=False),indent=2))
+print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO 1133 HN3 KD LINUX',flush=True)

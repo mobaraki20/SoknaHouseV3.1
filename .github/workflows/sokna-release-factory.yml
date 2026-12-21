@@ -2111,8 +2111,8 @@ jobs:
           if-no-files-found: warn
 
   c53-services-1132-paired:
-    name: Exact HN3 and Linux KD paired native Windows Services 1.1.29 to 1.1.32
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c53-paired-native]')
+    name: Exact HN3 and Linux KD paired native Windows Services 1.1.29 to accepted 1.1.33
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[c83-paired-native]')
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -2162,10 +2162,16 @@ jobs:
           path: ${{ runner.temp }}/recovery-017
       - uses: actions/download-artifact@v4
         with:
-          run-id: 49915335573
+          run-id: 50757752851
           github-token: ${{ github.token }}
-          name: SOKNA-C53-WINDOWS-1132-DIAGNOSTIC-QA-NOT-INSTALL
+          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: ${{ runner.temp }}/services-1132
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50437077575
+          name: SOKNA-PREREQUISITES-1.0.29-C76-OFFLINE-KIT-QA-NOT-INSTALL
+          path: exact1029-inputs
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaCafeV3
@@ -2188,7 +2194,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SOKNA-C53-WINDOWS-1132-HN3-KD-PAIRED-RECEIPT-ONLY
+          name: SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/clean-integration/*.json
             ${{ runner.temp }}/c36-proof/*.json
