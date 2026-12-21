@@ -2732,6 +2732,9 @@ jobs:
       contents: read
       actions: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaCafeV3
@@ -2739,9 +2742,6 @@ jobs:
           name: ${{ matrix.artifact }}
           github-token: ${{ github.token }}
           path: legacy
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           run-id: 50768287655
