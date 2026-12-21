@@ -1,5 +1,7 @@
-﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028,[switch]$C76)
+﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028,[switch]$C76,[switch]$FieldFix,[switch]$SplitRoot)
 if(($Exact1026 -and $Exact1028) -or ($C76 -and ($Exact1026 -or $Exact1028 -or $InputsOnly))){throw 'EXACT_TARGET_CONFLICT'}
+if(($FieldFix -and !$C76) -or ($SplitRoot -and !$FieldFix)){throw 'FIELD_FIX_SCOPE_INVALID'}
+$targetShellVersion=if($FieldFix){'1.0.30'}else{'1.0.29'}
 $ErrorActionPreference='Stop'
 if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
 foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){if(Get-Service $s -ErrorAction SilentlyContinue){throw 'EXISTING_SERVICE_REFUSED'}}
@@ -7,6 +9,7 @@ if(Get-NetTCPConnection -State Listen -LocalPort 3306 -ErrorAction SilentlyConti
 $r=Join-Path $env:RUNNER_TEMP 'c74-ui-upgrade-custom-root'
 $helper=Join-Path $env:RUNNER_TEMP 'prerequisites-c29'
 if($C76){$r=Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root';$helper=$r}
+if($SplitRoot){$helper=Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}
 if(!$InputsOnly){New-Item $r -ItemType Directory|Out-Null}
 $checks=[ordered]@{}
 $maintenanceExe=Join-Path $r 'maintenance\SoknaMaintenanceSupervisor.exe'
@@ -246,12 +249,12 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
  $before=@{};foreach($f in @("$r/config.php","$r/install.lock","$slot/.sokna-installation.json",$conf,"$db/my.ini","$php/php.ini","$infra/lan-access-v1.json")){$before[$f]=HashFile $f}
   if($C76){
    $built=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
-   $newShell=Join-Path $built 'installer/SOKNA-Prerequisites-Setup-1.0.29.exe'
+   $newShell=Join-Path $built ('installer/SOKNA-Prerequisites-Setup-'+$targetShellVersion+'.exe')
    $newHelper=Join-Path $built 'publish/SoknaPrerequisitesSetup.exe'
    $targetLock=Join-Path $built 'publish/release-lock.json'
-   if((HashFile $targetLock)-cne'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d' -or (Get-Item $newHelper).VersionInfo.ProductVersion-cne'1.0.29'){throw 'C76_TARGET_IDENTITY'}
+   if((HashFile $targetLock)-cne'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d' -or (Get-Item $newHelper).VersionInfo.ProductVersion-cne$targetShellVersion){throw 'C76_TARGET_IDENTITY'}
    $artifactIndex=Get-Content (Join-Path $built 'installer/artifact-index.json') -Raw|ConvertFrom-Json
-   if($artifactIndex.version-cne'1.0.29' -or $artifactIndex.sha256-cne(HashFile $newShell)){throw 'C76_BUILD_INDEX'}
+   if($artifactIndex.version-cne$targetShellVersion -or $artifactIndex.sha256-cne(HashFile $newShell)){throw 'C76_BUILD_INDEX'}
    $shellProof=Join-Path $env:RUNNER_TEMP 'c76-f09-proof'
    New-Item $shellProof -ItemType Directory -Force|Out-Null
    $apacheScm=Get-CimInstance Win32_Service -Filter "Name='SoknaApache'"
@@ -271,17 +274,34 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
      }
    }
    [ordered]@{apache_image=$apacheScm.PathName;maria_image=$mariaScm.PathName;apache_pid=$apacheScm.ProcessId;maria_pid=$mariaScm.ProcessId;origin_shell='1.0.26';root=$r;baseline_database_version=($baselineVersion -join '').Trim();baseline_http=$baselineHttp.StatusCode}|ConvertTo-Json|Set-Content "$shellProof/before-shell.json" -Encoding utf8
+   if($SplitRoot){
+    if((Test-Path "$r/SoknaPrerequisitesSetup.exe") -or $helper.TrimEnd('\')-ieq$r.TrimEnd('\')){throw 'F09_SPLIT_ROOT_NOT_ESTABLISHED'}
+    $old1029=(Get-ChildItem exact1029 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.29.exe'|Select-Object -First 1).FullName
+    if((HashFile $old1029)-cne'48241d69eaa63e31456f57c2c349822ab3e589d78217ea194d21f9de07db2828'){throw 'F09_1029_PIN'}
+    $oldLog="$shellProof/field-reproduction-1029.log"
+    $p=Start-Process $old1029 -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+$oldLog+'"')) -Wait -PassThru
+    if($p.ExitCode-eq0 -or (Get-Content $oldLog -Raw)-notmatch 'SCM_ROOT_HELPER_IDENTITY_UNVERIFIED'){throw 'F09_FIELD_FAILURE_NOT_REPRODUCED'}
+    if((HashFile "$helper/SoknaPrerequisitesSetup.exe")-cne'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902' -or (Get-ItemProperty $uninstallKey).DisplayVersion-cne'1.0.26'){throw 'F09_REPRODUCTION_MUTATED_SHELL'}
+    $checks.exact_1029_field_error_reproduced=$true
+    $p=Start-Process $newShell -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""',('/LOG="'+$shellProof+'/registered-split-upgrade.log"')) -Wait -PassThru
+    if($p.ExitCode-ne0){throw "F09_REGISTERED_SPLIT_UPGRADE_EXIT_$($p.ExitCode)"}
+    $now=Get-ItemProperty $uninstallKey
+    if($now.DisplayVersion-cne$targetShellVersion -or $now.InstallLocation.TrimEnd('\')-ine$helper.TrimEnd('\') -or (HashFile "$helper/SoknaPrerequisitesSetup.exe")-cne(HashFile $newHelper) -or (Test-Path "$r/SoknaPrerequisitesSetup.exe")){throw 'F09_REGISTERED_SPLIT_ROOT_READBACK'}
+    $checks.registered_split_shell_upgrade=$true
+   }
    # Only disposable missing Uninstall metadata; do not touch the real SCM owner or configuration.
    Remove-Item $uninstallKey -Recurse -Force
    if(Test-Path $uninstallKey){throw 'C76_MISSING_METADATA_NOT_ESTABLISHED'}
    $p=Start-Process $newShell -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""',('/LOG="'+$shellProof+'/shell-upgrade.log"')) -Wait -PassThru
    if($p.ExitCode-ne0){throw "C76_REAL_SCM_SHELL_UPGRADE_EXIT_$($p.ExitCode)"}
    $now=Get-ItemProperty $uninstallKey
-   if($now.DisplayVersion-ne'1.0.29' -or $now.InstallLocation.TrimEnd('\')-ine$helper.TrimEnd('\') -or (Test-Path $defaultRoot) -or (HashFile "$helper/SoknaPrerequisitesSetup.exe")-cne(HashFile $newHelper) -or (HashFile "$helper/release-lock.json")-cne(HashFile $targetLock)){throw 'C76_REAL_SCM_ROOT_READBACK'}
+   if($now.DisplayVersion-ne$targetShellVersion -or $now.InstallLocation.TrimEnd('\')-ine$helper.TrimEnd('\') -or (!$SplitRoot -and (Test-Path $defaultRoot)) -or ($SplitRoot -and (Test-Path "$r/SoknaPrerequisitesSetup.exe")) -or (HashFile "$helper/SoknaPrerequisitesSetup.exe")-cne(HashFile $newHelper) -or (HashFile "$helper/release-lock.json")-cne(HashFile $targetLock)){throw 'C76_REAL_SCM_ROOT_READBACK'}
    if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C76_SHELL_CHANGED_SERVICE_STATUS'}
    foreach($f in $before.Keys){if((HashFile $f)-cne$before[$f]){throw 'C76_SHELL_MUTATED_PROTECTED_FILE'}}
    $checks.missing_uninstall_recovered_from_running_real_scm=$true
    $checks.no_parallel_default_root=$true
+   if($SplitRoot){$checks.split_root_missing_registration_recovered=$true}
+   if($FieldFix){$checks.field_fix_exact_shell=$true}
    $checks.exact_target_installed_from_current_factory=$true
   }
   $exe="$helper/SoknaPrerequisitesSetup.exe"
@@ -315,7 +335,7 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
   if($C76){
    Copy-Item $newShell,(Join-Path $built 'installer/artifact-index.json'),$targetLock,(Join-Path (Get-Location) 'packaging/prerequisites/README_FA.md') $kit
    $entries=@(Get-ChildItem $kit -File|Sort-Object Name|ForEach-Object {[ordered]@{file=$_.Name;size=$_.Length;sha256=(HashFile $_.FullName)}})
-   [ordered]@{format='sokna-prerequisites-offline-kit-qa-v1';version='1.0.29';source_commit=$env:GITHUB_SHA;status='QA_ONLY_NOT_INSTALL';files=$entries;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$kit/kit-manifest.json" -Encoding utf8
+   [ordered]@{format='sokna-prerequisites-offline-kit-qa-v1';version=$targetShellVersion;source_commit=$env:GITHUB_SHA;status='QA_ONLY_NOT_INSTALL';files=$entries;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$kit/kit-manifest.json" -Encoding utf8
    $checks.exact_offline_kit_inputs_composed=$true
   }
   $reg='HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'
@@ -497,7 +517,7 @@ function Read-RepairObservation($label){
     Need ((Get-ItemProperty $reg).Version-eq$vcBefore -and !$logText.Contains('VC_RUNTIME_VERIFIED_AFTER_VENDOR_SETUP')) 'RUNTIME_UNEXPECTED_CHANGE'
     $checks.product_used_local_inputs_and_preserved_compatible_vc=$true
     $checks.no_online_vendor_acquisition=$true
-    if($C76){$checks.direct_1026_to_1029_shell=$true}else{$checks.direct_1026_to_1028_shell=$true}
+    if($FieldFix){$checks.direct_1026_to_1030_shell=$true}elseif($C76){$checks.direct_1026_to_1029_shell=$true}else{$checks.direct_1026_to_1028_shell=$true}
     $checks.ui_readback_custom_root=$true
   }finally{
     if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(30000)}
@@ -530,7 +550,7 @@ function Read-RepairObservation($label){
   $checks.lan_policy_preserved=$true
   $checks.maintenance_service_remained_stopped=$true
  $proof=[ordered]@{
-  status=if($C76){'PASS_C76_REAL_SCM_MISSING_METADATA_AND_UI_UPGRADE_FROM_1026'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_FROM_1026'}
+  status=if($FieldFix){'PASS_F09_FIELD_FIX_NATIVE_UI_UPGRADE'}elseif($C76){'PASS_C76_REAL_SCM_MISSING_METADATA_AND_UI_UPGRADE_FROM_1026'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_FROM_1026'}
   checks=$checks
   old_profile='PHP8.2.34 Apache2.4.72 MariaDB11.4.12'
   target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14'
@@ -538,13 +558,13 @@ function Read-RepairObservation($label){
   forward_resume_receipt=$resumeReceipt
   maintenance_data_root=$maintenanceData
   process_exit_codes=$exitCodes
-  scenario='actual_normal_ui';origin_shell='1.0.26';target_shell=$(if($C76){'1.0.29'}else{'1.0.28'});helper_sha256=(HashFile $exe);physical_network_disconnected=$false;runtime_missing_at_start=$false;native_helper_self_test=$false;exact_four_local_vendor_inputs=$true
+  scenario='actual_normal_ui';origin_shell='1.0.26';target_shell=$(if($C76){$targetShellVersion}else{'1.0.28'});split_root=[bool]$SplitRoot;helper_sha256=(HashFile $exe);physical_network_disconnected=$false;runtime_missing_at_start=$false;native_helper_self_test=$false;exact_four_local_vendor_inputs=$true
   acquisition_contract_sha256=$journal.AcquisitionContractSha256
   historical_apache_upgrade="OPEN"
   journal_id=$journal.Id
   backup_manifest_sha256=$journal.BackupManifestSha256
   source_commit=$env:GITHUB_SHA
-  release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]$C76;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028
+  release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]($C76 -and !$FieldFix);exact_installed_1030_helper=[bool]$FieldFix;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028
   production_authorized=$false
  }
  $proof|ConvertTo-Json -Depth 8|Set-Content "$helper/c29-native-transaction-receipt.json" -Encoding utf8
@@ -560,7 +580,7 @@ function Read-RepairObservation($label){
    $jr.lan_policy_preserved=$true
   $jr|ConvertTo-Json -Depth 8|Set-Content $journalReceipt -Encoding utf8
  }
- [ordered]@{status=$(if($C76){'PASS_C76_REAL_SCM_AND_UI_UPGRADE_SUMMARY'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_SUMMARY'});checks=$checks;old_profile='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]$C76;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8
+ [ordered]@{status=$(if($FieldFix){'PASS_F09_FIELD_FIX_NATIVE_UI_UPGRADE_SUMMARY'}elseif($C76){'PASS_C76_REAL_SCM_AND_UI_UPGRADE_SUMMARY'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_SUMMARY'});checks=$checks;old_profile='PHP8.2.34 Apache2.4.72 MariaDB11.4.12';target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]($C76 -and !$FieldFix);exact_installed_1030_helper=[bool]$FieldFix;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8
 }finally{
  foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){
   $svc=Get-CimInstance Win32_Service -Filter "Name='$s'"

@@ -60,18 +60,18 @@ Filename: "{app}\SoknaPrerequisitesSetup.exe"; Parameters: "--source-directory "
 
 [Code]
 var
-  DetectedScmRoot: String;
+  DetectedScmRoot, DetectedShellRoot: String;
 
 function DefaultInstallDir(Param: String): String;
 begin
-  if DetectedScmRoot <> '' then Result := DetectedScmRoot
+  if DetectedShellRoot <> '' then Result := DetectedShellRoot
   else Result := ExpandConstant('{autopf}\SOKNA Prerequisites');
 end;
 
 procedure InitializeWizard();
 begin
-  if DetectedScmRoot <> '' then begin
-    WizardForm.DirEdit.Text := DetectedScmRoot;
+  if DetectedShellRoot <> '' then begin
+    WizardForm.DirEdit.Text := DetectedShellRoot;
     WizardForm.DirEdit.Enabled := False;
   end;
 end;
@@ -141,10 +141,11 @@ function ReadExactVersion(const Location: String; var Actual: String): Boolean;
 var Helper, Lock, Digest, LockDigest, Fv: String; Packed, Expected: Int64;
 begin
   Result := False;
-  if not LocalShellPath(Location) then Exit;
+  if not LocalShellPath(Location) then begin Log('SOKNA_SHELL_PATH_UNVERIFIED'); Exit; end;
   Helper := AddBackslash(Location) + 'SoknaPrerequisitesSetup.exe';
   Lock := AddBackslash(Location) + 'release-lock.json';
-  if not FileExists(Helper) or not FileExists(Lock) then Exit;
+  if not FileExists(Helper) then begin Log('SOKNA_SHELL_HELPER_MISSING'); Exit; end;
+  if not FileExists(Lock) then begin Log('SOKNA_SHELL_LOCK_MISSING'); Exit; end;
   if not LocalShellPath(Helper) or not LocalShellPath(Lock) then Exit;
   try
     LockDigest := GetSHA256OfFile(Lock);
@@ -155,11 +156,14 @@ begin
     else if ((CompareText(Digest, '072e0d6df0525ea62f6fe6ede01b9f25e5db89a2f77e6426725908b0db1bc3cf') = 0) or
              (CompareText(Digest, '5083e9d8400ef9d4e5658fba06f0e71272e781da95b6a55d77c104cb383c580f') = 0)) and
              (CompareText(LockDigest, 'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') = 0) then Actual := '1.0.28'
+    else if (CompareText(Digest, 'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb') = 0) and
+             (CompareText(LockDigest, 'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d') = 0) then Actual := '1.0.29'
     else if (CompareText(Digest, '{#CurrentHelperSha256}') = 0) and (CompareText(LockDigest, '{#CurrentLockSha256}') = 0) then Actual := '{#ProductVersion}'
-    else Exit;
-    if not GetVersionNumbersString(Helper, Fv) then Exit;
+    else begin Log('SOKNA_SHELL_HASH_PAIR_UNKNOWN'); Exit; end;
+    if not GetVersionNumbersString(Helper, Fv) then begin Log('SOKNA_SHELL_FILE_VERSION_UNREADABLE'); Exit; end;
     if not StrictVersion(Fv, Packed) or not StrictVersion(Actual, Expected) then Exit;
     Result := ComparePackedVersion(Packed, Expected) = 0;
+    if not Result then Log('SOKNA_SHELL_FILE_VERSION_CONFLICT');
   except
     Result := False;
   end;
@@ -291,7 +295,7 @@ end;
 
 function ObserveScmRoot(var Root, Failure: String): Boolean;
 var HasApache, HasMaria: Boolean; ApacheImage, MariaImage, ApacheRoot, MariaRoot,
-    Conf, Ini, Actual: String; LowerApache, LowerMaria: String;
+    Conf, Ini: String; LowerApache, LowerMaria: String;
 begin
   Result := False;
   Root := '';
@@ -328,111 +332,101 @@ begin
      (Pos('soknamariadb', LowerMaria) = 0) then begin
     Failure := 'SCM_MARIADB_CONFIG_OWNER_CONFLICT'; Exit;
   end;
-  if not ReadExactVersion(ApacheRoot, Actual) then begin
-    Failure := 'SCM_ROOT_HELPER_IDENTITY_UNVERIFIED'; Exit;
-  end;
   Root := ApacheRoot;
-  Log('SOKNA_F09_SCM_ROOT_OBSERVED=' + Root + ' VERSION=' + Actual);
+  Log('SOKNA_F09_SCM_SERVICE_ROOT_VERIFIED=' + Root);
   Result := True;
+end;
+
+{ The shell is installed separately from the service/data root in standard installs.
+  Keep SCM ownership checks and exact helper/lock identity, but resolve the shell
+  from the existing registration or an unambiguous exact historical location. }
+function ResolveScmShell(const ScmRoot, RegisteredLocation: String; var ShellRoot, Failure: String): Boolean;
+var DefaultRoot, Actual: String; ScmHelper, DefaultHelper: Boolean;
+begin
+  Result := False; ShellRoot := ''; Failure := '';
+  DefaultRoot := ExpandConstant('{autopf}\SOKNA Prerequisites');
+  ScmHelper := FileExists(AddBackslash(ScmRoot) + 'SoknaPrerequisitesSetup.exe');
+  DefaultHelper := FileExists(AddBackslash(DefaultRoot) + 'SoknaPrerequisitesSetup.exe');
+  if RegisteredLocation <> '' then begin
+    ShellRoot := RegisteredLocation;
+    if (CompareText(ShellRoot, ScmRoot) <> 0) and ScmHelper then begin
+      Failure := 'SCM_MULTIPLE_HELPER_LOCATIONS'; Exit;
+    end;
+    if (CompareText(ShellRoot, DefaultRoot) <> 0) and DefaultHelper then begin
+      Failure := 'SCM_MULTIPLE_HELPER_LOCATIONS'; Exit;
+    end;
+  end else begin
+    if (CompareText(ScmRoot, DefaultRoot) <> 0) and ScmHelper and DefaultHelper then begin
+      Failure := 'SCM_MULTIPLE_HELPER_LOCATIONS'; Exit;
+    end;
+    if ScmHelper then ShellRoot := ScmRoot
+    else if DefaultHelper then ShellRoot := DefaultRoot
+    else begin Failure := 'SCM_HELPER_LOCATION_UNRESOLVED'; Exit; end;
+  end;
+  if not ReadExactVersion(ShellRoot, Actual) then begin
+    Failure := 'SCM_SHELL_IDENTITY_UNVERIFIED'; Exit;
+  end;
+  Log('SOKNA_F09_SCM_ROOT_OBSERVED=' + ScmRoot + ' SHELL_ROOT=' + ShellRoot + ' VERSION=' + Actual);
+  Result := True;
+end;
+
+function ReadAdmission(var ShellRoot, ScmRoot, Failure: String; var Registered: Boolean; var Previous: String): Boolean;
+var ScmFound: Boolean; ShellRootResolved, Actual: String;
+begin
+  Result := False; ShellRoot := ''; ScmRoot := ''; Failure := ''; Previous := '';
+  Registered := RegKeyExists(HKLM64, UninstallKey);
+  if RegKeyExists(HKLM32, UninstallKey) then begin Failure := 'UNEXPECTED_32BIT_REGISTRATION'; Exit; end;
+  ScmFound := ObserveScmRoot(ScmRoot, Failure);
+  if Failure <> '' then Exit;
+  if Registered then begin
+    RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Previous);
+    RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', ShellRoot);
+    ShellRoot := RemoveBackslashUnlessRoot(Trim(ShellRoot));
+  end;
+  if ScmFound then begin
+    { Do not alias the output to the const argument in Pascal Script. }
+    if not ResolveScmShell(ScmRoot, ShellRoot, ShellRootResolved, Failure) then Exit;
+    ShellRoot := ShellRootResolved;
+  end else if Registered and (ShellRoot = '') then begin
+    ShellRoot := ExpandConstant('{autopf}\SOKNA Prerequisites');
+    if not ReadExactVersion(ShellRoot, Actual) then begin Failure := 'LOCATION_UNVERIFIED'; Exit; end;
+  end else if ShellRoot = '' then ShellRoot := ExpandConstant('{autopf}\SOKNA Prerequisites');
+  Failure := CheckShell(ShellRoot, Previous, Registered);
+  Result := Failure = '';
 end;
 
 function InitializeSetup(): Boolean;
-var Previous, Location, Failure, Actual, ScmRoot: String; Registered, ScmFound: Boolean;
+var Previous, Failure: String; Registered: Boolean;
 begin
-  Result := False;
-  Previous := ''; Location := ''; DetectedScmRoot := '';
-  ScmFound := ObserveScmRoot(ScmRoot, Failure);
-  if Failure <> '' then begin
+  DetectedScmRoot := ''; DetectedShellRoot := '';
+  Result := ReadAdmission(DetectedShellRoot, DetectedScmRoot, Failure, Registered, Previous);
+  if not Result then begin
     Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
-    SuppressibleMsgBox('هویت سرویس‌های نصب موجود احراز نشد. نصب متوقف شد. کد: ' + Failure, mbCriticalError, MB_OK, IDOK); Exit;
-  end;
-  Registered := RegKeyExists(HKLM64, UninstallKey);
-  if RegKeyExists(HKLM32, UninstallKey) then begin
-    Log('SOKNA_F09_ADMISSION_REFUSED=UNEXPECTED_32BIT_REGISTRATION');
-    SuppressibleMsgBox('ثبت نصب متعارض یافت شد. کد: UNEXPECTED_32BIT_REGISTRATION', mbCriticalError, MB_OK, IDOK); Exit;
-  end;
-  if Registered then begin
-    RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Previous);
-    RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', Location);
-    Location := RemoveBackslashUnlessRoot(Trim(Location));
-    if Location = '' then begin
-      if ScmFound then Location := ScmRoot
-      else begin
-        Location := ExpandConstant('{autopf}\SOKNA Prerequisites');
-        if not ReadExactVersion(Location, Actual) then begin
-          Log('SOKNA_F09_ADMISSION_REFUSED=LOCATION_UNVERIFIED');
-          SuppressibleMsgBox('مسیر نصب قبلی احراز نشد. کد: LOCATION_UNVERIFIED', mbCriticalError, MB_OK, IDOK); Exit;
-        end;
-      end;
-    end;
-    if ScmFound then begin
-      if CompareText(RemoveBackslashUnlessRoot(Location), RemoveBackslashUnlessRoot(ScmRoot)) <> 0 then begin
-        Log('SOKNA_F09_ADMISSION_REFUSED=SCM_UNINSTALL_ROOT_CONFLICT');
-        SuppressibleMsgBox('مسیر سرویس‌ها با ثبت نصب قبلی متفاوت است. کد: SCM_UNINSTALL_ROOT_CONFLICT', mbCriticalError, MB_OK, IDOK); Exit;
-      end;
-      DetectedScmRoot := ScmRoot;
-    end;
-  end else if ScmFound then begin
-    Location := ScmRoot;
-    DetectedScmRoot := ScmRoot;
-    if not ReadExactVersion(Location, Actual) then begin
-      Log('SOKNA_F09_ADMISSION_REFUSED=SCM_ROOT_HELPER_IDENTITY_UNVERIFIED');
-      SuppressibleMsgBox('نسخه نصب موجود در مسیر سرویس‌ها احراز نشد. کد: SCM_ROOT_HELPER_IDENTITY_UNVERIFIED', mbCriticalError, MB_OK, IDOK); Exit;
-    end;
-    Log('SOKNA_F09_SCM_ROOT_RECOVERED=' + ScmRoot + ' VERSION=' + Actual);
-  end else Location := ExpandConstant('{autopf}\SOKNA Prerequisites');
-  Failure := CheckShell(Location, Previous, Registered);
-  if Failure <> '' then begin
-    Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
-    SuppressibleMsgBox('هویت یا نسخه نصب موجود احراز نشد. برای جلوگیری از جایگزینی یا Downgrade نصب متوقف شد. کد: ' + Failure, mbCriticalError, MB_OK, IDOK);
+    SuppressibleMsgBox('هویت یا مسیر نصب موجود احراز نشد. برای جلوگیری از جایگزینی نادرست نصب متوقف شد. کد: ' + Failure, mbCriticalError, MB_OK, IDOK);
     Exit;
   end;
-  Result := True;
+  { A clean install may select a new destination; a verified existing shell may not. }
+  if not Registered and (DetectedScmRoot = '') then DetectedShellRoot := '';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Previous, Location, Failure, ScmRoot: String; Registered, ScmFound: Boolean;
+var Previous, Failure, ScmRoot, ShellRoot: String; Registered: Boolean;
 begin
   Result := '';
   if ExistingHelperOpen() then begin
     Log('SOKNA_SETUP_BLOCKED_HELPER_OPEN_OR_UNVERIFIED');
-    Result := 'برنامه آماده‌سازی زیرساخت سکنا را ببندید. اگر عملیاتی در حال انجام است، ابتدا اجازه دهید کامل شود.';
-    Exit;
+    Result := 'برنامه آماده‌سازی زیرساخت سکنا را ببندید. اگر عملیاتی در حال انجام است، ابتدا اجازه دهید کامل شود.'; Exit;
   end;
-  if RegKeyExists(HKLM32, UninstallKey) then begin Result := 'ثبت نصب متعارض یافت شد. کد: UNEXPECTED_32BIT_REGISTRATION'; Exit; end;
-  ScmFound := ObserveScmRoot(ScmRoot, Failure);
-  if Failure <> '' then begin
+  if not ReadAdmission(ShellRoot, ScmRoot, Failure, Registered, Previous) then begin
     Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
-    Result := 'هویت سرویس‌های نصب موجود احراز نشد. کد: ' + Failure; Exit;
+    Result := 'هویت نصب موجود احراز نشد. کد: ' + Failure; Exit;
   end;
-  if DetectedScmRoot <> '' then begin
-    if not ScmFound or (CompareText(RemoveBackslashUnlessRoot(ScmRoot), RemoveBackslashUnlessRoot(DetectedScmRoot)) <> 0) then begin
-      Log('SOKNA_F09_ADMISSION_REFUSED=SCM_IDENTITY_CHANGED');
-      Result := 'هویت سرویس‌ها پس از بررسی تغییر کرده است. کد: SCM_IDENTITY_CHANGED'; Exit;
+  if CompareText(ScmRoot, DetectedScmRoot) <> 0 then begin Result := 'هویت سرویس‌ها پس از بررسی تغییر کرده است. کد: SCM_IDENTITY_CHANGED'; Exit; end;
+  if DetectedShellRoot <> '' then begin
+    if (CompareText(ShellRoot, DetectedShellRoot) <> 0) or (CompareText(ShellRoot, RemoveBackslashUnlessRoot(WizardDirValue)) <> 0) then begin
+      Result := 'مسیر برنامه نصب قبلی تغییر کرده است. کد: SHELL_ROOT_CHANGED'; Exit;
     end;
-  end else if ScmFound and (CompareText(RemoveBackslashUnlessRoot(ScmRoot), RemoveBackslashUnlessRoot(WizardDirValue)) <> 0) then begin
-    Log('SOKNA_F09_ADMISSION_REFUSED=SCM_ROOT_PATH_CONFLICT');
-    Result := 'مسیر مقصد با مسیر واقعی سرویس‌ها متفاوت است. کد: SCM_ROOT_PATH_CONFLICT'; Exit;
-  end;
-  Registered := RegKeyExists(HKLM64, UninstallKey);
-  Previous := ''; Location := '';
-  if Registered then begin
-    RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Previous);
-    RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', Location);
-    if Trim(Location) = '' then begin
-      if ScmFound then Location := ScmRoot
-      else Location := ExpandConstant('{autopf}\SOKNA Prerequisites');
-    end;
-    if CompareText(RemoveBackslashUnlessRoot(Location), RemoveBackslashUnlessRoot(WizardDirValue)) <> 0 then begin
-      Result := 'مسیر نصب قبلی و مقصد متفاوت است. کد: PATH_CONFLICT'; Exit;
-    end;
-    if ScmFound and (CompareText(RemoveBackslashUnlessRoot(Location), RemoveBackslashUnlessRoot(ScmRoot)) <> 0) then begin
-      Result := 'مسیر سرویس‌ها با ثبت نصب قبلی متفاوت است. کد: SCM_UNINSTALL_ROOT_CONFLICT'; Exit;
-    end;
-  end;
+  end else if Registered or (ScmRoot <> '') then begin Result := 'نصب دیگری پس از بررسی شناسایی شد. کد: SHELL_IDENTITY_CHANGED'; Exit; end;
   Failure := CheckShell(WizardDirValue, Previous, Registered);
-  if Failure <> '' then begin
-    Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure);
-    Result := 'هویت مقصد احراز نشد. کد: ' + Failure;
-  end;
+  if Failure <> '' then begin Log('SOKNA_F09_ADMISSION_REFUSED=' + Failure); Result := 'هویت مقصد احراز نشد. کد: ' + Failure; end;
 end;
