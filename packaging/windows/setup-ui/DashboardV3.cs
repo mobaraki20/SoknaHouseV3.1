@@ -258,26 +258,36 @@ internal sealed class WindowsServicesDashboardV3 : Form
         footer.Text = (admission?.Code ?? "INSTALL_INSPECTION_FAILED") + " • گزارش عیب‌یابی در دسترس است.";
     }
 
+    private bool NeedsMetadataCommit(ComponentPlanSnapshot p)
+    {
+        if (admission?.Allowed != true || !admission.Existing || admission.Paired is null || p.IsBlocked || p.HasMutation || p.Rows.Count != 5) return false;
+        if (!p.Rows.All(x => x.Action == ComponentAction.Keep && x.RegistrationHealthy && x.CurrentVersion == x.TargetVersion && x.InstalledSha256.Length == 64 && string.Equals(x.InstalledSha256, x.TargetSha256, StringComparison.OrdinalIgnoreCase))) return false;
+        if (admission.Version == "نامشخص") return InstallationAdmission.CheckTargetVersion(admission, p.PackageVersion).Allowed;
+        return Version.TryParse(admission.Version, out var current) && Version.TryParse(p.PackageVersion, out var target) && current < target && InstallationAdmission.CheckTargetVersion(admission, p.PackageVersion).Allowed;
+    }
+
     private void Render(ComponentPlanSnapshot p)
     {
-        var committedVersion = ReadCommittedFoundationVersion();
+        var committedVersion = admission?.Version ?? ReadCommittedFoundationVersion();
         packageState.Text = "نصب " + committedVersion + " → بسته " + p.PackageVersion;
         packageState.ForeColor = p.IsBlocked ? SetupPalette.Danger :
             (!string.Equals(committedVersion, p.PackageVersion, StringComparison.Ordinal) || p.HasMutation)
                 ? SetupPalette.Warning : SetupPalette.Good;
         var prim = p.PrimaryRows; var running = prim.Count(x => x.Health == ComponentHealth.Healthy); serviceState.Text = $"{running} از {prim.Count} آماده"; serviceState.ForeColor = running == prim.Count ? SetupPalette.Good : SetupPalette.Warning;
-        var paired = ReadPaired(); connectionState.Text = paired ? "متصل" : "متصل نیست"; connectionState.ForeColor = paired ? SetupPalette.Good : SetupPalette.Warning;
+        var paired = admission?.Paired; connectionState.Text = paired == true ? "متصل" : paired == false ? "متصل نیست" : "نامشخص"; connectionState.ForeColor = paired == true ? SetupPalette.Good : SetupPalette.Warning;
         while (componentRows.Controls.Count > 4) componentRows.Controls.RemoveAt(componentRows.Controls.Count - 1);
         var r = 1; foreach (var c in prim)
         {
             componentRows.Controls.Add(GridCell(c.DisplayName, SetupPalette.Text, true), 0, r); componentRows.Controls.Add(GridCell(c.CurrentVersion == "—" ? "نصب نشده" : c.CurrentVersion, SetupPalette.Text, false, false), 1, r); componentRows.Controls.Add(GridCell(c.HealthText, HealthColor(c.Health)), 2, r); componentRows.Controls.Add(GridCell(UpdateText(c), ActionColor(c.Action), c.Action != ComponentAction.Keep), 3, r); r++;
         }
         var needsRegistrationRecovery = p.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery");
-        primary.Visible = p.HasMutation && !p.IsBlocked; repair.Visible = prim.Any(x => x.CurrentVersion != "—"); uninstall.Visible = repair.Visible && !needsRegistrationRecovery;
+        var metadataOnly = NeedsMetadataCommit(p);
+        primary.Visible = (p.HasMutation || metadataOnly) && !p.IsBlocked; repair.Visible = prim.Any(x => x.CurrentVersion != "—"); uninstall.Visible = repair.Visible && !needsRegistrationRecovery;
         repair.Text = needsRegistrationRecovery ? "بازیابی ثبت سرویس‌ها" : "تعمیر نصب";
-        primary.Text = prim.Any(x => x.Action == ComponentAction.Install) ? "نصب اجزای لازم" : "اجرای به‌روزرسانی";
+        primary.Text = metadataOnly ? "ثبت اطلاعات نسخه" : prim.Any(x => x.Action == ComponentAction.Install) ? "نصب اجزای لازم" : "اجرای به‌روزرسانی";
         if (needsRegistrationRecovery) { actionTitle.Text = "ثبت سرویس‌ها نیاز به بازیابی دارد"; actionText.Text = "بازیابی فقط با هویت دقیق فایل‌های موجود و دادهٔ حفاظت‌شده انجام می‌شود. هیچ فایل اجرایی جایگزین یا سرویسی خودکار فعال نمی‌شود."; }
         else if (p.IsBlocked) { actionTitle.Text = "ادامه نصب ایمن نیست"; actionText.Text = p.Rows.First(x => x.Action == ComponentAction.Blocked).Reason + " گزارش عیب‌یابی را بررسی کنید؛ اجزا جایگزین نمی‌شوند."; }
+        else if (metadataOnly) { actionTitle.Text = "اطلاعات نسخه نیازمند ثبت است"; actionText.Text = "هویت اجزا و ثبت سرویس‌ها با بسته یکسان است. فقط اطلاعات نصب ثبت می‌شود؛ اجزا جایگزین یا متوقف نمی‌شوند."; }
         else if (p.HasMutation) { actionTitle.Text = "برنامه تغییرات آماده است"; actionText.Text = "قبل از اجرا، برنامه دقیق هر component نمایش داده می‌شود. اجزای سالم بدون توقف و جایگزینی باقی می‌مانند."; }
         else if (p.Rows.Any(x => x.UpdateState == "independent_compatible_keep"))
         {
@@ -300,7 +310,8 @@ internal sealed class WindowsServicesDashboardV3 : Form
         ComponentPlanSnapshot current;
         try { current = mode == "rebind" ? ComponentUpdatePlanner.BuildRegistrationRecovery(shellRoot, installRoot, dataRoot) : ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot, forceRepair); }
         catch (Exception e) { ShowError(e.Message); return; }
-        using (var dlg = new ComponentPlanDialog(current, mode == "rebind" ? "بازیابی ثبت سرویس‌ها" : "برنامه نصب و به‌روزرسانی")) if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var metadataOnly = mode == "install" && !forceRepair && NeedsMetadataCommit(current);
+        using (var dlg = new ComponentPlanDialog(current, metadataOnly ? "ثبت اطلاعات نسخه" : mode == "rebind" ? "بازیابی ثبت سرویس‌ها" : "برنامه نصب و به‌روزرسانی", metadataOnly)) if (dlg.ShowDialog(this) != DialogResult.OK) return;
         var telemetry = InstallerTelemetry.Start("setup_lifecycle_requested");
         var planPath = telemetry.WritePlan(current, mode, shellRoot, installRoot, dataRoot);
         telemetry.Event("elevation_requested", "started", new { mode }); SetBusy(true, "در حال اجرای برنامه componentها…");
@@ -421,7 +432,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         else
         {
             bool usable = admission?.Allowed == true && plan != null;
-            primary.Enabled = usable && plan!.HasMutation && !plan.IsBlocked;
+            primary.Enabled = usable && (plan!.HasMutation || NeedsMetadataCommit(plan)) && !plan.IsBlocked;
             repair.Enabled = usable; uninstall.Enabled = usable && !plan!.IsBlocked;
             pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = usable && !plan!.IsBlocked && plan.PrimaryRows.All(x => x.CurrentVersion != "—");
             logs.Enabled = admission?.Allowed == true;

@@ -26,11 +26,13 @@ internal static class SetupPalette
 internal sealed class ComponentPlanDialog : Form
 {
     private readonly ComponentPlanSnapshot plan;
+    private readonly bool metadataOnly;
     private readonly Button proceed = new() { Text = "اجرای برنامه", DialogResult = DialogResult.OK, AutoSize = true };
 
-    internal ComponentPlanDialog(ComponentPlanSnapshot plan, string title = "برنامه نصب و به‌روزرسانی")
+    internal ComponentPlanDialog(ComponentPlanSnapshot plan, string title = "برنامه نصب و به‌روزرسانی", bool metadataOnly = false)
     {
         this.plan = plan;
+        this.metadataOnly = metadataOnly && !plan.IsBlocked && !plan.HasMutation && plan.Rows.Count == 5 && plan.Rows.All(x => x.Action == ComponentAction.Keep && x.RegistrationHealthy && x.CurrentVersion == x.TargetVersion && x.InstalledSha256.Length == 64 && string.Equals(x.InstalledSha256, x.TargetSha256, StringComparison.OrdinalIgnoreCase));
         Text = title;
         StartPosition = FormStartPosition.CenterParent;
         BackColor = SetupPalette.Canvas;
@@ -61,6 +63,7 @@ internal sealed class ComponentPlanDialog : Form
             ? "یکی از اجزا با این نسخه سازگار نیست. تا رفع وضعیت مسدود، هیچ تغییری اعمال نمی‌شود."
             : plan.HasMutation ? "فقط اجزایی که در ستون «اقدام» مشخص شده‌اند تغییر می‌کنند؛ اجزای «بدون تغییر» متوقف یا جایگزین نمی‌شوند."
             : "همه اجزای نصب‌شده با نسخه هدف یکسان هستند و تغییری لازم نیست.";
+        if (metadataOnly) description = "اجزا بدون تغییر می‌مانند. اطلاعات نسخه نصب پس از اعتبارسنجی مجدد در بخش مدیریتی ثبت خواهد شد.";
         if (plan.Rows.Any(x => x.Action == ComponentAction.Rebind))
             description = "فقط ثبت سرویس‌های غایب بازگردانده می‌شود؛ همه فایل‌ها حفظ می‌شوند و سرویس‌های بازثبت‌شده تا بررسی اتصال و سلامت متوقف می‌مانند.";
         if (plan.Rows.Any(x => x.ComponentId == "maintenance-recovery-console" && x.Action == ComponentAction.Install))
@@ -108,8 +111,8 @@ internal sealed class ComponentPlanDialog : Form
         var cancel = new Button { Text = "انصراف", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(86, 36), FlatStyle = FlatStyle.Flat, BackColor = SetupPalette.Surface, ForeColor = SetupPalette.BrandDark };
         cancel.FlatAppearance.BorderColor = SetupPalette.Border;
         proceed.MinimumSize = new Size(120, 36); proceed.FlatStyle = FlatStyle.Flat; proceed.FlatAppearance.BorderSize = 0; proceed.BackColor = SetupPalette.Brand; proceed.ForeColor = Color.White;
-        proceed.Enabled = !plan.IsBlocked && plan.HasMutation;
-        proceed.Text = plan.IsBlocked ? "امکان اجرا نیست" : plan.HasMutation ? "اجرای برنامه" : "تغییری لازم نیست";
+        proceed.Enabled = !plan.IsBlocked && (plan.HasMutation || metadataOnly);
+        proceed.Text = plan.IsBlocked ? "امکان اجرا نیست" : (plan.HasMutation || metadataOnly) ? "اجرای برنامه" : "تغییری لازم نیست";
         buttons.Controls.Add(proceed); buttons.Controls.Add(cancel);
         footer.Controls.Add(note, 0, 0); footer.Controls.Add(buttons, 1, 0);
         return footer;
