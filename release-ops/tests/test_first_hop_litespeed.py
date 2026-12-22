@@ -89,11 +89,17 @@ def run(repo, origin, out):
                 try:
                     profile['mtime']=install(raw)
                     profile['reload_observations']=wait_status('/index.php',503,'SOKNA-FENCE-'+TOKEN)
-                    for path in paths:
-                        for variant in (path,path+('&' if '?' in path else '?')+'sokna_fence_probe=lab'):
-                            try:
-                                r=get(variant);profile['probes'].append({'path':variant,'status':r.status_code,'token':('SOKNA-FENCE-'+TOKEN) in r.text})
-                            except requests.RequestException:profile['probes'].append({'path':variant,'status':0,'token':False})
+                    # The preceding witness measured a real 6-second reload
+                    # interval, with mixed responses immediately afterwards.
+                    # Test whether a stable interval actually resolves ALL routes.
+                    time.sleep(12)
+                    for round_id in (1,2):
+                        for path in paths:
+                            for variant in (path,path+('&' if '?' in path else '?')+'sokna_fence_probe='+str(time.monotonic_ns())):
+                                try:
+                                    r=get(variant);profile['probes'].append({'round':round_id,'path':variant,'status':r.status_code,'token':('SOKNA-FENCE-'+TOKEN) in r.text})
+                                except requests.RequestException:profile['probes'].append({'round':round_id,'path':variant,'status':0,'token':False})
+                        if round_id==1:time.sleep(2)
                     q=get('/sokna-first-hop.php');profile['launcher_survives']=q.status_code==200 and q.json()['sapi']=='litespeed'
                     profile['passed']=profile['launcher_survives'] and all(r['status']==503 and r['token'] for r in profile['probes'])
                 finally:
