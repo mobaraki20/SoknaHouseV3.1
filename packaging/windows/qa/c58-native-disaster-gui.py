@@ -41,6 +41,7 @@ def c82_install():
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
   if f09 and not F09_CUSTOM:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
+  if F09_CUSTOM and comp['source']=='ae4f2d323c92313776c3fdf8135662205f93f194':assert sha(shell)=='021bbb79a84b7ba77addbf019c65e4876c990d311769a865b9300ddc7c93b701'
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
  else:
   assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
@@ -51,6 +52,7 @@ def c82_install():
  before=set(logs.glob('*/install-result.json'))
  if F09_CUSTOM:
   assert not WINDOWS_PROGRAM.exists() and not WINDOWS_DATA.exists()
+  assert not (P(os.environ['ProgramFiles'])/'SOKNA Windows Services').exists(),'F09_DEFAULT_PROGRAM_ROOT_EXISTS'
   # Fresh hosted fixture only: persist the same machine-wide root contract
   # used by the real Print Agent; never redirect an existing operator agent.
   import winreg
@@ -85,6 +87,7 @@ def c82_install():
  try:
   wizard.wait('exists visible enabled',timeout=90)
   print('INTEGRATION_INNO_WIZARD_VISIBLE',flush=True)
+  custom_path_selected=False
   for i in range(12):
    if dash.exists(timeout=1):break
    if not wizard.exists(timeout=1):break
@@ -94,14 +97,22 @@ def c82_install():
    actions=[b for b in buttons if b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
    if len(actions)!=1:raise RuntimeError('INNO_WIZARD_ACTION_NOT_UNIQUE:'+str(len(actions)))
    if F09_CUSTOM:
+    import win32gui,win32con
     default=str(P(os.environ['ProgramFiles'])/'SOKNA Windows Services')
-    edits=[e for e in w.descendants() if e.class_name() in ('TEdit','TNewEdit') and e.is_visible() and e.is_enabled() and e.window_text().casefold()==default.casefold()]
+    # Inno's directory input can be a TNewPathEdit rather than TNewEdit.
+    # Match only the visible editable control containing the known fresh path.
+    visible_edits=[e for e in w.descendants() if 'edit' in e.class_name().casefold() and e.is_visible() and e.is_enabled()]
+    edits=[e for e in visible_edits if e.window_text().strip().rstrip('\\').casefold()==default.casefold()]
     if edits:
-     assert len(edits)==1,'F09_CUSTOM_PROGRAM_EDIT_NOT_UNIQUE'
-     edits[0].set_edit_text(str(WINDOWS_PROGRAM))
-     assert edits[0].window_text()==str(WINDOWS_PROGRAM)
+     assert len(edits)==1 and not custom_path_selected,'F09_CUSTOM_PROGRAM_EDIT_NOT_UNIQUE'
+     win32gui.SendMessage(edits[0].handle,win32con.WM_SETTEXT,0,str(WINDOWS_PROGRAM))
+     assert edits[0].window_text()==str(WINDOWS_PROGRAM),'F09_CUSTOM_PROGRAM_EDIT_READBACK'
+     custom_path_selected=True
+     print('F09_CUSTOM_PROGRAM_SELECTED',edits[0].class_name(),flush=True)
    b=actions[0]
    caption=b.window_text().replace('&','').strip()
+   if F09_CUSTOM and caption=='Install':
+    assert custom_path_selected,'F09_CUSTOM_PROGRAM_PATH_NOT_SELECTED'
    print('INNO_ACTION',caption,flush=True)
    b.click()
    if caption=='Finish':break
@@ -110,6 +121,13 @@ def c82_install():
    else:time.sleep(1)
   dash.wait('exists ready',timeout=180)
   print('INTEGRATION_DASHBOARD_READY',flush=True)
+  if F09_CUSTOM:
+   assert custom_path_selected,'F09_CUSTOM_PROGRAM_PATH_NOT_SELECTED'
+   pid=int(dash.wrapper_object().process_id())
+   actual=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').ExecutablePath"],text=True).strip()
+   assert actual and P(actual).resolve()==(WINDOWS_PROGRAM/'SoknaSetupUi.exe').resolve(),'F09_CUSTOM_DASHBOARD_ROOT_MISMATCH'
+   assert not (P(os.environ['ProgramFiles'])/'SOKNA Windows Services').exists(),'F09_DEFAULT_PROGRAM_ROOT_CREATED'
+   print('F09_CUSTOM_DASHBOARD_ROOT_VERIFIED',flush=True)
  except Exception:
   bootstrap_summary()
   print('INTEGRATION_WINDOW_CLASSES',json.dumps([w.class_name() for w in desktop.windows() if w.is_visible()]),flush=True)
@@ -390,7 +408,7 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  checks={'source_receipt_status':proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY','distinct_machine_guid_sha256':proof['source_machine_sha256']!=machine_pin,'exact_source_web_sha256':proof['source_web_sha256']==source_web_sha,'exact_target_web_sha256':sha(candidate[0])==target_web_sha,'source_preserved':proof['source_unchanged'] is True}
  if hn5:
   expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
-  if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES':
+  if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES' and source_run!=os.environ['GITHUB_RUN_ID']:
    assert source_run=='50745759567'
    expected_receipt='333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
    assert os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']==expected_receipt
