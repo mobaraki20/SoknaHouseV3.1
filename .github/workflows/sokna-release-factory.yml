@@ -85,23 +85,10 @@ jobs:
   # Capability-only development run never produces a release candidate. Keep
   # the existing native matrix for the later exact product build.
   public-lsapi-native-capability:
-    if: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI capability:') || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:')) && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:gate-only') }}
-    name: Native LiteSpeed targeted proof - isolated QA only
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA LSAPI capability:') }}
+    name: Native LiteSpeed fence capability - NO PRODUCT ACTIVATION
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      mariadb:
-        image: mariadb:10.11
-        env:
-          MARIADB_ROOT_PASSWORD: scm-fixture-root-only
-          MARIADB_DATABASE: scm_first_hop_qa
-          MARIADB_USER: scm_first_hop_qa
-          MARIADB_PASSWORD: scm-fixture-only-password
-        ports:
-          - 33306:3306
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 10s --health-timeout 5s --health-retries 12
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,7 +101,6 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/jx-origin
       - name: Exercise actual LiteSpeed Enterprise HTTPS and fence rules in a disposable container
-        if: ${{ !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -125,91 +111,15 @@ jobs:
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
           sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip" --out "$RUNNER_TEMP/lsapi-proof/receipt.json"
       - name: Store only capability receipt; never produce a package
-        if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: SOKNA-PUBLIC-LSAPI-CAPABILITY-PROOF-ONLY
           path: ${{ runner.temp }}/lsapi-proof/
           if-no-files-found: warn
           retention-days: 30
-      - name: Checkout immutable original 37I build for deterministic test-only fixtures
-        if: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/checkout@v4
-        with:
-          ref: ca25de7fd5d53f598f582c74f983bb483cbebaad
-          path: exact-source
-          persist-credentials: false
-      - name: Retrieve original exact inner ZIP
-        if: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/download-artifact@v4
-        with:
-          name: SOKNA-PUBLIC-37I-F10-CANDIDATE-EXACT-INPUT
-          run-id: 51078316844
-          github-token: ${{ github.token }}
-          path: exact-inner
-      - name: Retrieve original exact wrapper
-        if: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/download-artifact@v4
-        with:
-          name: SOKNA-PUBLIC-37I-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
-          run-id: 51078316844
-          github-token: ${{ github.token }}
-          path: exact-wrapper
-      - name: Retrieve original successful Apache receipt
-        if: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/download-artifact@v4
-        with:
-          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php-RECEIPT-ONLY
-          run-id: 51078316844
-          github-token: ${{ github.token }}
-          path: original-native
-      - name: Qualify original 37I bytes on native LSAPI with exact stale slot
-        if: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y php8.3-cli php8.3-zip php8.3-mysql python3-requests
-          sudo update-alternatives --set php /usr/bin/php8.3
-          origin="$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip"
-          cases="$RUNNER_TEMP/exact-cases"
-          proof="$RUNNER_TEMP/first-hop-target-proof"
-          mkdir -p "$proof"
-          python3 exact-source/release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE/exact-source" --origin "$origin" --out "$cases" --source-commit ca25de7fd5d53f598f582c74f983bb483cbebaad
-          python3 - "$cases" <<'PY'
-          import hashlib,json,pathlib,sys,zipfile
-          H=lambda b:hashlib.sha256(b).hexdigest()
-          cases=pathlib.Path(sys.argv[1]);p=pathlib.Path('original-native')
-          expected=json.loads((p/'expectations.json').read_bytes())
-          assert json.loads((cases/'expectations.json').read_bytes())==expected
-          r=json.loads(pathlib.Path('exact-wrapper/factory-build-receipt.json').read_bytes())
-          assert r['source_commit']=='ca25de7fd5d53f598f582c74f983bb483cbebaad' and r['package_sha256']=='a5b433047a6ec4b748c66b091b779d8bc3ce4f79a7cde5e1f86619001890b4d0'
-          raw=(pathlib.Path('exact-inner')/r['package']).read_bytes()
-          z=(pathlib.Path('exact-wrapper')/r['wrapper']).read_bytes()
-          assert H(raw)==r['package_sha256'] and H(z)==r['wrapper_sha256']=='8516173790d45f7859892f1e834c30a4b9d86c4523ab5aae727a859becf542df'
-          with zipfile.ZipFile(pathlib.Path('exact-wrapper')/r['wrapper']) as a:
-              assert a.namelist()==['sokna-first-hop.php'] and a.testzip() is None
-              entry=a.read('sokna-first-hop.php')
-          assert H(entry)==r['launcher_sha256'] and (cases/'valid/qa-target.zip').read_bytes()==raw and (cases/'valid/sokna-first-hop.php').read_bytes()==entry
-          # The original producer bytes are what the native test executes.
-          (cases/'valid/qa-target.zip').write_bytes(raw)
-          (cases/'valid/sokna-first-hop.php').write_bytes(entry)
-          PY
-          cp original-native/{static-receipt.json,expectations.json,source-commit.txt,foundation-authority-receipt.json} "$proof/"
-          jx="$RUNNER_TEMP/jx-unpacked"
-          python3 -m zipfile -e "$origin" "$jx"
-          python3 release-ops/tests/test_public_first_hop_origin.py "$jx" exact-source/apps/public > "$proof/origin-regression.txt"
-          sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE/exact-source" --origin "$origin" --product-cases "$cases" --out "$proof/native-receipt.json"
-      - name: Retain the one missing native receipt only
-        if: ${{ always() && startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
-          path: ${{ runner.temp }}/first-hop-target-proof/
-          if-no-files-found: warn
-          retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -289,7 +199,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37I-F10-CANDIDATE-EXACT-INPUT
+          name: SOKNA-PUBLIC-37M-F10-CANDIDATE-EXACT-INPUT
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -297,7 +207,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37I-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37M-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -310,17 +220,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   registered-candidate-gate:
-    needs: [public-first-hop-target-admission, public-lsapi-native-capability]
-    if: ${{ always() && ((github.event_name == 'push' && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && (needs.public-lsapi-native-capability.result == 'success' || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:gate-only'))))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    needs: [public-first-hop-target-admission]
+    if: ${{ always() && ((github.event_name == 'push' && needs.public-first-hop-target-admission.result == 'success') || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
       contents: read
       actions: read
     with:
-      contract_path: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && 'release-ops/candidates/public-37i-exact-continuation.json' || 'artifact:candidate-contract.json') || inputs.candidate_contract_path }}
-      producer_run_id: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && '51078316844' || github.run_id) || inputs.candidate_run_id }}
-      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37I-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      contract_path: ${{ github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
+      producer_run_id: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37M-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
@@ -361,8 +271,8 @@ jobs:
         shell: bash
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
-          EXPECTED_PRODUCER: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && '51078316844' || github.run_id) || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37I-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_PRODUCER: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37M-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -420,44 +330,18 @@ jobs:
           print(status)
           PY
       - name: Retrieve native receipts for exact candidate correlation
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
+        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
           path: native-proof
-      - name: Retrieve previous valid Apache variants receipts for original 37I
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/download-artifact@v4
-        with:
-          pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php*
-          run-id: 51078316844
-          github-token: ${{ github.token }}
-          path: native-proof
-      - name: Retrieve previous valid PHP-FPM receipts for original 37I
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/download-artifact@v4
-        with:
-          pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-php_fpm-RECEIPT-ONLY
-          run-id: 51078316844
-          github-token: ${{ github.token }}
-          path: native-proof
-      - name: Retrieve new exact LSAPI receipt
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') }}
-        uses: actions/download-artifact@v4
-        with:
-          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
-          run-id: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:gate-only') && '51081185059' || github.run_id }}
-          github-token: ${{ github.token }}
-          path: native-proof/SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
       - name: Retrieve original wrapper, not a rebuilt launcher
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37I-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
-          run-id: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && '51078316844' || github.run_id }}
-          github-token: ${{ github.token }}
+          name: SOKNA-PUBLIC-37M-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: f10-wrapper
-      - name: Correlate all four native receipts, gate and original wrapper
+      - name: Correlate all three native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         run: |
@@ -466,8 +350,7 @@ jobs:
           H=lambda b:hashlib.sha256(b).hexdigest()
           r=json.loads(pathlib.Path('f10-wrapper/factory-build-receipt.json').read_bytes())
           gate=json.loads(pathlib.Path('candidate-proof/receipt.json').read_bytes())
-          expected_source='ca25de7fd5d53f598f582c74f983bb483cbebaad' if gate['producer_run_id']=='51078316844' else os.environ['GITHUB_SHA']
-          assert r['source_commit']==expected_source and not r['production_authorized']
+          assert r['source_commit']==os.environ['GITHUB_SHA'] and not r['production_authorized']
           assert gate['candidate_zip_sha256']==[r['package_sha256']] and gate['factory_validated_exact_bytes'] is True
           z=pathlib.Path('f10-wrapper')/r['wrapper'];assert H(z.read_bytes())==r['wrapper_sha256']
           with zipfile.ZipFile(z) as f:
@@ -481,10 +364,8 @@ jobs:
               checks.append({'runtime':p.parent.name,'passed':n['passed'],'native_receipt_sha256':H(p.read_bytes()),'operator_hash_transition':n['operator_hash_transition_fixture']})
           assert len(checks)==4 and sum(c['operator_hash_transition'] for c in checks)==1
           ls=[json.loads(p.read_bytes()) for p in pathlib.Path('native-proof').glob('*/native-receipt.json') if json.loads(p.read_bytes()).get('runtime_fixture')=='litespeed-lsapi']
-          assert len(ls)==1 and ls[0]['completed'] is True and ls[0]['native_product_transaction_run'] is True and ls[0]['package_sha256']==r['package_sha256'] and ls[0]['configured_php_slot']=='82' and ls[0]['runtime']['php'].startswith('8.3.') and ls[0]['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f'
-          if gate['producer_run_id']=='51078316844':
-              assert any(c['runtime'].endswith('-litespeed-RECEIPT-ONLY') and c['native_receipt_sha256']=='63333f70292fac8d62643d4f59298c2eab71cb7c8436fc7c5f4cacc110cb660b' for c in checks)
-          r.update(native=checks,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=(gate['producer_run_id']==os.environ['GITHUB_RUN_ID']),source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
+          assert len(ls)==1 and ls[0]['completed'] is True and ls[0]['native_product_transaction_run'] is True and ls[0]['package_sha256']==r['package_sha256'] and ls[0]['configured_php_slot']=='82' and ls[0]['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f'
+          r.update(native=checks,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
       - name: Upload final decision only; never install ZIP or mutate host

@@ -169,6 +169,24 @@ function g39_load_owner(string $root,string $storage): array
 
 // Redirect only to the public Emergency endpoint under the actual deployment subdirectory.
 // Never use a fixed root-level /emergency.php (404 on /hpublic deployments).
+/** Narrow presentation for the one-time browser adapter. This is not a new
+ * writer or credential: the installed Emergency session, CSRF, confirmation,
+ * shared Routine Commit and fresh health proof remain mandatory. */
+function g39_first_hop_view(array $snap,string $root,string $storage):array
+{
+    $j=$snap['activation_journal']??null;$st=$snap['staged']??null;$pending=$snap['pending_verification']??null;
+    $b=is_array($j)?($j['first_hop_v1']??null):null;$v=null;$sha=null;
+    if(is_array($b)&&is_array($st)&&is_array($pending)&&($st['first_hop_v1']??null)===$b&&($b['format']??null)==='sokna-first-hop-private-stage-v1'&&in_array($j['phase']??null,['pending_external_verification','first_hop_cleanup'],true)&&($j['transaction_id']??null)===($pending['transaction_id']??null)&&($b['target_version']??null)===($pending['version']??null)&&($b['target_version']??null)===($snap['current_version']??null)&&($st['package_sha256']??null)===($b['package_sha256']??null)){
+        $v=$b['target_version'];$sha=$b['package_sha256'];
+    }elseif(($snap['maintenance_release_pending']??false)===true&&is_array($snap['maintenance_release_resume']??null)){
+        $resume=$snap['maintenance_release_resume'];$v=$resume['version']??null;$sha=$resume['package_sha256']??null;
+    }
+    $required=is_string($v)&&preg_match('/\A[A-Za-z0-9][A-Za-z0-9._+-]{0,95}\z/D',$v)&&is_string($sha)&&preg_match('/\A[a-f0-9]{64}\z/D',$sha)&&($snap['db_forward_fence']??null)===null;
+    $active=(string)($snap['active_version']??'');$current=(string)($snap['current_version']??'');
+    clearstatcache(true,$root.'/sokna-first-hop.php');clearstatcache(true,$storage.'/routine-update-v2/activation.lock');
+    $committed=$active!==''&&hash_equals($active,$current)&&($snap['managed_tree_matches_expected']??false)===true&&$j===null&&$st===null&&$pending===null&&($snap['maintenance_release_pending']??false)===false&&($snap['db_forward_fence']??null)===null&&@lstat($root.'/sokna-first-hop.php')===false&&@lstat($storage.'/routine-update-v2/activation.lock')===false;
+    return ['ok'=>true,'authenticated'=>true,'csrf'=>g39_csrf(),'active_version'=>$active,'current_version'=>$current,'committed'=>$committed,'commit_required'=>$required,'target_version'=>$required?$v:null,'package_sha256'=>$required?$sha:null];
+}
 function g39_redirect_self(): never{
     $script=(string)($_SERVER['SCRIPT_NAME']??'/emergency.php');
     $dir=str_replace('\\','/',dirname($script));
@@ -258,6 +276,9 @@ try{
     }
     $action=(string)($_GET['action']??'');
     $method=(string)($_SERVER['REQUEST_METHOD']??'GET');
+    $transitionClient=trim((string)($_SERVER['HTTP_ACCEPT']??''))==='application/vnd.sokna.first-hop+json';
+    if($transitionClient&&!(($method==='GET'&&$action==='')||($method==='POST'&&in_array($action,['login','commit'],true))))g39_json(['ok'=>false,'error'=>'transition_action_unqualified'],400);
+    if($transitionClient&&!g39_https())g39_json(['ok'=>false,'error'=>'https_required'],403);
 
     // Machine re-enrollment is a separate one-time-code API and intentionally does not use the human console session.
     if($action==='reenroll'&&$method==='POST'){
@@ -314,6 +335,7 @@ try{
             $_SESSION['emergency_last_seen']=time();
             $_SESSION['csrf']=bin2hex(random_bytes(24));
             $access->audit('login_success',null,$actor,[]);
+            if($transitionClient)g39_json(['ok'=>true,'authenticated'=>true,'csrf'=>g39_csrf()]);
             g39_redirect_self();
         }catch(PublicUpdateException $e){
             $errorCode=$e->errorCode;
@@ -334,6 +356,10 @@ try{
         g39_redirect_self();
     }
 
+    if($transitionClient&&!g39_authenticated()){
+        if($method==='GET')g39_json(['ok'=>true,'authenticated'=>false,'csrf'=>g39_csrf()]);
+        g39_json(['ok'=>false,'error'=>$errorCode!==''?$errorCode:'access_denied'],$errorCode==='login_locked'?429:403);
+    }
     if(!g39_authenticated()){
         $rate=$access->loginStatus($clientKey);
         $locked=!$rate['allowed'];
@@ -373,6 +399,11 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
     $pdo=null;$db='unavailable';
     try{$pdo=Database::connect($cfg);$db=(int)$pdo->query('SELECT 1')->fetchColumn()===1?'ready':'unavailable';}catch(Throwable){}
 
+    if($transitionClient&&(!$forwardBridgeAvailable||$db!=='ready'))g39_json(['ok'=>false,'error'=>'installed_owner_unavailable'],503);
+    if($transitionClient&&$method==='GET')g39_json(g39_first_hop_view($updates->snapshot(),$root,$storage));
+    if($transitionClient&&$action==='login'){
+        try{g39_require_csrf();g39_json(['ok'=>true,'authenticated'=>true,'csrf'=>g39_csrf()]);}catch(PublicUpdateException $e){g39_json(['ok'=>false,'error'=>$e->errorCode],403);}
+    }
     if($method==='POST'&&$action!==''&&!in_array($action,['login','logout','reenroll'],true)){
         try{
             if(!g39_https()&&!g39_local_host())throw new PublicUpdateException('https_required','HTTPS required.',426);
@@ -399,8 +430,17 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
                 $notice='فایل‌ها فعال شدند؛ تأیید نهایی هنوز انجام نشده است. در درخواست جداگانه، سلامت و دیتابیس مقصد باید بررسی شود.';
             }elseif($action==='commit'){
                 g39_confirm('commit');
+                if($transitionClient){
+                    $view=g39_first_hop_view($updates->snapshot(),$root,$storage);
+                    if(!$view['commit_required']||!is_string($_POST['transition_package_sha256']??null)||!is_string($_POST['transition_target_version']??null)||!hash_equals($view['package_sha256'],$_POST['transition_package_sha256'])||!hash_equals($view['target_version'],$_POST['transition_target_version']))throw new PublicUpdateException('first_hop_other_lifecycle','Exact installed transition identity required.',409);
+                }
                 $result=$updates->commitPending($actor);
                 $access->audit('update_commit',null,$actor,['version'=>(string)($result['active_version']??'')]);
+                if($transitionClient){
+                    $view=g39_first_hop_view($updates->snapshot(),$root,$storage);
+                    if(!$view['committed'])g39_json(['ok'=>false,'error'=>'commit_not_verified'],409);
+                    g39_json($view);
+                }
                 $notice='نسخه جدید پس از بررسی مجدد سلامت و دیتابیس تأیید شد؛ قفل تاریخی بازیابی حفظ شده است.';
             }elseif($action==='repair'){
                 g39_confirm('repair');
@@ -435,6 +475,7 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
             $errorCode=$e->errorCode;
             $error=g39_error_message($e->errorCode,$e->getMessage());
             $access->audit('action_failed',null,$actor,['action'=>$action,'error'=>$e->errorCode]);
+            if($transitionClient)g39_json(['ok'=>false,'error'=>$e->errorCode],$e->httpStatus);
         }catch(Throwable $e){
             $errorCode='emergency_action_failed';$error='عملیات اضطراری با خطای داخلی متوقف شد.';
             // Fixed internal identifiers only; never log exception messages that
@@ -444,6 +485,7 @@ body{line-height:1.65}.login{width:min(100%,444px);padding:28px;border-radius:16
                 error_log('SOKNA Emergency Commit: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine().' '.$safe);
             }
             $access->audit('action_failed',null,$actor,['action'=>$action,'error'=>'internal']);
+            if($transitionClient)g39_json(['ok'=>false,'error'=>'emergency_action_failed'],500);
         }
     }
 

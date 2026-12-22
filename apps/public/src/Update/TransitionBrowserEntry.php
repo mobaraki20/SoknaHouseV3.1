@@ -28,9 +28,53 @@ final class BrowserEntry
     private static bool $authenticated=false;
     private static string $checkpoint='initial';
     private static array $diagnostics=[];
+    private static string $scriptNonce='';
+    private static ?array $transition=null;
+
+    /** Keep the existing request-lifetime mutex; only the browser adapter waits.
+     * A persistent marker is checked AFTER the same exclusive lock is held.
+     * This distinguishes ordinary concurrent requests from real journal work. */
+    private static function acquireLifecycle(string $storage,int $waitMs=8000):void
+    {
+        $deadline=hrtime(true)+max(0,min(8000,$waitMs))*1000000;
+        do {
+            try{PublicLifecycleAdmission::enter($storage,true,true);return;}
+            catch(\RuntimeException $e){if($e->getMessage()!=='public_update_maintenance')throw $e;}
+            if(hrtime(true)>=$deadline)throw new \RuntimeException('first_hop_lifecycle_busy');
+            usleep(100000);
+        }while(true);
+    }
+
+    /** Route only the SAME existing journal. Every selected engine operation
+     * independently verifies its stage, preimages, marker and backup proof.
+     * No marker removal, trust change, or mutation is performed here. */
+    private static function transitionAction(string $storage,string $entrySha,string $packageSha,bool $recover):array
+    {
+        PublicLifecycleAdmission::owner($storage,static fn()=>true);
+        $dir=$storage.'/routine-update-v2';$s=json_decode(self::exactFile($dir.'/state.json',8388608),true,64,JSON_THROW_ON_ERROR);
+        $reject=static function():never{throw new \RuntimeException('first_hop_other_lifecycle');};
+        if(!is_array($s)||($s['format']??null)!=='sokna-public-routine-update-state-v2'||($s['managed_tree_policy']??null)!=='sokna-public-runtime-excluded-v1')$reject();
+        foreach(['db_forward_fence','staged','activation_journal','pending_verification'] as $k)if(!array_key_exists($k,$s))$reject();
+        if($s['db_forward_fence']!==null||($s['bridge_unlock_pending']??false)!==false||array_key_exists('lab_db_backup_unlock_tx',$s)||array_key_exists('lab_db_backup_unlock',$s))$reject();
+        $j=$s['activation_journal'];$st=$s['staged'];clearstatcache(true,$dir.'/activation.lock');$marker=@lstat($dir.'/activation.lock');
+        if($j===null){
+            if($st!==null||$s['pending_verification']!==null||$marker!==false)$reject();
+            return [$recover?'idle':'readiness',null];
+        }
+        $b=is_array($j)?($j['first_hop_v1']??null):null;$v=is_array($b)?($b['target_version']??null):null;$phase=is_array($j)?($j['phase']??null):null;
+        if(!is_array($j)||!is_array($st)||!is_array($b)||($st['first_hop_v1']??null)!==$b||($b['format']??null)!=='sokna-first-hop-private-stage-v1'||($b['launcher_sha256']??null)!==$entrySha||($b['package_sha256']??null)!==$packageSha||($st['package_sha256']??null)!==$packageSha||!is_string($v)||!preg_match('/\A[A-Za-z0-9][A-Za-z0-9._+-]{0,95}\z/D',$v)||($j['version']??null)!==$v||($st['version']??null)!==$v)$reject();
+        if(!in_array($phase,['db_backup_prepare','first_hop_fence','first_hop_apply','first_hop_applied','first_hop_handoff','first_hop_rollback','first_hop_handoff_rollback','pending_external_verification','first_hop_cleanup'],true))$reject();
+        if($phase==='first_hop_cleanup')return ['commit',$v]; // never undo a durable Commit boundary
+        if($phase==='db_backup_prepare')return [(!$recover&&$marker!==false&&($j['lab_db_backup_verified']??false)===true)?'apply':'abort',$v];
+        if($marker===false)$reject();
+        if($recover||in_array($phase,['first_hop_apply','first_hop_rollback','first_hop_handoff_rollback'],true))return ['rollback',$v];
+        if($phase==='first_hop_fence')return ['apply',$v];
+        return ['handoff',$v];
+    }
+
     private static function diagnosticReason(\Throwable $e):string
     {
-        $safe=['unsafe_evidence','unreadable_evidence','config_override_unqualified','config_cache_unqualified','config_output_unqualified','config_unqualified','installation_binding_unqualified','storage_unqualified','lock_unqualified','public_lifecycle_storage_unavailable','public_lifecycle_scope_mismatch','public_lifecycle_lock_unavailable','public_update_maintenance','credential_unqualified','throttle_unqualified','throttle_write_unproven','session_rotation_failed','package_binding_unqualified','package_scratch_unqualified','package_scratch_cleanup_failed','host_handler_baseline_invalid','host_handler_product_rules_changed','host_handler_unrecognized','host_handler_php_slot_below_minimum'];
+        $safe=['unsafe_evidence','unreadable_evidence','config_override_unqualified','config_cache_unqualified','config_output_unqualified','config_unqualified','installation_binding_unqualified','storage_unqualified','lock_unqualified','public_lifecycle_storage_unavailable','public_lifecycle_scope_mismatch','public_lifecycle_lock_unavailable','public_update_maintenance','first_hop_lifecycle_busy','first_hop_other_lifecycle','first_hop_existing_maintenance','credential_unqualified','throttle_unqualified','throttle_write_unproven','session_rotation_failed','package_binding_unqualified','package_scratch_unqualified','package_scratch_cleanup_failed','host_handler_baseline_invalid','host_handler_product_rules_changed','host_handler_unrecognized','host_handler_php_slot_below_minimum'];
         $m=$e->getMessage();return in_array($m,$safe,true)?$m:'unexpected_at_'.self::$checkpoint;
     }
     private static function safeErrorDetails(\Throwable $e):array
@@ -42,6 +86,132 @@ final class BrowserEntry
 
     private static function h(string $value): string
     {return htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+
+    /** One owner gesture; the existing server endpoints remain the authority.
+     * The password remains in the current page's closure, never storage or URL.
+     * New requests use new CSRF tokens, and Commit is the installed owner POST. */
+    private static function automaticPage():never
+    {
+        header('Content-Type: text/html; charset=utf-8');
+        $csrf=self::h((string)($_SESSION['csrf']??''));$nonce=self::h(self::$scriptNonce);
+        echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ارتقای سکنا</title><style nonce="'.$nonce.'">body{margin:0;background:#f4f4ef;color:#24312a;font:16px Tahoma,Arial,sans-serif;line-height:1.9}main{max-width:560px;margin:6vh auto;padding:24px;background:white;border:1px solid #dfe3dd;border-radius:12px}h1{font-size:23px;margin-top:0}label,input,button{display:block;width:100%;box-sizing:border-box}input,button{font:inherit;padding:12px;border-radius:8px}input{border:1px solid #aeb8b0;margin:8px 0 16px}button{border:0;background:#16664d;color:white}button:disabled{opacity:.55}#status{white-space:pre-wrap;overflow-wrap:anywhere}code{direction:ltr;unicode-bidi:isolate}</style><main><h1>ارتقای یک‌باره سکنا</h1><p>با رمز اضطراری موجود، سامانه بررسی، پشتیبان‌گیری، نصب و تأیید را خودکار انجام می‌دهد. در صورت شکست، فقط تراکنش متعلق به همین بسته به شکل امن بازیابی می‌شود. در طول عملیات صفحه را باز نگه دارید.</p><form id="transition-form" method="post" autocomplete="off"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری<input type="password" name="password" autocomplete="current-password" required></label><button type="submit" id="start" disabled>شروع یا ادامه ارتقا</button></form><noscript>برای اجرای یک‌باره، جاوااسکریپت مرورگر لازم است.</noscript><p id="status" role="status" aria-live="polite">آماده شروع</p></main><script nonce="'.$nonce.'">';
+        echo self::automaticScript();echo '</script></html>';exit;
+    }
+
+    private static function automaticScript():string
+    {
+        return <<<'JS'
+(() => {
+'use strict';
+const form=document.getElementById('transition-form'), button=document.getElementById('start'), status=document.getElementById('status');
+const entry=new URL('sokna-first-hop.php',location.href), consoleUrl=new URL('emergency.php?ui=managed',entry), health=new URL('health',entry);
+const media='application/vnd.sokna.first-hop+json';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const say=t=>{status.textContent=t;};
+const failure=(code,reason='',transient=false)=>Object.assign(new Error(code),{reason,transient});
+async function request(url,opts={}){
+    try{return await fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',...opts});}
+    catch(e){throw failure('connection_interrupted','',true);}
+}
+async function token(){
+    const r=await request(entry,{headers:{Accept:'text/html'}});
+    if(r.status===503||r.status===423)throw failure('first_hop_lifecycle_busy','',true);
+    if(!r.ok)throw failure('launcher_unavailable');
+    const doc=new DOMParser().parseFromString(await r.text(),'text/html');
+    const v=doc.querySelector('input[name="csrf"]')?.value;
+    if(!/^[a-f0-9]{64}$/.test(v||''))throw failure('csrf_invalid');return v;
+}
+async function hop(action,password){
+    // Retry only before an operation acquired its mutex, or after a lost GET.
+    // An ambiguous POST is reconciled through the existing journal, not replayed.
+    for(let i=0;i<7;i++){
+        let csrf;try{csrf=await token();}catch(e){if(!e.transient||i===6)throw e;say('در انتظار دسترسی به سامانه…');await sleep(1000);continue;}
+        const r=await request(entry,{method:'POST',headers:{Accept:'application/json'},body:new URLSearchParams({action,password,csrf})});
+        let j;try{j=await r.json();}catch(e){throw failure('connection_interrupted','',true);}
+        if(j.code==='first_hop_lifecycle_busy'||j.reason==='first_hop_lifecycle_busy'||(r.status===503&&j.error==='public_update_maintenance')){
+            if(i===6)throw failure('first_hop_lifecycle_busy');say('در انتظار پایان درخواست‌های جاری سامانه…');await sleep(1200);continue;
+        }
+        if(!r.ok||j.ok!==true)throw failure(j.code||'transition_failed',j.reason||'');
+        return j;
+    }
+    throw failure('first_hop_lifecycle_busy');
+}
+async function consoleRequest(action='',fields={}){
+    const u=new URL(consoleUrl);if(action)u.searchParams.set('action',action);
+    for(let i=0;i<7;i++){
+        const r=await request(u,{headers:{Accept:media},...(action?{method:'POST',body:new URLSearchParams(fields)}:{})});
+        let j;try{j=await r.json();}catch(e){throw failure('installed_owner_unavailable','',[502,503,504].includes(r.status));}
+        if(r.status===503&&j.error==='public_update_maintenance'){
+            if(i===6)throw failure('first_hop_lifecycle_busy');say('در انتظار کنسول تأیید نهایی…');await sleep(1500);continue;
+        }
+        if(!r.ok||j.ok!==true)throw failure(j.error||'installed_owner_unavailable');return j;
+    }
+    throw failure('first_hop_lifecycle_busy');
+}
+async function complete(password,expected){
+    // This is a new request to the actual installed owner, not a bypass of Commit.
+    for(let attempt=0;attempt<4;attempt++){
+        try{
+            let view=await consoleRequest();
+            if(view.authenticated!==true){await consoleRequest('login',{csrf:view.csrf,emergency_password:password});view=await consoleRequest();}
+            if(view.authenticated!==true)throw failure('access_denied');
+            if(!(view.committed===true&&view.active_version===expected.target_version)){
+                if(view.commit_required!==true||view.target_version!==expected.target_version||view.package_sha256!==expected.package_sha256)throw failure('first_hop_other_lifecycle');
+                say('تأیید نهایی نسخه و سلامت پایگاه داده…');
+                await consoleRequest('commit',{csrf:view.csrf,confirmation:'commit',transition_package_sha256:expected.package_sha256,transition_target_version:expected.target_version});
+                view=await consoleRequest();
+            }
+            if(view.committed!==true||view.active_version!==expected.target_version)throw failure('commit_not_verified');
+            const r=await request(health,{headers:{Accept:'application/json'}});const h=await r.json();
+            if(r.status===503)throw failure('connection_interrupted','',true);
+            if(!r.ok||h.ok!==true||h.version!==expected.target_version||h.database!=='ready'||h.pending_migrations!==0||h.routine_update?.active_version!==expected.target_version||h.routine_update?.pending_verification!==false||h.routine_update?.maintenance_release_pending!==false)throw failure('commit_health_unverified');
+            say('ارتقا با موفقیت انجام شد.\nنسخه: '+expected.target_version);return;
+        }catch(e){if(!e.transient||attempt===3)throw e;await sleep(1500);}
+    }
+}
+async function run(password){
+    let next='advance',expected=null,restarts=0,ambiguous=0,committing=false;
+    try{
+        for(let i=0;i<14;i++){
+            say(next==='backup'?'پشتیبان‌گیری و بررسی واقعی بازیابی…':'بررسی وضعیت و ادامه خودکار ارتقا…');
+            let j;
+            try{j=await hop(next,password);}catch(e){
+                if(e.transient&&ambiguous++<3){next='advance';continue;}throw e;
+            }
+            if(j.transition?.target_version&&j.transition?.package_sha256)expected=j.transition;
+            if(j.code==='readiness_inspected'){next='backup';continue;}
+            if(j.code==='first_hop_backup_prepared'||j.code==='first_hop_files_applied'){next='advance';continue;}
+            if(j.code==='first_hop_handoff_ready'||j.code==='first_hop_commit_ready'){
+                if(!expected)throw failure('commit_identity_missing');committing=true;await complete(password,expected);return true;
+            }
+            if(j.code==='first_hop_preparation_aborted'||j.code==='first_hop_files_rolled_back'){
+                if(restarts++<1){next='advance';continue;}throw failure('recovered_previous_version');
+            }
+            throw failure('unexpected_transition_state');
+        }
+        throw failure('transition_step_limit');
+    }catch(e){
+        let recovered=false;
+        // Never roll back past the installed-owner Commit boundary. The
+        // recover action itself refuses every unrelated or unproven journal.
+        if(!committing&&!['access_denied','access_locked','csrf_invalid','first_hop_lifecycle_busy','first_hop_other_lifecycle','first_hop_existing_maintenance','recovered_previous_version'].some(c=>c===e.message||c===e.reason)){
+            try{say('بررسی بازگشت امن همین تراکنش…');const j=await hop('recover',password);recovered=['first_hop_files_rolled_back','first_hop_preparation_aborted','first_hop_idle'].includes(j.code);}catch(_){}
+        }
+        const reason=e.reason?(' / '+e.reason):'';
+        const explanation={first_hop_lifecycle_busy:'درخواست‌های جاری هنوز پایان نیافته‌اند؛ هیچ قفلی شکسته نشده است.',first_hop_other_lifecycle:'تراکنش دیگری یا وضعیت تأییدنشده وجود دارد؛ تغییری در آن انجام نشد.',access_denied:'رمز اضطراری تأیید نشد.',access_locked:'ورود موقتاً محدود شده است.',commit_not_verified:'ثبت نهایی هنوز تأیید نشده است.'}[e.message]||'';
+        say((recovered?'ارتقا کامل نشد؛ وضعیت قبلی بازیابی یا بدون تغییر تأیید شد.':'ارتقا متوقف شد. فایل‌ها یا قفل‌ها را دستی تغییر ندهید.')+'\n'+(explanation?explanation+'\n':'')+e.message+reason);return false;
+    }
+}
+form.addEventListener('submit',async e=>{
+    e.preventDefault();if(button.disabled)return;
+    let password=form.elements.password.value;if(!password)return;
+    button.disabled=true;form.elements.password.value='';form.elements.password.disabled=true;
+    let done=false;try{done=await run(password);}finally{password='';form.elements.password.disabled=done;button.disabled=done;}
+});
+button.disabled=false;
+})();
+JS;
+    }
 
     /** Browser presentation only. No mutation or authorization is decided here. */
     private static function page(string $heading,string $message,array $actions=[],bool $resume=false,bool $commit=false): never
@@ -95,6 +265,7 @@ final class BrowserEntry
     private static function finish(int $status,string $code,array $extra=[]): never
     {
         http_response_code($status);
+        if(self::$transition!==null)$extra['transition']=self::$transition;
         if(self::$human)self::humanResult($status,$code,$extra);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok'=>$status===200,'code'=>$code,'mutation_authorized'=>false]+$extra,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
@@ -127,7 +298,8 @@ final class BrowserEntry
         header('Cache-Control: no-store, private');header('Pragma: no-cache');
         header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');
         header('Referrer-Policy: no-referrer');
-        header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+        self::$scriptNonce=base64_encode(random_bytes(18));
+        header("Content-Security-Policy: default-src 'none'; script-src 'nonce-".self::$scriptNonce."'; style-src 'nonce-".self::$scriptNonce."'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
         // Forwarded headers and HTTP_HOST never establish TLS or filesystem authority.
         if(!in_array(strtolower((string)($_SERVER['HTTPS']??'')),['on','1','true'],true))self::finish(403,'https_required');
         if(PHP_VERSION_ID<80300||!in_array(PHP_SAPI,['apache2handler','fpm-fcgi','litespeed'],true))self::finish(503,'web_runtime_unqualified');
@@ -148,11 +320,12 @@ final class BrowserEntry
         self::$formReady=true;
         if($method==='GET'){
             if($foundationMode)self::page('ادامه ارتقای زیرساخت سکنا','همان تراکنش آماده‌شده در کنسول اضطراری ادامه پیدا می‌کند.',['backup'=>'پشتیبان‌گیری و بررسی بازیابی'],true);
+            if(self::$human&&$packageSha!==null)self::automaticPage();
             self::page('بررسی نصب موجود JX','فقط بسته دریافت‌شده از کانال معتبر سکنا و با مجوز نصب استفاده شود. ابتدا نصب و بسته بررسی می‌شوند.',['readiness'=>'بررسی کامل نصب، بسته و پیش‌نیازها'],true);
         }
         if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password','action'])!==[])self::finish(400,'request_fields_unqualified');
         $action=$_POST['action']??'inspect';
-        if(!in_array($action,['inspect','readiness','runtime','prepare','preflight','backup','abort','apply','rollback','handoff'],true))self::finish(400,'request_fields_unqualified');
+        if(!in_array($action,['inspect','readiness','runtime','prepare','preflight','backup','abort','apply','rollback','handoff','advance','recover'],true))self::finish(400,'request_fields_unqualified');
         if(!$foundationMode&&!in_array($action,['inspect','runtime'],true)&&($packageBase64===null||$packageSha===null))self::finish(409,'package_binding_unqualified');
         $csrf=$_POST['csrf']??null;$password=$_POST['password']??null;
         if(!is_string($csrf)||!hash_equals($_SESSION['csrf'],$csrf))self::finish(403,'csrf_invalid');
@@ -175,9 +348,8 @@ final class BrowserEntry
             // Do not create the lifecycle lock or a substitute credential on a broken install.
             self::$checkpoint='lifecycle_lock';$lock=$storage.'/public-update-lifecycle.lock';$ls=@lstat($lock);
             if(!is_array($ls)||($ls['mode']&0170000)!==0100000||$ls['nlink']!==1||realpath($lock)!==$lock)throw new \RuntimeException('lock_unqualified');
-            // Ordinary requests can hold a shared lease briefly. Retry only
-            // read-only actions; do not bypass a real maintenance marker.
-            for($attempt=0;;$attempt++)try{PublicLifecycleAdmission::enter($storage,true,$foundationMode||in_array($action,['abort','apply','rollback','handoff'],true));break;}catch(\RuntimeException $e){if($e->getMessage()!=='public_update_maintenance'||!in_array($action,['inspect','readiness','runtime'],true)||$attempt>=3)throw $e;usleep(150000);}
+            // Hold the original exclusive lease before authentication or journal readback.
+            self::acquireLifecycle($storage);
             self::$checkpoint='credential';
             $cred=json_decode(self::exactFile($storage.'/emergency/access.json',65536),true,16,JSON_THROW_ON_ERROR);
             if(($cred['format']??null)!=='sokna-public-emergency-access-v1'||!is_string($cred['password_hash']??null)||!password_get_info($cred['password_hash'])['algo'])throw new \RuntimeException('credential_unqualified');
@@ -196,6 +368,17 @@ final class BrowserEntry
             if(!$access->verify($password))self::finish(403,'access_denied');
             self::$authenticated=true;self::$checkpoint='session_rotation';$access->recordLoginSuccess($client);unset($password,$_POST['password']);
             if(!session_regenerate_id(true))throw new \RuntimeException('session_rotation_failed');
+            self::$checkpoint='lifecycle_state';
+            if(!$foundationMode&&in_array($action,['advance','recover'],true)){
+                if(!is_string($packageSha)||!preg_match('/\A[a-f0-9]{64}\z/D',$packageSha))throw new \RuntimeException('package_binding_unqualified');
+                [$action,$targetVersion]=self::transitionAction($storage,$entrySha,$packageSha,$action==='recover');
+                if($targetVersion!==null)self::$transition=['target_version'=>$targetVersion,'package_sha256'=>$packageSha];
+                if($action==='idle')self::finish(200,'first_hop_idle');
+                if($action==='commit')self::finish(200,'first_hop_commit_ready');
+            }elseif(!$foundationMode&&!in_array($action,['abort','apply','rollback','handoff','runtime'],true)){
+                clearstatcache(true,$storage.'/routine-update-v2/activation.lock');
+                if(@lstat($storage.'/routine-update-v2/activation.lock')!==false)throw new \RuntimeException('first_hop_existing_maintenance');
+            }
             self::$checkpoint='runtime';if($action==='runtime')self::finish(200,'runtime_inspected',['runtime'=>PublicUpdatePreflight::firstHopFileRuntime(),'scope'=>'runtime_only','release_ready'=>false]);
             // The original engine, now invoked only under owner authentication
             // and its existing request-lifetime exclusive lease. No ordinary mutation bypass.
@@ -251,6 +434,7 @@ final class BrowserEntry
                     if(is_resource($f))fclose($f);
                     if(!@unlink($path))throw new \RuntimeException('package_scratch_cleanup_failed');
                 }
+                if($action==='readiness'&&is_string($proof['target']['target_version']??null))self::$transition=['target_version'=>$proof['target']['target_version'],'package_sha256'=>$packageSha];
                 if($action==='readiness')self::finish(($proof['environment']['ok']??false)===true?200:409,($proof['environment']['ok']??false)===true?'readiness_inspected':'public_update_preflight_failed',['preflight'=>$proof,'runtime'=>PublicUpdatePreflight::firstHopFileRuntime()]);
                 if($action==='backup')self::finish(200,'first_hop_backup_prepared',['result'=>$proof,'release_ready'=>false]);
                 if($action==='preflight')self::finish(($proof['environment']['ok']??false)===true?200:409,($proof['environment']['ok']??false)===true?'environment_inspected':'public_update_preflight_failed',['preflight'=>$proof]);
@@ -260,6 +444,6 @@ final class BrowserEntry
             self::$checkpoint='origin';$proof=PublicLifecycleAdmission::owner($storage,fn()=> $routine->inspectFirstHopOrigin($reference,$baseline,$entrySha));
             self::finish(200,'origin_inspected',['origin'=>$proof,'scope'=>'origin_only','release_ready'=>false]);
         }catch(PublicUpdateException $e){self::finish(409,$e->errorCode,self::safeErrorDetails($e));}
-        catch(\Throwable $e){self::finish(409,'installation_or_lifecycle_unqualified',self::safeErrorDetails($e));}
+        catch(\Throwable $e){if($e->getMessage()==='first_hop_lifecycle_busy'){header('Retry-After: 2');self::finish(423,'first_hop_lifecycle_busy',self::safeErrorDetails($e));}if(in_array($e->getMessage(),['first_hop_other_lifecycle','first_hop_existing_maintenance'],true))self::finish(409,$e->getMessage(),self::safeErrorDetails($e));self::finish(409,'installation_or_lifecycle_unqualified',self::safeErrorDetails($e));}
     }
 }

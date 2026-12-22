@@ -137,7 +137,7 @@ def run_product(repo, origin, cases, out):
     """Exercise the exact existing launcher/package with native LSAPI and DB.
     All server settings, credentials, interruption, and repair are disposable.
     """
-    import base64, re, shutil, socket, xml.etree.ElementTree as ET
+    import base64, re, shutil, socket, fcntl, threading, time, xml.etree.ElementTree as ET
     import prepare_first_hop_target as producer
     assert H(origin.read_bytes())==ORIGIN
     exp=json.loads((cases/'expectations.json').read_text())
@@ -262,15 +262,27 @@ def run_product(repo, origin, cases, out):
             q=s.post(entry,headers={'Accept':'text/html' if human else 'application/json'},data={'csrf':token if token is not None else csrf(page),'password':password,'action':action},timeout=180,allow_redirects=False)
             if q.status_code!=expected:raise AssertionError((action,q.status_code,q.text[:2500],json.loads(state.read_text()).get('activation_journal',{}).get('phase') if json.loads(state.read_text()).get('activation_journal') else None))
             return q if human else q.json()
-        q=post(s,'readiness',expected=403,token='0'*64,human=True);check('readiness CSRF and no product mutation',snapshot(root)==before and state.read_bytes()==statebytes)
-        j=post(s,'readiness');check('combined initial readiness exact package, stale slot, DB and no persistent mutation',j['code']=='readiness_inspected' and j['preflight']['environment']['ok'] and j['runtime']['qualified'] and snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists())
+        page=s.get(entry,headers={'Accept':'text/html'},timeout=30)
+        check('one browser action for initial transition',page.status_code==200 and 'id="transition-form"' in page.text and page.text.count('<button')==1)
+        q=post(s,'advance',expected=403,token='0'*64,human=True);check('advance CSRF and no product mutation',snapshot(root)==before and state.read_bytes()==statebytes)
+        marker.write_bytes(b'foreign fixture marker');os.chown(marker,rt['uid'],rt['gid'])
+        j=post(s,'advance',expected=409);check('foreign maintenance marker not bypassed',j['reason']=='first_hop_other_lifecycle' and marker.read_bytes()==b'foreign fixture marker' and state.read_bytes()==statebytes)
+        marker.unlink()
+        with (storage/'public-update-lifecycle.lock').open('rb') as lease:
+            fcntl.flock(lease,fcntl.LOCK_SH)
+            release=threading.Timer(1.5,lambda:fcntl.flock(lease,fcntl.LOCK_UN));release.start()
+            began=time.monotonic()
+            try:j=post(s,'advance')
+            finally:release.join()
+            check('actual shared writer waits and automatically advances',time.monotonic()-began>=1 and j['code']=='readiness_inspected')
+        check('combined initial readiness exact package, stale slot, DB and no persistent mutation',j['preflight']['environment']['ok'] and j['runtime']['qualified'] and snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists())
         j=post(s,'prepare');check('private stage exact bound ZIP',j['preparation']['private_stage_verified'])
         j=post(s,'preflight');check('real metadata preflight does not claim restore proof',j['preflight']['environment']['ok'] and not marker.exists())
         def backup_apply(s):
             j=post(s,'backup');st=json.loads(state.read_text());check('actual native DB backup and restore proof',j['result']['backup_verified'] and j['result']['restore_verified'] and st['activation_journal']['lab_db_backup_verified'] and marker.exists())
-            j=post(s,'apply');check('actual LSAPI applies exact bytes under retained fence',j['result']['files_applied'] and marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='first_hop_applied')
+            j=post(s,'advance');check('actual LSAPI applies exact bytes under retained fence',j['result']['files_applied'] and marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='first_hop_applied')
         def handoff(s):
-            j=post(s,'handoff');check('native handoff retains writer marker and exact pending journal',j['result']['target_ready_for_installed_owner'] and marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='pending_external_verification')
+            j=post(s,'advance');check('native handoff retains writer marker and exact pending journal',j['result']['target_ready_for_installed_owner'] and marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='pending_external_verification')
         backup_apply(s)
         # Real process/container restart after file apply while fence retained;
         # no replay of the interrupted request or manual journal alteration.
