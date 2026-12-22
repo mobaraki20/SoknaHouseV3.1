@@ -1,11 +1,12 @@
-﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028,[switch]$C76,[switch]$FieldFix,[switch]$SplitRoot,[switch]$Field1031,[string]$CandidateHelperSha256='b273dd543c212e370e6bb99a44ac37450baddefc7d4e090a1a29fcbc31ee4d0b',[string]$CandidateSourceCommit='65664e52d7fab5fb548da47f5d0d1b64abc56058')
+﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028,[switch]$C76,[switch]$FieldFix,[switch]$SplitRoot,[switch]$Field1031,[switch]$Field1032,[string]$CandidateHelperSha256='b273dd543c212e370e6bb99a44ac37450baddefc7d4e090a1a29fcbc31ee4d0b',[string]$CandidateSourceCommit='65664e52d7fab5fb548da47f5d0d1b64abc56058')
 if(($Exact1026 -and $Exact1028) -or ($C76 -and ($Exact1026 -or $Exact1028 -or $InputsOnly))){throw 'EXACT_TARGET_CONFLICT'}
 if(($FieldFix -and !$C76) -or ($SplitRoot -and !$FieldFix)){throw 'FIELD_FIX_SCOPE_INVALID'}
 if($Field1031 -and ($CandidateHelperSha256 -cnotmatch '^[0-9a-f]{64}$' -or $CandidateSourceCommit -cnotmatch '^[0-9a-f]{40}$')){throw '1031_CANDIDATE_IDENTITY_INVALID'}
 if($Field1031 -and (!$C76 -or !$FieldFix -or !$SplitRoot -or $Scenario-ne'normal')){throw '1031_FIELD_SCOPE_INVALID'}
-$targetShellVersion=if($Field1031){'1.0.31'}elseif($FieldFix){'1.0.30'}else{'1.0.29'}
-$originShellVersion=if($Field1031){'1.0.30'}else{'1.0.26'}
-$originHelperPin=if($Field1031){'2df392c78e0d50a62f75f3ec81da3b3d38b580d03bf232aa6f77aa1f076b38b9'}else{'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902'}
+if($Field1032 -and !$Field1031){throw '1032_FIELD_SCOPE_INVALID'}
+$targetShellVersion=if($Field1032){'1.0.32'}elseif($Field1031){'1.0.31'}elseif($FieldFix){'1.0.30'}else{'1.0.29'}
+$originShellVersion=if($Field1032){'1.0.31'}elseif($Field1031){'1.0.30'}else{'1.0.26'}
+$originHelperPin=if($Field1032){'4817ecaf91304732e87e2a7c3558a5c2dcb1b581923d9beec7b950d5c7d6d1b6'}elseif($Field1031){'2df392c78e0d50a62f75f3ec81da3b3d38b580d03bf232aa6f77aa1f076b38b9'}else{'15c16bd1f79950bed0b2f015660af7206010f698553e283aa32cc7d3a4811902'}
 $originLockPin=if($Field1031){'59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229'}else{'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754'}
 $oldApacheVersion='2.4.72'
 $ErrorActionPreference='Stop'
@@ -40,13 +41,13 @@ if($C76){
  $uninstallKey='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{BF4DB10B-9F11-4A7A-8B02-1B090FC57B31}_is1'
  $defaultRoot=Join-Path $env:ProgramFiles 'SOKNA Prerequisites'
  if((Test-Path $uninstallKey) -or (Test-Path $defaultRoot)){throw 'C76_EXISTING_SHELL_REFUSED'}
- $oldShell=(Get-ChildItem $(if($Field1031){'exact1030'}else{'exact1026'}) -Recurse -File -Filter "SOKNA-Prerequisites-Setup-$originShellVersion.exe"|Select-Object -First 1).FullName
- if((HashFile $oldShell)-cne$(if($Field1031){'8a58d8b5f20bfe54efe3ce6796628e4de01cc34e04f895bbd2c8acb3c23252e5'}else{'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3'})){throw 'C76_ORIGIN_PIN'}
+ $oldShell=(Get-ChildItem $(if($Field1032){'exact1031'}elseif($Field1031){'exact1030'}else{'exact1026'}) -Recurse -File -Filter "SOKNA-Prerequisites-Setup-$originShellVersion.exe"|Select-Object -First 1).FullName
+ if((HashFile $oldShell)-cne$(if($Field1032){'9c905f10d5b7e7121de82287e525fe1c0d890ddd8b44ef6e4aaece36cb1b87e8'}elseif($Field1031){'8a58d8b5f20bfe54efe3ce6796628e4de01cc34e04f895bbd2c8acb3c23252e5'}else{'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3'})){throw 'C76_ORIGIN_PIN'}
  $p=Start-Process $oldShell -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
  if($p.ExitCode-ne0 -or (HashFile "$helper/SoknaPrerequisitesSetup.exe")-cne$originHelperPin -or (HashFile "$helper/release-lock.json")-cne$originLockPin){throw 'C76_ORIGIN_SHELL_IDENTITY'}
  $installed=Get-ItemProperty $uninstallKey
  if($installed.DisplayVersion-ne$originShellVersion -or $installed.InstallLocation.TrimEnd('\')-ine$helper.TrimEnd('\')){throw 'C76_ORIGIN_ROOT_NOT_REGISTERED'}
- if($Field1031){$checks.origin_1030_exact_shell_at_real_custom_root=$true}else{$checks.origin_1026_exact_shell_at_real_custom_root=$true}
+ if($Field1032){$checks.origin_1031_exact_shell_at_real_custom_root=$true}elseif($Field1031){$checks.origin_1030_exact_shell_at_real_custom_root=$true}else{$checks.origin_1026_exact_shell_at_real_custom_root=$true}
 }
 $phpzip=Join-Path $env:RUNNER_TEMP 'php-8.5.13-Win32-vs17-x64.zip'
 $oldPhpZip=Join-Path $env:RUNNER_TEMP 'php-8.2.34-Win32-vs16-x64.zip'
@@ -568,7 +569,17 @@ function Read-RepairObservation($label){
  return $o
 }
 
+  $queueHandle=$null
   try{
+    if($Field1032){
+      $queuePath=Join-Path $r 'Data/print-worker/queue.db'
+      New-Item (Split-Path $queuePath) -ItemType Directory -Force|Out-Null
+      [IO.File]::WriteAllText($queuePath,'synthetic-existing-print-job')
+      $queueHandle=[IO.File]::Open($queuePath,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+      $blocked=$false;try{$test=[IO.File]::OpenRead($queuePath);$test.Dispose()}catch [IO.IOException]{$blocked=$true}
+      Need $blocked '1032_QUEUE_LOCK_NOT_REPRODUCED'
+      $checks.exclusive_print_queue_lock_reproduced=$true
+    }
     $obs=Read-RepairObservation 'before-upgrade'
     Need ($obs.SelectedRoot-eq$r -and $obs.DetectedRoot-eq$r -and $obs.CanRepair -and !$obs.CanInstall -and $obs.ActualPort-eq$port) 'UI_ACTUAL_OWNER_NOT_ADMITTED'
     if(Button 'تعمیر نصب موجود'){Click 'تعمیر نصب موجود'}
@@ -629,15 +640,26 @@ function Read-RepairObservation($label){
     Need ((Get-ItemProperty $reg).Version-eq$vcBefore -and !$logText.Contains('VC_RUNTIME_VERIFIED_AFTER_VENDOR_SETUP')) 'RUNTIME_UNEXPECTED_CHANGE'
     $checks.product_used_local_inputs_and_preserved_compatible_vc=$true
     $checks.no_online_vendor_acquisition=$true
-    if($Field1031){$checks.direct_1030_to_1031_shell=$true}elseif($FieldFix){$checks.direct_1026_to_1030_shell=$true}elseif($C76){$checks.direct_1026_to_1029_shell=$true}else{$checks.direct_1026_to_1028_shell=$true}
+    if($Field1032){$checks.direct_1031_to_1032_shell=$true}elseif($Field1031){$checks.direct_1030_to_1031_shell=$true}elseif($FieldFix){$checks.direct_1026_to_1030_shell=$true}elseif($C76){$checks.direct_1026_to_1029_shell=$true}else{$checks.direct_1026_to_1028_shell=$true}
     $checks.ui_readback_custom_root=$true
+    if($Field1032){
+      $queueHandle.Position=0;$reader=[IO.StreamReader]::new($queueHandle,[Text.Encoding]::UTF8,$true,1024,$true)
+      try{Need ($reader.ReadToEnd()-ceq'synthetic-existing-print-job') '1032_QUEUE_MUTATED'}finally{$reader.Dispose()}
+      $checks.locked_print_queue_preserved=$true
+    }
   }finally{
+    if($null-ne$queueHandle){$queueHandle.Dispose()}
     if(!$proc.HasExited){$null=$proc.CloseMainWindow();$null=$proc.WaitForExit(30000)}
   }
   Remove-Item Env:HTTP_PROXY,Env:HTTPS_PROXY,Env:ALL_PROXY,Env:NO_PROXY -ErrorAction SilentlyContinue
   $resumeReceipt=$null;$rollbackReceipt=$null;$exitCodes=@{normal_ui=0}
   $journal=Get-Content "$infra/prerequisite-upgrade-journal.json" -Raw|ConvertFrom-Json
   if($journal.Phase-ne'committed' -or !$journal.DatabaseForwardIntent){throw 'C30_FORWARD_RESUME_NOT_COMMITTED'}
+  if($Field1032){
+    $manifest=Get-Content (Join-Path $journal.BackupPath 'manifest.json') -Raw|ConvertFrom-Json
+    Need ($manifest.SchemaVersion-eq2 -and ($manifest.Areas|Where-Object Name -eq data).RelativePath-eq'Data\MariaDB' -and !($manifest.Items|Where-Object Path -match 'print-worker')) '1032_BACKUP_SCOPE_INVALID'
+    $checks.backup_scope_mariadb_only=$true
+  }
   if((Get-Service SoknaApache).Status-ne'Running' -or (Get-Service SoknaMariaDB).Status-ne'Running'){throw 'C30_FINAL_SERVICES_NOT_RUNNING'}
   if((Get-Service SoknaMaintenanceSupervisor).Status-ne'Stopped'){throw 'C74_MAINTENANCE_SERVICE_STATE_CHANGED'}
 
@@ -667,7 +689,7 @@ function Read-RepairObservation($label){
   $checks.lan_policy_preserved=$true
   $checks.maintenance_service_remained_stopped=$true
  $proof=[ordered]@{
-  status=if($Field1031){'PASS_1031_FIELD_NATIVE_UI_UPGRADE'}elseif($FieldFix){'PASS_F09_FIELD_FIX_NATIVE_UI_UPGRADE'}elseif($C76){'PASS_C76_REAL_SCM_MISSING_METADATA_AND_UI_UPGRADE_FROM_1026'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_FROM_1026'}
+  status=if($Field1032){'PASS_1032_LOCKED_QUEUE_NATIVE_UI_UPGRADE'}elseif($Field1031){'PASS_1031_FIELD_NATIVE_UI_UPGRADE'}elseif($FieldFix){'PASS_F09_FIELD_FIX_NATIVE_UI_UPGRADE'}elseif($C76){'PASS_C76_REAL_SCM_MISSING_METADATA_AND_UI_UPGRADE_FROM_1026'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_FROM_1026'}
   checks=$checks
   old_profile="PHP8.2.34 Apache$oldApacheVersion MariaDB11.4.12"
   target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14'
@@ -684,7 +706,7 @@ function Read-RepairObservation($label){
   journal_id=$journal.Id
   backup_manifest_sha256=$journal.BackupManifestSha256
   source_commit=$env:GITHUB_SHA
-  release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]($C76 -and !$FieldFix);exact_installed_1030_helper=[bool]($FieldFix -and !$Field1031);exact_installed_1031_helper=[bool]$Field1031;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028
+  release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]($C76 -and !$FieldFix);exact_installed_1030_helper=[bool]($FieldFix -and !$Field1031);exact_installed_1031_helper=[bool]($Field1031 -and !$Field1032);exact_installed_1032_helper=[bool]$Field1032;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028
   production_authorized=$false
  }
  $proof|ConvertTo-Json -Depth 8|Set-Content "$helper/c29-native-transaction-receipt.json" -Encoding utf8
@@ -700,7 +722,7 @@ function Read-RepairObservation($label){
    $jr.lan_policy_preserved=$true
   $jr|ConvertTo-Json -Depth 8|Set-Content $journalReceipt -Encoding utf8
  }
- [ordered]@{status=$(if($Field1031){'PASS_1031_FIELD_NATIVE_UI_UPGRADE_SUMMARY'}elseif($FieldFix){'PASS_F09_FIELD_FIX_NATIVE_UI_UPGRADE_SUMMARY'}elseif($C76){'PASS_C76_REAL_SCM_AND_UI_UPGRADE_SUMMARY'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_SUMMARY'});checks=$checks;old_profile="PHP8.2.34 Apache$oldApacheVersion MariaDB11.4.12";target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]($C76 -and !$FieldFix);exact_installed_1030_helper=[bool]($FieldFix -and !$Field1031);exact_installed_1031_helper=[bool]$Field1031;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8
+ [ordered]@{status=$(if($Field1032){'PASS_1032_LOCKED_QUEUE_NATIVE_UI_UPGRADE_SUMMARY'}elseif($Field1031){'PASS_1031_FIELD_NATIVE_UI_UPGRADE_SUMMARY'}elseif($FieldFix){'PASS_F09_FIELD_FIX_NATIVE_UI_UPGRADE_SUMMARY'}elseif($C76){'PASS_C76_REAL_SCM_AND_UI_UPGRADE_SUMMARY'}else{'PASS_C74_EXACT_1028_UI_UPGRADE_SUMMARY'});checks=$checks;old_profile="PHP8.2.34 Apache$oldApacheVersion MariaDB11.4.12";target_profile='PHP8.5.13 Apache2.4.72 MariaDB11.4.14';source_commit=$env:GITHUB_SHA;release_lock_changed=(-not ($Exact1026 -or $Exact1028 -or $C76));qa_lock_overlay_only=(-not ($Exact1026 -or $Exact1028 -or $C76));exact_installed_1029_helper=[bool]($C76 -and !$FieldFix);exact_installed_1030_helper=[bool]($FieldFix -and !$Field1031);exact_installed_1031_helper=[bool]($Field1031 -and !$Field1032);exact_installed_1032_helper=[bool]$Field1032;exact_installed_1026_helper=[bool]$Exact1026;exact_installed_1028_helper=[bool]$Exact1028;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content "$env:RUNNER_TEMP/c29-native-transaction-proof.json" -Encoding utf8
 }finally{
  foreach($s in @('SoknaApache','SoknaMariaDB','SoknaMaintenanceSupervisor')){
   $svc=Get-CimInstance Win32_Service -Filter "Name='$s'"

@@ -3263,7 +3263,7 @@ jobs:
           if-no-files-found: warn
 
   prerequisites-1031-field:
-    name: 1.0.31 field regression and responsive UI (${{ matrix.layout }})
+    name: Prerequisites field regression and responsive UI (${{ matrix.layout }})
     needs: prerequisites-1031-visual
     if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]') && (!contains(github.event.head_commit.message, '[prereq-1031-visual]') || needs.prerequisites-1031-visual.result == 'success')
     runs-on: windows-2022
@@ -3310,6 +3310,14 @@ jobs:
           github-token: ${{ github.token }}
           path: maintenance-input
       - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[prereq-1032-scope]')
+        with:
+          run-id: 51002330686
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1031
+      - uses: actions/download-artifact@v4
+        if: "!contains(github.event.head_commit.message, '[prereq-1032-scope]')"
         with:
           run-id: 50779471084
           name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
@@ -3347,13 +3355,15 @@ jobs:
             $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
             if($v.helper_sha256-cne'4817ecaf91304732e87e2a7c3558a5c2dcb1b581923d9beec7b950d5c7d6d1b6' -or (Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne'4817ecaf91304732e87e2a7c3558a5c2dcb1b581923d9beec7b950d5c7d6d1b6' -or (Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant()-cne'9c905f10d5b7e7121de82287e525fe1c0d890ddd8b44ef6e4aaece36cb1b87e8'){throw '1031_FINAL_EXACT_BUILD_PIN'}
           }
-          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
+          $scope32='${{ contains(github.event.head_commit.message, '[prereq-1032-scope]') }}'-eq'true'
+          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -Field1032:$scope32 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
           $shell=if($split){Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}else{Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root'}
           $r=Get-Content "$shell/c29-native-transaction-receipt.json" -Raw|ConvertFrom-Json
-          if($r.status-ne'PASS_1031_FIELD_NATIVE_UI_UPGRADE' -or !$r.exact_installed_1031_helper -or $r.split_root-ne$split -or !$r.checks.missing_uninstall_recovered_from_running_real_scm -or !$r.checks.no_parallel_default_root -or !$r.checks.database_account_grant_and_row_preserved -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'F09_RECEIPT_SCOPE_INVALID'}
+          if($r.status-ne$(if($scope32){'PASS_1032_LOCKED_QUEUE_NATIVE_UI_UPGRADE'}else{'PASS_1031_FIELD_NATIVE_UI_UPGRADE'}) -or !$(if($scope32){$r.exact_installed_1032_helper}else{$r.exact_installed_1031_helper}) -or $r.split_root-ne$split -or !$r.checks.missing_uninstall_recovered_from_running_real_scm -or !$r.checks.no_parallel_default_root -or !$r.checks.database_account_grant_and_row_preserved -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'F09_RECEIPT_SCOPE_INVALID'}
           if($r.candidate_source_commit-cne$v.source_commit -or $r.helper_sha256-cne$v.helper_sha256){throw '1031_FIELD_PRODUCT_IDENTITY'}
           if(!$r.checks.missing_lock_actionable_report_and_no_mutation){throw 'F09_DIAGNOSTIC_SCOPE_INVALID'}
-          if($split -and (!$r.checks.direct_1030_to_1031_shell -or !$r.checks.registered_split_shell_upgrade -or !$r.checks.split_root_missing_registration_recovered)){throw 'F09_SPLIT_SCOPE_INVALID'}
+          if($scope32 -and (!$r.checks.exclusive_print_queue_lock_reproduced -or !$r.checks.locked_print_queue_preserved -or !$r.checks.backup_scope_mariadb_only)){throw '1032_QUEUE_SCOPE_RECEIPT_INVALID'}
+          if($split -and (!$(if($scope32){$r.checks.direct_1031_to_1032_shell}else{$r.checks.direct_1030_to_1031_shell}) -or !$r.checks.registered_split_shell_upgrade -or !$r.checks.split_root_missing_registration_recovered)){throw 'F09_SPLIT_SCOPE_INVALID'}
           $out="$env:RUNNER_TEMP/c76-f09-proof"
           Copy-Item "$shell/c29-native-transaction-receipt.json" $out
           Copy-Item "$env:RUNNER_TEMP/c29-native-transaction-proof.json" $out
@@ -3362,12 +3372,13 @@ jobs:
         shell: pwsh
         run: |
           $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
-          "installer_sha=$((Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          $version=if('${{ contains(github.event.head_commit.message, '[prereq-1032-scope]') }}'-eq'true'){'1.0.32'}else{'1.0.31'}
+          "installer_sha=$((Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-$version.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "helper_sha=$((Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-1031-FIELD-${{ matrix.layout }}-RECEIPTS
+          name: SCM-OPS-${{ contains(github.event.head_commit.message, '[prereq-1032-scope]') && '1032' || '1031' }}-FIELD-${{ matrix.layout }}-RECEIPTS
           path: |
             ${{ runner.temp }}/c76-f09-proof/
             ${{ runner.temp }}/c74-ui-proof/
@@ -3375,7 +3386,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: SOKNA-PREREQUISITES-1.0.31-FIELD-${{ matrix.layout }}-QA-NOT-INSTALL
+          name: SOKNA-PREREQUISITES-${{ contains(github.event.head_commit.message, '[prereq-1032-scope]') && '1.0.32' || '1.0.31' }}-FIELD-${{ matrix.layout }}-QA-NOT-INSTALL
           path: ${{ runner.temp }}/c74-local-inputs/
           if-no-files-found: error
           retention-days: 90

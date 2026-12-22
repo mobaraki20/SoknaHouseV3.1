@@ -2967,6 +2967,28 @@ DirectoryIndex index.php index.html
         catch (Exception ex) { ShowError(ex); }
     }
 
+    // Only allowlisted structural diagnostics, never raw exception messages,
+    // command lines, credentials or file contents in the support archive.
+    private object? _lastFailureDiagnostic;
+    private static object DescribeFailure(Exception ex)
+    {
+        var chain=new List<object>();
+        void Add(Exception e)
+        {
+            if(chain.Count>=12)return;
+            string first=e.Message.Split(':',';','\r','\n')[0];
+            var code=System.Text.RegularExpressions.Regex.IsMatch(first,@"\A(?:PREREQUISITE_|VC_RUNTIME_|COLD_)[A-Z0-9_]{1,120}\z")?first:null;
+            var area=code=="PREREQUISITE_UPGRADE_SNAPSHOT_FILE_READ_FAILED"?
+                e.Message.Split(':').LastOrDefault():null;
+            if(area is not ("php" or "apache" or "mariadb" or "data" or "config" or "install-lock" or "infrastructure-state" or "lan-policy"))area=null;
+            chain.Add(new {type=e.GetType().Name,code,area,hresult=$"0x{unchecked((uint)e.HResult):X8}"});
+            if(e is AggregateException a){foreach(var inner in a.InnerExceptions)Add(inner);}
+            else if(e.InnerException is { } inner)Add(inner);
+        }
+        Add(ex);
+        return new {captured_at_utc=DateTime.UtcNow,chain};
+    }
+
     private async Task CreateSupportBundleAsync()
     {
         try
@@ -2985,7 +3007,7 @@ DirectoryIndex index.php index.html
                     // config.php, install.lock, logs, state files or secrets.
                     var report=new {format="sokna-prerequisites-support-v2",created_at_utc=DateTime.UtcNow,version=ShortVersion,build=BuildIdentity,
                         executable_sha256=Environment.ProcessPath is { } exe?Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(exe))).ToLowerInvariant():null,
-                        observation,runtime,security=PrerequisiteDiagnostics.Security(runtime),network=PrerequisiteDiagnostics.Network(runtime,observation.ActualPort),last_result=_lastResult,lan_operation=ReadLanReceipt(root)??_lastLanOperation,notes="No raw credentials, application data, logs or command lines. Effective LAN connectivity is not inferred."};
+                        observation,runtime,security=PrerequisiteDiagnostics.Security(runtime),network=PrerequisiteDiagnostics.Network(runtime,observation.ActualPort),last_result=_lastResult,last_failure=_lastFailureDiagnostic,lan_operation=ReadLanReceipt(root)??_lastLanOperation,notes="No raw credentials, application data, logs or command lines. Effective LAN connectivity is not inferred."};
                     File.WriteAllText(Path.Combine(temp,"diagnostics.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}),new UTF8Encoding(false));
                     var zip=Path.Combine(support,$"SOKNA-Prerequisites-Support-{DateTime.Now:yyyyMMdd-HHmmssfff}.zip");
                     ZipFile.CreateFromDirectory(temp,zip,CompressionLevel.Optimal,false);
@@ -3006,7 +3028,7 @@ DirectoryIndex index.php index.html
         string details=ex.ToString();
         if(code.StartsWith("PREREQUISITE_UPGRADE_FAILED_BEFORE_SNAPSHOT_SERVICES_RECOVERED",StringComparison.Ordinal))
             return "ارتقا پیش از ایجاد پشتیبان سرد متوقف شد. فایل‌ها یا داده از پشتیبان بازنویسی نشده‌اند.\n\n"+
-                (details.Contains("access_log",StringComparison.OrdinalIgnoreCase)?"علت: فایل گزارش Apache در اختیار یک فرایند دیگر بود.\n":"علت: آماده‌سازی یا کنترل ورودی‌ها ناموفق بود.\n")+
+                (details.Contains("access_log",StringComparison.OrdinalIgnoreCase)?"علت: فایل گزارش Apache در اختیار یک فرایند دیگر بود.\n":details.Contains("PREREQUISITE_UPGRADE_SNAPSHOT_FILE_READ_FAILED",StringComparison.Ordinal)?"علت: خواندن یکی از فایل‌های محدوده پشتیبان سرد ناموفق بود؛ کد علت در بسته پشتیبانی ثبت می‌شود.\n":details.Contains("BACKUP_SPACE_INSUFFICIENT",StringComparison.Ordinal)?"علت: فضای آزاد برای پشتیبان سرد کافی نیست.\n":"علت: آماده‌سازی یا کنترل ورودی‌ها ناموفق بود.\n")+
                 "اقدام: وضعیت سرویس‌ها و سامانه محلی را بررسی کنید. گزارش را برای پشتیبانی نگه دارید؛ فایل فعال یا سرویس را دستی حذف نکنید.";
         if(code.StartsWith("PREREQUISITE_UPGRADE_FAILED_AND_ROLLED_BACK",StringComparison.Ordinal))
             return "ارتقا کامل نشد؛ تغییرات پیش از مرز قطعی پایگاه داده بازگردانی شدند. پشتیبان سرد حفظ شده است.\n\nاقدام: سلامت سامانه را بررسی و گزارش را نگه دارید؛ تا مشخص شدن علت، ارتقا را تکرار نکنید.";
@@ -3028,6 +3050,7 @@ DirectoryIndex index.php index.html
 
     private void ShowError(Exception ex)
     {
+        _lastFailureDiagnostic=DescribeFailure(ex);
         if(_visualTest)_qaLastError=ex.ToString();
         _lastResult="آخرین عملیات ناموفق بود؛ نوع خطا: "+ex.GetType().Name;
         Log("ERROR: "+ex);AppendStatus("\nخطا: "+ex.Message+"\n");

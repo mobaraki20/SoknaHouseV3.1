@@ -34,7 +34,7 @@ internal static class PrerequisiteUpgradeSnapshot
         ("php","Infrastructure\\PHP",true,true),
         ("apache","Infrastructure\\Apache",true,true),
         ("mariadb","Infrastructure\\MariaDB",true,true),
-        ("data","Data",true,true),
+        ("data","Data\\MariaDB",true,true),
         ("config","config.php",false,true),
         ("install-lock","install.lock",false,true),
         ("infrastructure-state","Infrastructure\\infrastructure-state.json",false,false),
@@ -129,7 +129,7 @@ internal static class PrerequisiteUpgradeSnapshot
                 .Where(x=>x is not null).Cast<PrerequisiteSnapshotService>().ToArray()
             :Array.Empty<PrerequisiteSnapshotService>();
         var web=CaptureWeb(root,webRoot);
-        var manifest=new PrerequisiteSnapshotManifest(Format,1,journal.Id,root,areas.ToArray(),
+        var manifest=new PrerequisiteSnapshotManifest(Format,2,journal.Id,root,areas.ToArray(),
             items.OrderBy(x=>x.Area,StringComparer.Ordinal).ThenBy(x=>x.Path,StringComparer.Ordinal).ToArray(),
             services,web,DateTime.UtcNow);
         var bytes=JsonSerializer.SerializeToUtf8Bytes(manifest);
@@ -153,11 +153,30 @@ internal static class PrerequisiteUpgradeSnapshot
             throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_HASH_MISMATCH");
         var value=JsonSerializer.Deserialize<PrerequisiteSnapshotManifest>(bytes)
             ??throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_INVALID");
-        if(value.Format!=Format||value.SchemaVersion!=1||value.Id!=journal.Id||
+        if(value.Format!=Format||value.SchemaVersion is not (1 or 2)||value.Id!=journal.Id||
            !PrerequisiteInspection.Same(value.Root,root)||value.CreatedAtUtc==default||
            value.Areas.Length!=SourceAreas.Length||(value.Services.Length!=0&&value.Services.Length!=2&&value.Services.Length!=3))
             throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_INVALID");
+        // v1 held the whole Data tree. It remains readable, but live
+        // restore and verification are restricted to the owned MariaDB subtree.
+        if(!value.Areas.Select(a=> (a.Name,a.RelativePath,a.IsDirectory)).SequenceEqual(
+            SourceAreas.Select(s=>(s.Name,value.SchemaVersion==1&&s.Name=="data"?"Data":s.Relative,s.Directory))) ||
+           value.Areas.Any(a=>SourceAreas.Single(s=>s.Name==a.Name).Required&&!a.Present))
+            throw new InvalidDataException("PREREQUISITE_UPGRADE_MANIFEST_SCOPE_INVALID");
         return value;
+    }
+
+    private static (string Relative,string Backup,PrerequisiteSnapshotWitness[] Items) LiveScope(
+        PrerequisiteSnapshotManifest manifest,PrerequisiteSnapshotArea area)
+    {
+        var rows=manifest.Items.Where(x=>x.Area==area.Name).ToArray();
+        if(manifest.SchemaVersion!=1||area.Name!="data")return (area.RelativePath,area.Name,rows);
+        var scoped=rows.Where(x=>x.Path=="MariaDB"||x.Path.StartsWith("MariaDB\\",StringComparison.Ordinal))
+            .Select(x=>x with {Path=x.Path=="MariaDB"?".":x.Path.Substring("MariaDB\\".Length)})
+            .OrderBy(x=>x.Path,StringComparer.Ordinal).ToArray();
+        if(scoped.Count(x=>x.Path=="."&&x.Size<0)!=1)
+            throw new InvalidDataException("PREREQUISITE_UPGRADE_LEGACY_MARIADB_SCOPE_MISSING");
+        return ("Data\\MariaDB",Path.Combine(area.Name,"MariaDB"),scoped);
     }
 
     internal static void ApplyExistingAcl(string source,string destination)
@@ -185,7 +204,7 @@ internal static class PrerequisiteUpgradeSnapshot
             throw new InvalidDataException("PREREQUISITE_UPGRADE_CAPTURED_MANIFEST_READBACK_HASH_MISMATCH");
         var persisted=JsonSerializer.Deserialize<PrerequisiteSnapshotManifest>(bytes)
             ??throw new InvalidDataException("PREREQUISITE_UPGRADE_CAPTURED_MANIFEST_INVALID");
-        if(persisted.Format!=Format||persisted.SchemaVersion!=1||persisted.Id!=journal.Id||
+        if(persisted.Format!=Format||persisted.SchemaVersion!=expected.SchemaVersion||persisted.Id!=journal.Id||
            !PrerequisiteInspection.Same(persisted.Root,root)||persisted.CreatedAtUtc!=expected.CreatedAtUtc||
            !persisted.Areas.SequenceEqual(expected.Areas)||!persisted.Items.SequenceEqual(expected.Items)||
            !persisted.Services.SequenceEqual(expected.Services)||persisted.Web!=expected.Web)
@@ -233,8 +252,9 @@ internal static class PrerequisiteUpgradeSnapshot
         var manifest=ReadManifest(root,journal);
         var area=manifest.Areas.Single(x=>x.Name=="data");
         if(!area.Present)throw new InvalidDataException("PREREQUISITE_UPGRADE_DATA_BACKUP_REQUIRED");
-        var expected=manifest.Items.Where(x=>x.Area==area.Name).ToArray();
-        var actual=Tree(area.Name,Path.Combine(root,area.RelativePath));
+        var scope=LiveScope(manifest,area);
+        var expected=scope.Items;
+        var actual=Tree(area.Name,Path.Combine(root,scope.Relative));
         if(!expected.SequenceEqual(actual))
             throw new InvalidOperationException("PREREQUISITE_UPGRADE_MARIADB_DATA_CHANGED_BEFORE_START");
     }
@@ -322,9 +342,10 @@ internal static class PrerequisiteUpgradeSnapshot
             foreach(var name in new[]{"mariadb","data"})
             {
                 var area=manifest.Areas.Single(x=>x.Name==name&&x.Present&&x.IsDirectory);
-                var target=Path.Combine(destination,area.RelativePath);
-                CopyTree(Path.Combine(journal.BackupPath,name),target);
-                var expected=manifest.Items.Where(x=>x.Area==name).ToArray();
+                var scope=LiveScope(manifest,area);
+                var target=Path.Combine(destination,scope.Relative);
+                CopyTree(Path.Combine(journal.BackupPath,scope.Backup),target);
+                var expected=scope.Items;
                 var actual=Tree(name,target);
                 var mismatch=FirstWitnessMismatch(name,expected,actual);
                 if(mismatch is not null)throw new InvalidDataException("C31_NATIVE_RESTORE_COPY_MISMATCH:"+mismatch);
@@ -351,8 +372,9 @@ internal static class PrerequisiteUpgradeSnapshot
         VerifyBackup(root,journal);
         foreach(var area in manifest.Areas)
         {
-            var source=Path.Combine(root,area.RelativePath);
-            var backup=Path.Combine(journal.BackupPath,area.Name);
+            var scope=LiveScope(manifest,area);
+            var source=Path.Combine(root,scope.Relative);
+            var backup=Path.Combine(journal.BackupPath,scope.Backup);
             if(!area.Present)
             {
                 if(area.IsDirectory?Directory.Exists(source):File.Exists(source))
@@ -362,7 +384,7 @@ internal static class PrerequisiteUpgradeSnapshot
 
             if(area.IsDirectory)
             {
-                var expected=manifest.Items.Where(x=>x.Area==area.Name).ToArray();
+                var expected=scope.Items;
                 if(Directory.Exists(source)&&expected.SequenceEqual(Tree(area.Name,source)))continue;
                 var stage=Path.Combine(journal.BackupPath,"restore-stage-"+area.Name);
                 if(Directory.Exists(stage))SafeDelete(stage);
@@ -375,6 +397,7 @@ internal static class PrerequisiteUpgradeSnapshot
                     if(Directory.Exists(quarantine))throw new InvalidOperationException("PREREQUISITE_UPGRADE_ROLLBACK_QUARANTINE_EXISTS:"+area.Name);
                     Directory.Move(source,quarantine);
                 }
+                Directory.CreateDirectory(Path.GetDirectoryName(source)!);
                 Directory.Move(stage,source);
                 if(!expected.SequenceEqual(Tree(area.Name,source)))
                     throw new InvalidOperationException("PREREQUISITE_UPGRADE_RESTORE_READBACK_MISMATCH:"+area.Name);
@@ -408,13 +431,14 @@ internal static class PrerequisiteUpgradeSnapshot
         var manifest=ReadManifest(root,journal);
         foreach(var area in manifest.Areas)
         {
-            var path=Path.Combine(root,area.RelativePath);
+            var scope=LiveScope(manifest,area);
+            var path=Path.Combine(root,scope.Relative);
             bool present=area.IsDirectory?Directory.Exists(path):File.Exists(path);
             if(present!=area.Present)throw new InvalidOperationException("PREREQUISITE_UPGRADE_LIVE_AREA_PRESENCE_MISMATCH:"+area.Name);
             if(!present)continue;
             if(area.IsDirectory)
             {
-                var expected=manifest.Items.Where(x=>x.Area==area.Name).ToArray();
+                var expected=scope.Items;
                 if(!expected.SequenceEqual(Tree(area.Name,path)))
                     throw new InvalidOperationException("PREREQUISITE_UPGRADE_LIVE_AREA_MISMATCH:"+area.Name);
             }
@@ -470,6 +494,14 @@ internal static class PrerequisiteUpgradeSnapshot
             var journal=PrerequisiteUpgradeTransaction.Begin(root,identity,"8.2.34","2.4.71","11.4.12","8.5.13","2.4.72","11.4.14",true,true,null,null);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stop_intent");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"services_stopped");
+            var queue=Path.Combine(root,"Data/print-worker/queue.db");
+            Directory.CreateDirectory(Path.GetDirectoryName(queue)!);
+            File.WriteAllText(queue,"original-queue");
+            using var queueWriter=new FileStream(queue,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+            bool queueLocked=false;
+            try{using var probe=File.OpenRead(queue);}catch(IOException){queueLocked=true;}
+            if(!queueLocked)return 121;
+            EnsureFreeSpace(root);
             var hash=Capture(root,journal,null,captureServices:false);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"backup_ready",hash);
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"php_swap_intent");
@@ -486,7 +518,15 @@ internal static class PrerequisiteUpgradeSnapshot
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"apache_swap_intent");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"apache_swapped");
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"rollback_intent");
+            var changedQueue="new-print-job-after-backup"u8.ToArray();
+            queueWriter.SetLength(0);queueWriter.Write(changedQueue);queueWriter.Flush(true);
             Restore(root,journal);
+            VerifyColdDataUnchanged(root,journal);
+            queueWriter.Position=0;
+            using(var reader=new MemoryStream()){queueWriter.CopyTo(reader);if(!reader.ToArray().SequenceEqual(changedQueue))return 122;}
+            var scopedManifest=ReadManifest(root,journal);
+            if(scopedManifest.SchemaVersion!=2||scopedManifest.Areas.Single(x=>x.Name=="data").RelativePath!="Data\\MariaDB"||
+               scopedManifest.Items.Any(x=>x.Path.Contains("print-worker",StringComparison.OrdinalIgnoreCase)))return 123;
             journal=PrerequisiteUpgradeTransaction.Advance(root,journal,"rolled_back");
             VerifyLive(root,journal);
             if(File.ReadAllText(Path.Combine(root,"Infrastructure/PHP/php.ini"))!="php-original"||
@@ -585,7 +625,10 @@ internal static class PrerequisiteUpgradeSnapshot
         Physical(path);
         var file=new FileInfo(path);
         string hash="";
-        if(includeContent){using var stream=file.OpenRead();hash=Convert.ToHexString(SHA256.HashData(stream));}
+        if(includeContent){
+            try{using var stream=file.OpenRead();hash=Convert.ToHexString(SHA256.HashData(stream));}
+            catch(IOException ex){throw new IOException("PREREQUISITE_UPGRADE_SNAPSHOT_FILE_READ_FAILED:"+area,ex);}
+        }
         var descriptor=Descriptor(file.GetAccessControl(Sections));
         return new(area,relative,file.Length,hash,descriptor.Acl,descriptor.Owner,descriptor.Group,descriptor.Dacl,
             (int)file.Attributes,file.LastWriteTimeUtc.Ticks);
