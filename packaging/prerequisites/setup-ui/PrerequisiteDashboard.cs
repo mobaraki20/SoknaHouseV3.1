@@ -80,13 +80,17 @@ internal sealed partial class MainForm
         }
     }
 
+    // The forms are constructed in code at the current system DPI. Scale fixed
+    // logical layout units explicitly, without shrinking point-sized fonts.
+    private int UiPx(int logical)=>Math.Max(1,(int)Math.Ceiling(logical*DeviceDpi/96d));
+    private bool LargeDpi=>DeviceDpi>96;
     private Control BuildDashboard()
     {
         var root=Table(1,4);root.BackColor=SetupPalette.Canvas;root.Padding=new Padding(16,12,16,10);
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute,86));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,42));root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-        var head=Table(2,1);head.BackColor=SetupPalette.Brand;head.Padding=new Padding(16,5,16,5);head.Margin=new Padding(0,0,0,8);head.RowStyles.Add(new RowStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,196));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(86)));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(42)));root.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(44)));
+        var head=Table(2,1);head.BackColor=SetupPalette.Brand;head.Padding=new Padding(16,5,16,5);head.Margin=new Padding(0,0,0,8);head.RowStyles.Add(new RowStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(196)));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var badge=Caption("Prerequisites "+ShortVersion,true,true);badge.ForeColor=SetupPalette.BrandDark;badge.BackColor=Color.White;badge.TextAlign=ContentAlignment.MiddleCenter;badge.Dock=DockStyle.Fill;badge.AutoSize=false;badge.Margin=new Padding(6,7,12,7);badge.Padding=new Padding(4);head.Controls.Add(badge,0,0);
-        var titles=Table(1,2);titles.AutoSize=false;titles.BackColor=SetupPalette.Brand;titles.RowStyles.Add(new RowStyle(SizeType.Absolute,36));titles.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var titles=Table(1,2);titles.AutoSize=false;titles.BackColor=SetupPalette.Brand;titles.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(36)));titles.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var title=Caption("زیرساخت سامانه سکنا",true);title.ForeColor=Color.White;title.Font=SetupPalette.Font(16f,FontStyle.Bold);title.RightToLeft=RightToLeft.Yes;title.TextAlign=ContentAlignment.MiddleLeft;title.AutoEllipsis=false;
         var sub=Caption("نصب، وضعیت، تعمیر و دسترسی شبکه داخلی");sub.ForeColor=Color.FromArgb(221,239,236);sub.RightToLeft=RightToLeft.Yes;sub.TextAlign=ContentAlignment.MiddleLeft;sub.AutoEllipsis=false;titles.Controls.Add(title,0,0);titles.Controls.Add(sub,0,1);head.Controls.Add(titles,1,0);root.Controls.Add(head,0,0);
         _tabs.RightToLeft=RightToLeft.Yes;_tabs.RightToLeftLayout=true;_tabs.Font=SetupPalette.Font(10.2f,FontStyle.Bold);_tabs.Padding=new Point(16,6);
@@ -95,10 +99,36 @@ internal sealed partial class MainForm
         var details=new TabPage("جزئیات و عیب‌یابی"){Padding=new Padding(8)};
         _tabs.TabPages.AddRange([overview,sources,details]);root.Controls.Add(_tabs,0,1);
         var body=Table(2,1);body.BackColor=SetupPalette.Canvas;body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,52));body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,48));
-        body.Controls.Add(Card(BuildOperationCard()),0,0);body.Controls.Add(Card(BuildStatusCard()),1,0);overview.Controls.Add(body);
+        var operationCard=Card(BuildOperationCard());var statusCard=Card(BuildStatusCard());
+        body.Controls.Add(operationCard,0,0);body.Controls.Add(statusCard,1,0);
+        if(!LargeDpi)overview.Controls.Add(body);
+        else
+        {
+            var viewport=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Canvas,RightToLeft=RightToLeft.No};
+            body.Dock=DockStyle.Top;viewport.Controls.Add(body);overview.Controls.Add(viewport);
+            bool? stacked=null;
+            void Arrange()
+            {
+                bool narrow=viewport.ClientSize.Width<UiPx(860);
+                if(stacked!=narrow)
+                {
+                    body.SuspendLayout();
+                    body.Controls.Clear();body.RowStyles.Clear();body.ColumnStyles.Clear();
+                    body.ColumnCount=narrow?1:2;body.RowCount=narrow?2:1;
+                    body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,narrow?100:52));
+                    if(!narrow)body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,48));
+                    body.RowStyles.Add(new RowStyle(SizeType.Percent,narrow?50:100));
+                    if(narrow)body.RowStyles.Add(new RowStyle(SizeType.Percent,50));
+                    body.Controls.Add(operationCard,0,0);body.Controls.Add(statusCard,narrow?0:1,narrow?1:0);
+                    body.Height=UiPx(narrow?900:450);
+                    stacked=narrow;body.ResumeLayout(true);
+                }
+            }
+            viewport.SizeChanged+=(_,_)=>Arrange();Arrange();
+        }
         sources.Controls.Add(BuildArtifactSourcesBox());
-        var diagnostic=Table(1,3);diagnostic.RowStyles.Add(new RowStyle(SizeType.Absolute,34));diagnostic.RowStyles.Add(new RowStyle(SizeType.Percent,100));diagnostic.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-        var identity=Table(2,1);identity.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));identity.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
+        var diagnostic=Table(1,3);diagnostic.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(34)));diagnostic.RowStyles.Add(new RowStyle(SizeType.Percent,100));diagnostic.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(44)));
+        var identity=Table(2,1);identity.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));identity.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(100)));
         var build=Caption(BuildIdentity,false,true);build.AutoEllipsis=true;_detailsTip.SetToolTip(build,BuildIdentity);identity.Controls.Add(build,0,0);identity.Controls.Add(Caption("هویت ساخت"),1,0);
         diagnostic.Controls.Add(identity,0,0);
         var diagnosticBody=new Panel{Dock=DockStyle.Fill,BackColor=SetupPalette.Surface,Padding=new Padding(8)};
@@ -117,21 +147,33 @@ internal sealed partial class MainForm
         var progress=Table(2,1);progress.BackColor=SetupPalette.Canvas;progress.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,28));progress.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,72));
         _progress.Height=18;_progress.Dock=DockStyle.Fill;_progress.Margin=new Padding(8,11,8,11);_progressText.AutoSize=false;_progressText.AutoEllipsis=true;_progressText.ForeColor=SetupPalette.Muted;progress.Controls.Add(_progress,0,0);progress.Controls.Add(_progressText,1,0);root.Controls.Add(progress,0,2);
         var footer=Table(2,1);footer.BackColor=SetupPalette.Canvas;footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,60));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,40));footer.Controls.Add(Flow(_run,_analyze,_cancel),0,0);footer.Controls.Add(_footerTime,1,0);_footerTime.Dock=DockStyle.Fill;_footerTime.RightToLeft=RightToLeft.Yes;_footerTime.TextAlign=ContentAlignment.MiddleLeft;_footerTime.Font=SetupPalette.Font(9.5f);root.Controls.Add(footer,0,3);
+        if(LargeDpi)
+        {
+            // Keep the operation buttons accessible even on a narrow display.
+            root.RowStyles[3].Height=UiPx(72);
+            footer.Controls.Clear();footer.ColumnStyles.Clear();footer.RowStyles.Clear();
+            footer.ColumnCount=1;footer.RowCount=2;
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(44)));
+            footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            footer.Controls.Add(Flow(_run,_analyze,_cancel),0,0);footer.Controls.Add(_footerTime,0,1);
+            _footerTime.AutoSize=false;
+        }
         StyleTree(root);StyleButton(_run,true);return root;
     }
 
     private Control BuildOperationCard()
     {
         var t=Table(1,9);
-        foreach(int h in new[]{26,24,42,42,34,32,28})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
-        t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+        foreach(int h in new[]{26,24,42,42,34,32,28})t.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(h)));
+        t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(40)));
         t.Controls.Add(Caption("مسیر و برنامه عملیات",true),0,0);
         t.Controls.Add(Caption("پوشه اصلی سامانه (زیرساخت، Web و داده)"),0,1);
-        var path=Table(2,1);path.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,112));path.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));_root.RightToLeft=RightToLeft.No;_root.TextAlign=HorizontalAlignment.Left;_root.Dock=DockStyle.Fill;_root.Margin=new Padding(4,6,4,4);path.Controls.Add(_browse,0,0);path.Controls.Add(_root,1,0);t.Controls.Add(path,0,2);
-        var port=Table(3,1);port.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,154));port.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));port.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,94));port.Controls.Add(_useDetectedRoot,0,0);_apachePort.RightToLeft=RightToLeft.No;_apachePort.Dock=DockStyle.Fill;_apachePort.Margin=new Padding(8,6,8,4);port.Controls.Add(_apachePort,1,0);port.Controls.Add(Caption("پورت Apache"),2,0);t.Controls.Add(port,0,3);
+        var path=Table(2,1);path.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(112)));path.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));_root.RightToLeft=RightToLeft.No;_root.TextAlign=HorizontalAlignment.Left;_root.Dock=DockStyle.Fill;_root.Margin=new Padding(4,6,4,4);path.Controls.Add(_browse,0,0);path.Controls.Add(_root,1,0);t.Controls.Add(path,0,2);
+        var port=Table(3,1);port.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(154)));port.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));port.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(94)));port.Controls.Add(_useDetectedRoot,0,0);_apachePort.RightToLeft=RightToLeft.No;_apachePort.Dock=DockStyle.Fill;_apachePort.Margin=new Padding(8,6,8,4);port.Controls.Add(_apachePort,1,0);port.Controls.Add(Caption("پورت Apache"),2,0);t.Controls.Add(port,0,3);
         var modes=Flow(_install,_repair,_recover);t.Controls.Add(modes,0,4);t.SetRowSpan(modes,2);
         _modeHelp.AutoSize=false;_modeHelp.Padding=Padding.Empty;_modeHelp.AutoEllipsis=false;_modeHelp.TextAlign=ContentAlignment.TopLeft;_modeHelp.ForeColor=SetupPalette.Muted;t.Controls.Add(_modeHelp,0,6);
-        var pw=Table(2,3);pw.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pw.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,126));pw.RowStyles.Add(new RowStyle(SizeType.Absolute,30));pw.RowStyles.Add(new RowStyle(SizeType.Absolute,30));pw.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var pw=Table(2,3);pw.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pw.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(126)));pw.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(30)));pw.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(30)));pw.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         foreach(var p in new[]{_password,_password2}){p.Dock=DockStyle.Fill;p.RightToLeft=RightToLeft.No;}
         pw.Controls.Add(_password,0,0);pw.Controls.Add(Caption("رمز مدیر MariaDB"),1,0);pw.Controls.Add(_password2,0,1);pw.Controls.Add(Caption("تکرار رمز"),1,1);pw.Controls.Add(_showPassword,0,2);_passwordPanel.Controls.Add(pw);t.Controls.Add(_passwordPanel,0,7);
         var hint=Caption("نصب یا تعمیر فقط پس از بررسی مسیر و تأیید برنامه عملیات.");hint.ForeColor=SetupPalette.Muted;t.Controls.Add(hint,0,8);
@@ -142,7 +184,7 @@ internal sealed partial class MainForm
     private Control BuildStatusCard()
     {
         var t=Table(1,8);int[] heights=[24,30,44,24,30,104,28,38];
-        for(int i=0;i<heights.Length;i++)t.RowStyles.Add(new RowStyle(i==2?SizeType.Percent:SizeType.Absolute,i==2?100:heights[i]));
+        for(int i=0;i<heights.Length;i++)t.RowStyles.Add(new RowStyle(i==2?SizeType.Percent:SizeType.Absolute,i==2?100:UiPx(heights[i])));
         t.Controls.Add(Caption("وضعیت نصب شناسایی‌شده",true),0,0);
         _installStatus.Font=SetupPalette.Font(12f,FontStyle.Bold);_installStatus.RightToLeft=RightToLeft.Yes;_installStatus.TextAlign=ContentAlignment.MiddleLeft;t.Controls.Add(_installStatus,0,1);
         _installReason.ForeColor=SetupPalette.Text;_installReason.RightToLeft=RightToLeft.Yes;_installReason.TextAlign=ContentAlignment.TopLeft;_installReason.AutoEllipsis=false;t.Controls.Add(_installReason,0,2);

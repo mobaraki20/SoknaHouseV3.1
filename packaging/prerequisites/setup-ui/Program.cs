@@ -486,23 +486,23 @@ internal sealed partial class MainForm : Form
     private Control BuildArtifactSourcesBox()
     {
         var outer=Table(1,4);outer.BackColor=SetupPalette.Canvas;
-        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,33));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,12));
-        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,46));outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(33)));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(12)));
+        outer.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(46)));outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var summary=Table(2,1);summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,45));summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
         _artifactSummary.Font=SetupPalette.Font(12f,FontStyle.Bold);_artifactSummary.AutoEllipsis=false;
         _artifactByteSummary.Font=SetupPalette.Font(10f);summary.Controls.Add(_artifactByteSummary,0,0);summary.Controls.Add(_artifactSummary,1,0);outer.Controls.Add(summary,0,0);
         outer.Controls.Add(_artifactTotal,0,1);
-        var toolbar=Table(3,1);toolbar.RowStyles.Add(new RowStyle(SizeType.Absolute,46));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,180));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,180));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        var toolbar=Table(3,1);toolbar.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(46)));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(180)));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(180)));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         foreach(var button in new[]{_downloadAll,_offlineFolder}){button.Dock=DockStyle.Fill;button.Margin=new Padding(3,3,3,3);}
         toolbar.Controls.Add(_offlineFolder,0,0);toolbar.Controls.Add(_downloadAll,1,0);
         var help=Caption("توقف دانلود، فایل ناقص را حفظ می‌کند.");help.AutoEllipsis=false;
         toolbar.Controls.Add(help,2,0);outer.Controls.Add(toolbar,0,2);
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Surface,Margin=new Padding(0,4,0,0)};
         var list=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=3,RowCount=5,RightToLeft=RightToLeft.No,BackColor=SetupPalette.Surface,Padding=new Padding(5)};
-        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,212));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
-        list.RowStyles.Add(new RowStyle(SizeType.Absolute,27));
-        for(int i=0;i<4;i++)list.RowStyles.Add(new RowStyle(SizeType.Absolute,62));
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(LargeDpi?148:212)));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
+        list.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(32)));
+        for(int i=0;i<4;i++)list.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(LargeDpi?88:62)));
         string[] columns=["عملیات فایل","وضعیت دریافت و اعتبارسنجی","جزء / نسخه و حجم"];
         for(int i=0;i<3;i++){var h=Caption(columns[i],true);h.BackColor=SetupPalette.BrandSoft;list.Controls.Add(h,i,0);}
         int row=1;
@@ -512,10 +512,19 @@ internal sealed partial class MainForm : Form
             var select=new Button{Text="انتخاب فایل",AutoSize=true};var download=new Button{Text="دریافت",AutoSize=true};
             _artifactSelectButtons[dependency]=select;_artifactDownloadActions[dependency]=download;_downloadButtons.Add(download);
             select.Click+=async(_,_)=>await ImportOnlyAsync(dependency);download.Click+=async(_,_)=>await DownloadOnlyAsync([dependency]);
-            var buttons=Flow(download,select);buttons.WrapContents=false;buttons.Padding=new Padding(0,7,0,0);
-            list.Controls.Add(buttons,0,row);
+            if(LargeDpi)
+            {
+                var buttons=Table(1,2);buttons.RowStyles.Add(new RowStyle(SizeType.Percent,50));buttons.RowStyles.Add(new RowStyle(SizeType.Percent,50));
+                download.Dock=select.Dock=DockStyle.Fill;download.Margin=select.Margin=new Padding(3);
+                buttons.Controls.Add(download,0,0);buttons.Controls.Add(select,0,1);list.Controls.Add(buttons,0,row);
+            }
+            else
+            {
+                var buttons=Flow(download,select);buttons.WrapContents=false;buttons.Padding=new Padding(0,7,0,0);
+                list.Controls.Add(buttons,0,row);
+            }
             var state=Table(1,3);state.Margin=new Padding(6,2,6,2);state.BackColor=row%2==0?SetupPalette.Canvas:SetupPalette.Surface;
-            state.RowStyles.Add(new RowStyle(SizeType.Absolute,23));state.RowStyles.Add(new RowStyle(SizeType.Absolute,11));state.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            state.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(23)));state.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(11)));state.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var status=Caption("در انتظار بررسی");status.AutoEllipsis=false;status.Margin=new Padding(3,0,3,0);
             var bar=new ProgressBar{Minimum=0,Maximum=100,Dock=DockStyle.Fill,Margin=new Padding(3,1,3,1)};
             var metrics=Caption("",false,true);metrics.Margin=new Padding(3,0,3,0);

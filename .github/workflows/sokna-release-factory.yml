@@ -3106,17 +3106,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        if: "!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')"
+        if: "contains(github.event.head_commit.message, '[prereq-1031-visual]')"
         with:
           dotnet-version: '10.0.x'
       - name: Build once with existing factory script
-        if: "!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')"
+        if: "contains(github.event.head_commit.message, '[prereq-1031-visual]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/build1031"
       - name: Capture compiled forms and verify cold snapshot regression
-        if: "!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')"
+        if: "contains(github.event.head_commit.message, '[prereq-1031-visual]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -3129,20 +3129,20 @@ jobs:
           @{visual_exit=$visual.ExitCode;snapshot_exit=$snapshot.ExitCode;transaction_exit=$transaction.ExitCode;helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();source_commit=$env:GITHUB_SHA;scope='QA_ONLY'}|ConvertTo-Json|Set-Content "$out/checks.json" -Encoding UTF8
           if($visual.ExitCode -or $snapshot.ExitCode -or $transaction.ExitCode){throw 'QA_CHECK_FAILED'}
       - uses: actions/upload-artifact@v4
-        if: always() && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+        if: always() && contains(github.event.head_commit.message, '[prereq-1031-visual]')
         with:
           name: SCM-OPS-PREREQUISITES-1031-VISUAL
           path: ${{ runner.temp }}/visual1031/
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
-        if: always() && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+        if: always() && contains(github.event.head_commit.message, '[prereq-1031-visual]')
         with:
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/build1031/
           if-no-files-found: warn
 
       - uses: actions/download-artifact@v4
-        if: contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+        if: contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]')
         with:
           run-id: 50990267399
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
@@ -3156,12 +3156,15 @@ jobs:
           $ErrorActionPreference='Stop'
           if($env:GITHUB_ACTIONS-ne'true' -or $env:RUNNER_ENVIRONMENT-ne'github-hosted' -or $env:RUNNER_OS-ne'Windows'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
           $out=Join-Path $env:RUNNER_TEMP 'dpi1031-proof';New-Item -ItemType Directory -Force $out|Out-Null
-          $app=Join-Path $env:RUNNER_TEMP 'dpi1031-exact/publish/SoknaPrerequisitesSetup.exe'
-          if((Get-FileHash $app).Hash.ToLowerInvariant()-cne'5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472'){throw 'DPI_EXACT_HELPER_PIN'}
+          $sameRun=Test-Path "$env:RUNNER_TEMP/visual1031/checks.json"
+          $app=Join-Path $env:RUNNER_TEMP $(if($sameRun){'build1031/publish/SoknaPrerequisitesSetup.exe'}else{'dpi1031-exact/publish/SoknaPrerequisitesSetup.exe'})
+          $source='319474c8062dd8878d09d28da2060e8d0c1b8db8';$pin='5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472'
+          if($sameRun){$v=Get-Content "$env:RUNNER_TEMP/visual1031/checks.json" -Raw|ConvertFrom-Json;if($v.source_commit-cne$env:GITHUB_SHA){throw 'DPI_SAME_RUN_SOURCE_PIN'};$source=$v.source_commit;$pin=$v.helper_sha256}
+          if((Get-FileHash $app).Hash.ToLowerInvariant()-cne$pin){throw 'DPI_EXACT_HELPER_PIN'}
           Add-Type -AssemblyName UIAutomationClient
           Add-Type -AssemblyName UIAutomationTypes
           $AE=[System.Windows.Automation.AutomationElement];$scope=[System.Windows.Automation.TreeScope]
-          $report=[ordered]@{source_commit='319474c8062dd8878d09d28da2060e8d0c1b8db8';helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();method='Windows Settings standard display scale control';production_authorized=$false;interactive=[Environment]::UserInteractive;cases=@();status='NOT_RUN'}
+          $report=[ordered]@{source_commit=$source;helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();method='Windows Settings standard display scale control';production_authorized=$false;interactive=[Environment]::UserInteractive;cases=@();status='NOT_RUN'}
           function SettingsElements {
             $roots=@($AE::RootElement.FindAll($scope::Children,[System.Windows.Automation.Condition]::TrueCondition))
             foreach($root in $roots){
@@ -3181,6 +3184,7 @@ jobs:
           }
           try{
             if(!$report.interactive){throw 'WINDOWS_INTERACTIVE_DESKTOP_UNAVAILABLE'}
+            $allAccepted=$true
             foreach($scale in @(125,150)){
               Set-Scale $scale
               $caseDir=Join-Path $out ('dpi-'+$scale);New-Item -ItemType Directory -Force $caseDir|Out-Null
@@ -3189,8 +3193,9 @@ jobs:
               $target=[int](96*$scale/100);$actual=@($v.cases|ForEach-Object dpi|Sort-Object -Unique)
               $accepted=($proc.ExitCode-eq0 -and $v.cases.Count-eq33 -and $actual.Count-eq1 -and $actual[0]-eq$target -and @($v.cases|Where-Object {$_.errors.Count-gt0}).Count-eq0)
               $report.cases+=@{scale=$scale;expected_dpi=$target;observed_dpi=$actual;layout_exit=$proc.ExitCode;case_count=$v.cases.Count;accepted=$accepted}
-              if(!$accepted){throw 'ACTUAL_DPI_OR_LAYOUT_NOT_ACCEPTED'}
+              if(!$accepted){$allAccepted=$false}
             }
+            if(!$allAccepted){throw 'ACTUAL_DPI_OR_LAYOUT_NOT_ACCEPTED'}
             $report.status='PASS_NATIVE_125_150_DPI'
           }catch{$report.status='NOT_ACCEPTED';$report.reason=$_.Exception.Message;throw}
           finally{try{Set-Scale 100}catch{};$report|ConvertTo-Json -Depth 6|Set-Content "$out/dpi-receipt.json" -Encoding utf8}
