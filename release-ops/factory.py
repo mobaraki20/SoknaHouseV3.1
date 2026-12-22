@@ -335,7 +335,7 @@ def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_pa
     builder = importlib.util.module_from_spec(spec); spec.loader.exec_module(builder)
     need(builder.exact_local_identity(files) == proof['target'], 'CLEAN_WEB_TARGET_IDENTITY')
     digest = builder.compose_clean(web, proof, inventory, inventory_sha, out / 'composition',
-        minimum_versions={'prerequisites': '1.0.31', 'windows-services': '1.1.34',
+        minimum_versions={'prerequisites': '1.0.32', 'windows-services': '1.1.34',
                           'maintenance': '0.3.31', 'maintenance-update-engine': '0.3.31'})
     return dict(status='BLOCKED', reason='LOCAL_CLEAN_COMPOSED_NATIVE_INSTALL_AND_RELEASE_UNQUALIFIED',
         composition_status='PASS_STATIC_QA_NOT_INSTALL', composition_manifest_sha256=digest,

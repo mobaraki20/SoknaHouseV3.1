@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -429,5 +429,48 @@ jobs:
         with:
           name: ${{ needs.select.outputs.route == 'local-r6-web-clean' && 'SCM-OPS-LOCAL-R6-WEB-CLEAN-RECEIPT-ONLY' || 'SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY' }}
           path: ${{ runner.temp }}/c81-web-clean-receipt/
+          if-no-files-found: warn
+          retention-days: 90
+  local-r9-vendor-runtime:
+    name: Local R6 on exact Windows PHP 8.5.13 TS and MariaDB 11.4.14 (vendor runtime scope)
+    needs: select
+    if: needs.select.outputs.route == 'local-r9-vendor-runtime'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Admit exact current software-only source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $q=Get-Content release-ops/factory-request.json -Raw | ConvertFrom-Json
+          if($q.scope-ne'QA_ONLY_NOT_INSTALL' -or $q.production_authorized -or $q.route-ne'local-r9-vendor-runtime' -or $q.checkpoint-ne'SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222' -or $q.source_tree-ne'f55f4d6677cd8f9f0c5840a70bcfdd739345f37c'){throw 'INVALID_REQUEST'}
+          python release-ops/export_source.py --repo . --component local --out "$env:RUNNER_TEMP/vendor-runtime-source"
+          if($LASTEXITCODE-ne 0){throw 'SOURCE_EXPORT_FAILED'}
+      - name: Use original accepted Prerequisites 1.0.32 vendor input artifact, no rebuild
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 51017574602
+          name: SOKNA-PREREQUISITES-1.0.32-FIELD-split-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/vendor-runtime-kit
+      - name: Native portable runtime and actual setup/financial smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          python release-ops/tests/local-c81-native/vendor-runtime-native.py "$env:RUNNER_TEMP/vendor-runtime-kit"
+          if($LASTEXITCODE-ne 0){throw 'VENDOR_RUNTIME_TEST_FAILED'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-R9-VENDOR-RUNTIME-RECEIPT-ONLY
+          path: ${{ runner.temp }}/vendor-runtime-receipt/
           if-no-files-found: warn
           retention-days: 90
