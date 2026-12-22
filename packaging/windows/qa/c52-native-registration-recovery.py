@@ -76,21 +76,56 @@ def execute(expect_success,name):
  dlg.wait_not('exists visible',timeout=20)
  unchanged()
  return rec
-# Direct negative controls for the changed subtree exception. The actual
-# retained UI/Host must refuse explicit servicing and ordinary-user writers.
-if f09 and os.environ.get('SOKNA_F09_SAME_RUN')=='YES':
+# Test the exact installed Host with synthetic explicit ACLs only.
+if f09:
  target=root/'Runtime'
- def quote(s):return "'"+str(s).replace("'","''")+"'"
- literal=quote(target)
- baseline=ps("$a=Get-Acl -LiteralPath "+literal+"; $a.Sddl")
+ native=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ command=r'''
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_ONLY'}
+$p=Join-Path $env:ProgramFiles 'SOKNA F09 Custom Program\Runtime'
+if([IO.File]::GetAttributes($p)-band[IO.FileAttributes]::ReparsePoint){throw 'REPARSE'}
+$section=[Security.AccessControl.AccessControlSections]::Access
+$a=[IO.Directory]::GetAccessControl($p,$section)
+switch($env:C52_ACL_ACTION){
+ 'read' {$a.GetSecurityDescriptorSddlForm($section);break}
+ 'inject' {
+  if($env:C52_ACL_SID-notin@('S-1-5-32-545','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')){throw 'SID'}
+  $sid=[Security.Principal.SecurityIdentifier]::new($env:C52_ACL_SID)
+  $right=[Security.AccessControl.FileSystemRights]::WriteData
+  $r=[Security.AccessControl.FileSystemAccessRule]::new($sid,$right,[Security.AccessControl.InheritanceFlags]::None,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+  $a.AddAccessRule($r);[IO.Directory]::SetAccessControl($p,$a)
+  $a=[IO.Directory]::GetAccessControl($p,$section)
+  $proof=@($a.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier])|Where-Object{$_.IdentityReference.Value-eq$sid.Value-and-not$_.IsInherited-and$_.AccessControlType-eq'Allow'-and($_.FileSystemRights-band$right)})
+  if(!$proof.Count){throw 'NEGATIVE_ACE_NOT_APPLIED'}
+  'INJECTED';break
+ }
+ 'restore' {
+  if([string]::IsNullOrWhiteSpace($env:C52_ACL_BASELINE)){throw 'BASELINE_REQUIRED'}
+  $a.SetSecurityDescriptorSddlForm($env:C52_ACL_BASELINE,$section)
+  [IO.Directory]::SetAccessControl($p,$a)
+  if([IO.Directory]::GetAccessControl($p,$section).GetSecurityDescriptorSddlForm($section)-cne$env:C52_ACL_BASELINE){throw 'RESTORE_MISMATCH'}
+  'RESTORED';break
+ }
+ default {throw 'ACTION'}
+}
+'''
+ def acl(action,sid='',baseline=''):
+  env=dict(os.environ,C52_ACL_ACTION=action,C52_ACL_SID=sid,C52_ACL_BASELINE=baseline)
+  env['PSModulePath']=str(native.parent/'Modules')
+  r=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,text=True,capture_output=True,timeout=60)
+  assert r.returncode==0,'C52_NATIVE_ACL_'+action.upper()+'_FAILED'
+  return r.stdout.strip()
+ baseline=acl('read')
+ assert baseline.startswith('D:'),'C52_ACL_BASELINE_INVALID'
  for label,sid in (('explicit_servicing_child','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'),('ordinary_child_writer','S-1-5-32-545')):
   try:
-   ps("$p="+literal+"; $a=Get-Acl -LiteralPath $p; $r=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new("+quote(sid)+"),'WriteData','None','None','Allow'); $a.AddAccessRule($r); Set-Acl -LiteralPath $p -AclObject $a; if(-not @( (Get-Acl -LiteralPath $p).GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference.Value-eq"+quote(sid)+"-and($_.FileSystemRights-band[Security.AccessControl.FileSystemRights]::WriteData)}).Count){throw 'NEGATIVE_ACE_NOT_APPLIED'}")
+   assert acl('inject',sid)=='INJECTED'
    neg=execute(False,label)
    assert neg['summary']=='RECOVERY_ACL_UNTRUSTED_WRITER' and neg['diagnostic']['created_count']==0 and not services()
   finally:
-   ps("$p="+literal+"; $a=Get-Acl -LiteralPath $p; $a.SetSecurityDescriptorSddlForm("+quote(baseline)+"); Set-Acl -LiteralPath $p -AclObject $a")
-  assert ps("$a=Get-Acl -LiteralPath "+literal+"; $a.Sddl")==baseline
+   assert acl('restore',baseline=baseline)=='RESTORED'
+  assert acl('read')==baseline
   unchanged()
 # Positive paths preserve the naturally inherited program-tree DACL.
 r=execute(True,'all_missing_positive')

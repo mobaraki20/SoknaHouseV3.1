@@ -6,10 +6,10 @@ $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $composition=Get-Content (Join-Path $ExactDir 'COMPOSITION-QA.json') -Raw|ConvertFrom-Json
 $sameRun=$f09-and$env:SOKNA_F09_SAME_RUN-eq'YES'
-$expectedSource=if($sameRun){$env:GITHUB_SHA}elseif($f09){'6122850a41df0062cce33e3a097844cdbebed9a6'}else{'bf5f3a65575eeaef259b1cf134249911b8208a8f'}
+$expectedSource=if($sameRun){$env:GITHUB_SHA}elseif($f09){'222a1ef5ac92b63feb2147f406a9e09e8281ed90'}else{'bf5f3a65575eeaef259b1cf134249911b8208a8f'}
 if($composition.source-cne$expectedSource -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or $composition.core_unchanged-eq$f09 -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
 $ExpectedExe=$composition.installer_sha256
-$requiredExe=if($sameRun){$ExpectedExe}elseif($f09){'d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'}else{'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}
+$requiredExe=if($sameRun){$ExpectedExe}elseif($f09){'cd0f40877bee1a71d493641b324abf7c1a4f2f19da0b8639ae8fb74b9dd3fe45'}else{'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}
 if($ExpectedExe-cne$requiredExe){throw 'EXACT_C52_EXE_PIN'}
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
