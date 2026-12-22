@@ -3102,20 +3102,21 @@ jobs:
     timeout-minutes: 18
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        if: '!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')'
+        if: "!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')"
         with:
           dotnet-version: '10.0.x'
       - name: Build once with existing factory script
-        if: '!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')'
+        if: "!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/build1031"
       - name: Capture compiled forms and verify cold snapshot regression
-        if: '!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')'
+        if: "!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
