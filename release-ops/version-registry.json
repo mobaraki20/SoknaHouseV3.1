@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-05",
+  "updated_at": "2026-12-22",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -152,6 +152,15 @@
       "sha256": "3c775000d88f9e3377517ed3d6098fa50eff0a790e0cdb71c9287f2ea4098a01",
       "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_NOT_AUTHORIZED_SUPERSEDED_UI",
       "evidence": "Run 51000816369; exact final receipt artifact 17522807754; wrapper SHA256 dcb548ce4f7667c2d96640faac70184bd8149b112e2fc627914dbb781e202adc; source 31409912004c40a8b991109302911f16b54691f8"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "36w",
+      "version": "3.0.0-g3.6-workspace.36w",
+      "sha256": "b7d6685cc2f2cd8942f963801007da3496bdd412ad213cbb971927797253e1ba",
+      "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_FIELD_SOURCE_APPROVAL_PENDING",
+      "evidence": "Run 51002126090; exact final receipt artifact 17523191905; wrapper SHA256 465d9ab72e06c36adc0b049f5d9077c1b2921f1e7f39cd8ce52e0654cea1f73b; source afebaa78bd2bf32a0e76995225b4d8c3cb802944"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
