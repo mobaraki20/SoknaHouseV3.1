@@ -396,7 +396,7 @@ def check_clean(z, outer, component, result):
 
 
 def short_version_code(version: str) -> str:
-    m = re.search(r"\.(35[a-z0-9]+|231[a-z0-9]+)(?:-|$)", version, re.I)
+    m = re.search(r"\.(35[a-z0-9]+|23[12][a-z0-9]+)(?:-|$)", version, re.I)
     return m.group(1).lower() if m else ""
 
 

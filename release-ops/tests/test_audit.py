@@ -395,6 +395,39 @@ class ReleaseAudit(unittest.TestCase):
         self.assertIn("ACCEPTED_FIX_FILE_MISSING_OR_CHANGED", r["errors"])
 
 
+    def test_local_232_version_family_and_legacy_codes(self):
+        cases = {
+            "3.0.0-g6.2-workspace.231hh-n08": "231hh",
+            "3.0.0-g6.2-workspace.232b": "232b",
+            "3.0.0-g6.2-workspace.232cqa-qa": "232cqa",
+            "3.0.0-g3.6-workspace.35jx": "35jx",
+            "3.0.0-g6.2-workspace.233a": "",
+            "3.0.0-g6.2-workspace.232": "",
+            "invalid": "",
+        }
+        for version, code in cases.items():
+            with self.subTest(version=version):
+                self.assertEqual(a.short_version_code(version), code)
+
+    def test_local_232_registry_short_code_collision_and_exact_identity(self):
+        version = "3.0.0-g6.2-workspace.232b"
+        register = self.dir / "version-registry.json"
+        record = {"component": "local", "kind": "local-update", "short_code": "232b",
+                  "version": version + "-older", "sha256": "f" * 64}
+        registry = {"format": "sokna-release-version-ledger-v1", "historical_complete": False,
+                    "quarantined_short_versions": [], "released": [], "observed": [record]}
+        register.write_text(json.dumps(registry))
+        result = {"kind": "local-update", "version": version, "sha256": "a" * 64,
+                  "errors": [], "not_proven": []}
+        a.check_version_registry(register, result)
+        self.assertIn("RELEASE_VERSION_IDENTITY_COLLISION", result["errors"])
+        record["version"] = version
+        record["sha256"] = result["sha256"]
+        register.write_text(json.dumps(registry))
+        result["errors"] = []
+        a.check_version_registry(register, result)
+        self.assertNotIn("RELEASE_VERSION_IDENTITY_COLLISION", result["errors"])
+
     def test_version_registry_rejects_new_colliding_35hz(self):
         p = self.public()
         register = self.dir / "version-registry.json"

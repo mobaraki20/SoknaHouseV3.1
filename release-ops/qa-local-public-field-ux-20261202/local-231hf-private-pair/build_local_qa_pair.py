@@ -107,7 +107,7 @@ def registered_web(source,checkpoint,version,active,register,registry,identity_f
     sys.path.insert(0,str(P(__file__).resolve().parents[2]))
     from audit import audit,short_version_code
     from intake import inspect_active
-    need(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{3,119}',version) and short_version_code(version).startswith('231')
+    need(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{3,119}',version) and re.fullmatch(r'23[12][a-z0-9]+',short_version_code(version))
          and re.search(r'(?:^|-)qa(?:-|$)',version,re.I),'LOCAL_QA_VERSION_REQUIRED')
     r=inspect_active(source,'local','local-clean',active,register,registry,version,checkpoint)
     need(r['source_status']=='PASS' and r['database_status']=='PASS' and r['source_verified'] is True and r['production_authorized'] is False,
