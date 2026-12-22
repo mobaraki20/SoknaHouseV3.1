@@ -464,7 +464,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                     errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                                     raise AssertionError((what,page.status_code,errors[:4],page.text[-700:],log.read_text()[-2500:]))
                             for i in range(2):
-                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('37c' if i==0 else '37d') if target=='3.0.0-g3.6-workspace.37a' else ('36q' if i==0 else '36r'))+'-signed-owner-qa'
+                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('37g' if i==0 else '37h') if target=='3.0.0-g3.6-workspace.37e' else ('36q' if i==0 else '36r'))+'-signed-owner-qa'
                                 dest['VERSION.txt']=(v+'\n').encode()
                                 if not operator_hash_transition: dest[trust_path]=trust(i+1)
                                 # Executable protected changes: verify the independent loader,

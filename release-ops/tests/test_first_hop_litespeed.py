@@ -147,7 +147,7 @@ def run_product(repo, origin, cases, out):
     V='3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
     CANON='020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
     PASS='fixture-owner-only-strong-password'
-    suffix=('\n# php -- BEGIN cPanel-generated handler, do not edit\n# Set the “ea-php83” package as the default “PHP” programming language.\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n').encode()
+    suffix=('\n# php -- BEGIN cPanel-generated handler, do not edit\n# Set the “ea-php82” package as the default “PHP” programming language.\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php82 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n').encode()
     name='scm-f10-lsapi-product';results=[];runtime=None
     result={'scope':'exact native LiteSpeed product transaction, internal QA only','runtime_fixture':'litespeed-lsapi','entry_sha256':H(launcher.read_bytes()),'package_sha256':H(package.read_bytes()),'source_commit':exp['source_commit'],'native_product_transaction_run':True,'passed':0,'checks':results,'operator_hash_transition_fixture':False,'release_ready':False,'mutation_authorized':False,'errors':[]}
     out.parent.mkdir(parents=True,exist_ok=True)
@@ -162,7 +162,11 @@ def run_product(repo, origin, cases, out):
         with zipfile.ZipFile(origin) as z:
             z.extractall(root);ref=json.loads(z.read('tools/clean-install-identity-v1.json'));old={r['path']:z.read(r['path']) for r in ref['files']}
         assert producer.tree(old)==CANON
+        # Reproduce the cPanel-generated 8.2 slot with actual LSAPI 8.3.
+        # The old product prefix and handler bytes must remain intact.
         (root/'.htaccess').write_bytes(old['.htaccess']+suffix)
+        result['configured_php_slot']='82'
+        result['source_htaccess_sha256']=H((root/'.htaccess').read_bytes())
         # Representative cPanel runtime ini; no owner paths or actual data.
         runtime_ini=b'; cPanel-generated php ini directives, do not edit\nlog_errors = On\n'
         (root/'.user.ini').write_bytes(runtime_ini)
@@ -211,6 +215,7 @@ def run_product(repo, origin, cases, out):
         subprocess.run(['docker','restart',name],check=True,timeout=45)
         s=client();q=wait_get(s,url+'/scm-runtime-fixture.php',lambda r:r.status_code==200 and r.json().get('cache')=='0');rt=q.json();result['runtime']=rt
         check('native PHP 8.3 LSAPI HTTPS cache disabled and exact TLS trust',rt['php'].startswith('8.3.') and rt['sapi']=='litespeed' and rt['cache']=='0' and rt['preload']=='' and rt['cafile']=='/scm-ca.crt' and str(rt['https']).lower() in ('1','on','true'))
+        check('stale configured 8.2 MIME slot does not override real PHP 8.3 qualification',result['configured_php_slot']=='82' and b'ea-php82' in (root/'.htaccess').read_bytes() and rt['php'].startswith('8.3.'))
         check('required actual native PHP extensions',set(['pdo_mysql','zip','sodium','openssl','session']).issubset({e.lower() for e in rt['extensions']}))
         probe.unlink();shutil.copyfile(launcher,root/'sokna-first-hop.php');os.chown(root/'sokna-first-hop.php',rt['uid'],rt['gid']);before=snapshot(root);statebytes=state.read_bytes()
         def csrf(page):return re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
@@ -220,7 +225,7 @@ def run_product(repo, origin, cases, out):
             if q.status_code!=expected:raise AssertionError((action,q.status_code,q.text[:2500],json.loads(state.read_text()).get('activation_journal',{}).get('phase') if json.loads(state.read_text()).get('activation_journal') else None))
             return q if human else q.json()
         q=post(s,'readiness',expected=403,token='0'*64,human=True);check('readiness CSRF and no product mutation',snapshot(root)==before and state.read_bytes()==statebytes)
-        j=post(s,'readiness');check('combined initial readiness exact package, host, DB and no persistent mutation',j['code']=='readiness_inspected' and j['preflight']['environment']['ok'] and j['runtime']['qualified'] and snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists())
+        j=post(s,'readiness');check('combined initial readiness exact package, stale slot, DB and no persistent mutation',j['code']=='readiness_inspected' and j['preflight']['environment']['ok'] and j['runtime']['qualified'] and snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists())
         j=post(s,'prepare');check('private stage exact bound ZIP',j['preparation']['private_stage_verified'])
         j=post(s,'preflight');check('real metadata preflight does not claim restore proof',j['preflight']['environment']['ok'] and not marker.exists())
         def backup_apply(s):

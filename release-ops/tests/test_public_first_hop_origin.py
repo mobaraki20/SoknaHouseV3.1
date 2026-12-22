@@ -32,6 +32,19 @@ def main():
     def append(r,s,st,e,d): (r/'.htaccess').write_bytes(ht.read_bytes()+suffix)
     def rawpin(r,s,st,e,d):
      append(r,s,st,e,d); v=tree(expected|{'.htaccess':sha((r/'.htaccess').read_bytes())}); st.update(active_product_tree_sha256=v,active_managed_tree_sha256=v); e.write_text(json.dumps(st))
+    # A cPanel MIME slot is configuration metadata. The exact product bytes
+    # and both legitimate historical ledger pins remain mandatory.
+    field_suffix=('\n# php -- BEGIN cPanel-generated handler, do not edit\n# Set the “ea-php82” package as the default “PHP” programming language.\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php82 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n').encode()
+    def field_slot(pin,ini=False):
+     def f(r,s,st,e,d):
+      raw=ht.read_bytes()+field_suffix;(r/'.htaccess').write_bytes(raw)
+      digest=tree(expected|{'.htaccess':sha(raw)})
+      # Synthetic ini, never a real host path or log location.
+      legacy=expected|{'.htaccess':sha(raw) if pin=='raw' else sha(ht.read_bytes())}
+      if ini:
+       data=b'log_errors = On\n';(r/'.user.ini').write_bytes(data);legacy['.user.ini']=sha(data)
+      st.update(active_product_tree_sha256=digest if pin=='raw' else base,active_managed_tree_sha256=tree(legacy));e.write_text(json.dumps(st))
+     return f
     def statechange(**kw):
      def f(r,s,st,e,d): st.update(kw);e.write_text(json.dumps(st))
      return f
@@ -44,6 +57,11 @@ def main():
     test('exact JX',ok=True,raw=True)
     test('allowlisted handler, canonical ledger',append,True,False)
     test('allowlisted handler, raw ledger',rawpin,True,True)
+    test('cPanel ea-php82 canonical ledger',field_slot('canonical'),True,False)
+    test('cPanel ea-php82 raw ledger and host ini',field_slot('raw',True),True,True)
+    test('cPanel ea-php82 canonical ledger and host ini',field_slot('canonical',True),True,False)
+    test('cPanel comment mismatch',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+field_suffix.replace('“ea-php82”'.encode(),'“ea-php83”'.encode())) and None)
+    test('cPanel unrecognized additional directive',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+field_suffix+b'RewriteEngine On\n') and None)
     test('unknown handler',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+b'\nRewriteEngine On\n') and None)
     test('managed mutation',lambda r,*_: (r/'index.php').write_text('invalid') and None)
     test('protected mutation',lambda r,*_: (r/'emergency.php').write_text('invalid') and None)
@@ -51,7 +69,7 @@ def main():
     test('unknown protected file',lambda r,*_: (r/'src/Emergency/extra.php').write_text('invalid') and None)
     test('symlink file',link);test('hard link',hardlink);test('directory alias',dirlink)
     test('manifest modified',manifest);test('wrong ledger',statechange(active_product_tree_sha256='0'*64));test('wrong recovery ledger',statechange(active_managed_tree_sha256='0'*64));test('pending transaction',statechange(pending_verification={'transaction_id':'synthetic'}));test('db fence',statechange(db_forward_fence={'transaction_id':'synthetic'}));test('missing state',lambda r,s,st,e,d:e.unlink());test('maintenance marker',lambda r,s,st,e,d:(e.parent/'activation.lock').touch());test('unrecorded ini drift',lambda r,*_:(r/'.user.ini').write_text('memory_limit=128M') and None)
-    print('PASS 19/19 origin-only cases; fixtures unchanged; no activation, no database or network')
+    print('PASS 24/24 origin-only cases; fixtures unchanged; no activation, no database or network')
 
 
 if __name__ == "__main__":

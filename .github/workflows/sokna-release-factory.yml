@@ -182,6 +182,10 @@ jobs:
           if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
           if [ "${{ matrix.runtime }}" = mod_php_active_cache ]; then runtime_flags+=(--active-cache --operator-hash-transition); fi
           if [ "${{ matrix.runtime }}" = litespeed ]; then
+            # Cheap origin regression: same cPanel suffix with both historic ledger pins.
+            jx="$RUNNER_TEMP/jx-unpacked"
+            python3 -m zipfile -e "$origin" "$jx"
+            python3 release-ops/tests/test_public_first_hop_origin.py "$jx" apps/public > "$RUNNER_TEMP/first-hop-target-proof/origin-regression.txt"
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --product-cases "$cases" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           else
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
@@ -195,7 +199,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37A-F10-CANDIDATE-EXACT-INPUT
+          name: SOKNA-PUBLIC-37E-F10-CANDIDATE-EXACT-INPUT
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -203,7 +207,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37A-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37E-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -226,7 +230,7 @@ jobs:
     with:
       contract_path: ${{ github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37A-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37E-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
@@ -268,7 +272,7 @@ jobs:
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37A-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37E-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -335,7 +339,7 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37A-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37E-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: f10-wrapper
       - name: Correlate all three native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}

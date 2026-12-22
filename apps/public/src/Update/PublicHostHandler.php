@@ -23,8 +23,9 @@ final class PublicHostHandler
         // Bind its PHP slot to the actual directive; never accept arbitrary comments.
         if(preg_match('~\A\n?# php -- BEGIN cPanel-generated handler, do not edit\n(?:# Set the “ea-php([0-9]{2})” package as the default “PHP” programming language\.\n)?<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php([0-9]{2}) \.php \.php8 \.phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n\z~D',$suffix,$m)){
             if($m[1]!==''&&$m[1]!==$m[2])throw new \RuntimeException('host_handler_unrecognized');
-            // Preserve the existing configured-slot minimum, separately from actual web PHP checks.
-            if(!preg_match('/\A(?:8[3-9]|9[0-9])\z/D',$m[2]))throw new \RuntimeException('host_handler_php_slot_below_minimum');
+            // The configured MIME slot is host-owned metadata, not PHP_VERSION_ID.
+            // Preserve it byte-for-byte; actual web runtime qualification remains
+            // mandatory for activation, handoff, commit and recovery.
             $handler=['family'=>'cpanel-ea','php_slot'=>$m[2]];
         }
         elseif($suffix==="\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n")
