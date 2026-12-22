@@ -85,7 +85,7 @@ jobs:
   # Capability-only development run never produces a release candidate. Keep
   # the existing native matrix for the later exact product build.
   public-lsapi-native-capability:
-    if: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI capability:') || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:')) && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I: gate-only') }}
+    if: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI capability:') || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:')) && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:gate-only') }}
     name: Native LiteSpeed targeted proof - isolated QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -311,7 +311,7 @@ jobs:
           retention-days: 30
   registered-candidate-gate:
     needs: [public-first-hop-target-admission, public-lsapi-native-capability]
-    if: ${{ always() && ((github.event_name == 'push' && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && (needs.public-lsapi-native-capability.result == 'success' || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I: gate-only'))))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && ((github.event_name == 'push' && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && (needs.public-lsapi-native-capability.result == 'success' || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:gate-only'))))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
@@ -446,7 +446,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
-          run-id: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I: gate-only') && '51081185059' || github.run_id }}
+          run-id: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:gate-only') && '51081185059' || github.run_id }}
           github-token: ${{ github.token }}
           path: native-proof/SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
       - name: Retrieve original wrapper, not a rebuilt launcher
