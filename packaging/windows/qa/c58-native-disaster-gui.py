@@ -196,6 +196,51 @@ def c82_install():
  dash.wrapper_object().close()
  (out/'c82-exact-install.json').write_text(json.dumps({'status':'PASS_EXACT_C81_NORMAL_INSTALL','installer_sha256':sha(shell),'component_actions':actions,'installed_shell_and_five_components_verified':True,'production_authorized':False},indent=2))
  return installroot/'SoknaSetupUi.exe'
+def f09_acl_diagnostic():
+ # Read-only ACL diagnosis on the disposable host; no security changes.
+ command=r'''
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+$program=Join-Path $env:ProgramFiles 'SOKNA F09 Disaster Program'
+$data=Join-Path $env:ProgramData 'SOKNA F09 Disaster Data'
+$trusted=@([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18','S-1-5-32-544')
+$ancestors=$trusted+@('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+$replace=[Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
+$write=$replace-bor[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes'
+$paths=[ordered]@{program=$program;data=$data;ui=(Join-Path $program 'SoknaSetupUi.exe');manifest=(Join-Path $program 'payload-manifest.json');pair=(Join-Path $program 'pair-windows-services.ps1');bridge=(Join-Path $program 'recovery-pairing-bridge.php');state=(Join-Path $data 'setup\windows-services-state.json')}
+foreach($rel in @('setup','runtime','Installer','Installer\disaster-v1','print-worker','Maintenance')){
+ $p=Join-Path $data $rel
+ if(Test-Path -LiteralPath $p){$paths["data:$rel"]=$p}
+}
+$rows=@()
+foreach($key in $paths.Keys){
+ $p=$paths[$key];$depth=0
+ while($p){
+  $item=Get-Item -LiteralPath $p -Force
+  if($item.Attributes-band[IO.FileAttributes]::ReparsePoint){throw 'F09_DIAGNOSTIC_REPARSE_REFUSED'}
+  $acl=Get-Acl -LiteralPath $p
+  $allow=if($depth){$ancestors}else{$trusted}
+  $mask=if($depth){$replace}else{$write}
+  $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+  $violations=@(foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+   if($rule.AccessControlType-eq'Allow' -and $rule.IdentityReference.Value-notin$allow -and !($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly) -and ($rule.FileSystemRights-band$mask)){
+    $sid=$rule.IdentityReference.Value
+    [ordered]@{sid=$(if($sid-match'^S-1-(?:3-0|5-(?:11|18|32-\d+)|15-2-\d+)$'){$sid}else{'OTHER_SID'});rights=[string]$rule.FileSystemRights;matched_rights=[string]($rule.FileSystemRights-band$mask);inherited=$rule.IsInherited;propagation=[string]$rule.PropagationFlags}
+   }
+  })
+  $rows+=@([ordered]@{label=$key;depth=$depth;owner_trusted=($owner-in$allow);canonical=$acl.AreAccessRulesCanonical;protected=$acl.AreAccessRulesProtected;violations=$violations})
+  $depth++;$p=[IO.Path]::GetDirectoryName($p)
+ }
+}
+[ordered]@{scope='READ_ONLY_DISPOSABLE_FIXTURE';rows=$rows;production_authorized=$false}|ConvertTo-Json -Depth 8 -Compress
+'''
+ raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',command],text=True,timeout=90)
+ evidence=json.loads(raw)
+ assert evidence['scope']=='READ_ONLY_DISPOSABLE_FIXTURE' and evidence['production_authorized'] is False
+ (out/'f09-recovery-acl-diagnostic.json').write_text(json.dumps(evidence,indent=2))
+ failed=[x for x in evidence['rows'] if not x['owner_trusted'] or not x['canonical'] or x['violations']]
+ print('F09_RECOVERY_ACL_VIOLATIONS',json.dumps(failed),flush=True)
+ return failed
 def c82_scm():
  raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB') } | Select-Object Name,State,StartMode | ConvertTo-Json -Compress"],text=True)
  return {x['Name']:x for x in json.loads(raw)}
@@ -286,6 +331,7 @@ def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False,backu
     labels=[x.window_text() for x in blocked.wrapper_object().descendants() if x.is_visible()]
     codes=sorted({m for label in labels for m in re.findall(r'\b(?:RECOVERY|INSTALL|WINDOWS|DISASTER)_[A-Z_]{2,85}\b',label)})
     print('F09_RECOVERY_ENTRY_REFUSED',json.dumps(codes),flush=True)
+    if F09_CUSTOM and 'RECOVERY_CUSTOM_UNTRUSTED_WRITER' in codes:f09_acl_diagnostic()
     raise RuntimeError('RECOVERY_ENTRY_REFUSED_'+('_'.join(codes) if codes else 'NO_SYMBOLIC_CODE'))
    if p.poll() is not None:raise RuntimeError('RECOVERY_ENTRY_EXIT_'+str(p.returncode))
    if dlg.exists(timeout=0.2) and dlg.is_visible() and dlg.is_enabled():break
