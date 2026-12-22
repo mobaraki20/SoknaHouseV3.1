@@ -37,7 +37,7 @@ def run(repo, origin, out):
             subprocess.run(['docker','pull',IMAGE],check=True,timeout=180)
             result['image_id']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
             subprocess.run(['docker','run','-d','--name',name,'-p','127.0.0.1:18443:443','-v',str(site)+':/var/www/vhosts/localhost/html','-v',str(cert)+':/usr/local/lsws/admin/conf/webadmin.crt:ro','-v',str(key)+':/usr/local/lsws/admin/conf/webadmin.key:ro',IMAGE],check=True,timeout=90)
-            url='https://127.0.0.1:18443';session=requests.Session();session.trust_env=False;session.verify=str(cert)
+            url='https://127.0.0.1:18443';session=requests.Session();session.trust_env=False;session.verify=str(cert);session.headers.update({'Cache-Control':'no-cache','Connection':'close'})
             def get(path):return session.get(url+path,timeout=6,allow_redirects=False)
             for _ in range(60):
                 try:
@@ -58,12 +58,37 @@ def run(repo, origin, out):
             proposed=(f'# SOKNA temporary transaction fence\nErrorDocument 503 "SOKNA-FENCE-{TOKEN}"\n<IfModule LiteSpeed>\nCacheLookup public off\n</IfModule>\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule ^ - [E=Cache-Control:no-cache]\nRewriteCond %{{REQUEST_URI}} !^/sokna-first-hop\\.php$\nRewriteRule ^ - [R=503,L]\n</IfModule>\n').encode()+original
             paths=['/','/index.php','/health','/emergency.php','/emergency.php?ui=managed','/emergency-next.php','/recovery.php','/setup/index.php','/setup/api.php','/assets/product-ui.css','/src/Core/Database.php','/.htaccess','/.htaccess.sokna-v2-aabbcc']
             def install(raw):
-                tmp=site/'.htaccess.probe-replacement';tmp.write_bytes(raw);os.chown(tmp,1000,1000);os.chmod(tmp,0o644);os.replace(tmp,site/'.htaccess')
+                target=site/'.htaccess'
+                previous=int(target.stat().st_mtime)
+                # Avoid same-second mtime ambiguity, without restarting the server.
+                while int(time.time())<=previous:time.sleep(0.2)
+                tmp=site/'.htaccess.probe-replacement';tmp.write_bytes(raw);os.chown(tmp,1000,1000);os.chmod(tmp,0o644);os.replace(tmp,target)
+                return int(target.stat().st_mtime)
+            def wait_status(path,status,token=None):
+                observed=[]
+                for _ in range(13):
+                    q=get(path+'?scm_probe='+str(time.monotonic_ns()))
+                    observed.append({'status':q.status_code,'token':token is not None and token in q.text})
+                    if q.status_code==status and (token is None or token in q.text):return observed
+                    time.sleep(1)
+                return observed
+            # Isolate reload/override behavior from the transaction syntax.
+            probe='/scm-rule-reload-witness'
+            control={'before':get(probe).status_code}
+            result['reload_control']=control
+            try:
+                control['mtime']=install(b'RewriteEngine On\nRewriteRule ^scm-rule-reload-witness$ - [F,L]\n'+original)
+                control['after']=wait_status(probe,403)
+                control['rule_observed']=control['before']!=403 and control['after'][-1]['status']==403
+            finally:
+                install(original)
+                control['restored']=wait_status(probe,control['before'])
             for label,raw in [('current_apache_fence',old),('lsapi_candidate_fence',proposed)]:
                 profile={'sha256':H(raw),'probes':[],'passed':False,'source_restored':False}
                 result['profiles'][label]=profile
                 try:
-                    install(raw)
+                    profile['mtime']=install(raw)
+                    profile['reload_observations']=wait_status('/index.php',503,'SOKNA-FENCE-'+TOKEN)
                     for path in paths:
                         for variant in (path,path+('&' if '?' in path else '?')+'sokna_fence_probe=lab'):
                             try:
@@ -73,6 +98,7 @@ def run(repo, origin, out):
                     profile['passed']=profile['launcher_survives'] and all(r['status']==503 and r['token'] for r in profile['probes'])
                 finally:
                     install(original)
+                    profile['restore_observations']=wait_status('/index.php',200)
                     q=get('/index.php');profile['source_restored']=q.status_code==200 and q.text=='SYNTHETIC-ROUTE' and (site/'.htaccess').read_bytes()==original
             if not any(p['passed'] and p['source_restored'] for p in result['profiles'].values()):raise RuntimeError('neither exact fence profile proved all real routes')
     except Exception as e:
