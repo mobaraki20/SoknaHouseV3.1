@@ -1148,26 +1148,34 @@ jobs:
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && (contains(github.event.head_commit.message, '[prereq-1032-recovery]') && '51017574602' || '50995324420') || github.run_id }}
           github-token: ${{ github.token }}
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/recovery1031-build
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && (contains(github.event.head_commit.message, '[prereq-1032-recovery]') && '51017574602' || '50995324420') || github.run_id }}
           github-token: ${{ github.token }}
           name: SCM-OPS-PREREQUISITES-1031-VISUAL
           path: ${{ runner.temp }}/recovery1031-visual
-      - name: Admit same exact 1.0.31 build for native recovery
+      - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[prereq-1032-recovery]')
+        with:
+          run-id: 51002330686
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/legacy1031
+      - name: Admit same exact build for native recovery
         if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $v=Get-Content "$env:RUNNER_TEMP/recovery1031-visual/checks.json" -Raw|ConvertFrom-Json
           $p="$env:RUNNER_TEMP/recovery1031-build/publish"
-          $expected=if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){'1e67869f2b478b7de1a5aa62c8f0a40741e4655c'}else{$env:GITHUB_SHA}
-          if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true' -and $v.helper_sha256-cne'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5'){throw '1031_FINAL_RECOVERY_HELPER_PIN'}
+          $expected=if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){if('${{ contains(github.event.head_commit.message, '[prereq-1032-recovery]') }}'-eq'true'){'d4ff47092841f3de471f1c06bbfd4ca13b55c5ef'}else{'1e67869f2b478b7de1a5aa62c8f0a40741e4655c'}}else{$env:GITHUB_SHA}
+          $pin=if('${{ contains(github.event.head_commit.message, '[prereq-1032-recovery]') }}'-eq'true'){'345df37b3d6f64dbe238342bbe5ecb3f0663fb8daf885adc0221247dc12f4809'}else{'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5'}
+          if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true' -and $v.helper_sha256-cne$pin){throw 'EXACT_FINAL_RECOVERY_HELPER_PIN'}
           if($v.source_commit-cne$expected -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit -or (Get-FileHash "$p/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne$v.helper_sha256){throw '1031_RECOVERY_SAME_BUILD_INVALID'}
           New-Item "$env:RUNNER_TEMP/prerequisites-c29" -ItemType Directory -Force|Out-Null
           Copy-Item "$p/*" "$env:RUNNER_TEMP/prerequisites-c29" -Recurse -Force
@@ -1203,7 +1211,7 @@ jobs:
           $ErrorActionPreference='Stop'
           if('${{ contains(github.event.head_commit.message, '[prereq-1031-recovery]') }}' -eq 'true'){
             $v=Get-Content "$env:RUNNER_TEMP/recovery1031-visual/checks.json" -Raw|ConvertFrom-Json
-            & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}' -Exact1031 -CandidateHelperSha256 $v.helper_sha256
+            & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}' -Exact1031 -Scope1032:('${{ contains(github.event.head_commit.message, '[prereq-1032-recovery]') }}'-eq'true') -CandidateHelperSha256 $v.helper_sha256
           }else{
             & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}'
           }
