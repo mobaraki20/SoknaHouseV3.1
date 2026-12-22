@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -247,7 +247,7 @@ jobs:
   local-c81-native-source:
     name: Registered Local C81 software-only browser and MariaDB QA (not private Clean)
     needs: select
-    if: needs.select.outputs.route == 'local-c81-native-source' || needs.select.outputs.route == 'local-c81-table-lifecycle'
+    if: needs.select.outputs.route == 'local-c81-native-source' || needs.select.outputs.route == 'local-c81-table-lifecycle' || needs.select.outputs.route == 'local-c81-terminal-readback'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -281,7 +281,7 @@ jobs:
           import json,pathlib
           q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
           assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
-          assert q['route'] in ('local-c81-native-source','local-c81-table-lifecycle') and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
+          assert q['route'] in ('local-c81-native-source','local-c81-table-lifecycle','local-c81-terminal-readback') and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
           assert q['source_tree']=='e6ca69b5cfd80a0dcbf83d57638bd37806373c94'
           PY
           mkdir -p "$RUNNER_TEMP/c79-local-receipt"
@@ -317,10 +317,17 @@ jobs:
           PY
           php release-ops/tests/local-c81-native/local-native.php "$RUNNER_TEMP/c79-local" install > "$RUNNER_TEMP/lifecycle-fixture.json"
           php release-ops/tests/local-c81-native/table-lifecycle-native.php "$RUNNER_TEMP/c79-local" "$RUNNER_TEMP/lifecycle-fixture.json" "$RUNNER_TEMP/c79-local-receipt/table-lifecycle.json"
+      - name: Native standalone UI after actual terminal change before readback
+        if: needs.select.outputs.route == 'local-c81-terminal-readback'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright
+          python release-ops/tests/local-c81-native/terminal-readback-native.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ needs.select.outputs.route == 'local-c81-table-lifecycle' && 'SCM-OPS-LOCAL-C81-TABLE-LIFECYCLE-RECEIPT' || 'SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT' }}
+          name: ${{ needs.select.outputs.route == 'local-c81-table-lifecycle' && 'SCM-OPS-LOCAL-C81-TABLE-LIFECYCLE-RECEIPT' || (needs.select.outputs.route == 'local-c81-terminal-readback' && 'SCM-OPS-LOCAL-C81-TERMINAL-READBACK-RECEIPT' || 'SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT') }}
           path: ${{ runner.temp }}/c79-local-receipt/
           if-no-files-found: warn
           retention-days: 90
