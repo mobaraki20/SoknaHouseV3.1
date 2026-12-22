@@ -19,7 +19,7 @@ H = lambda b: hashlib.sha256(b).hexdigest()
 J = lambda x: (json.dumps(x, sort_keys=True, separators=(',', ':'), ensure_ascii=False)+'\n').encode()
 V = '3.0.0-g3.6-workspace.36o-first-hop-target-qa'
 ORIGIN = '3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
-ORIGIN_SHA = '080d62d0288afa345754bd891a0f356b437ff8839bd1c1949a2b7cebc5756cae'
+ORIGIN_SHA = '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
 CANON = '020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
 SUFFIX = b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
 FPM_SUFFIX = b'\n# php -- BEGIN cPanel-generated handler, do not edit\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n'
