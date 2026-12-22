@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -247,7 +247,7 @@ jobs:
   local-c81-native-source:
     name: Registered Local C81 software-only browser and MariaDB QA (not private Clean)
     needs: select
-    if: needs.select.outputs.route == 'local-c81-native-source'
+    if: needs.select.outputs.route == 'local-c81-native-source' || needs.select.outputs.route == 'local-c81-table-lifecycle'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -281,7 +281,7 @@ jobs:
           import json,pathlib
           q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
           assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
-          assert q['route']=='local-c81-native-source' and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
+          assert q['route'] in ('local-c81-native-source','local-c81-table-lifecycle') and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
           assert q['source_tree']=='e6ca69b5cfd80a0dcbf83d57638bd37806373c94'
           PY
           mkdir -p "$RUNNER_TEMP/c79-local-receipt"
@@ -290,15 +290,37 @@ jobs:
           python release-ops/source_gate.py --source "$SOURCE" --checkpoint SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221 --component local --report "$RUNNER_TEMP/c79-local-receipt/source-admission.json"
           python release-ops/db_gate.py --source "$SOURCE" --checkpoint SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221 --component local --report "$RUNNER_TEMP/c79-local-receipt/db-static.json"
       - name: Native order draft identity, ACK recovery, and real cash settlement
+        if: needs.select.outputs.route == 'local-c81-native-source'
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install playwright
           python release-ops/tests/local-c81-native/local-native.py
+
+      - name: Actual MariaDB table move cancel and close including partial finance
+        if: needs.select.outputs.route == 'local-c81-table-lifecycle'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,pathlib,hashlib,zipfile
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])
+          assert os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('RUNNER_ENVIRONMENT')=='github-hosted' and os.getenv('SOKNA_QA_DISPOSABLE')=='YES'
+          p=r/'c81-source/SOKNA-LOCAL-SCM-OPS-C81-SOFTWARE-ONLY.zip'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='0eccbf16fb64a2d98ab54b5aa44e7e2835117f72bafc642d1d809aba43ba1789'
+          w=r/'c79-local/Web';w.mkdir(parents=True)
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              assert len(names)==len(set(names))==637 and z.testzip() is None
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and chr(92) not in n for n in names)
+              z.extractall(w)
+          PY
+          php release-ops/tests/local-c81-native/local-native.php "$RUNNER_TEMP/c79-local" install > "$RUNNER_TEMP/lifecycle-fixture.json"
+          php release-ops/tests/local-c81-native/table-lifecycle-native.php "$RUNNER_TEMP/c79-local" "$RUNNER_TEMP/lifecycle-fixture.json" "$RUNNER_TEMP/c79-local-receipt/table-lifecycle.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT
+          name: ${{ needs.select.outputs.route == 'local-c81-table-lifecycle' && 'SCM-OPS-LOCAL-C81-TABLE-LIFECYCLE-RECEIPT' || 'SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT' }}
           path: ${{ runner.temp }}/c79-local-receipt/
           if-no-files-found: warn
           retention-days: 90
