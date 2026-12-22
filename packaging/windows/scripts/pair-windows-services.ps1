@@ -318,6 +318,21 @@ function Assert-NoDisasterRecovery([string]$data,[string]$defaultData=(Join-Path
     }
 }
 # Same trusted-owner and write/ancestor-replace checks as retained SCM rebind.
+# Recognize only existing inherited Windows servicing authority at the exact
+# program root; its verified parent already admits this system principal.
+function Test-InheritedProgramServicing([string]$path,[string]$programRoot,$rule){
+    $sid='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+    if(-not$path.Equals($programRoot,[StringComparison]::OrdinalIgnoreCase)-or-not$rule.IsInherited-or$rule.AccessControlType-ne'Allow'-or$rule.IdentityReference.Value-ne$sid){return $false}
+    $parent=[IO.Path]::GetDirectoryName($path)
+    if(!$parent){return $false}
+    $acl=[IO.Directory]::GetAccessControl($parent,[Security.AccessControl.AccessControlSections]'Owner,Access')
+    if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-ne$sid){return $false}
+    $full=[Security.AccessControl.FileSystemRights]::FullControl
+    foreach($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+        if($ace.AccessControlType-eq'Allow'-and$ace.IdentityReference.Value-eq$sid-and($ace.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($ace.FileSystemRights-band$full)-eq$full){return $true}
+    }
+    return $false
+}
 function Assert-RecoveryCustomPath([string]$path){
     Assert-PairingLocalPath $path
     $path=[IO.Path]::GetFullPath($path).TrimEnd('\')
@@ -334,7 +349,7 @@ function Assert-RecoveryCustomPath([string]$path){
         $allow=if($first){$trusted}else{$ancestors};$mask=if($first){$write}else{$replace}
         if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-notin$allow){throw 'RECOVERY_CUSTOM_OWNER_UNVERIFIED'}
         foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
-            if($rule.AccessControlType-eq'Allow'-and$rule.IdentityReference.Value-notin$allow-and($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($rule.FileSystemRights-band$mask)-ne0){throw 'RECOVERY_CUSTOM_UNTRUSTED_WRITER'}
+            if($rule.AccessControlType-eq'Allow'-and$rule.IdentityReference.Value-notin$allow-and($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($rule.FileSystemRights-band$mask)-ne0-and-not($first-and(Test-InheritedProgramServicing $q ([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')) $rule))){throw 'RECOVERY_CUSTOM_UNTRUSTED_WRITER'}
         }
         $next=[IO.Path]::GetDirectoryName($q);if(!$next-or$next-eq$q){break};$q=$next
     }

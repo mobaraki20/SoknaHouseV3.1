@@ -34,6 +34,21 @@ $trusted=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCu
 $ancestors=@($trusted)+@('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
 $write=[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
 $replace=[Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
+# Recognize only existing inherited Windows servicing authority at the exact
+# program root; its verified parent already admits this system principal.
+function Test-InheritedProgramServicing([string]$path,[string]$programRoot,$rule){
+    $sid='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+    if(-not$path.Equals($programRoot,[StringComparison]::OrdinalIgnoreCase)-or-not$rule.IsInherited-or$rule.AccessControlType-ne'Allow'-or$rule.IdentityReference.Value-ne$sid){return $false}
+    $parent=[IO.Path]::GetDirectoryName($path)
+    if(!$parent){return $false}
+    $acl=[IO.Directory]::GetAccessControl($parent,[Security.AccessControl.AccessControlSections]'Owner,Access')
+    if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-ne$sid){return $false}
+    $full=[Security.AccessControl.FileSystemRights]::FullControl
+    foreach($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+        if($ace.AccessControlType-eq'Allow'-and$ace.IdentityReference.Value-eq$sid-and($ace.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($ace.FileSystemRights-band$full)-eq$full){return $true}
+    }
+    return $false
+}
 function AssertAcl([string]$p,[bool]$ancestor=$false){
  $directory=((Attr $p)-band[IO.FileAttributes]::Directory)-ne0
  $sections=[Security.AccessControl.AccessControlSections]'Owner,Group,Access'
@@ -43,7 +58,7 @@ function AssertAcl([string]$p,[bool]$ancestor=$false){
  Need ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-in$allow -and $acl.AreAccessRulesCanonical) 'RECOVERY_ACL_OWNER_UNQUALIFIED'
  foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
   if($rule.AccessControlType-eq'Allow' -and $rule.IdentityReference.Value-notin$allow -and ($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0){
-   Need (($rule.FileSystemRights-band$mask)-eq0) 'RECOVERY_ACL_UNTRUSTED_WRITER'
+   Need ((($rule.FileSystemRights-band$mask)-eq0)-or(-not$ancestor-and(Test-InheritedProgramServicing $p $install $rule))) 'RECOVERY_ACL_UNTRUSTED_WRITER'
   }
  }
 }

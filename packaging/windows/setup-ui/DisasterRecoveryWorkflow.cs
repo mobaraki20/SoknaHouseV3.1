@@ -59,6 +59,23 @@ internal static class DisasterRecoveryWorkflow
     }
     // The existing rebind trust model: a custom path is not a trusted
     // installation simply because its name matches. No ACL is relaxed.
+    // Windows servicing can already replace children of a TrustedInstaller-owned
+    // parent. Recognize only its inherited ACE at the exact program root;
+    // this neither grants a new authority nor admits a writer in the data tree.
+    const string ServicingSid = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    static bool ExistingInheritedProgramServicing(string path, FileSystemAccessRule rule)
+    {
+        if(!Eq(path,ServicesRoot)||!rule.IsInherited||rule.AccessControlType!=AccessControlType.Allow||
+           rule.IdentityReference.Value!=ServicingSid)return false;
+        var parent=Path.GetDirectoryName(path);
+        if(parent==null)return false;
+        var acl=new DirectoryInfo(parent).GetAccessControl(AccessControlSections.Owner|AccessControlSections.Access);
+        return acl.AreAccessRulesCanonical&&acl.GetOwner(typeof(SecurityIdentifier)).Value==ServicingSid&&
+            acl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x=>
+                x.AccessControlType==AccessControlType.Allow&&x.IdentityReference.Value==ServicingSid&&
+                (x.PropagationFlags&PropagationFlags.InheritOnly)==0&&
+                (x.FileSystemRights&FileSystemRights.FullControl)==FileSystemRights.FullControl);
+    }
     static void ProtectedCustomPath(string path)
     {
         path=InstallationAdmission.Canonical(path);
@@ -67,7 +84,7 @@ internal static class DisasterRecoveryWorkflow
         Need(drive.DriveType==DriveType.Fixed&&drive.DriveFormat=="NTFS","RECOVERY_NTFS_REQUIRED");
         using var id=WindowsIdentity.GetCurrent();
         var trusted=new[]{id.User!.Value,"S-1-5-18","S-1-5-32-544"};
-        var ancestors=trusted.Append("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464").ToArray();
+        var ancestors=trusted.Append(ServicingSid).ToArray();
         const FileSystemRights replace=FileSystemRights.DeleteSubdirectoriesAndFiles|FileSystemRights.Delete|FileSystemRights.ChangePermissions|FileSystemRights.TakeOwnership;
         const FileSystemRights write=replace|FileSystemRights.WriteData|FileSystemRights.AppendData|FileSystemRights.WriteExtendedAttributes|FileSystemRights.WriteAttributes;
         for(string? p=path;p!=null;p=Path.GetDirectoryName(p))
@@ -79,7 +96,7 @@ internal static class DisasterRecoveryWorkflow
             var allow=ancestor?ancestors:trusted;var mask=ancestor?replace:write;
             Need(acl.AreAccessRulesCanonical&&allow.Contains(acl.GetOwner(typeof(SecurityIdentifier)).Value),"RECOVERY_CUSTOM_OWNER_UNVERIFIED");
             foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier)))
-                Need(rule.AccessControlType!=AccessControlType.Allow||allow.Contains(rule.IdentityReference.Value)||(rule.PropagationFlags&PropagationFlags.InheritOnly)!=0||(rule.FileSystemRights&mask)==0,"RECOVERY_CUSTOM_UNTRUSTED_WRITER");
+                Need(rule.AccessControlType!=AccessControlType.Allow||allow.Contains(rule.IdentityReference.Value)||(rule.PropagationFlags&PropagationFlags.InheritOnly)!=0||(rule.FileSystemRights&mask)==0||(!ancestor&&ExistingInheritedProgramServicing(p,rule)),"RECOVERY_CUSTOM_UNTRUSTED_WRITER");
         }
     }
     static void VerifyInstalledRoots()
