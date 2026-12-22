@@ -93,6 +93,33 @@ def remove_sql_comments(value: str) -> str:
     return re.sub(r"/\*.*?\*/|--[^\n]*|#[^\n]*", "", value, flags=re.DOTALL)
 
 
+def reviewed_hh_index_transition(component: str, name: str, digest: str,
+                                 baseline_kind: str, baseline_digest: str,
+                                 old_manifest: str, new_manifest: str) -> dict | None:
+    """Exact, previously exercised index replacement, not general DROP permission.
+
+    C75 HH -> 232B native MariaDB (run 50368518302), followed by C77 HH
+    coordinator/restore (run 50446830943). The 94/100 SQL ledgers are unchanged.
+    This classifies the same migration bytes only; final target native acceptance,
+    backup/restore, signature and operator authorization remain independently required.
+    """
+    origin = {
+        "local-maintenance": "c82eb662b05ec096b6151fdc4e116927aa20eb7a417df514ea57b080acd18e4b",
+        "source": "09de906dc119462c5b0d720fc9a571fe249cdc52d6ad32a6458ae374cf1eb7b2",
+    }
+    if (component != "local"
+            or name != "database/migrations/0095_accommodation_itemized_transfers.sql"
+            or digest != "4c1c02fdfc5aed06bc1f9b97fe1a6c9e14c31dc2328a88aa8b5b0b77990f8b05"
+            or not origin.get(baseline_kind) or origin[baseline_kind] != baseline_digest
+            or old_manifest != "4016aa976e6d1efd11c7c12399d2a1ab2cb1d25e9b490e90747e364e45531556"
+            or new_manifest != "fb8bc19c9117f54fcbfecafe62d1368b7d11969a7324dd1ff8e30944c3b6c72a"):
+        return None
+    return {"migration": name, "sha256": digest,
+            "classification": "EXACT_REVIEWED_INDEX_REPLACEMENT_STATIC_ONLY",
+            "migration_receipt_sha256": "3c17c37fae0dc6d8937900b61be40675b76af501392458c524f37f759b6cc69a",
+            "recovery_receipt_sha256": "fc1689d44aa8b569f1953aed17d4a50809707e5a7f4780f261521f4bdd6ee014"}
+
+
 def frozen_local_lineage(old: dict[str, str], new: dict[str, str]) -> dict | None:
     """Verify the existing Maintenance 0.3.29 frozen legacy retirement, not a new exception."""
     path = (pathlib.Path(__file__).parent / 'qa-local-public-field-ux-20261202'
@@ -204,7 +231,14 @@ def analyze(source: pathlib.Path, component: str, checkpoint: str,
                     issue(report, "PREVIOUS_MIGRATION_ORDER_NOT_PREFIX")
                 for name in added:
                     if DESTRUCTIVE.search(remove_sql_comments(new_src[name].decode("utf-8", errors="replace"))):
-                        issue(report, "NEW_MIGRATION_CONTAINS_POTENTIALLY_DESTRUCTIVE_SQL")
+                        review = reviewed_hh_index_transition(
+                            component, name, new[name], baseline_kind, baseline_sha256.lower(),
+                            manifest_digest(old), manifest_digest(new))
+                        if review is None:
+                            issue(report, "NEW_MIGRATION_CONTAINS_POTENTIALLY_DESTRUCTIVE_SQL")
+                        else:
+                            report.setdefault("reviewed_schema_transitions", []).append(review)
+                            pending(report, "REVIEWED_SCHEMA_TRANSITION_FINAL_TARGET_NATIVE_NOT_PROVEN")
                 if added:
                     pending(report, "NEW_MIGRATION_REQUIRES_REAL_UPGRADE_BACKUP_AND_RESTORE_TEST")
         pending(report, "REAL_EXISTING_DATABASE_UPGRADE_NOT_EXECUTED_BY_STATIC_GATE")

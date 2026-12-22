@@ -115,6 +115,31 @@ class DBMigrationGate(unittest.TestCase):
         r=db_gate.analyze(src,"local","T",reg,old,"source",digest)
         self.assertIn("NEW_MIGRATION_CONTAINS_POTENTIALLY_DESTRUCTIVE_SQL",r["errors"])
 
+    def test_reviewed_hh_index_transition_rejects_any_pin_drift(self):
+        args = ["local", "database/migrations/0095_accommodation_itemized_transfers.sql",
+                "4c1c02fdfc5aed06bc1f9b97fe1a6c9e14c31dc2328a88aa8b5b0b77990f8b05",
+                "local-maintenance", "c82eb662b05ec096b6151fdc4e116927aa20eb7a417df514ea57b080acd18e4b",
+                "4016aa976e6d1efd11c7c12399d2a1ab2cb1d25e9b490e90747e364e45531556",
+                "fb8bc19c9117f54fcbfecafe62d1368b7d11969a7324dd1ff8e30944c3b6c72a"]
+        self.assertIsNotNone(db_gate.reviewed_hh_index_transition(*args))
+        for index in range(len(args)):
+            with self.subTest(pin=index):
+                changed = list(args)
+                changed[index] = "invalid"
+                self.assertIsNone(db_gate.reviewed_hh_index_transition(*changed))
+        extracted = list(args)
+        extracted[3:5] = ["source", "09de906dc119462c5b0d720fc9a571fe249cdc52d6ad32a6458ae374cf1eb7b2"]
+        self.assertIsNotNone(db_gate.reviewed_hh_index_transition(*extracted))
+
+    def test_unreviewed_index_drop_remains_blocked(self):
+        new = dict(self.common)
+        new["database/migrations/0095_accommodation_itemized_transfers.sql"] = b"ALTER TABLE orders DROP KEY unknown_index;\n"
+        src, reg = self.make(new)
+        old, digest = self.old(self.common)
+        r = db_gate.analyze(src, "local", "T", reg, old, "source", digest)
+        self.assertIn("NEW_MIGRATION_CONTAINS_POTENTIALLY_DESTRUCTIVE_SQL", r["errors"])
+        self.assertFalse(r["db_install_qualified"])
+
     def test_baseline_zip_hash_pin(self):
         src,reg=self.make(self.common)
         old,digest=self.old(self.common)
