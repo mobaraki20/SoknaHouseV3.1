@@ -196,8 +196,11 @@ begin
   AdmittedDataRoot := '';
   Result := InspectInstallation(WizardDirValue, 'admit-shell');
   AdmissionCode := ReadAdmissionFile('sokna-admission.code');
-  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE')) and not WizardSilent then begin
-    if AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE' then begin
+  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE') or (AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE')) and not WizardSilent then begin
+    if AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE' then begin
+      RepairCommand := '--rollback-interrupted-initial-install';
+      RepairMessage := 'فقط اجزای ایجادشده در نصب اولیه نیمه‌تمام پس از احراز دقیق بازگردانده می‌شوند. پوشه داده و اطلاعات قبلی حذف نمی‌شوند. ادامه می‌دهید؟';
+    end else if AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE' then begin
       RepairCommand := '--reconcile-install-commit';
       RepairMessage := 'اجزا نصب شده‌اند و نتیجه آن‌ها احراز شده است. فقط تأیید نهایی همان تراکنش ثبت می‌شود. ادامه می‌دهید؟';
     end else begin
@@ -208,7 +211,7 @@ begin
       Host := ExpandConstant('{tmp}\SoknaSetupHost.exe');
       if Exec(Host, RepairCommand + ' "' + WizardDirValue + '"', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
         Result := InspectInstallation(WizardDirValue, 'admit-shell')
-      else Result := 'بازگردانی نشانگر احراز نشد؛ هیچ فایلی جایگزین نمی‌شود. گزارش نصب را نگه دارید.';
+      else Result := 'بازیابی تراکنش کامل احراز نشد؛ نصب مجدد آغاز نمی‌شود. گزارش نصب را نگه دارید.';
       AdmissionCode := ReadAdmissionFile('sokna-admission.code');
     end;
   end;

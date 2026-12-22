@@ -62,7 +62,8 @@ def c82_install():
    assert comp['source']=='463eeac213ba6fa7569d17befa4ae479002f8819' and sha(shell)=='69d5e7e692c56e0cbec6efa45aeafe3611be43229581deb8e5648e014c409302','MARKER_RETEST_EXACT_PACKAGE'
   if os.environ.get('SOKNA_F09_R22_RETEST')=='YES':
    assert comp['source']=='36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' and sha(shell)=='c4a23522df07eb8d99cf86f68a129bb79b8c5a5cea60904af80ca722f7ec914d','R22_RETEST_EXACT_PACKAGE'
-  assert comp['core_sha256']=='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469'
+  expected_core='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else 'ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a'
+  assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
   assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
@@ -174,7 +175,19 @@ def c82_install():
  proceed=plan.child_window(title='اجرای برنامه')
  proceed.wait('exists visible enabled',timeout=30)
  print('INTEGRATION_PLAN_READY',flush=True)
+ if os.environ.get('SOKNA_F09_CUT_PRECOMMIT')=='YES':
+  data.mkdir(exist_ok=True)
+  sentinel=data/'qa-preexisting-data-preserve.bin'
+  assert not sentinel.exists();sentinel.write_bytes(b'F09 synthetic preexisting data must survive')
  proceed.wrapper_object().post_message(0x00F5)
+ if os.environ.get('SOKNA_F09_CUT_PRECOMMIT')=='YES':
+  dash=f09_cut_initial_host(logs,dash,desktop,comp,shell,sentinel)
+  # Retry through the normal installed Dashboard, no manual file placement.
+  button=dash.child_window(title='نصب اجزای لازم')
+  button.wait('exists visible enabled',timeout=120);button.wrapper_object().post_message(0x00F5)
+  plan=desktop.window(title='برنامه نصب و به‌روزرسانی');plan.wait('exists ready',timeout=60)
+  proceed=plan.child_window(title='اجرای برنامه');proceed.wait('exists visible enabled',timeout=30)
+  proceed.wrapper_object().post_message(0x00F5)
  if os.environ.get('SOKNA_F09_CUT_COMMIT')=='YES':
   f09_cut_committed_host(logs,dash,desktop,comp,shell)
   return None
@@ -246,10 +259,159 @@ def c82_install():
   assert subprocess.check_output([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,text=True,timeout=30).strip()=='PRIVATE'
   (out/'f09-durable-install-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_PACKED_DURABLE_INSTALL','source':comp['source'],'installer_sha256':sha(shell),'core_sha256':comp['core_sha256'],'wrapper_sha256':comp['wrapper_sha256'],'custom_roots':F09_CUSTOM,'four_snapshot_intents':True,'exact_plan_and_target_state':True,'private_transaction_acl':True,'wrapper_and_core_receipts_verified':True,'actual_lifecycle_cut_recovery':False,'production_authorized':False},indent=2))
   print('PASS_F09_EXACT_PACKED_DURABLE_INSTALL',F09_CUSTOM,flush=True)
+  if os.environ.get('SOKNA_F09_CUT_PRECOMMIT')=='YES':
+   pre=out/'f09-precommit-cut-receipt.json'
+   evidence=json.loads(pre.read_text());evidence['checks']['normal_dashboard_retry_completed']=True
+   assert sentinel.read_bytes()==b'F09 synthetic preexisting data must survive'
+   evidence['checks']['preexisting_data_preserved_after_retry']=True
+   evidence['status']='PASS_F09_ACTUAL_PRECOMMIT_CUT_AND_RETRY'
+   pre.write_text(json.dumps(evidence,indent=2))
+   print('PASS_F09_ACTUAL_PRECOMMIT_CUT_AND_RETRY',json.dumps(evidence['checks']),flush=True)
  result.wrapper_object().close()
  dash.wrapper_object().close()
  (out/'c82-exact-install.json').write_text(json.dumps({'status':'PASS_EXACT_C81_NORMAL_INSTALL','installer_sha256':sha(shell),'component_actions':actions,'installed_shell_and_five_components_verified':True,'production_authorized':False},indent=2))
  return installroot/'SoknaSetupUi.exe'
+def f09_cut_initial_host(logs,dash,desktop,comp,shell,sentinel):
+ # Real installed Host -> wrapper -> core. Only these exact processes on a
+ # disposable runner are interrupted. No production fault flag exists.
+ import time,psutil,winreg
+ assert DURABLE_INSTALL_ONLY and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ assert not (WINDOWS_DATA/'setup/windows-services-state.json').exists()
+ host_exe=WINDOWS_PROGRAM/'SoknaSetupHost.exe';ui=WINDOWS_PROGRAM/'SoknaSetupUi.exe'
+ state=WINDOWS_DATA/'setup/windows-services-state.json'
+ txdir=None;host=None;wrapper=None;core=None
+ deadline=time.monotonic()+120
+ while time.monotonic()<deadline:
+  intents=list(logs.glob('ins-*/wrapper-intent.json'))
+  if len(intents)==1:
+   txdir=intents[0].parent
+   rows=[]
+   for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+    try:rows.append(json.loads(line))
+    except ValueError:pass
+   starts=[x for x in rows if x.get('event_name')=='setup_host_started']
+   if len(starts)==1:
+    host=psutil.Process(int(starts[0]['data']['process_id']))
+    assert P(host.exe()).resolve()==host_exe.resolve()
+    # Check exact paths AND the direct parent/child relation. No arbitrary
+    # PowerShell process is terminated by name.
+    for child in host.children():
+     try:
+      cmd=child.cmdline()
+      if any(P(x).name.casefold()=='setup-windows-components-v4.ps1' for x in cmd) and str(txdir/'update-plan.json') in cmd:
+       assert P(child.exe()).name.casefold()=='powershell.exe'
+       wrapper=child
+       for sub in child.children():
+        argv=sub.cmdline()
+        if any(P(x).name.casefold()=='setup-windows-components-core-v5.ps1' for x in argv) and str(txdir/'update-plan.json') in argv:
+         assert P(sub.exe()).name.casefold()=='powershell.exe'
+         core=sub
+     except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+    if core is not None:break
+  time.sleep(.025)
+ assert txdir is not None and host is not None and wrapper is not None and core is not None,'F09_PRECOMMIT_PROCESSES_UNVERIFIED'
+ boundary=txdir/'rollback'/('print-agent.snapshot.json' if F09_CUSTOM else 'runtime.snapshot.json')
+ deadline=time.monotonic()+60
+ while time.monotonic()<deadline and not boundary.exists():
+  assert core.is_running() and not state.exists(),'F09_PRECOMMIT_BOUNDARY_MISSED'
+  time.sleep(.005)
+ assert boundary.exists() and not state.exists(),'F09_PRECOMMIT_SNAPSHOT_NOT_REACHED'
+ core.suspend()
+ try:
+  wrapper.suspend();host.suspend()
+  assert not state.exists() and not (txdir/'state-commit-intent.json').exists() and not (txdir/'install-result.json').exists(),'F09_PRECOMMIT_ALREADY_COMMITTED'
+  assert (WINDOWS_PROGRAM/'Maintenance/Recovery/SoknaMaintenanceRecoveryConsole.exe').exists(),'F09_PRECOMMIT_NO_ACTUAL_MUTATION'
+  assert not (WINDOWS_DATA/'Maintenance').exists(),'F09_PRECOMMIT_LATE_DATA_MUTATION'
+  # Only the three verified processes; stop the old GUI separately below.
+  host.kill();wrapper.kill();core.kill()
+  for p in (host,wrapper,core):p.wait(timeout=20)
+ finally:
+  for p in (core,wrapper,host):
+   try:
+    if p.is_running():p.resume()
+   except psutil.NoSuchProcess:pass
+ print('F09_ACTUAL_PRECOMMIT_CORE_CUT',boundary.name,flush=True)
+ pid=int(dash.wrapper_object().process_id());old=psutil.Process(pid)
+ assert P(old.exe()).resolve()==ui.resolve();old.kill();old.wait(timeout=20)
+ # Let any already launched transient SCM utility settle. No forced kill
+ # outside the exact Host/wrapper/core/GUI process identities.
+ time.sleep(2)
+ assert not state.exists() and not (txdir/'install-result.json').exists()
+ saved={p.relative_to(txdir).as_posix():p.read_bytes() for p in [txdir/'update-plan.json',txdir/'wrapper-intent.json',txdir/'core-intent.json',*sorted((txdir/'rollback').glob('*.snapshot.json'))]}
+ old_events=(txdir/'system-events.jsonl').read_bytes()
+ probe=tmp/'f09-precommit-probe';probe.mkdir();shutil.copy2(host_exe,probe/host_exe.name)
+ def inspect(expected):
+  p=subprocess.run([str(probe/host_exe.name),'--inspect-installation',str(WINDOWS_PROGRAM),'admit'],capture_output=True,timeout=120)
+  r=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
+  print('F09_PRECOMMIT_ADMISSION',r['code'],[x for x in r['evidence'] if x.startswith('INSTALL_INITIAL_')],flush=True)
+  assert r['code']==expected and p.returncode==(0 if expected=='OK' else 64),'F09_PRECOMMIT_ADMISSION_UNEXPECTED'
+  return r
+ def rollback():
+  p=subprocess.run([str(host_exe),'--rollback-interrupted-initial-install',str(WINDOWS_PROGRAM)],capture_output=True,timeout=330)
+  print('F09_PRECOMMIT_HOST_EXIT',p.returncode,flush=True)
+  return p.returncode
+ # Unknown content must not be deleted even though it is in a new program
+ # directory. Also tamper with a protected immutable snapshot in the fixture.
+ unknown=WINDOWS_PROGRAM/'Maintenance/Recovery/qa-unrelated-file.bin'
+ assert not unknown.exists()
+ unknown.write_bytes(b'F09 unrelated synthetic file')
+ try:
+  inspect('INSTALL_INTERRUPTED_TRANSACTION')
+  assert rollback()!=0 and unknown.read_bytes()==b'F09 unrelated synthetic file' and not state.exists()
+ finally:unknown.unlink()
+ snapshot=txdir/'rollback/recovery-initial.snapshot.json';original=snapshot.read_bytes()
+ try:
+  row=json.loads(original.decode('utf-8-sig'));row['existed']=True;snapshot.write_text(json.dumps(row),encoding='utf-8')
+  inspect('INSTALL_INTERRUPTED_TRANSACTION')
+  assert rollback()!=0 and not state.exists()
+ finally:snapshot.write_bytes(original)
+ # Exercise actual interrupted-copy bytes as a distinct synthetic control.
+ # The original failure itself was a real process cut; do not claim that it
+ # happened to land inside an individual file copy.
+ partial=WINDOWS_PROGRAM/'Maintenance/Recovery/SoknaMaintenanceRecoveryConsole.exe'
+ original_size=partial.stat().st_size
+ with partial.open('r+b') as f:f.truncate(original_size//2)
+ assert partial.stat().st_size<original_size
+ inspect('INSTALL_INITIAL_ROLLBACK_AVAILABLE')
+ proc=subprocess.Popen([str(ui)])
+ try:
+  d=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid);d.wait('exists ready',timeout=120)
+  btn=d.child_window(title='بازگشت نصب نیمه‌تمام');btn.wait('exists visible enabled',timeout=120);btn.wrapper_object().post_message(0x00F5)
+  c=desktop.window(title='بازگشت نصب نیمه‌تمام',process=proc.pid);c.wait('exists ready',timeout=30)
+  yes=c.child_window(control_id=6);yes.wait('exists enabled',timeout=30);yes.wrapper_object().post_message(0x00F5)
+  deadline=time.monotonic()+300;ack=False
+  while time.monotonic()<deadline:
+   for w in desktop.windows(process=proc.pid):
+    if not w.is_visible() or w.window_text()!='بازگشت نصب نیمه‌تمام' or w.class_name()!='#32770':continue
+    children=w.descendants()
+    if not any('نصب نیمه‌تمام به وضعیت پیش از نصب اجزا بازگشت.' in x.window_text() for x in children):continue
+    buttons=[x for x in children if x.class_name()=='Button' and x.is_visible() and x.is_enabled()]
+    if len(buttons)!=1:continue
+    buttons[0].post_message(0x00F5);ack=True;break
+   if ack:break
+   time.sleep(.25)
+  assert ack,'F09_PRECOMMIT_GUI_ROLLBACK_FAILED'
+ except:
+  if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+  raise
+ receipt=txdir/'initial-rollback-reconciled.json'
+ assert receipt.exists() and not state.exists()
+ r=json.loads(receipt.read_text(encoding='utf-8-sig'));assert r['rollback_complete'] is True and r['original_host_exit_unknown'] is True
+ assert all(not (WINDOWS_PROGRAM/x).exists() for x in ('Runtime','PrintAgent','Maintenance'))
+ for name in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'):
+  try:
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+name):pass
+  except FileNotFoundError:continue
+  raise RuntimeError('F09_PRECOMMIT_SERVICE_RETAINED')
+ assert sentinel.read_bytes()==b'F09 synthetic preexisting data must survive'
+ assert all((txdir/path).read_bytes()==value for path,value in saved.items()) and (txdir/'system-events.jsonl').read_bytes().startswith(old_events)
+ assert inspect('OK')['existing'] is False
+ before=receipt.read_bytes();assert rollback()!=0 and receipt.read_bytes()==before
+ checks={'actual_core_wrapper_host_cut_before_commit':True,'unknown_program_file_refused':True,'tampered_snapshot_refused':True,'synthetic_partial_payload_prefix_recovered':True,'native_dashboard_reused_rollback':True,'program_roots_and_scm_returned_to_absence':True,'original_plan_and_snapshots_preserved':True,'preexisting_data_preserved':True,'repeat_rollback_refused':True}
+ (out/'f09-precommit-cut-receipt.json').write_text(json.dumps({'status':'PASS_F09_PRECOMMIT_ROLLBACK_BEFORE_RETRY','source':comp['source'],'installer_sha256':sha(shell),'custom_roots':F09_CUSTOM,'checks':checks,'retained_upgrade_cut_recovery':False,'actual_power_loss':False,'production_authorized':False},indent=2))
+ print('PASS_F09_PRECOMMIT_ROLLBACK_BEFORE_RETRY',json.dumps(checks),flush=True)
+ return d
+
 def f09_cut_committed_host(logs,dash,desktop,comp,shell):
  # Actual packed Host is suspended after it has launched its actual wrapper.
  # The actual core and wrapper complete; Host is then killed before its

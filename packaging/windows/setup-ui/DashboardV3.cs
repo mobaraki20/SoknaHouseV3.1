@@ -219,7 +219,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private void Wire()
     {
-        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE") await RestoreInitialStateAsync(); else if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
+        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE") await RestoreInitialStateAsync(); else if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
         logs.Click += (_, _) => OpenFolder(Path.Combine(dataRoot, "Installer", "logs")); diagnostics.Click += async (_, _) => await BuildDiagnosticsAsync();
     }
 
@@ -255,10 +255,10 @@ internal sealed class WindowsServicesDashboardV3 : Form
         packageState.ForeColor = serviceState.ForeColor = connectionState.ForeColor = SetupPalette.Warning;
         actionTitle.Text = "نصب موجود نیازمند بررسی است";
         actionText.Text = admission?.Detail ?? "مسیر نصب قابل تأیید نیست.";
-        if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE")
+        if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE")
         {
             dataRoot = admission.DataRoot;
-            repair.Text = admission.Code == "INSTALL_COMMIT_RECONCILABLE" ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
+            repair.Text = admission.Code == "INSTALL_INITIAL_ROLLBACK_AVAILABLE" ? "بازگشت نصب نیمه‌تمام" : admission.Code == "INSTALL_COMMIT_RECONCILABLE" ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
             repair.Visible = true;
         }
         footer.Text = (admission?.Code ?? "INSTALL_INSPECTION_FAILED") + " • گزارش عیب‌یابی در دسترس است.";
@@ -309,22 +309,25 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RestoreInitialStateAsync()
     {
+        bool rollback = admission?.Code == "INSTALL_INITIAL_ROLLBACK_AVAILABLE";
         bool reconcile = admission?.Code == "INSTALL_COMMIT_RECONCILABLE";
-        var caption = reconcile ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
-        if (MessageBox.Show(this, reconcile
+        var caption = rollback ? "بازگشت نصب نیمه‌تمام" : reconcile ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
+        if (MessageBox.Show(this, rollback
+            ? "فقط اجزایی که در همین نصب اولیه نیمه‌تمام ایجاد شده‌اند، پس از بررسی دقیق بازگردانده می‌شوند. پوشه داده و اطلاعات قبلی حذف نمی‌شوند. ادامه می‌دهید؟"
+            : reconcile
             ? "اجزا نصب شده‌اند و نتیجه آن‌ها احراز شده است. فقط تأیید نهایی همان تراکنش ثبت می‌شود. ادامه می‌دهید؟"
             : "فقط اطلاعات دقیق نصب از شواهد تأییدشده بازگردانده می‌شود. اگر نصب متصل باشد، اعتبار اتصال نیز بررسی می‌شود. سرویس‌ها، داده‌ها و تنظیمات جایگزین نمی‌شوند. ادامه می‌دهید؟",
             caption, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2,
             MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
-        SetBusy(true, "در حال احراز و بازگردانی نشانگر نصب…");
+        SetBusy(true, rollback ? "در حال احراز و بازگشت نصب نیمه‌تمام…" : "در حال احراز و بازگردانی نشانگر نصب…");
         try
         {
-            var command = reconcile ? "--reconcile-install-commit" : "--restore-install-state";
+            var command = rollback ? "--rollback-interrupted-initial-install" : reconcile ? "--reconcile-install-commit" : "--restore-install-state";
             var code = await RunElevatedAsync(Path.Combine(shellRoot, "SoknaSetupHost.exe"), $"{command} {Q(installRoot)}");
-            if (code != 0) { ShowError("هویت نصب دوباره احراز نشد؛ هیچ جایگزینی مجاز نیست. گزارش بررسی را نگه دارید."); return; }
+            if (code != 0) { ShowError(rollback ? "بازگشت کامل احراز نشد؛ نصب مجدد را آغاز نکنید. داده‌ها و گزارش تراکنش حفظ شده‌اند." : "هویت نصب دوباره احراز نشد؛ هیچ جایگزینی مجاز نیست. گزارش بررسی را نگه دارید."); return; }
             await RefreshAsync();
             if (admission?.Allowed == true)
-                MessageBox.Show(this, reconcile ? "تأیید نهایی همان تراکنش بدون تغییر سرویس یا فایل ثبت شد." : "اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.", caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, rollback ? "نصب نیمه‌تمام به وضعیت پیش از نصب اجزا بازگشت. اکنون می‌توانید نصب عادی را انجام دهید." : reconcile ? "تأیید نهایی همان تراکنش بدون تغییر سرویس یا فایل ثبت شد." : "اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.", caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { footer.Text = "درخواست Administrator لغو شد."; }
         catch (Exception e) { ShowError(e.Message); }
@@ -463,7 +466,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         {
             bool usable = admission?.Allowed == true && plan != null;
             primary.Enabled = usable && (plan!.HasMutation || NeedsMetadataCommit(plan)) && !plan.IsBlocked;
-            repair.Enabled = usable || admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
+            repair.Enabled = usable || admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
             pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = usable && !plan!.IsBlocked && plan.PrimaryRows.All(x => x.CurrentVersion != "—");
             logs.Enabled = admission?.Allowed == true;
         }

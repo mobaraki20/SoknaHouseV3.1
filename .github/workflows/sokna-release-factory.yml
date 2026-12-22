@@ -3625,6 +3625,7 @@ jobs:
       SOKNA_F09_R22_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
       SOKNA_F09_INNO_MARKER: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
       SOKNA_F09_CUT_COMMIT: ${{ contains(github.event.head_commit.message, '[f09-cut-commit]') && 'YES' || 'NO' }}
+      SOKNA_F09_CUT_PRECOMMIT: ${{ contains(github.event.head_commit.message, '[f09-cut-precommit]') && 'YES' || 'NO' }}
       SOKNA_F09_RECOVERY: 'YES'
       SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: 'YES'
@@ -3660,6 +3661,10 @@ jobs:
         run: |
           python -m pip install pywinauto==0.6.9
           if($LASTEXITCODE-ne0){throw 'F09_NATIVE_GUI_DEPENDENCY'}
+          if($env:SOKNA_F09_CUT_PRECOMMIT-eq'YES'){
+            python -m pip install psutil==6.1.1
+            if($LASTEXITCODE-ne0){throw 'F09_NATIVE_CUT_DEPENDENCY'}
+          }
           python -m py_compile packaging/windows/qa/c58-native-disaster-gui.py
           if($LASTEXITCODE-ne0){throw 'F09_NATIVE_GUI_SYNTAX'}
           python packaging/windows/qa/c58-native-disaster-gui.py

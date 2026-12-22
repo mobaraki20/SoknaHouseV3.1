@@ -259,8 +259,28 @@ def durable_text(raw, wrapper=False):
         rep(a,b)
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 
+def initial_cut_extension(raw):
+    if sha(raw) != '105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469':
+        raise ValueError('F09_INITIAL_CUT_BASE_PIN')
+    s=raw.decode('utf-8-sig'); bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1: raise ValueError('F09_INITIAL_CUT_ANCHOR '+a[:100])
+        s=s.replace(a,b)
+    rep('param([Parameter(Mandatory=$true)][string]$PlanFile)', 'param([Parameter(Mandatory=$true)][string]$PlanFile,[string]$RecoveryRequest="",[string]$RecoveryRequestSha="")')
+    rep("$Backup=Join-Path $TxDir 'rollback';New-Item -ItemType Directory -Path $Backup -Force|Out-Null", "$Backup=Join-Path $TxDir 'rollback';if($RecoveryRequest){DurablePath $Backup;if(-not[IO.Directory]::Exists($Backup)){throw 'INITIAL_CUT_BACKUP_MISSING'}}else{New-Item -ItemType Directory -Path $Backup -Force|Out-Null}")
+    # Move the existing function definitions, not their implementations.
+    a=s.index('function DurableTree('); b=s.index('function ApplyRuntime(',a)
+    block=s[a:b]; s=s[:a]+s[b:]
+    fragment=Path(__file__).with_name('initial-cut-recovery-fragment.ps1').read_bytes().decode('utf-8')
+    anchor="$manifest=Get-Content (Join-Path $ShellRoot 'windows-services-component-manifest-v2.json') -Raw|ConvertFrom-Json"
+    rep(anchor,block+fragment+anchor)
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1] in ('--durable-core','--durable-wrapper'):
+    if len(sys.argv)==3 and sys.argv[1]=='--initial-cut-core':
+        path=Path(sys.argv[2]); result=initial_cut_extension(path.read_bytes()); label='F09_INITIAL_CUT_CORE_SHA256='
+    elif len(sys.argv)==3 and sys.argv[1] in ('--durable-core','--durable-wrapper'):
         path=Path(sys.argv[2]); result=durable_extension(path.read_bytes(),sys.argv[1]=='--durable-wrapper'); label='F09_DURABLE_SHA256='
     elif len(sys.argv)==3 and sys.argv[1]=='--wrapper':
         path=Path(sys.argv[2]); result=patch_wrapper(path.read_bytes()); label='F09_WRAPPER_SHA256='
