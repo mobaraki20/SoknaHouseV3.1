@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]') && !contains(github.event.head_commit.message, '[prereq-field-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-field-f09-legacy]') && !contains(github.event.head_commit.message, '[prereq-field-f09-final]') && !contains(github.event.head_commit.message, '[prereq-field-f09-publish]') && !contains(github.event.head_commit.message, '[prereq-1031-visual-baseline]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]') && !contains(github.event.head_commit.message, '[prereq-1031-field]') && !contains(github.event.head_commit.message, '[prereq-field-f09-source-repair]') && !contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-online-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-offline-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]') && !contains(github.event.head_commit.message, '[prereq-field-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-field-f09-legacy]') && !contains(github.event.head_commit.message, '[prereq-field-f09-final]') && !contains(github.event.head_commit.message, '[prereq-field-f09-publish]') && !contains(github.event.head_commit.message, '[prereq-1031-visual-baseline]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]') && !contains(github.event.head_commit.message, '[prereq-1031-field]') && !contains(github.event.head_commit.message, '[prereq-field-f09-source-repair]') && !contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-online-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-offline-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -1087,7 +1087,7 @@ jobs:
   prerequisites-c29-upgrade-transaction:
     name: Prerequisites durable upgrade journal and database forward-boundary QA
     needs: prerequisites-1031-visual
-    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && (!contains(github.event.head_commit.message, '[prereq-1031-recovery]') || needs.prerequisites-1031-visual.result == 'success')
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && (!contains(github.event.head_commit.message, '[prereq-1031-recovery]') || contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') || needs.prerequisites-1031-visual.result == 'success')
     runs-on: windows-2022
     timeout-minutes: 40
     strategy:
@@ -1148,11 +1148,15 @@ jobs:
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
         with:
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          github-token: ${{ github.token }}
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/recovery1031-build
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
         with:
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          github-token: ${{ github.token }}
           name: SCM-OPS-PREREQUISITES-1031-VISUAL
           path: ${{ runner.temp }}/recovery1031-visual
       - name: Admit same exact 1.0.31 build for native recovery
@@ -1162,7 +1166,9 @@ jobs:
           $ErrorActionPreference='Stop'
           $v=Get-Content "$env:RUNNER_TEMP/recovery1031-visual/checks.json" -Raw|ConvertFrom-Json
           $p="$env:RUNNER_TEMP/recovery1031-build/publish"
-          if($v.source_commit-cne$env:GITHUB_SHA -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit -or (Get-FileHash "$p/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne$v.helper_sha256){throw '1031_RECOVERY_SAME_BUILD_INVALID'}
+          $expected=if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){'1e67869f2b478b7de1a5aa62c8f0a40741e4655c'}else{$env:GITHUB_SHA}
+          if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true' -and $v.helper_sha256-cne'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5'){throw '1031_FINAL_RECOVERY_HELPER_PIN'}
+          if($v.source_commit-cne$expected -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit -or (Get-FileHash "$p/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne$v.helper_sha256){throw '1031_RECOVERY_SAME_BUILD_INVALID'}
           New-Item "$env:RUNNER_TEMP/prerequisites-c29" -ItemType Directory -Force|Out-Null
           Copy-Item "$p/*" "$env:RUNNER_TEMP/prerequisites-c29" -Recurse -Force
       - name: Verify durable journal, rollback and forward-only boundary
@@ -2703,8 +2709,8 @@ jobs:
 
   prerequisites-field-f09-clean:
     name: F09 exact native clean with disconnected network (${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '1.0.31' || '1.0.30' }})
-    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && ((contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) || (contains(github.event.head_commit.message, '[prereq-field-f09-final]') && needs.prerequisites-field-f09.result == 'success'))
-    needs: prerequisites-field-f09
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && ((contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) || (contains(github.event.head_commit.message, '[prereq-field-f09-final]') && needs.prerequisites-field-f09.result == 'success')) || (github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && needs.prerequisites-1031-field.result == 'success')
+    needs: [prerequisites-field-f09, prerequisites-1031-field]
     runs-on: windows-2022
     timeout-minutes: 35
     permissions:
@@ -2712,10 +2718,10 @@ jobs:
       actions: read
     env:
       SOKNA_C77_OFFLINE_CASE: network-only
-      F09_TARGET_EXE_SHA: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '644747c37101e2e0b4d3f185cb0d0460271b0d776872d16a560d8d777173617f' || needs.prerequisites-field-f09.outputs.installer_sha }}
-      F09_TARGET_HELPER_SHA: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472' || needs.prerequisites-field-f09.outputs.helper_sha }}
-      F09_TARGET_VERSION: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '1.0.31' || '1.0.30' }}
-      F09_PRODUCT_COMMIT: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '319474c8062dd8878d09d28da2060e8d0c1b8db8' || github.sha }}
+      F09_TARGET_EXE_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && 'e4ba7287993c43ed5c7328c6f5823eab2a5e4aa28d1a1ed19f100ad4c7b57138' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '644747c37101e2e0b4d3f185cb0d0460271b0d776872d16a560d8d777173617f' || needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472' || needs.prerequisites-field-f09.outputs.helper_sha }}
+      F09_TARGET_VERSION: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '1.0.31' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '1.0.31' || '1.0.30' }}
+      F09_PRODUCT_COMMIT: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && github.sha || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '319474c8062dd8878d09d28da2060e8d0c1b8db8' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2724,7 +2730,7 @@ jobs:
         with:
           run-id: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && '50990267399' || github.run_id }}
           github-token: ${{ github.token }}
-          name: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || 'SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL' }}
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || 'SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL' }}
           path: exact-kit
       - name: Reuse native C77 harness with exact 1.0.30 pins, no rebuild
         shell: powershell
@@ -2763,24 +2769,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && 'SCM-OPS-F09-EXACT-1031-OFFLINE-CLEAN-RECEIPTS' || 'SCM-OPS-F09-EXACT-1030-OFFLINE-CLEAN-RECEIPTS' }}
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && 'SCM-OPS-F09-EXACT-1031-OFFLINE-CLEAN-RECEIPTS' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')) && 'SCM-OPS-F09-EXACT-1031-OFFLINE-CLEAN-RECEIPTS' || 'SCM-OPS-F09-EXACT-1030-OFFLINE-CLEAN-RECEIPTS' }}
           path: ${{ runner.temp }}/c36-proof/
           if-no-files-found: warn
 
   prerequisites-field-f09-online:
     name: F09 exact native online acquisition with empty cache (${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '1.0.31' || '1.0.30' }})
-    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && ((contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) || (contains(github.event.head_commit.message, '[prereq-field-f09-final]') && needs.prerequisites-field-f09.result == 'success'))
-    needs: prerequisites-field-f09
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && ((contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) || (contains(github.event.head_commit.message, '[prereq-field-f09-final]') && needs.prerequisites-field-f09.result == 'success')) || (github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && needs.prerequisites-1031-field.result == 'success')
+    needs: [prerequisites-field-f09, prerequisites-1031-field]
     runs-on: windows-2022
     timeout-minutes: 35
     permissions:
       contents: read
       actions: read
     env:
-      F09_TARGET_EXE_SHA: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '644747c37101e2e0b4d3f185cb0d0460271b0d776872d16a560d8d777173617f' || needs.prerequisites-field-f09.outputs.installer_sha }}
-      F09_TARGET_HELPER_SHA: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472' || needs.prerequisites-field-f09.outputs.helper_sha }}
-      F09_TARGET_VERSION: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '1.0.31' || '1.0.30' }}
-      F09_PRODUCT_COMMIT: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '319474c8062dd8878d09d28da2060e8d0c1b8db8' || github.sha }}
+      F09_TARGET_EXE_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && 'e4ba7287993c43ed5c7328c6f5823eab2a5e4aa28d1a1ed19f100ad4c7b57138' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '644747c37101e2e0b4d3f185cb0d0460271b0d776872d16a560d8d777173617f' || needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472' || needs.prerequisites-field-f09.outputs.helper_sha }}
+      F09_TARGET_VERSION: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '1.0.31' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '1.0.31' || '1.0.30' }}
+      F09_PRODUCT_COMMIT: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && github.sha || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '319474c8062dd8878d09d28da2060e8d0c1b8db8' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2789,7 +2795,7 @@ jobs:
         with:
           run-id: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && '50990267399' || github.run_id }}
           github-token: ${{ github.token }}
-          name: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || 'SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL' }}
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || 'SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL' }}
           path: exact-kit
       - name: Run actual downloader UI with no offline inputs
         shell: powershell
@@ -2841,7 +2847,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && 'SCM-OPS-F09-EXACT-1031-ONLINE-ACQUISITION-RECEIPTS' || 'SCM-OPS-F09-EXACT-1030-ONLINE-ACQUISITION-RECEIPTS' }}
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && 'SCM-OPS-F09-EXACT-1031-ONLINE-ACQUISITION-RECEIPTS' || (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || contains(github.event.head_commit.message, '[prereq-1031-online-qa]')) && 'SCM-OPS-F09-EXACT-1031-ONLINE-ACQUISITION-RECEIPTS' || 'SCM-OPS-F09-EXACT-1030-ONLINE-ACQUISITION-RECEIPTS' }}
           path: ${{ runner.temp }}/c36-proof/
           if-no-files-found: warn
 
@@ -3212,7 +3218,7 @@ jobs:
   prerequisites-1031-field:
     name: 1.0.31 field regression and responsive UI (${{ matrix.layout }})
     needs: prerequisites-1031-visual
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]')
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]') && (contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') || needs.prerequisites-1031-visual.result == 'success')
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
@@ -3270,10 +3276,14 @@ jobs:
           path: vc-input
       - uses: actions/download-artifact@v4
         with:
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          github-token: ${{ github.token }}
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/c76-f09-build
       - uses: actions/download-artifact@v4
         with:
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          github-token: ${{ github.token }}
           name: SCM-OPS-PREREQUISITES-1031-VISUAL
           path: ${{ runner.temp }}/field1031-visual
       - name: Reproduce field rejection and verify real split or colocated shell and retained DB upgrade
@@ -3284,11 +3294,17 @@ jobs:
           $ErrorActionPreference='Stop'
           $split=$env:F09_LAYOUT-eq'split'
           $v=Get-Content "$env:RUNNER_TEMP/field1031-visual/checks.json" -Raw|ConvertFrom-Json
-          if($v.source_commit-cne$env:GITHUB_SHA -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit){throw '1031_FIELD_SAME_BUILD_INVALID'}
+          $expected=if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){'1e67869f2b478b7de1a5aa62c8f0a40741e4655c'}else{$env:GITHUB_SHA}
+          if($v.source_commit-cne$expected -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit){throw '1031_FIELD_SAME_BUILD_INVALID'}
+          if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){
+            $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
+            if($v.helper_sha256-cne'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5' -or (Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5' -or (Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant()-cne'e4ba7287993c43ed5c7328c6f5823eab2a5e4aa28d1a1ed19f100ad4c7b57138'){throw '1031_FINAL_EXACT_BUILD_PIN'}
+          }
           & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
           $shell=if($split){Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}else{Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root'}
           $r=Get-Content "$shell/c29-native-transaction-receipt.json" -Raw|ConvertFrom-Json
           if($r.status-ne'PASS_1031_FIELD_NATIVE_UI_UPGRADE' -or !$r.exact_installed_1031_helper -or $r.split_root-ne$split -or !$r.checks.missing_uninstall_recovered_from_running_real_scm -or !$r.checks.no_parallel_default_root -or !$r.checks.database_account_grant_and_row_preserved -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'F09_RECEIPT_SCOPE_INVALID'}
+          if($r.candidate_source_commit-cne$v.source_commit -or $r.helper_sha256-cne$v.helper_sha256){throw '1031_FIELD_PRODUCT_IDENTITY'}
           if(!$r.checks.missing_lock_actionable_report_and_no_mutation){throw 'F09_DIAGNOSTIC_SCOPE_INVALID'}
           if($split -and (!$r.checks.direct_1030_to_1031_shell -or !$r.checks.registered_split_shell_upgrade -or !$r.checks.split_root_missing_registration_recovered)){throw 'F09_SPLIT_SCOPE_INVALID'}
           $out="$env:RUNNER_TEMP/c76-f09-proof"
