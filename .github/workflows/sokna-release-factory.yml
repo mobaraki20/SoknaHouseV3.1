@@ -249,7 +249,7 @@ jobs:
 
   prerequisites-public-lan-candidate:
     name: Prerequisites 1.0.23 exact Windows build and scoped regression (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]') && !contains(github.event.head_commit.message, '[prereq-field-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-field-f09-legacy]') && !contains(github.event.head_commit.message, '[prereq-field-f09-final]') && !contains(github.event.head_commit.message, '[prereq-field-f09-publish]') && !contains(github.event.head_commit.message, '[prereq-1031-visual-baseline]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]') && !contains(github.event.head_commit.message, '[prereq-1031-field]') && !contains(github.event.head_commit.message, '[prereq-field-f09-source-repair]') && !contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-online-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-offline-qa]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && !contains(github.event.head_commit.message, '[prereq-finalize]') && !contains(github.event.head_commit.message, '[prereq-124]') && !contains(github.event.head_commit.message, '[prereq-125-qa]') && !contains(github.event.head_commit.message, '[prereq-125-acquisition]') && !contains(github.event.head_commit.message, '[prereq-125-native-shell]') && !contains(github.event.head_commit.message, '[prereq-125-target-profile]') && !contains(github.event.head_commit.message, '[prereq-125-retained-repair]') && !contains(github.event.head_commit.message, '[prereq-125-maria-native]') && !contains(github.event.head_commit.message, '[prereq-125-c22-retained-app]') && !contains(github.event.head_commit.message, '[prereq-125-c23-recovery]') && !contains(github.event.head_commit.message, '[prereq-125-c27-lan-recovery]') && !contains(github.event.head_commit.message, '[prereq-c28-version-fence]') && !contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && !contains(github.event.head_commit.message, '[prereq-c33-delivery]') && !contains(github.event.head_commit.message, '[prereq-f09]') && !contains(github.event.head_commit.message, '[prereq-f09-retained]') && !contains(github.event.head_commit.message, '[prereq-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-c69-legacy]') && !contains(github.event.head_commit.message, '[prereq-c70-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c71-recovery]') && !contains(github.event.head_commit.message, '[prereq-c72-vc]') && !contains(github.event.head_commit.message, '[prereq-c72-native]') && !contains(github.event.head_commit.message, '[prereq-c72-exact-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c73-legacy-marker]') && !contains(github.event.head_commit.message, '[prereq-c73-apache-legacy]') && !contains(github.event.head_commit.message, '[prereq-c74-ui-upgrade]') && !contains(github.event.head_commit.message, '[prereq-c35-exact]') && !contains(github.event.head_commit.message, '[prereq-c35-exact-retained]') && !contains(github.event.head_commit.message, '[prereq-c36-clean]') && !contains(github.event.head_commit.message, '[c36-pdo-readonly]') && !contains(github.event.head_commit.message, '[prereq-c75-f09]') && !contains(github.event.head_commit.message, '[prereq-c76-f09]') && !contains(github.event.head_commit.message, '[prereq-c77-offline]') && !contains(github.event.head_commit.message, '[prereq-field-f09]') && !contains(github.event.head_commit.message, '[prereq-field-f09-custom]') && !contains(github.event.head_commit.message, '[prereq-field-f09-clean]') && !contains(github.event.head_commit.message, '[prereq-field-f09-legacy]') && !contains(github.event.head_commit.message, '[prereq-field-f09-final]') && !contains(github.event.head_commit.message, '[prereq-field-f09-publish]') && !contains(github.event.head_commit.message, '[prereq-1031-visual-baseline]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]') && !contains(github.event.head_commit.message, '[prereq-1031-field]') && !contains(github.event.head_commit.message, '[prereq-field-f09-source-repair]') && !contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-online-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-offline-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -3097,7 +3097,7 @@ jobs:
 
   prerequisites-1031-visual:
     name: Prerequisites 1.0.31 compiled UI and snapshot checks (QA only)
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-visual]')
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && (contains(github.event.head_commit.message, '[prereq-1031-visual]') || contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]'))
     runs-on: windows-2022
     timeout-minutes: 18
     permissions:
@@ -3105,14 +3105,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
+        if: '!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')'
         with:
           dotnet-version: '10.0.x'
       - name: Build once with existing factory script
+        if: '!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')'
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           & packaging/prerequisites/scripts/build-installer.ps1 -RepoRoot (Resolve-Path .).Path -OutputRoot "$env:RUNNER_TEMP/build1031"
       - name: Capture compiled forms and verify cold snapshot regression
+        if: '!contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')'
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -3125,16 +3128,294 @@ jobs:
           @{visual_exit=$visual.ExitCode;snapshot_exit=$snapshot.ExitCode;transaction_exit=$transaction.ExitCode;helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();source_commit=$env:GITHUB_SHA;scope='QA_ONLY'}|ConvertTo-Json|Set-Content "$out/checks.json" -Encoding UTF8
           if($visual.ExitCode -or $snapshot.ExitCode -or $transaction.ExitCode){throw 'QA_CHECK_FAILED'}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
         with:
           name: SCM-OPS-PREREQUISITES-1031-VISUAL
           path: ${{ runner.temp }}/visual1031/
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
         with:
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/build1031/
+          if-no-files-found: warn
+
+      - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+        with:
+          run-id: 50990267399
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/dpi1031-exact
+      - name: Attempt real Windows display scaling on exact accepted compiled helper
+        if: contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+        timeout-minutes: 8
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:GITHUB_ACTIONS-ne'true' -or $env:RUNNER_ENVIRONMENT-ne'github-hosted' -or $env:RUNNER_OS-ne'Windows'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
+          $out=Join-Path $env:RUNNER_TEMP 'dpi1031-proof';New-Item -ItemType Directory -Force $out|Out-Null
+          $app=Join-Path $env:RUNNER_TEMP 'dpi1031-exact/publish/SoknaPrerequisitesSetup.exe'
+          if((Get-FileHash $app).Hash.ToLowerInvariant()-cne'5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472'){throw 'DPI_EXACT_HELPER_PIN'}
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $AE=[System.Windows.Automation.AutomationElement];$scope=[System.Windows.Automation.TreeScope]
+          $report=[ordered]@{source_commit='319474c8062dd8878d09d28da2060e8d0c1b8db8';helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();method='Windows Settings visible standard display scale control';production_authorized=$false;interactive=[Environment]::UserInteractive;cases=@();status='NOT_RUN'}
+          function SettingsElements {
+            $roots=@($AE::RootElement.FindAll($scope::Children,[System.Windows.Automation.Condition]::TrueCondition))
+            foreach($root in $roots){
+              try{$pid0=$root.Current.ProcessId;$p=Get-Process -Id $pid0 -ErrorAction SilentlyContinue;if($p.ProcessName-in@('SystemSettings','ApplicationFrameHost') -and $root.Current.Name-match'^(Settings|Display)
+  prerequisites-1031-field:
+    name: 1.0.31 field regression and responsive UI (${{ matrix.layout }})
+    needs: prerequisites-1031-visual
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]')
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [split]
+    outputs:
+      installer_sha: ${{ steps.pins.outputs.installer_sha }}
+      helper_sha: ${{ steps.pins.outputs.helper_sha }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch immutable Apache and Cafe Web QA inputs
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          path: apache-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch exact Cafe 231HK disposable fixture
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48981804017
+          name: SCM-OPS-C07-LOCAL-EXACT-CANDIDATE
+          path: cafe-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore pinned MariaDB input cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sokna-maria-exact-inputs
+          key: sokna-maria-exact-inputs-11.4.12-11.4.14-c29-4d92fb5f-a5ce9558
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48760477434
+          name: SOKNA-MAINTENANCE-0331-PAIR-BUILD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: maintenance-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50779471084
+          name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1030
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: vc-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/c76-f09-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-PREREQUISITES-1031-VISUAL
+          path: ${{ runner.temp }}/field1031-visual
+      - name: Reproduce field rejection and verify real split or colocated shell and retained DB upgrade
+        shell: powershell
+        env:
+          F09_LAYOUT: ${{ matrix.layout }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $split=$env:F09_LAYOUT-eq'split'
+          $v=Get-Content "$env:RUNNER_TEMP/field1031-visual/checks.json" -Raw|ConvertFrom-Json
+          if($v.source_commit-cne$env:GITHUB_SHA -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit){throw '1031_FIELD_SAME_BUILD_INVALID'}
+          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
+          $shell=if($split){Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}else{Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root'}
+          $r=Get-Content "$shell/c29-native-transaction-receipt.json" -Raw|ConvertFrom-Json
+          if($r.status-ne'PASS_1031_FIELD_NATIVE_UI_UPGRADE' -or !$r.exact_installed_1031_helper -or $r.split_root-ne$split -or !$r.checks.missing_uninstall_recovered_from_running_real_scm -or !$r.checks.no_parallel_default_root -or !$r.checks.database_account_grant_and_row_preserved -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'F09_RECEIPT_SCOPE_INVALID'}
+          if(!$r.checks.missing_lock_actionable_report_and_no_mutation){throw 'F09_DIAGNOSTIC_SCOPE_INVALID'}
+          if($split -and (!$r.checks.direct_1030_to_1031_shell -or !$r.checks.registered_split_shell_upgrade -or !$r.checks.split_root_missing_registration_recovered)){throw 'F09_SPLIT_SCOPE_INVALID'}
+          $out="$env:RUNNER_TEMP/c76-f09-proof"
+          Copy-Item "$shell/c29-native-transaction-receipt.json" $out
+          Copy-Item "$env:RUNNER_TEMP/c29-native-transaction-proof.json" $out
+      - name: Record exact accepted candidate identity
+        id: pins
+        shell: pwsh
+        run: |
+          $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
+          "installer_sha=$((Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "helper_sha=$((Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-1031-FIELD-${{ matrix.layout }}-RECEIPTS
+          path: |
+            ${{ runner.temp }}/c76-f09-proof/
+            ${{ runner.temp }}/c74-ui-proof/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: SOKNA-PREREQUISITES-1.0.31-FIELD-${{ matrix.layout }}-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/c74-local-inputs/
+          if-no-files-found: error
+          retention-days: 90
+
+){$root;$root.FindAll($scope::Descendants,[System.Windows.Automation.Condition]::TrueCondition)}}catch [System.Windows.Automation.ElementNotAvailableException]{}
+            }
+          }
+          function Set-Scale([int]$percent){
+            Start-Process 'ms-settings:display';Start-Sleep -Seconds 4
+            $elements=@(SettingsElements);$rows=@($elements|ForEach-Object {try{@{name=$_.Current.Name;type=$_.Current.ControlType.ProgrammaticName;offscreen=$_.Current.IsOffscreen;enabled=$_.Current.IsEnabled}}catch{}})
+            $rows|ConvertTo-Json -Depth 4|Set-Content "$out/settings-$percent-controls.json" -Encoding utf8
+            $combos=@($elements|Where-Object {try{$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ComboBox -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen -and $_.Current.Name-match'(scale|size of text, apps)'}catch{$false}})
+            if($combos.Count-ne1){throw 'DISPLAY_SCALE_CONTROL_NOT_AVAILABLE_IN_RUNNER'}
+            $pattern=$combos[0].GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern);$pattern.Expand();Start-Sleep -Seconds 1
+            $options=@(SettingsElements|Where-Object {try{$_.Current.Name-match('^'+$percent+'%(?: \(Recommended\))?
+  prerequisites-1031-field:
+    name: 1.0.31 field regression and responsive UI (${{ matrix.layout }})
+    needs: prerequisites-1031-visual
+    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]')
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [split]
+    outputs:
+      installer_sha: ${{ steps.pins.outputs.installer_sha }}
+      helper_sha: ${{ steps.pins.outputs.helper_sha }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch immutable Apache and Cafe Web QA inputs
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48996216665
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          path: apache-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch exact Cafe 231HK disposable fixture
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 48981804017
+          name: SCM-OPS-C07-LOCAL-EXACT-CANDIDATE
+          path: cafe-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore pinned MariaDB input cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sokna-maria-exact-inputs
+          key: sokna-maria-exact-inputs-11.4.12-11.4.14-c29-4d92fb5f-a5ce9558
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48760477434
+          name: SOKNA-MAINTENANCE-0331-PAIR-BUILD-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: maintenance-input
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50779471084
+          name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: exact1030
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49272373087
+          name: SOKNA-PREREQUISITES-C35-EXACT-VC-DEPENDENCY
+          github-token: ${{ github.token }}
+          path: vc-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/c76-f09-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-PREREQUISITES-1031-VISUAL
+          path: ${{ runner.temp }}/field1031-visual
+      - name: Reproduce field rejection and verify real split or colocated shell and retained DB upgrade
+        shell: powershell
+        env:
+          F09_LAYOUT: ${{ matrix.layout }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $split=$env:F09_LAYOUT-eq'split'
+          $v=Get-Content "$env:RUNNER_TEMP/field1031-visual/checks.json" -Raw|ConvertFrom-Json
+          if($v.source_commit-cne$env:GITHUB_SHA -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit){throw '1031_FIELD_SAME_BUILD_INVALID'}
+          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
+          $shell=if($split){Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}else{Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root'}
+          $r=Get-Content "$shell/c29-native-transaction-receipt.json" -Raw|ConvertFrom-Json
+          if($r.status-ne'PASS_1031_FIELD_NATIVE_UI_UPGRADE' -or !$r.exact_installed_1031_helper -or $r.split_root-ne$split -or !$r.checks.missing_uninstall_recovered_from_running_real_scm -or !$r.checks.no_parallel_default_root -or !$r.checks.database_account_grant_and_row_preserved -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'F09_RECEIPT_SCOPE_INVALID'}
+          if(!$r.checks.missing_lock_actionable_report_and_no_mutation){throw 'F09_DIAGNOSTIC_SCOPE_INVALID'}
+          if($split -and (!$r.checks.direct_1030_to_1031_shell -or !$r.checks.registered_split_shell_upgrade -or !$r.checks.split_root_missing_registration_recovered)){throw 'F09_SPLIT_SCOPE_INVALID'}
+          $out="$env:RUNNER_TEMP/c76-f09-proof"
+          Copy-Item "$shell/c29-native-transaction-receipt.json" $out
+          Copy-Item "$env:RUNNER_TEMP/c29-native-transaction-proof.json" $out
+      - name: Record exact accepted candidate identity
+        id: pins
+        shell: pwsh
+        run: |
+          $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
+          "installer_sha=$((Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "helper_sha=$((Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-1031-FIELD-${{ matrix.layout }}-RECEIPTS
+          path: |
+            ${{ runner.temp }}/c76-f09-proof/
+            ${{ runner.temp }}/c74-ui-proof/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: SOKNA-PREREQUISITES-1.0.31-FIELD-${{ matrix.layout }}-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/c74-local-inputs/
+          if-no-files-found: error
+          retention-days: 90
+
+) -and !$_.Current.IsOffscreen -and $_.Current.IsEnabled -and $_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ListItem}catch{$false}})
+            if($options.Count-ne1){throw 'REQUESTED_VISIBLE_SCALE_OPTION_NOT_AVAILABLE'}
+            $options[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select();Start-Sleep -Seconds 3
+          }
+          try{
+            if(!$report.interactive){throw 'WINDOWS_INTERACTIVE_DESKTOP_UNAVAILABLE'}
+            foreach($scale in @(125,150)){
+              Set-Scale $scale
+              $caseDir=Join-Path $out ('dpi-'+$scale);New-Item -ItemType Directory -Force $caseDir|Out-Null
+              $proc=Start-Process $app -ArgumentList @('--layout-self-test',('"'+$caseDir+'"')) -Wait -PassThru
+              $v=Get-Content "$caseDir/visual-receipt.json" -Raw|ConvertFrom-Json
+              $target=[int](96*$scale/100);$actual=@($v.cases|ForEach-Object dpi|Sort-Object -Unique)
+              $accepted=($proc.ExitCode-eq0 -and $v.cases.Count-eq33 -and $actual.Count-eq1 -and $actual[0]-eq$target -and @($v.cases|Where-Object {$_.errors.Count-gt0}).Count-eq0)
+              $report.cases+=@{scale=$scale;expected_dpi=$target;observed_dpi=$actual;layout_exit=$proc.ExitCode;case_count=$v.cases.Count;accepted=$accepted}
+              if(!$accepted){throw 'ACTUAL_DPI_OR_LAYOUT_NOT_ACCEPTED'}
+            }
+            $report.status='PASS_NATIVE_125_150_DPI'
+          }catch{$report.status='NOT_ACCEPTED';$report.reason=$_.Exception.Message;throw}
+          finally{try{Set-Scale 100}catch{};$report|ConvertTo-Json -Depth 6|Set-Content "$out/dpi-receipt.json" -Encoding utf8}
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
+        with:
+          name: SCM-OPS-1031-NATIVE-DPI-ATTEMPT-RECEIPTS
+          path: ${{ runner.temp }}/dpi1031-proof/
           if-no-files-found: warn
 
   prerequisites-1031-field:
