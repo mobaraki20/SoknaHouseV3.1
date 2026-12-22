@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -372,9 +372,9 @@ jobs:
           retention-days: 90
 
   local-c81-web-clean:
-    name: Exact Local C81 Web QA ZIP browser clean setup
+    name: Exact registered Local Web QA ZIP browser clean setup
     needs: select
-    if: needs.select.outputs.route == 'local-c81-web-clean'
+    if: needs.select.outputs.route == 'local-c81-web-clean' || needs.select.outputs.route == 'local-r6-web-clean'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -407,12 +407,14 @@ jobs:
           import json, pathlib
           q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
           assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
-          assert q['route']=='local-c81-web-clean' and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
-          assert q['source_tree']=='e6ca69b5cfd80a0dcbf83d57638bd37806373c94'
+          profiles={'local-c81-web-clean':('SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221','e6ca69b5cfd80a0dcbf83d57638bd37806373c94'),'local-r6-web-clean':('SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222','f55f4d6677cd8f9f0c5840a70bcfdd739345f37c')}
+          assert (q['checkpoint'],q['source_tree'])==profiles[q['route']]
           PY
           mkdir -p "$RUNNER_TEMP/c81-web-clean-receipt"
           rc=0
-          python release-ops/factory.py --route local-clean --checkpoint SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221 --version 3.0.0-g6.2-workspace.232cqa-qa --out "$RUNNER_TEMP/c81-web-factory" || rc=$?
+          CHECKPOINT=$(python -c "import json;print(json.load(open('release-ops/factory-request.json'))['checkpoint'])")
+          VERSION=$(python -c "import json;print({'local-c81-web-clean':'3.0.0-g6.2-workspace.232cqa-qa','local-r6-web-clean':'3.0.0-g6.2-workspace.232r6qa-qa'}[json.load(open('release-ops/factory-request.json'))['route']])")
+          python release-ops/factory.py --route local-clean --checkpoint "$CHECKPOINT" --version "$VERSION" --out "$RUNNER_TEMP/c81-web-factory" || rc=$?
           test "$rc" -eq 2
           cp "$RUNNER_TEMP/c81-web-factory/factory-result.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-result.json"
           cp "$RUNNER_TEMP/c81-web-factory/web-qa/factory-build-receipt.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-build-receipt.json"
@@ -425,7 +427,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY
+          name: ${{ needs.select.outputs.route == 'local-r6-web-clean' && 'SCM-OPS-LOCAL-R6-WEB-CLEAN-RECEIPT-ONLY' || 'SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY' }}
           path: ${{ runner.temp }}/c81-web-clean-receipt/
           if-no-files-found: warn
           retention-days: 90

@@ -32,9 +32,16 @@ def check(value, name):
 build = r / 'c81-web-factory'
 result = json.loads((build / 'factory-result.json').read_text())
 proof = json.loads((build / 'web-qa/factory-build-receipt.json').read_text())
-version = '3.0.0-g6.2-workspace.232cqa-qa'
-archive = build / 'web-qa/LOCAL-232CQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
-digest = 'a67d18e28c9b3d2ded9936b17abbe2c3a035ef1c4ba10a5f3bfde65e668e1e44'
+request = json.loads((P(__file__).resolve().parents[2] / 'factory-request.json').read_text())
+profiles = {
+    'local-c81-web-clean': ('SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221', '3.0.0-g6.2-workspace.232cqa-qa', 'LOCAL-232CQA-CLEAN-WEB-QA-NOT-INSTALL.zip', 'a67d18e28c9b3d2ded9936b17abbe2c3a035ef1c4ba10a5f3bfde65e668e1e44', '0eccbf16fb64a2d98ab54b5aa44e7e2835117f72bafc642d1d809aba43ba1789', 'PASS_EXACT_C81_WEB_QA_BROWSER_SETUP_SCOPE'),
+    'local-r6-web-clean': ('SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222', '3.0.0-g6.2-workspace.232r6qa-qa', 'LOCAL-232R6QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '93c35e32123214b3dd1d352ea5be81c01f3302bd4ac7c8caa1ee084457e2fef4', 'fa395922b01bee8fbbe6c731caa90e65b8233edbb9441a363c9efca8201d9f62', 'PASS_EXACT_R6_WEB_QA_BROWSER_SETUP_SCOPE'),
+}
+checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
+assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
+assert request['checkpoint'] == checkpoint == proof['checkpoint'] and proof['version'] == version
+assert proof['source_sha256'] == result['source_sha256'] == source_digest
+archive = build / 'web-qa' / filename
 check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_QA_NOT_INSTALL' and result['production_authorized'] is False, 'factory_full_clean_still_blocked')
 check(H(archive.read_bytes()) == digest == proof['web_sha256'] == result['web_qa_sha256'], 'exact_preexisting_QA_web_bytes')
 check(proof['functional_source_drift'] == 0 and proof['native_acceptance'] == 'NOT_RUN' and proof['production_authorized'] is False and proof['operator_authorized'] is False, 'original_proof_not_promoted')
@@ -114,7 +121,7 @@ try:
         rows = json.loads(subprocess.check_output(['php','-r',php,str(root)], timeout=30))
         check(rows == expected_migrations, 'exact_migration_IDs_in_database')
         check(all(H((web/n).read_bytes()) == h for n,h in pins.items()), 'all_managed_package_bytes_unchanged_after_install')
-    receipt['status'] = 'PASS_EXACT_C81_WEB_QA_BROWSER_SETUP_SCOPE'
+    receipt['status'] = pass_status
     save()
 finally:
     if proc:
