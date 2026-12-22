@@ -201,16 +201,18 @@ def run_product(repo, origin, cases, out):
         assert server.tag=='httpServerConfig'
         php=server.find('phpConfig')
         if php is None:php=ET.SubElement(server,'phpConfig')
-        aliases=[x for x in php.findall('phpHandler') if x.findtext('id')=='ea-php82']
+        # Native server logs show AddHandler ea-php82 resolves to the MIME
+        # application/x-httpd-php82. Register that normalized handler ID.
+        aliases=[x for x in php.findall('phpHandler') if x.findtext('id')=='php82']
         assert len(aliases)<=1
         alias=aliases[0] if aliases else ET.SubElement(php,'phpHandler')
-        if not aliases:ET.SubElement(alias,'id').text='ea-php82'
+        if not aliases:ET.SubElement(alias,'id').text='php82'
         cmd=alias.find('command')
         if cmd is None:cmd=ET.SubElement(alias,'command')
         cmd.text='/usr/local/lsws/lsphp83/bin/lsphp'
         config.write(config_file,encoding='utf-8',xml_declaration=True)
         subprocess.run(['docker','cp',str(config_file),name+':'+config_path],check=True,timeout=30)
-        result['fixture_mime_alias']={'suffix':'ea-php82','type':'lsapi','command':cmd.text,'scope':'disposable container only'}
+        result['fixture_mime_alias']={'suffix':'ea-php82','normalized_handler_id':'php82','type':'lsapi','command':cmd.text,'scope':'disposable container only'}
         assert H((root/'.htaccess').read_bytes())==result['source_htaccess_sha256']
         subprocess.run(['docker','start',name],check=True,timeout=45)
         url='https://127.0.0.1';entry=url+'/sokna-first-hop.php';console=url+'/emergency.php?ui=managed';recovery_url=url+'/recovery.php'
