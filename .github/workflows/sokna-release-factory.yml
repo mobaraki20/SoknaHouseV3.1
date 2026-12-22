@@ -10,6 +10,7 @@ on:
       - 'apps/public/src/Recovery/StableRecoveryService.php'
       - 'apps/public/emergency-next.php'
       - 'apps/public/src/Update/PublicUpdatePreflight.php'
+      - 'apps/public/src/Update/TransitionBrowserEntry.php'
       - 'apps/public/src/Backup/**'
       - 'apps/public/src/Core/Bootstrap.php'
       - 'apps/public/src/Core/Database.php'
@@ -150,7 +151,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT
+          name: SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -158,7 +159,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-36S-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-36W-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -181,7 +182,7 @@ jobs:
     with:
       contract_path: ${{ github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && (github.event_name == 'push' || inputs.track == 'registered-candidate') }}
@@ -223,7 +224,7 @@ jobs:
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -290,7 +291,7 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PUBLIC-36S-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-36W-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: f10-wrapper
       - name: Correlate all three native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}

@@ -22,10 +22,59 @@ final class BrowserEntry
     private const NAME='sokna-first-hop.php';
     private const MAX_EMBEDDED_PACKAGE=8388608;
     private const SESSION='sokna_public_first_hop_inspection';
+    private static bool $human=false;
+    private static bool $foundation=false;
+    private static bool $formReady=false;
+
+    private static function h(string $value): string
+    {return htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+
+    /** Browser presentation only. No mutation or authorization is decided here. */
+    private static function page(string $heading,string $message,array $actions=[],bool $resume=false,bool $commit=false): never
+    {
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ارتقای Public سکنا</title><main><h1>'.self::h($heading).'</h1><p>'.self::h($message).'</p>';
+        if($commit){echo '<p><a href="emergency.php?ui=managed">ورود به کنسول اضطراری و تأیید نهایی</a></p><p>تا ثبت تأیید نهایی و بازگشایی سامانه، فایل موقت را حذف نکنید.</p>';}
+        if(self::$formReady&&($actions!==[]||$resume)){
+            $csrf=self::h((string)($_SESSION['csrf']??''));
+            echo '<form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><p><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label></p>';
+            foreach($actions as $action=>$label)echo '<p><button type="submit" name="action" value="'.self::h($action).'">'.self::h($label).'</button></p>';
+            if($resume){echo '<details><summary>ادامه عملیات قطع‌شده یا بازیابی</summary><p>فقط گامی را که پیش از قطع در جریان بود انتخاب کنید. سامانه هر اقدام نامعتبر را رد می‌کند.</p>';
+                $alternatives=self::$foundation?['backup'=>'بررسی و تکمیل پشتیبان']:['runtime'=>'بررسی محیط PHP','prepare'=>'آماده‌سازی بسته','preflight'=>'بررسی پیش‌نیازها','backup'=>'پشتیبان و بررسی بازیابی'];
+                $alternatives+=['apply'=>'اعمال یا ادامه اعمال نسخه','handoff'=>'انتقال به تأیید نهایی','abort'=>'لغو پیش از اعمال فایل‌ها','rollback'=>'بازگشت امن'];
+                foreach($alternatives as $action=>$label)echo '<p><button type="submit" name="action" value="'.$action.'">'.$label.'</button></p>';
+                echo '</details>';}
+            echo '</form>';}
+        if(self::$formReady&&!$commit)echo '<p><a href="sokna-first-hop.php">بازگشت به صفحه ارتقا</a></p>';
+        echo '</main></html>';exit;
+    }
+
+    private static function humanResult(int $status,string $code,array $extra): never
+    {
+        if($status!==200){
+            $messages=['access_denied'=>'رمز اضطراری صحیح نیست یا دسترسی مجاز نیست.','csrf_invalid'=>'درخواست منقضی شده است. صفحه را دوباره باز کنید.','access_locked'=>'تعداد تلاش‌های ورود بیش از حد مجاز است.','https_required'=>'این ابزار تنها از اتصال HTTPS معتبر قابل اجراست.','zip_unavailable'=>'افزونه ZIP در PHP در دسترس نیست.','web_runtime_unqualified'=>'محیط PHP برای اجرای ارتقا مناسب نیست.','public_update_preflight_failed'=>'پیش‌نیازهای ارتقا تأیید نشدند. بدون تغییر فایل‌ها متوقف شوید.','first_hop_stage_required'=>'ابتدا بسته را در فضای خصوصی آماده کنید.'];
+            self::page('عملیات متوقف شد',($messages[$code]??'این گام در وضعیت فعلی تأیید نشد. تغییر دستی فایل‌ها یا تنظیمات انجام ندهید.').' (کد: '.$code.')',[],self::$formReady);
+        }
+        $next=match($code){
+            'target_inspected'=>['بررسی نصب و بسته موفق بود','ابتدا بسته را در فضای خصوصی آماده کنید. فایل‌های محصول هنوز تغییر نکرده‌اند.',['prepare'=>'آماده‌سازی بسته']],
+            'private_stage_prepared'=>['بسته آماده شد','پیش‌نیازهای میزبان را بررسی کنید.',['preflight'=>'بررسی پیش‌نیازهای ارتقا']],
+            'environment_inspected'=>['پیش‌نیازها تأیید شدند','پشتیبان معتبر و قابلیت بازیابی باید پیش از اعمال فایل‌ها تأیید شوند.',['backup'=>'پشتیبان‌گیری و بررسی بازیابی']],
+            'first_hop_backup_prepared','foundation_backup'=>['پشتیبان و بازیابی تأیید شدند','اکنون می‌توانید نسخه را اعمال کنید. سامانه تا تأیید نهایی بسته می‌ماند.',['apply'=>'اعمال نسخه']],
+            'first_hop_files_applied','foundation_apply'=>['فایل‌های نسخه اعمال شدند','برای انتقال کنترل به تأیید نهایی ادامه دهید.',['handoff'=>'انتقال به تأیید نهایی']],
+            'first_hop_handoff_ready','foundation_handoff'=>['آماده تأیید نهایی','در کنسول اضطراری وارد شوید و پس از بررسی وضعیت، تأیید نهایی را انجام دهید.',[]],
+            'first_hop_files_rolled_back','first_hop_preparation_aborted','foundation_abort','foundation_rollback'=>['بازگشت یا لغو انجام شد','وضعیت سامانه را بررسی کنید. برای شروع دوباره ابتدا نصب موجود را بررسی کنید.',[]],
+            'runtime_inspected'=>['بررسی محیط PHP',($extra['runtime']['qualified']??false)===true?'محیط PHP تأیید شد.':'محیط PHP تأیید نشد؛ ادامه ندهید.',($extra['runtime']['qualified']??false)===true?['inspect'=>'بررسی نصب و بسته']:[]],
+            default=>['بررسی انجام شد','این نتیجه به تنهایی مجوز اعمال نسخه نیست.',[]],
+        };
+        $commit=in_array($code,['first_hop_handoff_ready','foundation_handoff'],true);
+        self::page($next[0],$next[1],$next[2],false,$commit);
+    }
+
 
     private static function finish(int $status,string $code,array $extra=[]): never
     {
         http_response_code($status);
+        if(self::$human)self::humanResult($status,$code,$extra);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok'=>$status===200,'code'=>$code,'mutation_authorized'=>false]+$extra,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
         exit;
@@ -50,6 +99,7 @@ final class BrowserEntry
 
     public static function serve(string $reference,string $baseline,?string $packageBase64=null,?string $packageSha=null,bool $foundationMode=false,?array $publisherGenesis=null): never
     {
+        self::$human=str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT']??'')),'text/html');self::$foundation=$foundationMode;
         ini_set('display_errors','0');
         if($publisherGenesis!==null&&($foundationMode||$packageSha===null||$packageBase64===null))self::finish(409,'first_hop_publisher_genesis_invalid');
         if(function_exists('header_remove'))header_remove('X-Powered-By');
@@ -74,16 +124,10 @@ final class BrowserEntry
         session_set_cookie_params(['lifetime'=>0,'path'=>$uri,'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
         if(!session_start())self::finish(503,'session_unavailable');
         if(!is_string($_SESSION['csrf']??null))$_SESSION['csrf']=bin2hex(random_bytes(32));
+        self::$formReady=true;
         if($method==='GET'){
-            $csrf=htmlspecialchars($_SESSION['csrf'],ENT_QUOTES,'UTF-8');
-            if($foundationMode){
-                header('Content-Type: text/html; charset=utf-8');
-                echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ادامه ارتقای زیرساخت سکنا</title><h1>ارتقای امضاشده زیرساخت</h1><p>همان تراکنش آماده‌شده در کنسول اضطراری. پس از اعمال فایل‌ها، برای تأیید نهایی به کنسول اضطراری برگردید.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button name="action" value="backup">پشتیبان و بررسی بازیابی</button><button name="action" value="apply">اعمال نسخه امضاشده</button><button name="action" value="handoff">انتقال به تأیید نهایی</button><button name="action" value="rollback">بازگشت امن</button><button name="action" value="abort">لغو پیش از اعمال</button></form></html>';
-                exit;
-            }
-            header('Content-Type: text/html; charset=utf-8');
-            echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>بررسی گذار سکنا</title><h1>بررسی نصب موجود JX</h1><p>این ابزار فقط برای آزمون داخلی است؛ اعمال آزمایشی فایل‌ها در فنس موقت انجام می‌شود؛ تأیید نهایی فقط از مسیر اضطراری نصب‌شده است. انتشار مجاز نیست.</p><form method="post"><input type="hidden" name="csrf" value="'.$csrf.'"><label>رمز اضطراری موجود <input name="password" type="password" autocomplete="current-password" required></label><button type="submit">بررسی نصب موجود</button><button type="submit" name="action" value="runtime">بررسی فقط‌خواندنی محیط PHP</button><button type="submit" name="action" value="prepare">آماده‌سازی خصوصی بسته</button><button type="submit" name="action" value="preflight">بررسی پیش‌نیازهای ارتقا</button><button type="submit" name="action" value="backup">آماده‌سازی تراکنش و پشتیبان آزمایشی</button><button type="submit" name="action" value="abort">لغو آماده‌سازی تراکنش</button><button type="submit" name="action" value="apply">اعمال آزمایشی فایل‌ها (بدون بازگشایی)</button><button type="submit" name="action" value="handoff">انتقال به تأیید اضطراری</button><button type="submit" name="action" value="rollback">بازیابی فایل‌های مبدأ</button></form></html>';
-            exit;
+            if($foundationMode)self::page('ادامه ارتقای زیرساخت سکنا','همان تراکنش آماده‌شده در کنسول اضطراری ادامه پیدا می‌کند.',['backup'=>'پشتیبان‌گیری و بررسی بازیابی'],true);
+            self::page('بررسی نصب موجود JX','فقط بسته دریافت‌شده از کانال معتبر سکنا و با مجوز نصب استفاده شود. ابتدا نصب و بسته بررسی می‌شوند.',['inspect'=>'بررسی نصب و بسته'],true);
         }
         if($_FILES!==[]||array_diff(array_keys($_POST),['csrf','password','action'])!==[])self::finish(400,'request_fields_unqualified');
         $action=$_POST['action']??'inspect';

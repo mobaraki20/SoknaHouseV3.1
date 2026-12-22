@@ -215,7 +215,15 @@ php_admin_value[openssl.cafile] = {cert}
                         q=s.get(url.rsplit('/',1)[0]+'/scm-fixture-route.php',timeout=10);print('FPM fixture route:',q.status_code,q.text[:1000],flush=True)
                     finally:probe.unlink()
                 before=tree(root);statebytes=state.read_bytes()
+                # Browser HTML is only a presentation of the same authenticated read-only result.
                 if runtime_proof:
+                    hs=client();token,page=get(hs,url)
+                    check('human first-hop page has a clear initial action', 'value="inspect"' in page.text and 'ادامه عملیات قطع‌شده یا بازیابی' in page.text)
+                    reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':'0'*64,'password':PASS,'action':'inspect'},timeout=10)
+                    check('human response rejects CSRF without changing product',reply.status_code==403 and 'عملیات متوقف شد' in reply.text and before==tree(root) and statebytes==state.read_bytes())
+                    token,_=get(hs,url)
+                    reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':token,'password':PASS,'action':'inspect'},timeout=30)
+                    check('authenticated browser inspection exposes clear next step without mutation',reply.status_code==200 and 'value="prepare"' in reply.text and 'بررسی نصب و بسته موفق بود' in reply.text and before==tree(root) and statebytes==state.read_bytes())
                     r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
                     check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
                     if active_cache:
@@ -456,7 +464,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                     errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                                     raise AssertionError((what,page.status_code,errors[:4],page.text[-700:],log.read_text()[-2500:]))
                             for i in range(2):
-                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('36u' if i==0 else '36v') if target=='3.0.0-g3.6-workspace.36s' else ('36q' if i==0 else '36r'))+'-signed-owner-qa'
+                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('36y' if i==0 else '36z') if target=='3.0.0-g3.6-workspace.36w' else ('36q' if i==0 else '36r'))+'-signed-owner-qa'
                                 dest['VERSION.txt']=(v+'\n').encode()
                                 if not operator_hash_transition: dest[trust_path]=trust(i+1)
                                 # Executable protected changes: verify the independent loader,
@@ -688,8 +696,8 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--ignore-certificate-errors-spki-list='+spki])
                         try:
                             page=browser.new_page();page.goto(url,wait_until='domcontentloaded');page.locator('input[name=password]').fill(PASS)
-                            with page.expect_navigation(wait_until='domcontentloaded') as navigation:page.locator('button[type=submit]').click()
-                            reply=navigation.value;check('actual Chromium form authentication over HTTPS',reply is not None and reply.status==200 and reply.json()['origin']['origin_qualified'] and reply.json()['mutation_authorized'] is False)
+                            with page.expect_navigation(wait_until='domcontentloaded') as navigation:page.locator('button[value=inspect]').click()
+                            reply=navigation.value;check('actual Chromium form authentication over HTTPS',reply is not None and reply.status==200 and 'بررسی انجام شد' in page.content())
                         finally:browser.close()
 
         except Exception:

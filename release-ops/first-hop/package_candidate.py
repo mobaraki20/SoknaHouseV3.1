@@ -14,10 +14,10 @@ import shutil
 import zipfile
 
 P = pathlib.Path
-VERSION = '3.0.0-g3.6-workspace.36s'
-ARTIFACT = 'SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT'
-INNER = 'SOKNA-PUBLIC-36S-F10-UPDATE-CANDIDATE.zip'
-OUTER = 'SOKNA-PUBLIC-36S-F10-FIRST-HOP-CANDIDATE.zip'
+VERSION = '3.0.0-g3.6-workspace.36w'
+ARTIFACT = 'SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT'
+INNER = 'SOKNA-PUBLIC-36W-F10-UPDATE-CANDIDATE.zip'
+OUTER = 'SOKNA-PUBLIC-36W-F10-FIRST-HOP-CANDIDATE.zip'
 
 def H(b): return hashlib.sha256(b).hexdigest()
 def J(d): return (json.dumps(d, ensure_ascii=False, sort_keys=True, indent=2)+'\n').encode('utf-8')
@@ -48,7 +48,7 @@ def build(cases, source_commit, registered, handoff):
     r={'schema':'sokna-f10-first-hop-candidate-receipt-v1','version':VERSION,'source_commit':source_commit,'source_tree_sha256':e['source_tree'],'target_tree_sha256':e['target_tree'],'origin_sha256':e['origin_sha256'],'package':INNER,'package_sha256':H(raw),'launcher_sha256':H(entry),'wrapper':OUTER,'wrapper_sha256':H((handoff/OUTER).read_bytes()),'production_authorized':False,'installation_authorized':False,'release_ready':False}
     (registered/'factory-build-receipt.json').write_bytes(J(r))
     (handoff/'factory-build-receipt.json').write_bytes(J(r))
-    (registered/'candidate-contract.json').write_bytes(J({'schema':'sokna-candidate-contract-v1','component':'public','producer':{'run_id':'same_run','artifact':ARTIFACT},'source_authority':{'approved_checkpoint':'F10-36S-source-approval-pending','source_sha256':e['source_tree'],'source_approved_for_release':False},'packages':[{'file':INNER,'sha256':H(raw),'component':'public','kind':'public-update','version':VERSION}],'supporting_files':[{'file':'factory-build-receipt.json','sha256':H(J(r))}],'production_authorized':False}))
+    (registered/'candidate-contract.json').write_bytes(J({'schema':'sokna-candidate-contract-v1','component':'public','producer':{'run_id':'same_run','artifact':ARTIFACT},'source_authority':{'approved_checkpoint':'F10-36W-source-approval-pending','source_sha256':e['source_tree'],'source_approved_for_release':False},'packages':[{'file':INNER,'sha256':H(raw),'component':'public','kind':'public-update','version':VERSION}],'supporting_files':[{'file':'factory-build-receipt.json','sha256':H(J(r))}],'production_authorized':False}))
     return r
 
 if __name__=='__main__':
