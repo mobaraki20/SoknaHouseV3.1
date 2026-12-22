@@ -171,6 +171,36 @@ def registered_web(source,checkpoint,version,active,register,registry,identity_f
         native_acceptance='NOT_RUN',production_authorized=False,operator_authorized=False)
     return f,web,proof
 
+def read_local_origin(path, raw, row, registry):
+    """Admit an immutable historical release-set as an origin, never restamp it.
+
+    HH N08 is a previously accepted outer release-set whose historical Web
+    metadata still says N06. A new Clean Web must still pass all current checks.
+    """
+    from audit import audit
+    kind=row.get('baseline_kind','source')
+    need(kind in ('source','local-maintenance'),'LOCAL_ORIGIN_KIND')
+    need(H(raw)==row['sha256'] and H(path.read_bytes())==row['sha256'],'LOCAL_ORIGIN_SHA')
+    if kind=='source':
+        checked=audit(path,expected_kind='local-clean',expected_sha=row['sha256'],registry=registry)
+        need(checked['static']=='PASS' and checked['release_authorized'] is False,'LOCAL_ORIGIN_WEB_AUDIT_FAILED')
+        return exact_local_identity(readzip(raw)),kind
+    need(row['sha256']=='c82eb662b05ec096b6151fdc4e116927aa20eb7a417df514ea57b080acd18e4b',
+         'LOCAL_HISTORICAL_RELEASE_SET_NOT_PINNED')
+    checked=audit(path,expected_kind='local-update',expected_sha=row['sha256'],registry=registry)
+    need(checked['static']=='PASS' and checked['release_authorized'] is False,'LOCAL_ORIGIN_RELEASE_SET_AUDIT_FAILED')
+    outer=readzip(raw);m=json.loads(outer['release-set.json']);web=outer['artifacts/local/web.zip'];old=readzip(web)
+    identity=m['targets']['local'];ids,fp=local_ledger(old)
+    need(H(web)=='09de906dc119462c5b0d720fc9a571fe249cdc52d6ad32a6458ae374cf1eb7b2'
+         and identity['version']==old['VERSION.txt'].decode().strip()
+         and identity['release_id']==m['release_set_id']
+         and identity['managed_tree_sha256']==tree(old)
+         and identity['managed_files']==len(old)
+         and identity['schema_fingerprint']==fp and identity['migration_head']==ids[-1]
+         and identity['authority_epoch_policy']=='preserved','LOCAL_HISTORICAL_ORIGIN_IDENTITY')
+    return identity,kind
+
+
 def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_sha,policy_path,policy_sha,sequence,created,expires):
     """Construct the existing v2.1 release-set envelope; no historical target ZIP."""
     import tempfile
@@ -202,9 +232,8 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
     bases=[];evidence=[];added=set()
     for row in cat['entries']:
         need(row['origin'] in ('full','delta','adoption') and row['source_archive_sha256']==row['sha256'],'LOCAL_ORIGIN_PROVENANCE')
-        p,buf=item(row);a=audit(p,expected_kind='local-clean',expected_sha=row['sha256'],registry=registry)
-        need(a['static']=='PASS' and a['release_authorized'] is False,'LOCAL_ORIGIN_WEB_AUDIT_FAILED')
-        old=readzip(buf);identity=exact_local_identity(old);need(row['identity']==identity and identity['version']!=proof['version'],'LOCAL_ORIGIN_IDENTITY')
+        p,buf=item(row);identity,baseline_kind=read_local_origin(p,buf,row,registry)
+        need(row['identity']==identity and identity['version']!=proof['version'],'LOCAL_ORIGIN_IDENTITY')
         pins=[];pair=None;artifact_ref=None;registered_lineage=False
         if synthetic:
             need(not row.get('evidence'),'SYNTHETIC_ORIGIN_MUST_NOT_CLAIM_NATIVE')
@@ -240,7 +269,7 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                 and pair['fixed_engine_sha256']=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
                 and pair['fixed_supervisor_sha256']=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
                 and all(tuple(map(int,v.split('.')))>=(0,3,29) for v in req.values()))
-        db=analyze(source,'local',proof['checkpoint'],register,p,'source',row['sha256'],
+        db=analyze(source,'local',proof['checkpoint'],register,p,baseline_kind,row['sha256'],
                    registered_local_lineage=registered_lineage)
         need(db['static']=='PASS','LOCAL_ORIGIN_SQL_LINEAGE_FAILED:'+','.join(db['errors']))
         bases.append({'local':identity})
