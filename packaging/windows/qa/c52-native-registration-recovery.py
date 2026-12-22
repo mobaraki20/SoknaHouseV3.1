@@ -18,7 +18,7 @@ def services():
 assert not services()
 manifest=json.loads((root/'payload-manifest.json').read_text(encoding='utf-8-sig'))
 assert manifest['package_version']==('1.1.34' if f09 else '1.1.33') and len(manifest['components'])==5
-assert next(r['sha256'] for r in manifest['files'] if r['path']=='setup-windows-components-core-v5.ps1')==('985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49' if f09 else 'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960')
+assert next(r['sha256'] for r in manifest['files'] if r['path']=='setup-windows-components-core-v5.ps1')==('2e6ba88e8325f6e064c725ea05830ca2fe61b75c4e5ef958349cbe78c7a91095' if f09 else 'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960')
 files={}
 for p in (root/'Runtime',root/'PrintAgent',root/'Maintenance'):
  for f in p.rglob('*'):

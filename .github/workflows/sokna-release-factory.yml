@@ -1914,9 +1914,21 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
+      - name: Require exact accepted custom recovery producer before rebind
+        if: env.SOKNA_F09_REBIND == 'YES'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/51013393420' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$r.head_sha-ne'6122850a41df0062cce33e3a097844cdbebed9a6'){throw 'F09_REBIND_PRODUCER'}
+          $j=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/jobs/157495067488' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$j.run_id-ne51013393420-or$j.conclusion-ne'success'){throw 'F09_REBIND_BUILD'}
+          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17528875235' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51013393420-or$a.name-ne'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL'-or$a.digest-ne'sha256:acfadf6374911b91b656c29d959627f52f99f359bcc5f457feac04770ea929c2'){throw 'F09_REBIND_ARTIFACT'}
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && '50779643009' || '50757752851' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && '51013393420' || '50757752851' }}
           name: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           github-token: ${{ github.token }}
           path: exact1132

@@ -1,14 +1,14 @@
 param([Parameter(Mandatory)][string]$ExactDir)
 $f09=$env:SOKNA_F09_REBIND-eq'YES'
 $Version=if($f09){'1.1.34'}else{'1.1.33'}
-$ExpectedCore=if($f09){'985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
+$ExpectedCore=if($f09){'2e6ba88e8325f6e064c725ea05830ca2fe61b75c4e5ef958349cbe78c7a91095'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $composition=Get-Content (Join-Path $ExactDir 'COMPOSITION-QA.json') -Raw|ConvertFrom-Json
-$expectedSource=if($f09){'c900aff84af2ca0520d1e00975221dc2ffb2f332'}else{'bf5f3a65575eeaef259b1cf134249911b8208a8f'}
+$expectedSource=if($f09){'6122850a41df0062cce33e3a097844cdbebed9a6'}else{'bf5f3a65575eeaef259b1cf134249911b8208a8f'}
 if($composition.source-cne$expectedSource -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or $composition.core_unchanged-eq$f09 -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
 $ExpectedExe=$composition.installer_sha256
-$requiredExe=if($f09){'b8c906f840df9b227f45236518f42bc8c564e81866e249495824658dc6345014'}else{'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}
+$requiredExe=if($f09){'d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'}else{'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}
 if($ExpectedExe-cne$requiredExe){throw 'EXACT_C52_EXE_PIN'}
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -141,7 +141,16 @@ python -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('create
 Need ($LASTEXITCODE-eq0) 'SYNTHETIC_QUEUE_FIXTURE'
 # Only the disposable fixture's own roots; never change system ancestors.
 $trustedIds=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
-foreach($base in @($original,$data)){
+# F09 now tests natural Program Files servicing inheritance from the actual
+# installer. Retain that program DACL; only the synthetic data root is private.
+if($f09){
+ $acl=Get-Acl -LiteralPath $original
+ $servicing='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+ $inherited=@($acl.GetAccessRules($false,$true,[Security.Principal.SecurityIdentifier])|Where-Object{$_.IdentityReference.Value-eq$servicing-and$_.IsInherited-and$_.AccessControlType-eq'Allow'-and($_.FileSystemRights-band[Security.AccessControl.FileSystemRights]::WriteData)})
+ Need ($inherited.Count-gt0) 'F09_NATURAL_SERVICING_ACE_MISSING'
+}
+$fixturePrivateRoots=if($f09){@($data)}else{@($original,$data)}
+foreach($base in $fixturePrivateRoots){
  $acl=Get-Acl -LiteralPath $base
  $acl.SetAccessRuleProtection($true,$false)
  foreach($rule in @($acl.Access)){[void]$acl.RemoveAccessRuleSpecific($rule)}
