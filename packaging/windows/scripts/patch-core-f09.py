@@ -272,7 +272,7 @@ def initial_cut_extension(raw):
     # Move the existing function definitions, not their implementations.
     a=s.index('function DurableTree('); b=s.index('function ApplyRuntime(',a)
     block=s[a:b]; s=s[:a]+s[b:]
-    fragment=Path(__file__).with_name('initial-cut-recovery-fragment.ps1').read_bytes().decode('utf-8')
+    fragment=Path(__file__).with_name('initial-cut-recovery-fragment.ps1').read_bytes().decode('utf-8').replace('\r\n','\n')
     anchor="$manifest=Get-Content (Join-Path $ShellRoot 'windows-services-component-manifest-v2.json') -Raw|ConvertFrom-Json"
     rep(anchor,block+fragment+anchor)
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
