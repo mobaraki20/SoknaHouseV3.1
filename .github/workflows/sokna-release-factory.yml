@@ -133,7 +133,7 @@ jobs:
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
           php release-ops/tests/test_foundation_authority.php "$RUNNER_TEMP/first-hop-target-proof/foundation-authority-receipt.json"
           php -l release-ops/first-hop/browser-entry.php
-          python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
+          python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA"
           php -l "$cases/valid/sokna-first-hop.php"
           sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
           python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
@@ -143,6 +143,25 @@ jobs:
           sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           cp "$cases/expectations.json" "$RUNNER_TEMP/first-hop-target-proof/expectations.json"
           git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
+          if [ "${{ matrix.runtime }}" = mod_php ]; then
+            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff"
+          fi
+      - name: Register original F10 update candidate with same-run contract
+        if: ${{ matrix.runtime == 'mod_php' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT
+          path: ${{ runner.temp }}/f10-candidate/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain exact first-hop wrapper as internal candidate only
+        if: ${{ matrix.runtime == 'mod_php' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-36S-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          path: ${{ runner.temp }}/f10-handoff/
+          if-no-files-found: error
+          retention-days: 30
       - name: Store receipt only - no package or host data
         if: always()
         uses: actions/upload-artifact@v4
@@ -152,19 +171,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   registered-candidate-gate:
-    if: ${{ inputs.track == 'registered-candidate' }}
+    needs: [public-first-hop-target-admission]
+    if: ${{ always() && ((github.event_name == 'push' && needs.public-first-hop-target-admission.result == 'success') || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
       contents: read
       actions: read
     with:
-      contract_path: ${{ inputs.candidate_contract_path }}
-      producer_run_id: ${{ inputs.candidate_run_id }}
-      producer_artifact: ${{ inputs.candidate_artifact }}
+      contract_path: ${{ github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
+      producer_run_id: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && (inputs.track == 'registered-candidate') }}
+    if: ${{ always() && (github.event_name == 'push' || inputs.track == 'registered-candidate') }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04
@@ -175,7 +195,7 @@ jobs:
         shell: bash
         env:
           GATE_RESULT: ${{ needs.registered-candidate-gate.result }}
-          TRACK: ${{ inputs.track }}
+          TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
         run: |
           mkdir -p final-proof
           python3 - <<'PY'
@@ -201,9 +221,9 @@ jobs:
         if: ${{ needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         env:
-          TRACK: ${{ inputs.track }}
-          EXPECTED_PRODUCER: ${{ inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ inputs.candidate_artifact }}
+          TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
+          EXPECTED_PRODUCER: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36S-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -260,11 +280,48 @@ jobs:
               f.write('\n**Production:** BLOCKED. Source authority/real host backup & install not proven.\n')
           print(status)
           PY
+      - name: Retrieve native receipts for exact candidate correlation
+        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
+          path: native-proof
+      - name: Retrieve original wrapper, not a rebuilt launcher
+        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-36S-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          path: f10-wrapper
+      - name: Correlate all three native receipts, gate and wrapper
+        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,zipfile,os
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          r=json.loads(pathlib.Path('f10-wrapper/factory-build-receipt.json').read_bytes())
+          gate=json.loads(pathlib.Path('candidate-proof/receipt.json').read_bytes())
+          assert r['source_commit']==os.environ['GITHUB_SHA'] and not r['production_authorized']
+          assert gate['candidate_zip_sha256']==[r['package_sha256']] and gate['factory_validated_exact_bytes'] is True
+          z=pathlib.Path('f10-wrapper')/r['wrapper'];assert H(z.read_bytes())==r['wrapper_sha256']
+          with zipfile.ZipFile(z) as f:
+              assert f.namelist()==['sokna-first-hop.php'] and f.testzip() is None and H(f.read('sokna-first-hop.php'))==r['launcher_sha256']
+          checks=[]
+          for p in sorted(pathlib.Path('native-proof').glob('*/native-receipt.json')):
+              n=json.loads(p.read_bytes());s=json.loads((p.parent/'static-receipt.json').read_bytes());e=json.loads((p.parent/'expectations.json').read_bytes())
+              assert (p.parent/'source-commit.txt').read_text().strip()==r['source_commit'] and e['source_commit']==r['source_commit']
+              assert s['static']=='PASS' and s['sha256']==r['package_sha256'] and n['entry_sha256']==r['launcher_sha256'] and e['cases']['valid']['sha256']==r['package_sha256']
+              assert n['passed']>0 and not n['release_ready']
+              checks.append({'runtime':p.parent.name,'passed':n['passed'],'native_receipt_sha256':H(p.read_bytes()),'operator_hash_transition':n['operator_hash_transition_fixture']})
+          assert len(checks)==3 and sum(c['operator_hash_transition'] for c in checks)==1
+          r.update(native=checks,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
+          pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
+          PY
       - name: Upload final decision only; never install ZIP or mutate host
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: SOKNA-UNIFIED-FACTORY-CANDIDATE-DECISION-ONLY
-          path: final-proof/release-decision.json
+          path: final-proof/
           if-no-files-found: ignore
           retention-days: 90

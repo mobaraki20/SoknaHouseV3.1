@@ -44,7 +44,14 @@ def pack(p, d):
     return H(p.read_bytes())
 
 
-def prepare(repo, origin, out):
+def prepare(repo, origin, out, source_commit=None):
+    # Candidate mode builds fresh release-intent bytes, never relabels a QA ZIP.
+    V = '3.0.0-g3.6-workspace.36s' if source_commit is not None else globals()['V']
+    if source_commit is not None:
+        import subprocess
+        assert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()==source_commit
+    classification = 'F10_RELEASE_CANDIDATE_NOT_AUTHORIZED' if source_commit is not None else 'QA_ONLY_NOT_INSTALL'
+    scope = 'F10 in-place upgrade candidate; source and field approval pending' if source_commit is not None else 'first-hop target inspection only'
     if H(origin.read_bytes()) != ORIGIN_SHA:
         raise ValueError('wrong historical JX bytes')
     out.mkdir(parents=True, exist_ok=False)
@@ -63,15 +70,15 @@ def prepare(repo, origin, out):
     assert 'resources/H297_MENU_PRODUCT_MODEL_V2.json' not in source, 'private historical resource not a release input'
     managed={n:b for n,b in source.items() if n not in protected}
     assert {n:b for n,b in old.items() if n.startswith('database/migrations/')}=={n:b for n,b in managed.items() if n.startswith('database/migrations/')}
-    rid='sokna-36o-first-hop-target-qa-not-install'
+    rid='sokna-36s-f10-candidate' if source_commit is not None else 'sokna-36o-first-hop-target-qa-not-install'
     managed['VERSION.txt']=(V+'\n').encode()
     name='src/Update/emergency-owner-v1.json';o=json.loads(managed[name]);o['release_version']=V;assert o['sha256']==H(managed['src/Update/EmergencyOwnerCandidate.php']);managed[name]=J(o)
-    name='resources/release-identity-v1.json';i=json.loads(managed[name]);i.update(version=V,release_set_id=rid,qualification={'tier':'QA_ONLY_NOT_INSTALL','claim_rule':'first-hop target inspection only'});i['baseline']['source_versions']=[ORIGIN];ex=set(i['source']['digest_excludes']);i['source'].update(canonical_tree_sha256=canon(managed,ex),canonical_file_count=len(set(managed)-ex),managed_file_count=len(managed),source_ref='exact current tracked source; fixture only');managed[name]=J(i)
-    name='resources/build-provenance.json';p=json.loads(managed[name]);p.update(version=V,release_set_id=rid,classification='QA_ONLY_NOT_INSTALL',qualification_only=True,installation_authorized=False,production_authorized=False,consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope='first-hop target inspection only');managed[name]=J(p)
+    name='resources/release-identity-v1.json';i=json.loads(managed[name]);i.update(version=V,release_set_id=rid,qualification={'tier':classification,'claim_rule':scope});i['baseline']['source_versions']=[ORIGIN];ex=set(i['source']['digest_excludes']);i['source'].update(canonical_tree_sha256=canon(managed,ex),canonical_file_count=len(set(managed)-ex),managed_file_count=len(managed),source_ref=('git:'+source_commit) if source_commit is not None else 'exact current tracked source; fixture only');managed[name]=J(i)
+    name='resources/build-provenance.json';p=json.loads(managed[name]);p.update(version=V,release_set_id=rid,classification=classification,qualification_only=True,installation_authorized=False,production_authorized=False,consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope=scope);p.update(source_commit=source_commit,source='git:'+source_commit,operator_warning='Not authorized for installation; exact candidate qualification required') if source_commit is not None else None;managed[name]=J(p)
     assert managed['recovery.php']!=old['recovery.php']
     assert managed['src/Recovery/StableRecoveryService.php']!=old['src/Recovery/StableRecoveryService.php']
     from copy import deepcopy
-    manifest={'format':'sokna-component-package-v1','schema_version':1,'component':'public-edge','version':V,'target_managed_tree_sha256':tree(managed),'files':rows(managed),'contracts':{'local_public_contract':1,'public_managed_tree_policy':'sokna-public-runtime-excluded-v1'},'compatibility':{'host_handler_policy':'sokna-public-host-handler-v1','supported_baselines':[{'version':ORIGIN,'managed_tree_sha256':CANON,'product_htaccess_base64':base64.b64encode(old['.htaccess']).decode('ascii')}]},'qualification':'QA_ONLY_NOT_INSTALL','provenance':{'installation_authorized':False,'production_host_qualified':False}}
+    manifest={'format':'sokna-component-package-v1','schema_version':1,'component':'public-edge','version':V,'target_managed_tree_sha256':tree(managed),'files':rows(managed),'contracts':{'local_public_contract':1,'public_managed_tree_policy':'sokna-public-runtime-excluded-v1'},'compatibility':{'host_handler_policy':'sokna-public-host-handler-v1','supported_baselines':[{'version':ORIGIN,'managed_tree_sha256':CANON,'product_htaccess_base64':base64.b64encode(old['.htaccess']).decode('ascii')}]},'qualification':classification,'provenance':{'installation_authorized':False,'production_host_qualified':False}}
     spec=importlib.util.spec_from_file_location('existing_browser_builder',repo/'release-ops/first-hop/build_browser_entry.py');builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
     cases={}
     def case(name, files, change=None):
@@ -81,7 +88,7 @@ def prepare(repo, origin, out):
     case('valid',managed)
     # The next ordinary update is a separate exact test snapshot, not an
     # owner package. It preserves all protected paths and the Recovery entry.
-    successor_version='3.0.0-g3.6-workspace.36p-successor-qa'
+    successor_version='3.0.0-g3.6-workspace.36t-successor-qa' if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa'
     successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
     # Deliberately change executable managed owners, not just version metadata.
     # These are disposable contract witnesses, NEVER production features.
@@ -98,9 +105,9 @@ def prepare(repo, origin, out):
     name='resources/public-db-backup-profile-v1.json';bp=json.loads(successor[name]);bp['tables'].append('scm_qa_successor_marker');bp['tables'].sort();bp['sql_sha256'][migration]=H(sql);successor[name]=J(bp)
     assert all(successor[n]==v for n,v in managed.items() if n.startswith('database/migrations/'))
     name='src/Update/emergency-owner-v1.json';o=json.loads(successor[name]);o['release_version']=successor_version;successor[name]=J(o)
-    name='resources/release-identity-v1.json';i=json.loads(successor[name]);i.update(version=successor_version,release_set_id='sokna-36p-successor-qa-not-install');i['baseline']['source_versions']=[V];ex=set(i['source']['digest_excludes']);i['source'].update(canonical_tree_sha256=canon(successor,ex),canonical_file_count=len(set(successor)-ex),managed_file_count=len(successor));successor[name]=J(i)
-    name='resources/build-provenance.json';p=json.loads(successor[name]);p.update(version=successor_version,release_set_id=i['release_set_id'],consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope='ordinary successor fixture only');successor[name]=J(p)
-    sm=deepcopy(manifest);sm.update(version=successor_version,files=rows(successor),target_managed_tree_sha256=tree(successor));sm['compatibility']['supported_baselines']=[{'version':V,'managed_tree_sha256':tree(managed),'product_htaccess_base64':base64.b64encode(managed['.htaccess']).decode('ascii')}]
+    name='resources/release-identity-v1.json';i=json.loads(successor[name]);i.update(version=successor_version,release_set_id='sokna-'+('36t' if source_commit is not None else '36p')+'-successor-qa-not-install',qualification={'tier':'QA_ONLY_NOT_INSTALL','claim_rule':'ordinary successor fixture only'});i['baseline']['source_versions']=[V];ex=set(i['source']['digest_excludes']);i['source'].update(canonical_tree_sha256=canon(successor,ex),canonical_file_count=len(set(successor)-ex),managed_file_count=len(successor));successor[name]=J(i)
+    name='resources/build-provenance.json';p=json.loads(successor[name]);p.update(version=successor_version,release_set_id=i['release_set_id'],consolidated_source_sha256=i['source']['canonical_tree_sha256'],scope='ordinary successor fixture only',classification='QA_ONLY_NOT_INSTALL');successor[name]=J(p)
+    sm=deepcopy(manifest);sm.update(version=successor_version,files=rows(successor),target_managed_tree_sha256=tree(successor),qualification='QA_ONLY_NOT_INSTALL');sm['compatibility']['supported_baselines']=[{'version':V,'managed_tree_sha256':tree(managed),'product_htaccess_base64':base64.b64encode(managed['.htaccess']).decode('ascii')}]
     sha=pack(out/'qa-successor.zip',{'manifest.json':J(sm)}|{'payload/'+n:b for n,b in successor.items()});successor_info={'version':successor_version,'package_sha256':sha,'target_tree':tree(successor),'target_raw_handler_tree':tree(successor|{'.htaccess':successor['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(successor|{'.htaccess':successor['.htaccess']+FPM_SUFFIX}),'migration':migration,'functional_changes':sorted(n for n,v in successor.items() if managed.get(n)!=v and n not in ('VERSION.txt','resources/release-identity-v1.json','resources/build-provenance.json','src/Update/emergency-owner-v1.json'))}
     case('bad-baseline',managed,lambda m:m['compatibility']['supported_baselines'][0].update(managed_tree_sha256='0'*64))
     case('no-host-policy',managed,lambda m:m['compatibility'].pop('host_handler_policy'))
@@ -118,8 +125,8 @@ def prepare(repo, origin, out):
         for n,b in sorted(data.items()):
             x=zipfile.ZipInfo(n,(2026,12,20,0,0,0));x.compress_type=zipfile.ZIP_DEFLATED;x.external_attr=(0o120777 if n=='payload/index.php' else 0o100644)<<16;a.writestr(x,b)
     builder.build(repo,origin,d/'sokna-first-hop.php',z);cases['special-member']={'sha256':H(z.read_bytes()),'entry_sha256':H((d/'sokna-first-hop.php').read_bytes())}
-    (out/'expectations.json').write_bytes(J({'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'successor':successor_info,'release_ready':False}))
+    (out/'expectations.json').write_bytes(J({'source_commit':source_commit,'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'successor':successor_info,'release_ready':False}))
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);a=p.parse_args();prepare(a.repo,a.origin,a.out)
+    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit)
