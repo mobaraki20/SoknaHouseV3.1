@@ -1086,13 +1086,14 @@ jobs:
 
   prerequisites-c29-upgrade-transaction:
     name: Prerequisites durable upgrade journal and database forward-boundary QA
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]')
+    needs: prerequisites-1031-visual
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-c29-upgrade-transaction]') && (!contains(github.event.head_commit.message, '[prereq-1031-recovery]') || needs.prerequisites-1031-visual.result == 'success')
     runs-on: windows-2022
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[c32-owner-diagnostic]') && '["normal"]' || '["interruptions","normal"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[prereq-1031-recovery]') && '["interruptions"]' || (contains(github.event.head_commit.message, '[c32-owner-diagnostic]') && '["normal"]' || '["interruptions","normal"]')) }}
     permissions:
       contents: read
       actions: read
@@ -1130,19 +1131,42 @@ jobs:
       - name: C31 exact fixture admission before build
         shell: pwsh
         run: |
-          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -InputsOnly
+          $exact1031='${{ contains(github.event.head_commit.message, '[prereq-1031-recovery]') }}' -eq 'true'
+          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -InputsOnly -Exact1031:$exact1031
       - uses: actions/setup-dotnet@v4
+        if: "!contains(github.event.head_commit.message, '[prereq-1031-recovery]')"
         with:
           dotnet-version: '10.0.x'
       - name: Publish actual Windows prerequisite setup
+        if: "!contains(github.event.head_commit.message, '[prereq-1031-recovery]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_RUNNER_REQUIRED'}
           dotnet publish packaging/prerequisites/setup-ui/Sokna.Prerequisites.Setup.csproj -c Release -r win-x64 --self-contained true -o "${{ runner.temp }}/prerequisites-c29"
           if($LASTEXITCODE-ne0){throw 'C29_PREREQUISITES_BUILD_FAILED'}
+      - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
+        with:
+          name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/recovery1031-build
+      - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
+        with:
+          name: SCM-OPS-PREREQUISITES-1031-VISUAL
+          path: ${{ runner.temp }}/recovery1031-visual
+      - name: Admit same exact 1.0.31 build for native recovery
+        if: contains(github.event.head_commit.message, '[prereq-1031-recovery]')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $v=Get-Content "$env:RUNNER_TEMP/recovery1031-visual/checks.json" -Raw|ConvertFrom-Json
+          $p="$env:RUNNER_TEMP/recovery1031-build/publish"
+          if($v.source_commit-cne$env:GITHUB_SHA -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit -or (Get-FileHash "$p/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne$v.helper_sha256){throw '1031_RECOVERY_SAME_BUILD_INVALID'}
+          New-Item "$env:RUNNER_TEMP/prerequisites-c29" -ItemType Directory -Force|Out-Null
+          Copy-Item "$p/*" "$env:RUNNER_TEMP/prerequisites-c29" -Recurse -Force
       - name: Verify durable journal, rollback and forward-only boundary
-        if: "!contains(github.event.head_commit.message, '[c32-owner-diagnostic]') && !contains(github.event.head_commit.message, '[c32-description-preservation]')"
+        if: "!contains(github.event.head_commit.message, '[prereq-1031-recovery]') && !contains(github.event.head_commit.message, '[c32-owner-diagnostic]') && !contains(github.event.head_commit.message, '[c32-description-preservation]')"
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -1171,7 +1195,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}'
+          if('${{ contains(github.event.head_commit.message, '[prereq-1031-recovery]') }}' -eq 'true'){
+            $v=Get-Content "$env:RUNNER_TEMP/recovery1031-visual/checks.json" -Raw|ConvertFrom-Json
+            & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}' -Exact1031 -CandidateHelperSha256 $v.helper_sha256
+          }else{
+            & packaging/prerequisites/qa/prerequisites-upgrade-c29.ps1 -Scenario '${{ matrix.scenario }}'
+          }
           if($LASTEXITCODE-ne0){throw 'C29_NATIVE_TRANSACTION_QA_FAILED'}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -3031,7 +3060,7 @@ jobs:
           $visual=Start-Process $app -ArgumentList @('--layout-self-test',('"'+$out+'"')) -Wait -PassThru
           $snapshot=Start-Process $app -ArgumentList '--self-test-upgrade-snapshot' -Wait -PassThru
           $transaction=Start-Process $app -ArgumentList '--self-test-upgrade-transaction' -Wait -PassThru
-          @{visual_exit=$visual.ExitCode;snapshot_exit=$snapshot.ExitCode;transaction_exit=$transaction.ExitCode;helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();scope='QA_ONLY'}|ConvertTo-Json|Set-Content "$out/checks.json" -Encoding UTF8
+          @{visual_exit=$visual.ExitCode;snapshot_exit=$snapshot.ExitCode;transaction_exit=$transaction.ExitCode;helper_sha256=(Get-FileHash $app).Hash.ToLowerInvariant();source_commit=$env:GITHUB_SHA;scope='QA_ONLY'}|ConvertTo-Json|Set-Content "$out/checks.json" -Encoding UTF8
           if($visual.ExitCode -or $snapshot.ExitCode -or $transaction.ExitCode){throw 'QA_CHECK_FAILED'}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -3048,6 +3077,7 @@ jobs:
 
   prerequisites-1031-field:
     name: 1.0.31 field regression and responsive UI (${{ matrix.layout }})
+    needs: prerequisites-1031-visual
     if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]')
     runs-on: windows-2022
     timeout-minutes: 45
@@ -3106,10 +3136,12 @@ jobs:
           path: vc-input
       - uses: actions/download-artifact@v4
         with:
-          run-id: 50791956036
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
-          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/c76-f09-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-PREREQUISITES-1031-VISUAL
+          path: ${{ runner.temp }}/field1031-visual
       - name: Reproduce field rejection and verify real split or colocated shell and retained DB upgrade
         shell: powershell
         env:
@@ -3117,7 +3149,9 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $split=$env:F09_LAYOUT-eq'split'
-          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031
+          $v=Get-Content "$env:RUNNER_TEMP/field1031-visual/checks.json" -Raw|ConvertFrom-Json
+          if($v.source_commit-cne$env:GITHUB_SHA -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit){throw '1031_FIELD_SAME_BUILD_INVALID'}
+          & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
           $shell=if($split){Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}else{Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root'}
           $r=Get-Content "$shell/c29-native-transaction-receipt.json" -Raw|ConvertFrom-Json
           if($r.status-ne'PASS_1031_FIELD_NATIVE_UI_UPGRADE' -or !$r.exact_installed_1031_helper -or $r.split_root-ne$split -or !$r.checks.missing_uninstall_recovered_from_running_real_scm -or !$r.checks.no_parallel_default_root -or !$r.checks.database_account_grant_and_row_preserved -or $r.release_lock_changed -or $r.qa_lock_overlay_only -or $r.production_authorized){throw 'F09_RECEIPT_SCOPE_INVALID'}

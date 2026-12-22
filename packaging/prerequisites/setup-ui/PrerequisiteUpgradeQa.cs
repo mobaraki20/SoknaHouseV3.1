@@ -177,7 +177,18 @@ internal sealed partial class MainForm
             {
                 try
                 {
-                    await form.RunAsync();
+                    bool measureRecovery=mode is "rollback-resume" or "resume";
+                    using var heartbeat=new System.Windows.Forms.Timer{Interval=100};
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    long lastTick=0,maxGapMs=0;
+                    int heartbeatSamples=0;
+                    heartbeat.Tick+=(_,_)=>{
+                        long now=watch.ElapsedMilliseconds;
+                        maxGapMs=Math.Max(maxGapMs,now-lastTick);lastTick=now;heartbeatSamples++;
+                    };
+                    if(measureRecovery)heartbeat.Start();
+                    try { await form.RunAsync(); }
+                    finally { heartbeat.Stop();maxGapMs=Math.Max(maxGapMs,watch.ElapsedMilliseconds-lastTick); }
                     if(mode=="partial-stop")
                     {
                         var stopped=PrerequisiteUpgradeTransaction.Read(root);
@@ -196,6 +207,8 @@ internal sealed partial class MainForm
                     // If the product failed before a crash point, retain the actual product error.
                     if(form._qaLastError is not null)
                         throw new InvalidOperationException("C30_NATIVE_RUNASYNC_FAILED",new InvalidOperationException(form._qaLastError));
+                    if(measureRecovery&&(heartbeatSamples==0||maxGapMs>5000))
+                        throw new InvalidOperationException($"1031_RECOVERY_UI_MESSAGE_LOOP_UNRESPONSIVE:samples={heartbeatSamples};gap_ms={maxGapMs}");
                     if(mode is "rollback-crash" or "crash-before-maria" or "resume-crash-after-maria")
                         throw new InvalidOperationException("C30_NATIVE_PROCESS_CRASH_FAILPOINT_NOT_REACHED:"+mode);
                     if(!_qaLeaseProbePassed)
@@ -224,6 +237,7 @@ internal sealed partial class MainForm
                             restored_versions=new{php=nowPhp,apache=nowApache,mariadb=nowMaria},
                             service_state="RUNNING",maintenance_service_state="STOPPED",
                             shared_maintenance_lease_conflict_verified=_qaLeaseProbePassed,
+                            recovery_ui_heartbeat_samples=heartbeatSamples,recovery_ui_max_gap_ms=maxGapMs,
                             source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false
                         });
                     }
@@ -250,6 +264,7 @@ internal sealed partial class MainForm
                             versions=new{php,apache,mariadb=maria},
                             service_state="RUNNING",maintenance_service_state="STOPPED",
                             shared_maintenance_lease_conflict_verified=_qaLeaseProbePassed,
+                            recovery_ui_heartbeat_samples=heartbeatSamples,recovery_ui_max_gap_ms=maxGapMs,
                             source_commit=Environment.GetEnvironmentVariable("GITHUB_SHA"),production_authorized=false
                         });
                     }

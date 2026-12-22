@@ -1104,18 +1104,21 @@ internal sealed partial class MainForm : Form
             // A durable journal takes precedence over ordinary inspection: an
             // interrupted transaction must be rolled back or resumed before
             // any other operation is admitted.
-            var pending=PrerequisiteUpgradeTransaction.Read(RootPath());
+            var pending=await RunWorkerAsync(()=>PrerequisiteUpgradeTransaction.Read(RootPath()));
             if(pending is { } unfinished && !PrerequisiteUpgradeTransaction.IsTerminal(unfinished.Phase))
             {
-                using var recoveryLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade-recovery");
-                AssertSharedLease(recoveryLease);
-                using var recoveryLanGuard=LanAccess.Lock(InfraPath());
-                StartLog(OperationMode.Repair);
-                // A pending upgrade already ran the runtime preflight. If OS
-                // identity changed afterwards, stop without mutating its journal.
-                if(VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),VcRuntimePolicy.Target(Artifact("vc_runtime")))!=VcRuntimePolicy.Action.Preserve)
-                    throw new InvalidOperationException("VC_RUNTIME_NOT_READY_FOR_PENDING_UPGRADE");
-                await RecoverPendingUpgradeAsync(unfinished,token);
+                SetProgress(1,"در حال بررسی و بازیابی تراکنش نیمه‌تمام...");
+                await RunWorkerTaskAsync(async()=>{
+                    using var recoveryLease=PrerequisiteMutationScope.Acquire("prerequisites-upgrade-recovery");
+                    AssertSharedLease(recoveryLease);
+                    using var recoveryLanGuard=LanAccess.Lock(InfraPath());
+                    StartLog(OperationMode.Repair);
+                    // A pending upgrade already ran the runtime preflight. If OS
+                    // identity changed afterwards, stop without mutating its journal.
+                    if(VcRuntimePolicy.Decide(VcRuntimePolicy.Observe(),VcRuntimePolicy.Target(Artifact("vc_runtime")))!=VcRuntimePolicy.Action.Preserve)
+                        throw new InvalidOperationException("VC_RUNTIME_NOT_READY_FOR_PENDING_UPGRADE");
+                    await RecoverPendingUpgradeAsync(unfinished,token);
+                });
                 return;
             }
 
@@ -1226,10 +1229,11 @@ internal sealed partial class MainForm : Form
         {
             foreach (var file in _stagedArtifacts.Values) file.Dispose();
             _stagedArtifacts.Clear();
-            SetBusy(false, "آماده");
             _operationCts?.Dispose();
             _operationCts = null;
-            RefreshInspection(true);
+            _cancel.Enabled=false;
+            try { await RefreshAfterOperationAsync(); }
+            finally { SetBusy(false, "آماده"); }
         }
     }
 

@@ -166,7 +166,24 @@ internal sealed partial class MainForm
     {
         if(_refreshing||_visualTest)return;
         try{_refreshing=true;ApplyObservation(PrerequisiteInspection.Inspect(RootPath()),chooseMode);}
-        catch{_observed=null;_installStatus.Text="مسیر یا وضعیت نامشخص";_installReason.Text="مسیر را بررسی کنید؛ اگر تراکنش ارتقا نیمه‌تمام باشد، فقط بازیابی آن مجاز است.";_run.Enabled=!_busy&&PrerequisiteUpgradeTransaction.PendingOrUnreadable(_root.Text);_install.Enabled=_repair.Enabled=_recover.Enabled=false;}
+        catch{ApplyInspectionUnavailable();}
+        finally{_refreshing=false;}
+    }
+    private void ApplyInspectionUnavailable()
+    {
+        _observed=null;_installStatus.Text="مسیر یا وضعیت نامشخص";_installReason.Text="مسیر را بررسی کنید؛ اگر تراکنش ارتقا نیمه‌تمام باشد، فقط بازیابی آن مجاز است.";_run.Enabled=!_busy&&PrerequisiteUpgradeTransaction.PendingOrUnreadable(_root.Text);_install.Enabled=_repair.Enabled=_recover.Enabled=false;
+    }
+    private async Task RefreshAfterOperationAsync()
+    {
+        if(_refreshing||_visualTest)return;
+        try
+        {
+            _refreshing=true;
+            var selected=RootPath();
+            var observation=await Task.Run(()=>PrerequisiteInspection.Inspect(selected));
+            ApplyObservation(observation,true);
+        }
+        catch{ApplyInspectionUnavailable();}
         finally{_refreshing=false;}
     }
     private void ApplyObservation(InstallObservation x,bool chooseMode)
@@ -283,7 +300,7 @@ internal sealed partial class MainForm
             mode==OperationMode.Install?"اجزای زیرساخت نصب می‌شوند؛ برنامه Local Web و حساب‌های کاربردی در این مرحله ایجاد نمی‌شوند.":
             "فایل‌ها و سرویس‌های زیرساخت در صورت نیاز ترمیم می‌شوند؛ داده و پورت موجود حفظ می‌شوند. توقف موقت سرویس ممکن است.";
         box.Text="محدوده عملیات\n"+impact+"\n\nپیش از اجرا\n"+(mode==OperationMode.Install?"مسیر و پورت انتخابی را بررسی کنید.":"وجود پشتیبان مستقل داده در این پنجره احراز نشده است؛ آن را بررسی کنید.")+
-            "\nدر صورت نیاز به راه‌اندازی مجدد ویندوز یا تغییر طرح، ادامه عملیات متوقف می‌شود. Visual C++ مطابق اقدام جدول بررسی می‌شود.";
+            "\nدر صورت نیاز به راه‌اندازی مجدد ویندوز یا تغییر طرح، ادامه عملیات متوقف می‌شود. "+Technical("Visual C++")+" مطابق اقدام جدول بررسی می‌شود.";
         t.Controls.Add(box,0,3);
         var proceed=new Button{Text=preview?.Upgrade==true?"شروع ارتقا":mode==OperationMode.Install?"شروع نصب":mode==OperationMode.Recover?"شروع بازیابی":"شروع تعمیر",DialogResult=DialogResult.OK,Enabled=ModeAllowed(mode,x)};
         var cancel=new Button{Text="انصراف",DialogResult=DialogResult.Cancel};t.Controls.Add(Flow(proceed,cancel),0,4);f.Controls.Add(t);StyleTree(f);StyleButton(proceed,true);

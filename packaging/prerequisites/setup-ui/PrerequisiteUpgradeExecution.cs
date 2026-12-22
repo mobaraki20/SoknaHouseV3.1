@@ -684,7 +684,11 @@ internal sealed partial class MainForm
     {
         if(_stagedArtifacts.ContainsKey(dependency))return;
         var artifact=Artifact(dependency);
-        var path=await DownloadVerifiedAsync(artifact,token);
+        // Acquisition owns the WinForms progress state and may show a file picker.
+        var download=InvokeRequired
+            ? (Task<string>)Invoke(new Func<Task<string>>(()=>DownloadVerifiedAsync(artifact,token)))!
+            : DownloadVerifiedAsync(artifact,token);
+        var path=await download;
         var handle=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         try
         {

@@ -1,6 +1,7 @@
-﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028,[switch]$C76,[switch]$FieldFix,[switch]$SplitRoot,[switch]$Field1031)
+﻿param([switch]$InputsOnly,[ValidateSet('interruptions','normal')][string]$Scenario='interruptions',[switch]$Exact1026,[switch]$Exact1028,[switch]$C76,[switch]$FieldFix,[switch]$SplitRoot,[switch]$Field1031,[string]$CandidateHelperSha256='b273dd543c212e370e6bb99a44ac37450baddefc7d4e090a1a29fcbc31ee4d0b',[string]$CandidateSourceCommit='65664e52d7fab5fb548da47f5d0d1b64abc56058')
 if(($Exact1026 -and $Exact1028) -or ($C76 -and ($Exact1026 -or $Exact1028 -or $InputsOnly))){throw 'EXACT_TARGET_CONFLICT'}
 if(($FieldFix -and !$C76) -or ($SplitRoot -and !$FieldFix)){throw 'FIELD_FIX_SCOPE_INVALID'}
+if($Field1031 -and ($CandidateHelperSha256 -cnotmatch '^[0-9a-f]{64}$' -or $CandidateSourceCommit -cnotmatch '^[0-9a-f]{40}$')){throw '1031_CANDIDATE_IDENTITY_INVALID'}
 if($Field1031 -and (!$C76 -or !$FieldFix -or !$SplitRoot -or $Scenario-ne'normal')){throw '1031_FIELD_SCOPE_INVALID'}
 $targetShellVersion=if($Field1031){'1.0.31'}elseif($FieldFix){'1.0.30'}else{'1.0.29'}
 $originShellVersion=if($Field1031){'1.0.30'}else{'1.0.26'}
@@ -300,7 +301,7 @@ GRANT SELECT ON c22_cafe.c29_upgrade_probe TO 'c29_probe'@'127.0.0.1';
    $newShell=Join-Path $built ('installer/SOKNA-Prerequisites-Setup-'+$targetShellVersion+'.exe')
    $newHelper=Join-Path $built 'publish/SoknaPrerequisitesSetup.exe'
    $targetLock=Join-Path $built 'publish/release-lock.json'
-    if($Field1031 -and (HashFile $newHelper)-cne'b273dd543c212e370e6bb99a44ac37450baddefc7d4e090a1a29fcbc31ee4d0b'){throw '1031_VISUAL_CANDIDATE_PIN'}
+    if($Field1031 -and (HashFile $newHelper)-cne$CandidateHelperSha256){throw '1031_VISUAL_CANDIDATE_PIN'}
    if((HashFile $targetLock)-cne$(if($FieldFix){'59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229'}else{'d710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d'}) -or (Get-Item $newHelper).VersionInfo.ProductVersion-cne$targetShellVersion){throw 'C76_TARGET_IDENTITY'}
    $artifactIndex=Get-Content (Join-Path $built 'installer/artifact-index.json') -Raw|ConvertFrom-Json
    if($artifactIndex.version-cne$targetShellVersion -or $artifactIndex.sha256-cne(HashFile $newShell)){throw 'C76_BUILD_INDEX'}
@@ -657,7 +658,7 @@ function Read-RepairObservation($label){
   acquisition_contract_sha256=$journal.AcquisitionContractSha256
   historical_apache_upgrade=$(if($Field1031 -and $oldApacheVersion-eq"2.4.68"){"VERSION_2.4.68_NOT_EXACT_FIELD_BUILD"}else{"OPEN"})
   exact_field_apache_build_tested=$false
-  candidate_source_commit=$(if($Field1031){"65664e52d7fab5fb548da47f5d0d1b64abc56058"}else{$env:GITHUB_SHA})
+  candidate_source_commit=$(if($Field1031){$CandidateSourceCommit}else{$env:GITHUB_SHA})
   journal_id=$journal.Id
   backup_manifest_sha256=$journal.BackupManifestSha256
   source_commit=$env:GITHUB_SHA
