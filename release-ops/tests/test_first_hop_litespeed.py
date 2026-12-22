@@ -286,7 +286,9 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
                         release=threading.Timer(2.5,lambda:fcntl.flock(lease,fcntl.LOCK_UN));release.start()
                         try:page.locator('#start').click()
                         finally:release.join()
-                    page.wait_for_function("document.querySelector('#start').disabled === false || document.querySelector('#status').textContent.includes('ارتقا با موفقیت انجام شد')",timeout=240000)
+                    # Native locator polling only: CSP stays intact. The browser
+                    # forbids string evaluation by design; do not inject JS.
+                    page.locator('#start:enabled, #status:has-text("ارتقا با موفقیت انجام شد")').first.wait_for(state='visible',timeout=240000)
                     status=page.locator('#status').inner_text();result['browser_status']=status;result['browser_errors']=errors;result['browser_requests']=requests_seen
                     page.screenshot(path=str(out.parent/'single-click-final.png'))
                     check('one actual browser click completes native database and file transition','ارتقا با موفقیت انجام شد' in status and not errors)
