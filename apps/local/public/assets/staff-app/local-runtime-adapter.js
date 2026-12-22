@@ -145,7 +145,23 @@ async function completeReadback(id,orderId,sessionId,intentId){
   localStorage.removeItem(intentKey(id));return true;
  })}catch{return false}
 }
-hall.orderTransport={localIntentV1:true,canMutate:()=>true,get,post,finalizeAtomic,pendingFinalizationForTable,recoverFinalization,traceReadback,completeReadback,isIntentStorageKey:(key,id)=>key===intentKey(id)};
+// Terminal reconciliation is read-only on the server; it never resends a
+// committed order or treats a missing receipt as a negative result.
+async function completeTerminalReadback(id,pending){
+ if(pending?.phase!=='committed')return null;
+ try{
+  const response=await get('draft_terminal_readback',{table_id:id,intent_id:pending.intent_id});
+  const proof=response?.terminal,keys=['order_id','order_number','session_id','draft_id','draft_version'];
+  if(response?.success!==true||!['moved','cancelled','closed'].includes(proof?.state)||proof.intent_id!==pending.intent_id||Number(proof.table_id)!==Number(id)||
+     !keys.every(k=>Number.isSafeInteger(Number(proof.result?.[k]))&&Number(proof.result[k])>0&&Number(proof.result[k])===Number(pending.result[k])))return null;
+  return await withIntentStorage(id,()=>{
+   const saved=pendingFinalizationForTable(id);
+   if(saved?.phase!=='committed'||saved.intent_id!==pending.intent_id||!keys.every(k=>Number(saved.result[k])===Number(proof.result[k])))return null;
+   traceReadback(id,'readback_verified');localStorage.removeItem(intentKey(id));return proof.state;
+  });
+ }catch{return null}
+}
+hall.orderTransport={localIntentV1:true,canMutate:()=>true,get,post,finalizeAtomic,pendingFinalizationForTable,recoverFinalization,traceReadback,completeReadback,completeTerminalReadback,isIntentStorageKey:(key,id)=>key===intentKey(id)};
 const finance={host:'local',request,post:async(url,payload={})=>{const c=cfg();return R.json(url,{method:'POST',body:JSON.stringify({...payload,csrf_token:c.csrf})})}};
 const preparation={host:'local',load:async()=>{const n=prepRoot();return R.json(n?.dataset.api||R.appPath('/waiter/api.php'))},mutate:async payload=>{const n=prepRoot(),csrf=n?.dataset.csrf||'';return R.json(n?.dataset.api||R.appPath('/waiter/api.php'),{method:'POST',body:JSON.stringify({...payload,csrf_token:csrf})})},normalizeAction:action=>String(action||''),isStale:()=>false,lastSync:()=>'',meta:()=>({stale:false,last_sync_at:'',connectivity:null})};
 R.register('hall',hall);R.register('finance',finance);R.register('preparation',preparation);

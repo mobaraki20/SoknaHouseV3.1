@@ -37,6 +37,35 @@ try{
             $trace($id,$receipt===null?'receipt_missing':(($receipt['state']??'')==='committed'?'receipt_recovered':'receipt_checked'));
             WebAction::json(['success'=>true,'receipt'=>$publicReceipt($receipt)]);
         }
+        if($action==='draft_terminal_readback'){
+            // A committed receipt can outlive the table/session it originally named.
+            // Only the authenticated actor's exact receipt and finalized draft may
+            // prove that a later canonical transition resolved that old readback.
+            $actor=$core->staffQuickOrders()->assertActor($user);$id=$intentId($_GET['intent_id']??null);
+            $tableId=(int)($_GET['table_id']??0);
+            $receipt=$publicReceipt($core->lanStaffRealtimeReceipts()->result($intentNamespace,$id));
+            $r=$receipt['result']??[];$terminal=null;
+            if($tableId>0&&($receipt['state']??'')==='committed'&&($r['order_id']??0)>0&&($r['order_number']??0)>0&&($r['session_id']??0)>0&&($r['draft_id']??0)>0&&($r['draft_version']??0)>0){
+                $q=$core->database()->prepare("SELECT o.table_id,o.session_id,o.status,s.table_id AS session_table_id,s.status AS session_status,s.live_table_guard,
+                    orig.status AS original_status,orig.ended_reason AS original_ended_reason
+                    FROM table_drafts d JOIN orders o ON o.id=d.final_order_id
+                    JOIN table_sessions s ON s.id=o.session_id JOIN table_sessions orig ON orig.id=?
+                    WHERE d.id=? AND d.state='finalized' AND d.version=? AND d.table_id=? AND d.finalized_by_user_id=?
+                    AND o.id=? AND o.business_order_number=? AND o.order_source='staff'");
+                $q->execute([$r['session_id'],$r['draft_id'],$r['draft_version'],$tableId,(int)$actor['id'],$r['order_id'],$r['order_number']]);
+                $row=$q->fetch(\PDO::FETCH_ASSOC);
+                if(is_array($row)){
+                    $currentTable=(int)$row['table_id'];$currentSession=(int)$row['session_id'];
+                    $coherent=$currentTable>0&&$currentTable===(int)$row['session_table_id'];
+                    if($row['status']==='cancelled')$terminal='cancelled';
+                    elseif($coherent&&$row['status']==='completed'&&$row['session_status']==='closed'&&$row['live_table_guard']===null)$terminal='closed';
+                    elseif($coherent&&$row['status']==='accounted'&&$row['session_status']==='active'&&(int)$row['live_table_guard']===$currentTable&&
+                        ($currentTable!==$tableId||$currentSession!==$r['session_id'])&&
+                        ($currentSession===$r['session_id']||($row['original_status']==='closed'&&$row['original_ended_reason']==='moved')))$terminal='moved';
+                }
+            }
+            WebAction::json(['success'=>true,'terminal'=>$terminal===null?null:['state'=>$terminal,'intent_id'=>$id,'table_id'=>$tableId,'result'=>$r]]);
+        }
         if($action==='draft')WebAction::json($core->tableDrafts()->get((int)($_GET['table_id']??0),$user));
         WebAction::json(['success'=>false,'code'=>'invalid_action','message'=>'عملیات معتبر نیست.'],422);
     }

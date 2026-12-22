@@ -1061,6 +1061,21 @@ async function loadAccount(id){
             const pending=pendingOrderIntent(desired);
             if(pending){
                 if(!exactOrderReadback(pending,latest,snapshotTable,financeAccount,canCashier)||snap?.financial_stale===true||snap?.remote_stale===true){
+                    // A terminal proof is distinct from a fresh financial account.
+                    // Do not settle using the snapshot obtained before this proof.
+                    if(pending.phase==='committed'&&snapshotTable&&!snap?.financial_stale&&!snap?.remote_stale&&
+                       (incomingSession!==Number(pending.result.session_id)||!(latest.order_rounds||[]).some(x=>Number(x.order_id)===Number(pending.result.order_id)&&String(x.status||'accounted')==='accounted'))&&
+                       typeof localOrderIntent.completeTerminalReadback==='function'){
+                        const terminal=await localOrderIntent.completeTerminalReadback(desired,pending);
+                        if(loadSeq!==accountLoadSeq||desired!==Number(selectedTableId)||snapshotSeq!==hallLoadSeq)return;
+                        if(terminal&&!pendingOrderIntent(desired)){
+                            account=null;financeAccount=null;invalidateLocalFinance();
+                            showOrderReadbackStatus(desired);renderTables();renderAccountEmpty('در حال دریافت وضعیت فعلی میز…');
+                            const messages={moved:'به حساب دیگری منتقل شده است.',cancelled:'لغو شده است.',closed:'در حساب بسته‌شده قرار دارد.'};
+                            toast(`سفارش ${L.integer(pending.result.order_number||0)} ${messages[terminal]} وضعیت فعلی میز را بررسی کنید.`, 'info','پیگیری سفارش',true);
+                            await load();return;
+                        }
+                    }
                     account=null;financeAccount=null;renderPendingOrderAccount(desired);return;
                 }
                 const cleared=await localOrderIntent.completeReadback(desired,pending.result.order_id,pending.result.session_id,pending.intent_id);
