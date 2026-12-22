@@ -3150,7 +3150,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]')
         with:
-          run-id: 50995324420
+          run-id: 51000710545
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/dpi1031-exact
@@ -3164,7 +3164,7 @@ jobs:
           $out=Join-Path $env:RUNNER_TEMP 'dpi1031-proof';New-Item -ItemType Directory -Force $out|Out-Null
           $sameRun=Test-Path "$env:RUNNER_TEMP/visual1031/checks.json"
           $app=Join-Path $env:RUNNER_TEMP $(if($sameRun){'build1031/publish/SoknaPrerequisitesSetup.exe'}else{'dpi1031-exact/publish/SoknaPrerequisitesSetup.exe'})
-          $source='1e67869f2b478b7de1a5aa62c8f0a40741e4655c';$pin='5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5'
+          $source='19afc2df1f4a806128f825ef40d0a7a03194ef22';$pin='87fdf43949944cbcb726e5ad7052fde6ae02e5bac86db622f5f6145c8dec3181'
           if($sameRun){$v=Get-Content "$env:RUNNER_TEMP/visual1031/checks.json" -Raw|ConvertFrom-Json;if($v.source_commit-cne$env:GITHUB_SHA){throw 'DPI_SAME_RUN_SOURCE_PIN'};$source=$v.source_commit;$pin=$v.helper_sha256}
           if((Get-FileHash $app).Hash.ToLowerInvariant()-cne$pin){throw 'DPI_EXACT_HELPER_PIN'}
           Add-Type -AssemblyName UIAutomationClient
@@ -3237,7 +3237,11 @@ jobs:
             $allAccepted=$true
             $scales=if($sameRun){@(125,150)}else{@(150)}
             foreach($scale in $scales){
-              if($scale-eq150){Try-LargerResolution}
+              if($scale-eq150){
+                # Reopen Settings after the mode change; avoid a cached Scale menu from 125%.
+                Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                Try-LargerResolution
+              }
               Set-Scale $scale
               $caseDir=Join-Path $out ('dpi-'+$scale);New-Item -ItemType Directory -Force $caseDir|Out-Null
               $proc=Start-Process $app -ArgumentList @('--layout-self-test',('"'+$caseDir+'"')) -Wait -PassThru
