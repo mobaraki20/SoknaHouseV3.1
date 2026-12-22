@@ -2702,8 +2702,8 @@ jobs:
           if-no-files-found: warn
 
   prerequisites-field-f09-clean:
-    name: F09 exact 1.0.30 native clean with disconnected network
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-final]')
+    name: F09 exact native clean with disconnected network (${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '1.0.31' || '1.0.30' }})
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || (contains(github.event.head_commit.message, '[prereq-field-f09-final]') && needs.prerequisites-field-f09.result == 'success'))
     needs: prerequisites-field-f09
     runs-on: windows-2022
     timeout-minutes: 35
@@ -2712,15 +2712,19 @@ jobs:
       actions: read
     env:
       SOKNA_C77_OFFLINE_CASE: network-only
-      F09_TARGET_EXE_SHA: ${{ needs.prerequisites-field-f09.outputs.installer_sha }}
-      F09_TARGET_HELPER_SHA: ${{ needs.prerequisites-field-f09.outputs.helper_sha }}
+      F09_TARGET_EXE_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '644747c37101e2e0b4d3f185cb0d0460271b0d776872d16a560d8d777173617f' || needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472' || needs.prerequisites-field-f09.outputs.helper_sha }}
+      F09_TARGET_VERSION: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '1.0.31' || '1.0.30' }}
+      F09_PRODUCT_COMMIT: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '319474c8062dd8878d09d28da2060e8d0c1b8db8' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '50990267399' || github.run_id }}
+          github-token: ${{ github.token }}
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || 'SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL' }}
           path: exact-kit
       - name: Reuse native C77 harness with exact 1.0.30 pins, no rebuild
         shell: powershell
@@ -2728,8 +2732,8 @@ jobs:
           $ErrorActionPreference='Stop'
           $src=Get-Content 'packaging/prerequisites/qa/prerequisites-c77-offline.ps1' -Raw
           $replacements=[ordered]@{
-            '873800d0fb6f5fee8fbd633939b3cfe19ea37102'=$env:GITHUB_SHA
-            'SOKNA-Prerequisites-Setup-1.0.29.exe'='SOKNA-Prerequisites-Setup-1.0.30.exe'
+            '873800d0fb6f5fee8fbd633939b3cfe19ea37102'=$env:F09_PRODUCT_COMMIT
+            'SOKNA-Prerequisites-Setup-1.0.29.exe'=('SOKNA-Prerequisites-Setup-'+$env:F09_TARGET_VERSION+'.exe')
             '48241d69eaa63e31456f57c2c349822ab3e589d78217ea194d21f9de07db2828'=$env:F09_TARGET_EXE_SHA
             'ee951dc20a29b752bc50417088752ecd32746b5c186db6a49ccb250d79f222bb'=$env:F09_TARGET_HELPER_SHA
             'PASS_C77_EXACT_1029_NATIVE_DISCONNECTED_NETWORK'='PASS_F09_EXACT_1030_NATIVE_DISCONNECTED_NETWORK'
@@ -2738,23 +2742,24 @@ jobs:
             'd710676304b95094af6d45ad651fd04460437abd5dcf48485eb90da8869dad7d'='59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229'
           }
           foreach($key in $replacements.Keys){if(!$src.Contains($key)){throw 'C77_REUSE_ANCHOR_MISSING'};$src=$src.Replace($key,$replacements[$key])}
-          $generated=Join-Path $env:RUNNER_TEMP 'f09-exact1030-offline.ps1'
+          if($env:F09_TARGET_VERSION-eq'1.0.31'){$src=$src.Replace('PASS_F09_EXACT_1030_NATIVE_DISCONNECTED_NETWORK','PASS_F09_EXACT_1031_NATIVE_DISCONNECTED_NETWORK')}
+          $generated=Join-Path $env:RUNNER_TEMP 'f09-exact-offline.ps1'
           Set-Content $generated $src -Encoding utf8
           $tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($generated,[ref]$tokens,[ref]$errors)
           if($errors.Count-ne0){throw 'F09_REUSED_HARNESS_PARSE_ERROR'}
           & $generated
           $r=Get-Content "$env:RUNNER_TEMP/c36-proof/c72-vc-native-receipt.json" -Raw|ConvertFrom-Json
-          if($r.status-ne'PASS_F09_EXACT_1030_NATIVE_DISCONNECTED_NETWORK' -or $r.installer_sha256-ne$env:F09_TARGET_EXE_SHA -or $r.helper_sha256-ne$env:F09_TARGET_HELPER_SHA -or !$r.physical_network_disconnected -or $r.production_authorized){throw 'F09_EXACT_CLEAN_RECEIPT_SCOPE'}
+          if($r.status-ne('PASS_F09_EXACT_'+$env:F09_TARGET_VERSION.Replace('.','')+'_NATIVE_DISCONNECTED_NETWORK') -or $r.installer_sha256-ne$env:F09_TARGET_EXE_SHA -or $r.helper_sha256-ne$env:F09_TARGET_HELPER_SHA -or !$r.physical_network_disconnected -or $r.production_authorized){throw 'F09_EXACT_CLEAN_RECEIPT_SCOPE'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-F09-EXACT-1030-OFFLINE-CLEAN-RECEIPTS
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && 'SCM-OPS-F09-EXACT-1031-OFFLINE-CLEAN-RECEIPTS' || 'SCM-OPS-F09-EXACT-1030-OFFLINE-CLEAN-RECEIPTS' }}
           path: ${{ runner.temp }}/c36-proof/
           if-no-files-found: warn
 
   prerequisites-field-f09-online:
-    name: F09 exact 1.0.30 native online acquisition with empty cache
-    if: github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-field-f09-final]')
+    name: F09 exact native online acquisition with empty cache (${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '1.0.31' || '1.0.30' }})
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && (contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') || (contains(github.event.head_commit.message, '[prereq-field-f09-final]') && needs.prerequisites-field-f09.result == 'success'))
     needs: prerequisites-field-f09
     runs-on: windows-2022
     timeout-minutes: 35
@@ -2762,24 +2767,68 @@ jobs:
       contents: read
       actions: read
     env:
-      F09_TARGET_EXE_SHA: ${{ needs.prerequisites-field-f09.outputs.installer_sha }}
-      F09_TARGET_HELPER_SHA: ${{ needs.prerequisites-field-f09.outputs.helper_sha }}
+      F09_TARGET_EXE_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '644747c37101e2e0b4d3f185cb0d0460271b0d776872d16a560d8d777173617f' || needs.prerequisites-field-f09.outputs.installer_sha }}
+      F09_TARGET_HELPER_SHA: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472' || needs.prerequisites-field-f09.outputs.helper_sha }}
+      F09_TARGET_VERSION: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '1.0.31' || '1.0.30' }}
+      F09_PRODUCT_COMMIT: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '319474c8062dd8878d09d28da2060e8d0c1b8db8' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL
+          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && '50990267399' || github.run_id }}
+          github-token: ${{ github.token }}
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && 'SOKNA-PREREQUISITES-1.0.31-FIELD-split-QA-NOT-INSTALL' || 'SOKNA-PREREQUISITES-1.0.30-F09-split-QA-NOT-INSTALL' }}
           path: exact-kit
       - name: Run actual downloader UI with no offline inputs
         shell: powershell
         run: |
-          & packaging/prerequisites/qa/prerequisites-f09-online.ps1
+          if($env:F09_TARGET_VERSION-eq'1.0.30'){& packaging/prerequisites/qa/prerequisites-f09-online.ps1;exit}
+          $ErrorActionPreference='Stop'
+          $src=Get-Content 'packaging/prerequisites/qa/prerequisites-f09-online.ps1' -Raw
+          $src=$src.Replace('SOKNA-Prerequisites-Setup-1.0.30.exe','SOKNA-Prerequisites-Setup-1.0.31.exe').Replace('PASS_F09_EXACT_1030_NATIVE_ONLINE_ACQUISITION','PASS_F09_EXACT_1031_NATIVE_ONLINE_ACQUISITION')
+          $needle=" Click 'دریافت همه فایل‌ها'"
+          if($src.IndexOf($needle)-lt0 -or $src.IndexOf($needle)-ne$src.LastIndexOf($needle)){throw 'ONLINE_PAUSE_ANCHOR'}
+          $pause=@'
+           Click 'دریافت همه فایل‌ها'
+           $deadline=(Get-Date).AddMinutes(3)
+           $paused=$false
+           do{
+             $proc.Refresh();Need (!$proc.HasExited) 'UI_EXIT_DURING_DOWNLOAD'
+             foreach($a in $lock.artifacts){
+               $p=Join-Path $cache ($a.filename+'.partial')
+               $f=Get-Item $p -ErrorAction SilentlyContinue
+               if($f -and $f.Length-gt0 -and $f.Length-lt$a.size){
+                 $b=Button 'توقف دانلود'
+                 if($b -and [C36VisibleUi]::Click($proc.Id,$b)){$paused=$true;$pausedDependency=$a.dependency;break}
+               }
+             }
+             if($paused){break};Start-Sleep -Milliseconds 40
+           }while((Get-Date)-lt$deadline)
+           Need $paused 'NO_REAL_DOWNLOAD_PAUSE_OBSERVED'
+           $null=WaitFor {Button 'دریافت همه فایل‌ها'} 90 'PAUSE_DID_NOT_RETURN_TO_READY'
+           $a=$lock.artifacts|Where-Object dependency -eq $pausedDependency
+           $partial=Get-Item (Join-Path $cache ($a.filename+'.partial')) -ErrorAction SilentlyContinue
+           Need ($partial -and $partial.Length-gt0 -and $partial.Length-lt$a.size) 'PARTIAL_NOT_PRESERVED_AFTER_PAUSE'
+           $pausedBytes=$partial.Length
+           @{dependency=$pausedDependency;partial_bytes=$pausedBytes;expected_bytes=$a.size;stop_clicked=$true;partial_preserved=$true}|ConvertTo-Json|Set-Content "$proof/pause-observation.json" -Encoding utf8
+           Click 'دریافت همه فایل‌ها'
+          '@
+          $src=$src.Replace($needle,$pause)
+          $src=$src.Replace("Manual artifact accepted:|Cache hit verified:","Manual artifact accepted:")
+          $src=$src.Replace('no_local_import=$true;no_services_created=$true','no_local_import=$true;no_services_created=$true;real_pause_and_retry=$true;partial_bytes_preserved=$pausedBytes;paused_dependency=$pausedDependency')
+          $generated=Join-Path $env:RUNNER_TEMP 'f09-exact1031-online.ps1'
+          Set-Content $generated $src -Encoding utf8
+          $tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($generated,[ref]$tokens,[ref]$errors)
+          if($errors.Count-ne0){throw 'ONLINE_REUSED_HARNESS_PARSE_ERROR'}
+          & $generated
+          $r=Get-Content "$env:RUNNER_TEMP/c36-proof/online-acquisition-receipt.json" -Raw|ConvertFrom-Json
+          if($r.status-ne'PASS_F09_EXACT_1031_NATIVE_ONLINE_ACQUISITION' -or !$r.checks.real_pause_and_retry -or $r.checks.partial_bytes_preserved-le0 -or $r.installer_sha256-ne$env:F09_TARGET_EXE_SHA -or $r.helper_sha256-ne$env:F09_TARGET_HELPER_SHA -or $r.production_authorized){throw 'ONLINE_1031_SCOPE'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-F09-EXACT-1030-ONLINE-ACQUISITION-RECEIPTS
+          name: ${{ contains(github.event.head_commit.message, '[prereq-1031-delivery-qa]') && 'SCM-OPS-F09-EXACT-1031-ONLINE-ACQUISITION-RECEIPTS' || 'SCM-OPS-F09-EXACT-1030-ONLINE-ACQUISITION-RECEIPTS' }}
           path: ${{ runner.temp }}/c36-proof/
           if-no-files-found: warn
 
