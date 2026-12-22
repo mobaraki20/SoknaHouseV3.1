@@ -277,7 +277,22 @@ def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False,backu
  try:
   desktop=Desktop(backend='win32')
   dlg=desktop.window(title='سکنا | پشتیبان و بازیابی حادثه',process=p.pid)
-  dlg.wait('exists ready',timeout=90)
+  # Distinguish an entry refusal from a missing or delayed GUI.
+  import re
+  blocked=desktop.window(title='بازیابی مسدود شد',process=p.pid)
+  deadline=time.monotonic()+90
+  while time.monotonic()<deadline:
+   if blocked.exists(timeout=0.2):
+    labels=[x.window_text() for x in blocked.wrapper_object().descendants() if x.is_visible()]
+    codes=sorted({m for label in labels for m in re.findall(r'\b(?:RECOVERY|INSTALL|WINDOWS|DISASTER)_[A-Z_]{2,85}\b',label)})
+    print('F09_RECOVERY_ENTRY_REFUSED',json.dumps(codes),flush=True)
+    raise RuntimeError('RECOVERY_ENTRY_REFUSED_'+('_'.join(codes) if codes else 'NO_SYMBOLIC_CODE'))
+   if p.poll() is not None:raise RuntimeError('RECOVERY_ENTRY_EXIT_'+str(p.returncode))
+   if dlg.exists(timeout=0.2) and dlg.is_visible() and dlg.is_enabled():break
+   time.sleep(0.25)
+  else:
+   print('F09_RECOVERY_ENTRY_WINDOW_CLASSES',json.dumps([x.class_name() for x in desktop.windows(process=p.pid) if x.is_visible()]),flush=True)
+   raise RuntimeError('RECOVERY_ENTRY_WINDOW_TIMEOUT')
   editors=[x for x in dlg.wrapper_object().descendants() if x.friendly_class_name()=='Edit' and x.is_visible() and x.is_enabled()]
   editors.sort(key=lambda x:(x.rectangle().top,x.rectangle().left))
   assert len(editors)>=5,'C82_GUI_INPUTS_MISSING'
@@ -409,8 +424,8 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if hn5:
   expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
   if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES' and source_run!=os.environ['GITHUB_RUN_ID']:
-   assert source_run=='50745759567'
-   expected_receipt='333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
+   assert source_run==('51000754323' if F09_CUSTOM else '50745759567')
+   expected_receipt='322f3a97e3c53384cb25392edc1b3ff6eefa554b666127682a3d484a9940d8bf' if F09_CUSTOM else '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
    assert os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']==expected_receipt
   elif os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES' and source_run==os.environ['GITHUB_RUN_ID']:
    expected_receipt=os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']
