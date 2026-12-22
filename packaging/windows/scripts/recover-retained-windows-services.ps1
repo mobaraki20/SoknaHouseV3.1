@@ -34,18 +34,42 @@ $trusted=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCu
 $ancestors=@($trusted)+@('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
 $write=[Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
 $replace=[Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,Delete,ChangePermissions,TakeOwnership'
-# Recognize only existing inherited Windows servicing authority at the exact
-# program root; its verified parent already admits this system principal.
+# Recognize inherited Windows servicing authority only on directories of the
+# verified program tree, with an unbroken inherited chain to its trusted parent.
+# Never accept an explicit servicing writer here, a data-root ACE, or a file ACE.
 function Test-InheritedProgramServicing([string]$path,[string]$programRoot,$rule){
     $sid='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
-    if(-not$path.Equals($programRoot,[StringComparison]::OrdinalIgnoreCase)-or-not$rule.IsInherited-or$rule.AccessControlType-ne'Allow'-or$rule.IdentityReference.Value-ne$sid){return $false}
-    $parent=[IO.Path]::GetDirectoryName($path)
-    if(!$parent){return $false}
-    $acl=[IO.Directory]::GetAccessControl($parent,[Security.AccessControl.AccessControlSections]'Owner,Access')
-    if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-ne$sid){return $false}
+    $path=Full $path;$programRoot=Full $programRoot
+    if((!(Same $path $programRoot))-and!$path.StartsWith($programRoot+'\',[StringComparison]::OrdinalIgnoreCase)){return $false}
+    if(-not$rule.IsInherited-or$rule.AccessControlType-ne'Allow'-or$rule.IdentityReference.Value-ne$sid){return $false}
     $full=[Security.AccessControl.FileSystemRights]::FullControl
-    foreach($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
-        if($ace.AccessControlType-eq'Allow'-and$ace.IdentityReference.Value-eq$sid-and($ace.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($ace.FileSystemRights-band$full)-eq$full){return $true}
+    $sections=[Security.AccessControl.AccessControlSections]'Owner,Access'
+    for($q=$path;$q;){
+        $attr=Attr $q
+        if(($attr-band[IO.FileAttributes]::Directory)-eq0-or($attr-band[IO.FileAttributes]::ReparsePoint)-ne0){return $false}
+        $acl=[IO.Directory]::GetAccessControl($q,$sections)
+        if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-notin$trusted-or$acl.AreAccessRulesProtected){return $false}
+        $inheritedFull=$false
+        foreach($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+            if($ace.AccessControlType-ne'Allow'){continue}
+            $id=$ace.IdentityReference.Value
+            if($id-eq$sid){
+                if(-not$ace.IsInherited){return $false}
+                if(($ace.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($ace.FileSystemRights-band$full)-eq$full){$inheritedFull=$true}
+            }elseif($id-notin$trusted-and($ace.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($ace.FileSystemRights-band$write)-ne0){return $false}
+        }
+        if(!$inheritedFull){return $false}
+        $parent=[IO.Path]::GetDirectoryName($q)
+        if(!$parent){return $false}
+        if(Same $q $programRoot){
+            $acl=[IO.Directory]::GetAccessControl($parent,$sections)
+            if(-not$acl.AreAccessRulesCanonical-or$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-ne$sid){return $false}
+            foreach($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+                if($ace.AccessControlType-eq'Allow'-and$ace.IdentityReference.Value-eq$sid-and($ace.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly)-eq0-and($ace.FileSystemRights-band$full)-eq$full){return $true}
+            }
+            return $false
+        }
+        $q=$parent
     }
     return $false
 }

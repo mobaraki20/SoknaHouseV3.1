@@ -76,7 +76,23 @@ def execute(expect_success,name):
  dlg.wait_not('exists visible',timeout=20)
  unchanged()
  return rec
-# Prior negative path already refused without mutation. Run the still-untested positive path independently.
+# Direct negative controls for the changed subtree exception. The actual
+# retained UI/Host must refuse explicit servicing and ordinary-user writers.
+if f09 and os.environ.get('SOKNA_F09_SAME_RUN')=='YES':
+ target=root/'Runtime'
+ def quote(s):return "'"+str(s).replace("'","''")+"'"
+ literal=quote(target)
+ baseline=ps("$a=Get-Acl -LiteralPath "+literal+"; $a.Sddl")
+ for label,sid in (('explicit_servicing_child','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'),('ordinary_child_writer','S-1-5-32-545')):
+  try:
+   ps("$p="+literal+"; $a=Get-Acl -LiteralPath $p; $r=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new("+quote(sid)+"),'WriteData','None','None','Allow'); $a.AddAccessRule($r); Set-Acl -LiteralPath $p -AclObject $a; if(-not @( (Get-Acl -LiteralPath $p).GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference.Value-eq"+quote(sid)+"-and($_.FileSystemRights-band[Security.AccessControl.FileSystemRights]::WriteData)}).Count){throw 'NEGATIVE_ACE_NOT_APPLIED'}")
+   neg=execute(False,label)
+   assert neg['summary']=='RECOVERY_ACL_UNTRUSTED_WRITER' and neg['diagnostic']['created_count']==0 and not services()
+  finally:
+   ps("$p="+literal+"; $a=Get-Acl -LiteralPath $p; $a.SetSecurityDescriptorSddlForm("+quote(baseline)+"); Set-Acl -LiteralPath $p -AclObject $a")
+  assert ps("$a=Get-Acl -LiteralPath "+literal+"; $a.Sddl")==baseline
+  unchanged()
+# Positive paths preserve the naturally inherited program-tree DACL.
 r=execute(True,'all_missing_positive')
 assert r['registration_only'] and not r['service_activation_performed'] and not r['binary_replacement'] and not r['state_replacement']
 actions={x['component_id']:x['action'] for x in r['components']}

@@ -1903,8 +1903,10 @@ jobs:
 
   c52-native-registration-recovery:
     name: Positive real packed UI Host SCM registration recovery on retained exact component trees
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[c83-rebind]') || contains(github.event.head_commit.message, '[f09-rebind]'))
+    needs: [f09-compose]
+    if: always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[c83-rebind]') || contains(github.event.head_commit.message, '[f09-rebind]')) && (!contains(github.event.head_commit.message, '[f09-compose]') || needs.f09-compose.result == 'success')
     env:
+      SOKNA_F09_SAME_RUN: ${{ contains(github.event.head_commit.message, '[f09-compose]') && 'YES' || 'NO' }}
       SOKNA_F09_REBIND: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && 'YES' || 'NO' }}
     runs-on: windows-2022
     timeout-minutes: 20
@@ -1915,7 +1917,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - name: Require exact accepted custom recovery producer before rebind
-        if: env.SOKNA_F09_REBIND == 'YES'
+        if: env.SOKNA_F09_REBIND == 'YES' && env.SOKNA_F09_SAME_RUN != 'YES'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1928,7 +1930,7 @@ jobs:
           if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51013393420-or$a.name-ne'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL'-or$a.digest-ne'sha256:acfadf6374911b91b656c29d959627f52f99f359bcc5f457feac04770ea929c2'){throw 'F09_REBIND_ARTIFACT'}
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && '51013393420' || '50757752851' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[f09-compose]') && github.run_id || (contains(github.event.head_commit.message, '[f09-rebind]') && '51013393420' || '50757752851') }}
           name: ${{ contains(github.event.head_commit.message, '[f09-rebind]') && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           github-token: ${{ github.token }}
           path: exact1132

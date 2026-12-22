@@ -5,10 +5,11 @@ $ExpectedCore=if($f09){'2e6ba88e8325f6e064c725ea05830ca2fe61b75c4e5ef958349cbe78
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $composition=Get-Content (Join-Path $ExactDir 'COMPOSITION-QA.json') -Raw|ConvertFrom-Json
-$expectedSource=if($f09){'6122850a41df0062cce33e3a097844cdbebed9a6'}else{'bf5f3a65575eeaef259b1cf134249911b8208a8f'}
+$sameRun=$f09-and$env:SOKNA_F09_SAME_RUN-eq'YES'
+$expectedSource=if($sameRun){$env:GITHUB_SHA}elseif($f09){'6122850a41df0062cce33e3a097844cdbebed9a6'}else{'bf5f3a65575eeaef259b1cf134249911b8208a8f'}
 if($composition.source-cne$expectedSource -or $composition.status-ne'QA_CANDIDATE_NOT_INSTALL' -or !$composition.all_component_binaries_exact -or $composition.core_unchanged-eq$f09 -or $composition.production_authorized){throw 'EXACT_C52_PRODUCER'}
 $ExpectedExe=$composition.installer_sha256
-$requiredExe=if($f09){'d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'}else{'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}
+$requiredExe=if($sameRun){$ExpectedExe}elseif($f09){'d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'}else{'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}
 if($ExpectedExe-cne$requiredExe){throw 'EXACT_C52_EXE_PIN'}
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -23,6 +24,12 @@ Need (!(Test-Path (Join-Path ([Environment]::GetFolderPath('CommonApplicationDat
 Need ((Get-ExactSha $ExactExe)-ceq$ExpectedExe) 'PRIOR_SHELL_EXE_SHA'
 $idx=Get-Content $ExactIndex -Raw|ConvertFrom-Json
 Need ($idx.package_version-eq$Version -and $idx.distributable_sha256-ceq(Get-ExactSha $ExactExe)) 'PRIOR_SHELL_INDEX'
+if($sameRun){
+ Need ($idx.source_git_sha-ceq$env:GITHUB_SHA-and$ExpectedExe-match'^[a-f0-9]{64}$'-and$composition.core_sha256-ceq$ExpectedCore) 'F09_SAME_RUN_SOURCE_PIN'
+ $manifest=Get-Content (Join-Path $ExactDir 'payload-manifest.json') -Raw|ConvertFrom-Json
+ $recover=@($manifest.files|Where-Object path -eq 'recover-retained-windows-services.ps1')
+ Need ($manifest.source_git_sha-ceq$env:GITHUB_SHA-and$recover.Count-eq1-and$recover[0].sha256-ceq(Get-ExactSha (Join-Path $PWD 'packaging/windows/scripts/recover-retained-windows-services.ps1'))) 'F09_SAME_RUN_RECOVERY_SCRIPT_PIN'
+}
 $lab=Join-Path $env:RUNNER_TEMP ('sokna-clean-shell-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $lab|Out-Null
 $core=Join-Path $lab 'original-core.exe'
