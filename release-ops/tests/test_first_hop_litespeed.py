@@ -171,7 +171,13 @@ def run_product(repo, origin, cases, out):
         runtime_ini=b'; cPanel-generated php ini directives, do not edit\nlog_errors = On\n'
         (root/'.user.ini').write_bytes(runtime_ini)
         (storage/'emergency').mkdir(mode=0o700);(storage/'routine-update-v2').mkdir(mode=0o700);(storage/'sessions').mkdir(mode=0o700);(storage/'public-update-lifecycle.lock').touch()
-        cfg={'app':{'storage_dir':'/scm-private','base_path':'','base_url':'https://127.0.0.1'},'db':{'host':'127.0.0.1','port':'33306','name':'scm_first_hop_qa','user':'scm_first_hop_qa','pass':'scm-fixture-only-password','charset':'utf8mb4'},'relay':{'secret_encryption_key_base64':base64.b64encode(b'Q'*32).decode()}}
+        # Avoid ephemeral runner services and privileged default listener races.
+        with socket.socket() as hp,socket.socket() as sp:
+            hp.bind(('127.0.0.1',0));sp.bind(('127.0.0.1',0))
+            http_port=hp.getsockname()[1];https_port=sp.getsockname()[1]
+        url='https://127.0.0.1:'+str(https_port)
+        result['fixture_listener_ports']={'http':http_port,'https':https_port}
+        cfg={'app':{'storage_dir':'/scm-private','base_path':'','base_url':url},'db':{'host':'127.0.0.1','port':'33306','name':'scm_first_hop_qa','user':'scm_first_hop_qa','pass':'scm-fixture-only-password','charset':'utf8mb4'},'relay':{'secret_encryption_key_base64':base64.b64encode(b'Q'*32).decode()}}
         (root/'config.php').write_text('<?php return '+subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',json.dumps(cfg)],text=True)+';')
         js(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-lsapi-root'})
         state=storage/'routine-update-v2/state.json';marker=storage/'routine-update-v2/activation.lock'
@@ -188,7 +194,6 @@ def run_product(repo, origin, cases, out):
         cert=t/'cert.pem';key=t/'key.pem'
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],check=True,capture_output=True)
         for p in [root,*root.rglob('*')]:os.chown(p,1000,1000)
-        with socket.socket() as sock:sock.bind(('127.0.0.1',443))
         subprocess.run(['docker','pull',IMAGE],check=True,timeout=180)
         result['image_id']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
         # Prepare host-owned PHP override before the first server startup,
@@ -199,6 +204,16 @@ def run_product(repo, origin, cases, out):
         subprocess.run(['docker','cp',name+':'+config_path,str(config_file)],check=True,timeout=30)
         config=ET.parse(config_file);server=config.getroot()
         assert server.tag=='httpServerConfig'
+        listeners=server.findall('./listenerList/listener')
+        assert len([x for x in listeners if x.findtext('name')=='HTTPS'])==1
+        assert len([x for x in listeners if x.findtext('name')=='HTTP'])==1
+        for listener in listeners:
+            lname=listener.findtext('name')
+            if lname not in ('HTTP','HTTPS'):continue
+            listener.find('address').text='*:'+str(https_port if lname=='HTTPS' else http_port)
+            rp=listener.find('reusePort')
+            if rp is None:rp=ET.SubElement(listener,'reusePort')
+            rp.text='0'
         php=server.find('phpConfig')
         if php is None:php=ET.SubElement(server,'phpConfig')
         # Native server logs show AddHandler ea-php82 resolves to the MIME
@@ -215,7 +230,7 @@ def run_product(repo, origin, cases, out):
         result['fixture_mime_alias']={'suffix':'ea-php82','normalized_handler_id':'php82','type':'lsapi','command':cmd.text,'scope':'disposable container only'}
         assert H((root/'.htaccess').read_bytes())==result['source_htaccess_sha256']
         subprocess.run(['docker','start',name],check=True,timeout=45)
-        url='https://127.0.0.1';entry=url+'/sokna-first-hop.php';console=url+'/emergency.php?ui=managed';recovery_url=url+'/recovery.php'
+        entry=url+'/sokna-first-hop.php';console=url+'/emergency.php?ui=managed';recovery_url=url+'/recovery.php'
         def client():
             s=requests.Session();s.trust_env=False;s.verify=str(cert);s.headers.update({'Cache-Control':'no-cache','Connection':'close'});return s
         def wait_get(s,where,predicate,seconds=40):
