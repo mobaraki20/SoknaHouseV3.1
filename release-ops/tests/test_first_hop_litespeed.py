@@ -191,39 +191,40 @@ def run_product(repo, origin, cases, out):
         with socket.socket() as sock:sock.bind(('127.0.0.1',443))
         subprocess.run(['docker','pull',IMAGE],check=True,timeout=180)
         result['image_id']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
-        subprocess.run(['docker','run','-d','--name',name,'--network','host','-v',str(root)+':/var/www/vhosts/localhost/html','-v',str(storage)+':/scm-private','-v',str(cert)+':/usr/local/lsws/admin/conf/webadmin.crt:ro','-v',str(key)+':/usr/local/lsws/admin/conf/webadmin.key:ro','-v',str(cert)+':/scm-ca.crt:ro',IMAGE],check=True,timeout=90)
-        # Only the disposable native server has a missing EA MIME alias.
-        # The owner's LSAPI already executes PHP 8.3 with the exact ea-php82
-        # suffix. Model that observed host-owned dispatch, not a product change.
-        # LiteSpeed's documented Script Handler first-suffix MIME mapping
-        # associates application/x-httpd-ea-php82 with the same LSAPI app.
-        template='/usr/local/lsws/conf/templates/docker.xml'
-        config=ET.fromstring(subprocess.check_output(['docker','exec',name,'cat',template],timeout=30))
-        handlers=config.find('./virtualHostConfig/scriptHandlerList')
-        assert handlers is not None
-        native=[n for n in handlers.findall('scriptHandler') if 'php' in [x.strip() for x in (n.findtext('suffix') or '').split(',')] and n.findtext('type')=='lsapi']
-        assert len(native)==1 and native[0].findtext('handler')
-        assert not any('ea-php82' in [x.strip() for x in (n.findtext('suffix') or '').split(',')] for n in handlers.findall('scriptHandler'))
-        alias=ET.SubElement(handlers,'scriptHandler')
-        ET.SubElement(alias,'suffix').text='ea-php82'
-        ET.SubElement(alias,'type').text='lsapi'
-        ET.SubElement(alias,'handler').text=native[0].findtext('handler')
-        subprocess.run(['docker','exec','-i',name,'sh','-c','cat > "$1"','sh',template],input=ET.tostring(config,encoding='utf-8',xml_declaration=True),check=True,timeout=30)
-        subprocess.run(['docker','restart',name],check=True,timeout=45)
-        result['fixture_mime_alias']={'suffix':'ea-php82','type':'lsapi','handler':native[0].findtext('handler'),'scope':'disposable container only'}
+        # Prepare host-owned PHP override before the first server startup,
+        # using the documented native PHP Handler ID, not a product edit.
+        subprocess.run(['docker','create','--name',name,'--network','host','-v',str(root)+':/var/www/vhosts/localhost/html','-v',str(storage)+':/scm-private','-v',str(cert)+':/usr/local/lsws/admin/conf/webadmin.crt:ro','-v',str(key)+':/usr/local/lsws/admin/conf/webadmin.key:ro','-v',str(cert)+':/scm-ca.crt:ro',IMAGE],check=True,timeout=90)
+        config_path='/usr/local/lsws/conf/httpd_config.xml'
+        config_file=t/'httpd_config.xml'
+        subprocess.run(['docker','cp',name+':'+config_path,str(config_file)],check=True,timeout=30)
+        config=ET.parse(config_file);server=config.getroot()
+        assert server.tag=='httpServerConfig'
+        php=server.find('phpConfig')
+        if php is None:php=ET.SubElement(server,'phpConfig')
+        aliases=[x for x in php.findall('phpHandler') if x.findtext('id')=='ea-php82']
+        assert len(aliases)<=1
+        alias=aliases[0] if aliases else ET.SubElement(php,'phpHandler')
+        if not aliases:ET.SubElement(alias,'id').text='ea-php82'
+        cmd=alias.find('command')
+        if cmd is None:cmd=ET.SubElement(alias,'command')
+        cmd.text='/usr/local/lsws/lsphp83/bin/lsphp'
+        config.write(config_file,encoding='utf-8',xml_declaration=True)
+        subprocess.run(['docker','cp',str(config_file),name+':'+config_path],check=True,timeout=30)
+        result['fixture_mime_alias']={'suffix':'ea-php82','type':'lsapi','command':cmd.text,'scope':'disposable container only'}
         assert H((root/'.htaccess').read_bytes())==result['source_htaccess_sha256']
+        subprocess.run(['docker','start',name],check=True,timeout=45)
         url='https://127.0.0.1';entry=url+'/sokna-first-hop.php';console=url+'/emergency.php?ui=managed';recovery_url=url+'/recovery.php'
         def client():
             s=requests.Session();s.trust_env=False;s.verify=str(cert);s.headers.update({'Cache-Control':'no-cache','Connection':'close'});return s
         def wait_get(s,where,predicate,seconds=40):
-            until=time.monotonic()+seconds;last=None
+            until=time.monotonic()+seconds;last=None;last_error=None
             while time.monotonic()<until:
                 try:
                     last=s.get(where,timeout=(3,6),allow_redirects=False)
                     if predicate(last):return last
-                except (requests.RequestException,ValueError):pass
+                except (requests.RequestException,ValueError) as e:last_error=type(e).__name__+':'+str(e)[:300]
                 time.sleep(1)
-            raise AssertionError(('GET did not converge',where.split('?')[0],last.status_code if last is not None else None,last.text[:300] if last is not None else 'transport'))
+            raise AssertionError(('GET did not converge',where.split('?')[0],last.status_code if last is not None else None,last.text[:300] if last is not None else last_error))
         s=client();q=wait_get(s,url+'/scm-runtime-fixture.php',lambda r:r.status_code==200 and r.json().get('sapi')=='litespeed');rt=q.json();result['runtime_before']=rt
         assert rt['php'].startswith('8.3.') and rt['ini'].startswith('/usr/local/lsws/') and rt['uid']>0
         for p in [root,*root.rglob('*'),storage,*storage.rglob('*')]:os.chown(p,rt['uid'],rt['gid'])
@@ -293,6 +294,7 @@ def run_product(repo, origin, cases, out):
         result['errors'].append(type(e).__name__+':'+str(e)[:2000]);raise
     finally:
         subprocess.run(['docker','logs','--tail','80',name],check=False,timeout=15)
+        subprocess.run(['docker','exec',name,'sh','-c','tail -n 100 /usr/local/lsws/logs/error.log /usr/local/lsws/logs/stderr.log 2>/dev/null || true'],check=False,timeout=20)
         subprocess.run(['docker','rm','-f',name],check=False,timeout=30)
         result['passed']=len(results);out.write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
 
