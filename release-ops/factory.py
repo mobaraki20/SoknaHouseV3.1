@@ -266,12 +266,93 @@ def local_registered_build(repo, out, checkpoint, version, update=None):
                 formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
 
 
+def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_path, inventory, inventory_sha):
+    """Resume the existing Clean composer with previously qualified Web bytes.
+
+    Never reserve/restamp a version twice. The composition remains QA-only;
+    the independent component and full native installer gates are not inferred.
+    """
+    import importlib.util
+    from audit import audit, short_version_code
+    from db_gate import checked_entries, migrations, manifest_digest
+    from export_source import export
+    ops = repo / 'release-ops'
+    active = doc(ops / 'active-source.json')
+    need(active['active_checkpoint'] == checkpoint and active['development_only'] is True
+         and active['source_approved'] is False and active['owner_approval_for_release'] is False,
+         'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
+    need(all(p.is_file() and not p.is_symlink() for p in (web_path, receipt_path, inventory)), 'CLEAN_EXACT_INPUTS_REQUIRED')
+    registry = ops / 'version-registry.json'
+    ledger = doc(registry)
+    web_sha = file_sha(web_path)
+    receipt_raw = receipt_path.read_bytes()
+    receipt_sha = sha(receipt_raw)
+    rows = [x for x in ledger['observed'] if x['component'] == 'local' and x['kind'] == 'local-clean'
+            and x['version'] == version and x['short_code'] == short_version_code(version)
+            and x['sha256'] == web_sha and x['status'] == 'QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER']
+    need(len(rows) == 1 and rows[0].get('web_native_receipt_sha256') == receipt_sha,
+         'CLEAN_OBSERVED_WEB_AND_NATIVE_RECEIPT_PIN_REQUIRED')
+    members = checked_entries(receipt_raw, 'local-web-native-receipt')
+    need(set(members) == {'factory-build-receipt.json', 'factory-result.json', 'receipt.json', 'installed-hall.png'},
+         'CLEAN_NATIVE_RECEIPT_LAYOUT')
+    proof, prior, native = (json.loads(members[n]) for n in ('factory-build-receipt.json', 'factory-result.json', 'receipt.json'))
+    source_sha = active['components']['local']['sha256']
+    need(proof['checkpoint'] == checkpoint and proof['version'] == version and proof['web_file'] == web_path.name
+         and proof['web_sha256'] == native['web_sha256'] == prior['web_qa_sha256'] == web_sha
+         and proof['source_sha256'] == native['source_sha256'] == prior['source_sha256'] == source_sha
+         and proof['status'] == 'REGISTERED_SOURCE_LOCAL_WEB_QA_ONLY' and proof['functional_source_drift'] == 0
+         and proof['production_authorized'] is False and proof['operator_authorized'] is False
+         and proof['native_acceptance'] == 'NOT_RUN' and prior['status'] == 'BLOCKED'
+         and prior['production_authorized'] is False and prior['installation_authorized'] is False,
+         'CLEAN_WEB_PROVENANCE_MISMATCH')
+    required = {'factory_full_clean_still_blocked', 'exact_preexisting_QA_web_bytes', 'original_proof_not_promoted',
+        'no_private_or_installed_state', 'packaged_metadata_identity',
+        'actual_UI_preflight_pass', 'actual_UI_MariaDB_connection', 'actual_UI_clean_setup_success',
+        'installed_state_and_version_binding', 'binding_lock_identity_matches',
+        'installed_owner_login_and_hall', 'exact_migration_IDs_in_database', 'all_managed_package_bytes_unchanged_after_install'}
+    need(native['scope'] == 'EXACT_SOFTWARE_ONLY_WEB_QA_ZIP_BROWSER_SETUP'
+         and native['status'].startswith('PASS_EXACT_') and native['status'].endswith('_WEB_QA_BROWSER_SETUP_SCOPE')
+         and required <= set(native['checks']) and all(v is True for v in native['checks'].values())
+         and native['target'] == proof['target'] and native['windows_clean_installer_tested'] is False
+         and native['production_authorized'] is False and native['installation_authorized'] is False,
+         'CLEAN_WEB_NATIVE_EVIDENCE_MISMATCH')
+    # Export only source for byte parity; do not invoke the Web producer or re-reserve the version.
+    with tempfile.TemporaryDirectory() as td:
+        source = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', Path(td))
+        src = checked_entries(source.read_bytes(), 'current-local-source')
+    web = web_path.read_bytes()
+    need(sha(web) == web_sha, 'CLEAN_WEB_CHANGED_AFTER_PIN')
+    files = checked_entries(web, 'qualified-local-web')
+    generated = {'resources/build-provenance.json', 'resources/release-identity-v1.json'}
+    changed = generated | {'VERSION.txt', 'resources/SHARED_STAFF_UI_MANIFEST.json'}
+    need(set(files) == set(src) | generated and all(files[n] == b for n, b in src.items() if n not in changed)
+         and migrations(files) == migrations(src) and manifest_digest(migrations(src)) == proof['migration_manifest_sha256'],
+         'CLEAN_WEB_CURRENT_SOURCE_PARITY')
+    check = audit(web_path, expected_kind='local-clean', expected_sha=web_sha, registry=registry)
+    need(check['static'] == 'PASS' and check['version'] == version and check['release_authorized'] is False,
+         'CLEAN_WEB_AUDIT_FAILED')
+    spec = importlib.util.spec_from_file_location('existing_local_clean_composer', repo / LOCAL_BUILDER)
+    builder = importlib.util.module_from_spec(spec); spec.loader.exec_module(builder)
+    need(builder.exact_local_identity(files) == proof['target'], 'CLEAN_WEB_TARGET_IDENTITY')
+    digest = builder.compose_clean(web, proof, inventory, inventory_sha, out / 'composition',
+        minimum_versions={'prerequisites': '1.0.31', 'windows-services': '1.1.34',
+                          'maintenance': '0.3.31', 'maintenance-update-engine': '0.3.31'})
+    return dict(status='BLOCKED', reason='LOCAL_CLEAN_COMPOSED_NATIVE_INSTALL_AND_RELEASE_UNQUALIFIED',
+        composition_status='PASS_STATIC_QA_NOT_INSTALL', composition_manifest_sha256=digest,
+        web_qa_file=web_path.name, web_qa_sha256=web_sha, source_sha256=source_sha,
+        web_native_receipt_sha256=receipt_sha, web_native_acceptance='PASS_EXACT_WEB_BROWSER_SETUP_SCOPE',
+        native_acceptance='NOT_RUN', formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', type=Path, default=ROOT)
     p.add_argument('--route', required=True, choices=('local-clean', 'local-update', 'public-clean', 'public-update', 'g7'))
     p.add_argument('--out', required=True, type=Path)
     p.add_argument('--inputs', type=Path)
+    for name in ('web-input', 'web-receipt', 'component-inventory'):
+        p.add_argument('--' + name, type=Path)
+    p.add_argument('--component-inventory-sha256')
     p.add_argument('--checkpoint'); p.add_argument('--version')
     for name in ('origin-catalog', 'maintenance-contract'):
         p.add_argument('--' + name, type=Path)
@@ -281,8 +362,15 @@ def main():
     a = p.parse_args(); repo = a.repo.resolve(); out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
     result = dict(route=a.route, production_authorized=False, installation_authorized=False, REG003='NOT_RUN', native_acceptance='NOT_RUN', status='BLOCKED')
     try:
+        composition = (a.web_input, a.web_receipt, a.component_inventory, a.component_inventory_sha256)
+        need(not any(composition) or a.route == 'local-clean', 'CLEAN_COMPOSITION_INPUTS_LOCAL_ONLY')
         if a.route == 'local-clean':
-            if a.checkpoint or a.version:
+            if any(composition):
+                need(all(composition) and bool(a.checkpoint and a.version) and a.inputs is None,
+                     'CLEAN_COMPOSITION_EXACT_INPUTS_REQUIRED_TOGETHER')
+                need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
+                result.update(local_clean_composition(repo, out, a.checkpoint, a.version, *composition))
+            elif a.checkpoint or a.version:
                 need(bool(a.checkpoint and a.version) and a.inputs is None,
                      'LOCAL_WEB_QA_REQUIRES_CHECKPOINT_VERSION_WITHOUT_HISTORICAL_COMPONENTS')
                 need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')

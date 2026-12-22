@@ -304,7 +304,15 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
     return name,update,result
 
 
-def compose_clean(web,proof,inventory,inventory_sha,out):
+def check_clean_component_minimums(versions, minimum_versions):
+    for name, minimum in (minimum_versions or {}).items():
+        current = versions.get(name, '')
+        need(re.fullmatch(r'\d+\.\d+\.\d+', current) and re.fullmatch(r'\d+\.\d+\.\d+', minimum)
+             and tuple(map(int,current.split('.'))) >= tuple(map(int,minimum.split('.'))),
+             'CLEAN_COMPONENT_BELOW_REQUIRED_VERSION:'+name)
+
+
+def compose_clean(web,proof,inventory,inventory_sha,out,minimum_versions=None):
     """Reuse the existing split Clean delivery inventory, not any old Web ZIP.
     Copy only original independent component files; no binary build or execution.
     """
@@ -363,6 +371,8 @@ def compose_clean(web,proof,inventory,inventory_sha,out):
              'CLEAN_PREREQUISITE_IDENTITY_RECEIPT')
         for p in (files[pe],files[se]):
             with p.open('rb') as q:need(q.read(2)==b'MZ','CLEAN_EXECUTABLE_FORMAT')
+    check_clean_component_minimums({'prerequisites':pre['version'], 'windows-services':build['package_version'],
+        **{k:v['version'] for k,v in cm.items()}},minimum_versions)
     need(H(web)==proof['web_sha256'],'CLEAN_COMPOSITION_WEB_SHA')
     out.mkdir(exist_ok=False)
     for rel,p in files.items():
