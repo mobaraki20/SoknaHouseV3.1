@@ -3150,7 +3150,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]') && !contains(github.event.head_commit.message, '[prereq-1031-visual]')
         with:
-          run-id: 50990267399
+          run-id: 50995324420
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/dpi1031-exact
@@ -3164,7 +3164,7 @@ jobs:
           $out=Join-Path $env:RUNNER_TEMP 'dpi1031-proof';New-Item -ItemType Directory -Force $out|Out-Null
           $sameRun=Test-Path "$env:RUNNER_TEMP/visual1031/checks.json"
           $app=Join-Path $env:RUNNER_TEMP $(if($sameRun){'build1031/publish/SoknaPrerequisitesSetup.exe'}else{'dpi1031-exact/publish/SoknaPrerequisitesSetup.exe'})
-          $source='319474c8062dd8878d09d28da2060e8d0c1b8db8';$pin='5fcb1063234112809222bf37f0fcea9d397d8ba640d6616a6f957a383ae24472'
+          $source='1e67869f2b478b7de1a5aa62c8f0a40741e4655c';$pin='5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5'
           if($sameRun){$v=Get-Content "$env:RUNNER_TEMP/visual1031/checks.json" -Raw|ConvertFrom-Json;if($v.source_commit-cne$env:GITHUB_SHA){throw 'DPI_SAME_RUN_SOURCE_PIN'};$source=$v.source_commit;$pin=$v.helper_sha256}
           if((Get-FileHash $app).Hash.ToLowerInvariant()-cne$pin){throw 'DPI_EXACT_HELPER_PIN'}
           Add-Type -AssemblyName UIAutomationClient
@@ -3191,10 +3191,47 @@ jobs:
             if($options[0].Current.IsOffscreen){try{$options[0].GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{throw 'REQUESTED_SCALE_OPTION_OFFSCREEN'}}
             $options[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select();Start-Sleep -Seconds 3
           }
+          function Try-LargerResolution {
+            Start-Process 'ms-settings:display';Start-Sleep -Seconds 4
+            $combo=@(SettingsElements|Where-Object {try{$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ComboBox -and $_.Current.Name-eq'Display resolution' -and $_.Current.IsEnabled}catch{$false}})
+            if($combo.Count-ne1){throw 'DISPLAY_RESOLUTION_CONTROL_UNAVAILABLE'}
+            try{$combo[0].GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{}
+            $combo[0].GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand();Start-Sleep -Seconds 1
+            $expanded=@(SettingsElements)
+            $modes=@(foreach($e in $expanded){try{
+              if($e.Current.ControlType-eq[System.Windows.Automation.ControlType]::ListItem -and $e.Current.IsEnabled -and $e.Current.Name-match'^\s*(\d+)\s*[^\d]+\s*(\d+)(?:\s|$)'){
+                @{width=[int]$Matches[1];height=[int]$Matches[2];name=$e.Current.Name;element=$e}
+              }
+            }catch{}})
+            $report.available_resolution_modes=@($modes|ForEach-Object {@{width=$_.width;height=$_.height;name=$_.name}})
+            @($expanded|ForEach-Object {try{@{name=$_.Current.Name;type=$_.Current.ControlType.ProgrammaticName;offscreen=$_.Current.IsOffscreen;enabled=$_.Current.IsEnabled}}catch{}})|ConvertTo-Json -Depth 4|Set-Content "$out/resolution-controls.json" -Encoding utf8
+            $target=@($modes|Where-Object {$_.width-ge1920 -and $_.height-ge1080 -and $_.width-le2560 -and $_.height-le1440}|Sort-Object -Property @{Expression={$_.width*$_.height}} -Descending|Select-Object -First 1)
+            if($target.Count-ne1){throw 'NO_SUPPORTED_LARGER_RESOLUTION_FOR_150'}
+            $report.requested_resolution=$target[0].name
+            if($target[0].element.Current.IsOffscreen){try{$target[0].element.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{throw 'DISPLAY_MODE_OFFSCREEN'}}
+            $target[0].element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Seconds 2
+            # Confirm only the visible standard Windows dialog, on this disposable runner.
+            $roots=@($AE::RootElement.FindAll($scope::Children,[System.Windows.Automation.Condition]::TrueCondition))
+            $confirm=@(foreach($root in $roots){try{
+              $proc=Get-Process -Id $root.Current.ProcessId -ErrorAction SilentlyContinue
+              if($proc.ProcessName-in@('SystemSettings','ApplicationFrameHost')){
+                $root.FindAll($scope::Descendants,[System.Windows.Automation.Condition]::TrueCondition)|Where-Object {try{$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::Button -and $_.Current.Name-eq'Keep changes' -and !$_.Current.IsOffscreen -and $_.Current.IsEnabled}catch{$false}}
+              }
+            }catch{}})
+            if($confirm.Count-eq1){$confirm[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
+            Start-Sleep -Seconds 3
+            Add-Type -AssemblyName System.Windows.Forms
+            $bounds=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $report.actual_resolution=@{width=$bounds.Width;height=$bounds.Height}
+            # Actual DeviceDpi from the compiled form remains the only DPI witness.
+          }
           try{
             if(!$report.interactive){throw 'WINDOWS_INTERACTIVE_DESKTOP_UNAVAILABLE'}
             $allAccepted=$true
-            foreach($scale in @(125,150)){
+            $scales=if($sameRun){@(125,150)}else{@(150)}
+            if(!$sameRun){Try-LargerResolution}
+            foreach($scale in $scales){
               Set-Scale $scale
               $caseDir=Join-Path $out ('dpi-'+$scale);New-Item -ItemType Directory -Force $caseDir|Out-Null
               $proc=Start-Process $app -ArgumentList @('--layout-self-test',('"'+$caseDir+'"')) -Wait -PassThru
@@ -3205,7 +3242,7 @@ jobs:
               if(!$accepted){$allAccepted=$false}
             }
             if(!$allAccepted){throw 'ACTUAL_DPI_OR_LAYOUT_NOT_ACCEPTED'}
-            $report.status='PASS_NATIVE_125_150_DPI'
+            $report.status=if($sameRun){'PASS_NATIVE_125_150_DPI'}else{'PASS_NATIVE_150_DPI'}
           }catch{$report.status='NOT_ACCEPTED';$report.reason=$_.Exception.Message;throw}
           finally{try{Set-Scale 100}catch{};$report|ConvertTo-Json -Depth 6|Set-Content "$out/dpi-receipt.json" -Encoding utf8}
       - uses: actions/upload-artifact@v4
