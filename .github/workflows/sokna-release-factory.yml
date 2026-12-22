@@ -3191,40 +3191,46 @@ jobs:
             if($options[0].Current.IsOffscreen){try{$options[0].GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{throw 'REQUESTED_SCALE_OPTION_OFFSCREEN'}}
             $options[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select();Start-Sleep -Seconds 3
           }
+          # Standard temporary display-mode API, isolated runner only; no registry write.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class SoknaNativeDisplay {
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+            public struct Mode {
+              [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string DeviceName;
+              public ushort SpecVersion,DriverVersion,Size,DriverExtra;
+              public uint Fields;
+              public int PositionX,PositionY;
+              public uint DisplayOrientation,DisplayFixedOutput;
+              public short Color,Duplex,YResolution,TTOption,Collate;
+              [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint BitsPerPel,PelsWidth,PelsHeight,DisplayFlags,DisplayFrequency,ICMMethod,ICMIntent,MediaType,DitherType,Reserved1,Reserved2,PanningWidth,PanningHeight;
+            }
+            [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="EnumDisplaySettingsW")] public static extern bool EnumDisplaySettings(string device,int index,ref Mode mode);
+            [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="ChangeDisplaySettingsW")] public static extern int ChangeDisplaySettings(ref Mode mode,uint flags);
+            public static Mode NewMode(){Mode m=new Mode();m.Size=(ushort)Marshal.SizeOf(typeof(Mode));return m;}
+            public static Mode Current(){var m=NewMode();if(!EnumDisplaySettings(null,-1,ref m))throw new InvalidOperationException("DISPLAY_CURRENT_MODE_UNAVAILABLE");return m;}
+            public static Mode Find(uint width,uint height,uint bits){for(int i=0;i<512;i++){var m=NewMode();if(!EnumDisplaySettings(null,i,ref m))break;if(m.PelsWidth==width&&m.PelsHeight==height&&m.BitsPerPel==bits)return m;}throw new InvalidOperationException("DISPLAY_REQUESTED_MODE_UNAVAILABLE");}
+          }
+          '@
+          $script:originalMode=$null
           function Try-LargerResolution {
-            Start-Process 'ms-settings:display';Start-Sleep -Seconds 4
-            $combo=@(SettingsElements|Where-Object {try{$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ComboBox -and $_.Current.Name-eq'Display resolution' -and $_.Current.IsEnabled}catch{$false}})
-            if($combo.Count-ne1){throw 'DISPLAY_RESOLUTION_CONTROL_UNAVAILABLE'}
-            try{$combo[0].GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{}
-            $combo[0].GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand();Start-Sleep -Seconds 1
-            $expanded=@(SettingsElements)
-            $modes=@(foreach($e in $expanded){try{
-              if($e.Current.ControlType-eq[System.Windows.Automation.ControlType]::ListItem -and $e.Current.IsEnabled -and $e.Current.Name-match'^\s*(\d+)\s*[^\d]+\s*(\d+)(?:\s|$)'){
-                @{width=[int]$Matches[1];height=[int]$Matches[2];name=$e.Current.Name;element=$e}
-              }
-            }catch{}})
-            $report.available_resolution_modes=@($modes|ForEach-Object {@{width=$_.width;height=$_.height;name=$_.name}})
-            @($expanded|ForEach-Object {try{@{name=$_.Current.Name;type=$_.Current.ControlType.ProgrammaticName;offscreen=$_.Current.IsOffscreen;enabled=$_.Current.IsEnabled}}catch{}})|ConvertTo-Json -Depth 4|Set-Content "$out/resolution-controls.json" -Encoding utf8
-            $target=@($modes|Where-Object {$_.width-ge1920 -and $_.height-ge1080 -and $_.width-le2560 -and $_.height-le1440}|Sort-Object -Property @{Expression={$_.width*$_.height}} -Descending|Select-Object -First 1)
-            if($target.Count-ne1){throw 'NO_SUPPORTED_LARGER_RESOLUTION_FOR_150'}
-            $report.requested_resolution=$target[0].name
-            if($target[0].element.Current.IsOffscreen){try{$target[0].element.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{throw 'DISPLAY_MODE_OFFSCREEN'}}
-            $target[0].element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-            Start-Sleep -Seconds 2
-            # Confirm only the visible standard Windows dialog, on this disposable runner.
-            $roots=@($AE::RootElement.FindAll($scope::Children,[System.Windows.Automation.Condition]::TrueCondition))
-            $confirm=@(foreach($root in $roots){try{
-              $proc=Get-Process -Id $root.Current.ProcessId -ErrorAction SilentlyContinue
-              if($proc.ProcessName-in@('SystemSettings','ApplicationFrameHost')){
-                $root.FindAll($scope::Descendants,[System.Windows.Automation.Condition]::TrueCondition)|Where-Object {try{$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::Button -and $_.Current.Name-eq'Keep changes' -and !$_.Current.IsOffscreen -and $_.Current.IsEnabled}catch{$false}}
-              }
-            }catch{}})
-            if($confirm.Count-eq1){$confirm[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
+            $script:originalMode=[SoknaNativeDisplay]::Current()
+            $report.original_resolution=@{width=$script:originalMode.PelsWidth;height=$script:originalMode.PelsHeight}
+            $mode=[SoknaNativeDisplay]::Find(1920,1080,$script:originalMode.BitsPerPel)
+            $report.requested_resolution=@{width=$mode.PelsWidth;height=$mode.PelsHeight}
+            $test=[SoknaNativeDisplay]::ChangeDisplaySettings([ref]$mode,2)
+            $report.display_test_result=$test
+            if($test-ne0){throw 'DISPLAY_MODE_TEST_NOT_ACCEPTED'}
+            $apply=[SoknaNativeDisplay]::ChangeDisplaySettings([ref]$mode,0)
+            $report.display_apply_result=$apply
+            if($apply-ne0){throw 'DISPLAY_MODE_CHANGE_NOT_ACCEPTED'}
             Start-Sleep -Seconds 3
-            Add-Type -AssemblyName System.Windows.Forms
-            $bounds=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $report.actual_resolution=@{width=$bounds.Width;height=$bounds.Height}
-            # Actual DeviceDpi from the compiled form remains the only DPI witness.
+            $actual=[SoknaNativeDisplay]::Current()
+            $report.actual_resolution=@{width=$actual.PelsWidth;height=$actual.PelsHeight}
+            if($actual.PelsWidth-ne1920 -or $actual.PelsHeight-ne1080){throw 'DISPLAY_MODE_READBACK_MISMATCH'}
           }
           try{
             if(!$report.interactive){throw 'WINDOWS_INTERACTIVE_DESKTOP_UNAVAILABLE'}
@@ -3244,7 +3250,7 @@ jobs:
             if(!$allAccepted){throw 'ACTUAL_DPI_OR_LAYOUT_NOT_ACCEPTED'}
             $report.status=if($sameRun){'PASS_NATIVE_125_150_DPI'}else{'PASS_NATIVE_150_DPI'}
           }catch{$report.status='NOT_ACCEPTED';$report.reason=$_.Exception.Message;throw}
-          finally{try{Set-Scale 100}catch{};$report|ConvertTo-Json -Depth 6|Set-Content "$out/dpi-receipt.json" -Encoding utf8}
+          finally{try{Set-Scale 100}catch{};if($null-ne$script:originalMode){try{$restore=$script:originalMode;$report.display_restore_result=[SoknaNativeDisplay]::ChangeDisplaySettings([ref]$restore,0)}catch{$report.display_restore_error=$_.Exception.Message}};$report|ConvertTo-Json -Depth 6|Set-Content "$out/dpi-receipt.json" -Encoding utf8}
       - uses: actions/upload-artifact@v4
         if: always() && contains(github.event.head_commit.message, '[prereq-1031-dpi-qa]')
         with:
