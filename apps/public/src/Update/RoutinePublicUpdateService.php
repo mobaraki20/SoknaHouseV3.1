@@ -956,7 +956,7 @@ final class RoutinePublicUpdateService
         }
         $ep=$storage.'/emergency/update/state.json';
         if(!$absent($ep)){$em=$decode($ep);if(($em['format']??null)!=='sokna-public-update-state-v1'||!array_key_exists('staged',$em)||$em['staged']!==null||($em['active_version']??null)!==$version)$reject('Emergency lifecycle must be resolved first.');}
-        try{$host=PublicHostHandler::classify($baselineHtaccess,$baselineSha,$read($root.'/.htaccess',4096));}catch(Throwable){$reject('Unqualified host handler or changed product rules.');}
+        try{$host=PublicHostHandler::classify($baselineHtaccess,$baselineSha,$read($root.'/.htaccess',4096));}catch(Throwable $e){$reason=$e->getMessage();if(in_array($reason,['host_handler_baseline_invalid','host_handler_product_rules_changed','host_handler_unrecognized','host_handler_php_slot_below_minimum'],true))$reject($reason);$reject('Unqualified host handler or changed product rules.');}
         $expected=[];$protected=[];
         foreach(['files','protected_files'] as $group)foreach($manifest[$group] as $row){
             $rel=$row['path'];$st=$regular($root.'/'.$rel);$digest=hash_file('sha256',$root.'/'.$rel);
@@ -1146,6 +1146,23 @@ final class RoutinePublicUpdateService
     {
         if(!class_exists(PublicUpdatePreflight::class,false))require_once $this->componentRoot.'/src/Update/PublicUpdatePreflight.php';
         return PublicUpdatePreflight::firstHopFileRuntime()['qualified']===true;
+    }
+
+    /** Initial combined readiness: exact embedded package + original JX +
+     * environment and DB metadata, before creating a persistent private stage.
+     * Same engine and checks as the existing pre-activation inspector.
+     */
+    public function inspectFirstHopReadiness(string $reference,string $baselineHtaccess,string $entrySha,string $package,string $trustedSha):array
+    {
+        return \Sokna\PublicEdge\Core\PublicLifecycleAdmission::owner($this->storageRoot,function()use($reference,$baselineHtaccess,$entrySha,$package,$trustedSha):array {
+            [$proof,$wire]=$this->firstHopPackageWire($reference,$baselineHtaccess,$entrySha,$package,$trustedSha);
+            $m=$wire['manifest'];
+            if($this->environmentPreflight===null)throw new PublicUpdateException('public_update_preflight_missing','Update environment inspector is unavailable.',503);
+            $receipt=($this->environmentPreflight)('activate_prepare',(int)filesize($package),$this->firstHopFilesWithGenesis((array)$m['files'],$proof),(array)$m['deletes'],$this->currentVersion());
+            if(!is_array($receipt))throw new PublicUpdateException('public_update_preflight_missing','Update environment receipt is unavailable.',503);
+            if($this->inspectFirstHopOrigin($reference,$baselineHtaccess,$entrySha)!==$proof['origin'])throw new PublicUpdateException('first_hop_evidence_changed','Origin changed during environment inspection.',409);
+            return ['environment'=>$receipt,'target'=>$proof,'mutation_authorized'=>false,'scope'=>'initial_readiness_only','release_ready'=>false];
+        });
     }
 
     /** Pre-activation environment receipt. This is intentionally read-only:

@@ -19,8 +19,14 @@ final class PublicHostHandler
         $suffix=substr($actual,strlen($baseline));$handler=null;
         // Precisely enumerated candidate grammar. No normalization of rules,
         // generic comments, other directives, nested blocks or arbitrary MIME.
-        if(preg_match('~\A\n?# php -- BEGIN cPanel-generated handler, do not edit\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php(8[3-9]|9[0-9]) \.php \.php8 \.phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n\z~D',$suffix,$m))
-            $handler=['family'=>'cpanel-ea','php_slot'=>$m[1]];
+        // cPanel optionally emits an exact descriptive line, with UTF-8 smart quotes.
+        // Bind its PHP slot to the actual directive; never accept arbitrary comments.
+        if(preg_match('~\A\n?# php -- BEGIN cPanel-generated handler, do not edit\n(?:# Set the “ea-php([0-9]{2})” package as the default “PHP” programming language\.\n)?<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php([0-9]{2}) \.php \.php8 \.phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n\z~D',$suffix,$m)){
+            if($m[1]!==''&&$m[1]!==$m[2])throw new \RuntimeException('host_handler_unrecognized');
+            // Preserve the existing configured-slot minimum, separately from actual web PHP checks.
+            if(!preg_match('/\A(?:8[3-9]|9[0-9])\z/D',$m[2]))throw new \RuntimeException('host_handler_php_slot_below_minimum');
+            $handler=['family'=>'cpanel-ea','php_slot'=>$m[2]];
+        }
         elseif($suffix==="\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n")
             $handler=['family'=>'apache-mod_php','php_slot'=>null];
         if($handler===null)throw new \RuntimeException('host_handler_unrecognized');

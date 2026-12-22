@@ -57,10 +57,14 @@ final class PublicUpdatePreflight
         $server=(string)($_SERVER['SERVER_SOFTWARE']??'');
         $handler=self::handler($server,PHP_SAPI);
         $cache=self::codeCachePolicy();
-        $qualified=PHP_VERSION_ID>=80300&&preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',$server)===1
-            &&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified']&&$cache['qualified'];
+        // LiteSpeed is not interchangeable with Apache merely because LSAPI
+        // executes PHP. Keep the existing mutation gate until an actual native
+        // server proves the fence, including nested paths and cleanup.
+        $apache=preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',$server)===1&&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified'];
+        $qualified=PHP_VERSION_ID>=80300&&$apache&&$cache['qualified'];
+        $reason=PHP_VERSION_ID<80300?'php_version_below_minimum':(!$cache['qualified']?'php_cache_unqualified':(!$apache?($handler['server']==='litespeed'&&$handler['handler']==='lsapi'?'lsapi_file_fence_not_qualified':'web_handler_unqualified'):'qualified'));
         return ['qualified'=>$qualified,'php_version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'server'=>$handler['server'],'handler'=>$handler['handler'],
-            'opcache_disabled'=>$cache['opcache_disabled'],'preload_disabled'=>$cache['preload_disabled'],'cache_mode'=>$cache['cache_mode'],'scope'=>'first_hop_file_fence_only'];
+            'opcache_disabled'=>$cache['opcache_disabled'],'preload_disabled'=>$cache['preload_disabled'],'cache_mode'=>$cache['cache_mode'],'reason'=>$reason,'scope'=>'first_hop_file_fence_only'];
     }
 
     private static function within(string $p,string $r):bool

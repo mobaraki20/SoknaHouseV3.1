@@ -10,6 +10,8 @@ on:
       - 'apps/public/src/Recovery/StableRecoveryService.php'
       - 'apps/public/emergency-next.php'
       - 'apps/public/src/Update/PublicUpdatePreflight.php'
+      - 'apps/public/src/Update/PublicHostHandler.php'
+      - 'release-ops/tests/test_first_hop_litespeed.py'
       - 'apps/public/src/Update/TransitionBrowserEntry.php'
       - 'apps/public/src/Backup/**'
       - 'apps/public/src/Core/Bootstrap.php'
@@ -80,8 +82,44 @@ permissions:
 # A ref-wide lock would create avoidable blockage/cancellation between them.
 
 jobs:
+  # Capability-only development run never produces a release candidate. Keep
+  # the existing native matrix for the later exact product build.
+  public-lsapi-native-capability:
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA LSAPI capability:') }}
+    name: Native LiteSpeed fence capability - NO PRODUCT ACTIVATION
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 47892289451
+          name: SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jx-origin
+      - name: Exercise actual LiteSpeed Enterprise HTTPS and fence rules in a disposable container
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lsapi-proof"
+          php -l apps/public/src/Update/PublicHostHandler.php
+          php -l apps/public/src/Update/PublicUpdatePreflight.php
+          php -l apps/public/src/Update/TransitionBrowserEntry.php
+          php -l apps/public/src/Update/RoutinePublicUpdateService.php
+          sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip" --out "$RUNNER_TEMP/lsapi-proof/receipt.json"
+      - name: Store only capability receipt; never produce a package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-LSAPI-CAPABILITY-PROOF-ONLY
+          path: ${{ runner.temp }}/lsapi-proof/
+          if-no-files-found: warn
+          retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -185,7 +223,7 @@ jobs:
       producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && (github.event_name == 'push' || inputs.track == 'registered-candidate') }}
+    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04
