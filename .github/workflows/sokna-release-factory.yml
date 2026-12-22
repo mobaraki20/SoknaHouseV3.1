@@ -85,7 +85,7 @@ jobs:
   # Capability-only development run never produces a release candidate. Keep
   # the existing native matrix for the later exact product build.
   public-lsapi-native-capability:
-    if: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI capability:') || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:')) }}
+    if: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI capability:') || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:')) && !startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I: gate-only') }}
     name: Native LiteSpeed targeted proof - isolated QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -311,7 +311,7 @@ jobs:
           retention-days: 30
   registered-candidate-gate:
     needs: [public-first-hop-target-admission, public-lsapi-native-capability]
-    if: ${{ always() && ((github.event_name == 'push' && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && needs.public-lsapi-native-capability.result == 'success'))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && ((github.event_name == 'push' && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I:') && (needs.public-lsapi-native-capability.result == 'success' || startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I: gate-only'))))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
@@ -446,6 +446,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
+          run-id: ${{ startsWith(github.event.head_commit.message, 'QA LSAPI exact 37I: gate-only') && '51081185059' || github.run_id }}
+          github-token: ${{ github.token }}
           path: native-proof/SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
       - name: Retrieve original wrapper, not a rebuilt launcher
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
@@ -480,6 +482,8 @@ jobs:
           assert len(checks)==4 and sum(c['operator_hash_transition'] for c in checks)==1
           ls=[json.loads(p.read_bytes()) for p in pathlib.Path('native-proof').glob('*/native-receipt.json') if json.loads(p.read_bytes()).get('runtime_fixture')=='litespeed-lsapi']
           assert len(ls)==1 and ls[0]['completed'] is True and ls[0]['native_product_transaction_run'] is True and ls[0]['package_sha256']==r['package_sha256'] and ls[0]['configured_php_slot']=='82' and ls[0]['runtime']['php'].startswith('8.3.') and ls[0]['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f'
+          if gate['producer_run_id']=='51078316844':
+              assert any(c['runtime'].endswith('-litespeed-RECEIPT-ONLY') and c['native_receipt_sha256']=='63333f70292fac8d62643d4f59298c2eab71cb7c8436fc7c5f4cacc110cb660b' for c in checks)
           r.update(native=checks,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=(gate['producer_run_id']==os.environ['GITHUB_RUN_ID']),source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
