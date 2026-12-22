@@ -122,6 +122,13 @@ internal static class ProgramV4
             !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
         var proof = InstallationAdmission.ProveMissingInitialState(admission.InstallRoot, admission.DataRoot);
+        if (proof.Paired)
+        {
+            VerifyLivePairing(proof);
+            var rechecked = InstallationAdmission.ProveMissingInitialState(admission.InstallRoot, admission.DataRoot);
+            if (!rechecked.Paired || rechecked.WitnessSha != proof.WitnessSha || !rechecked.Bytes.SequenceEqual(proof.Bytes))
+                throw new HostPlanException("PAIRING_CONFIRMED_WITNESS_CHANGED");
+        }
         // Only create the missing marker, never replace a current one.
         // The private transaction and exact plan/commit/SCM evidence are
         // independently revalidated above under the existing operation mutex.
@@ -129,11 +136,37 @@ internal static class ProgramV4
         if (!File.ReadAllBytes(proof.Path).SequenceEqual(proof.Bytes))
             throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
         var verified = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
-        if (!verified.Allowed || !verified.Existing || verified.Paired != false ||
+        if (!verified.Allowed || !verified.Existing || verified.Paired != proof.Paired ||
             !string.Equals(verified.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
         InstallationAdmission.AssertOperationalRoots(verified);
         return 0;
+    }
+
+    private static void VerifyLivePairing(InstallationAdmission.InitialStateProof proof)
+    {
+        // The script's exact payload hash and protected path have already
+        // been checked by ProveMissingInitialState. Use its existing DPAPI
+        // and authenticated read-only probe, under this Host's operation gate.
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var script = Path.Combine(proof.InstallRoot, "pair-windows-services.ps1");
+        var psi = new ProcessStartInfo(powershell) { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = proof.InstallRoot };
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+            "-VerifyConfirmedState", "-VerifyInstallRoot", proof.InstallRoot, "-VerifyDataRoot", proof.DataRoot,
+            "-VerifyWitnessSha", proof.WitnessSha }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi) ?? throw new HostPlanException("PAIRING_CONFIRMED_WITNESS_PROBE_REFUSED");
+        var output = p.StandardOutput.ReadToEndAsync();
+        var error = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(60000))
+        {
+            try { p.Kill(true); p.WaitForExit(5000); } catch { }
+            throw new HostPlanException("PAIRING_CONFIRMED_WITNESS_PROBE_TIMEOUT");
+        }
+        Task.WaitAll(output, error);
+        // Never publish arbitrary native output or credential material.
+        if (p.ExitCode != 0 || output.Result.Trim() != "PAIRING_CONFIRMED_WITNESS_PROBE_OK")
+            throw new HostPlanException("PAIRING_CONFIRMED_WITNESS_PROBE_REFUSED");
     }
 
     private static int InspectInstallation(string selected, string mode, string? dataHint)

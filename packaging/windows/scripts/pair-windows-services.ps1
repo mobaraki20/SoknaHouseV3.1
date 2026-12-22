@@ -1,5 +1,9 @@
 param(
-    [Parameter(Mandatory=$true)][string]$PlanFile
+    [Parameter(Mandatory=$true,ParameterSetName='Pair')][string]$PlanFile,
+    [Parameter(Mandatory=$true,ParameterSetName='Verify')][switch]$VerifyConfirmedState,
+    [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyInstallRoot,
+    [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyDataRoot,
+    [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyWitnessSha
 )
 $ErrorActionPreference='Stop'
 $RuntimeService='SoknaRuntime'
@@ -446,20 +450,15 @@ function Pairing-Digest([string]$path){
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_CREDENTIAL_FILE_MISSING'}
     return (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
 }
-function Save-PairingCheckpoint([string]$path,$record,[switch]$Replace){
-    Add-Type -AssemblyName System.Security
+function Write-PairingPrivateBytes([string]$path,[byte[]]$bytes,[switch]$Replace){
     $dir=[IO.Path]::GetDirectoryName($path)
     Open-PairingPrivateDirectory $dir
     if($Replace){Assert-PairingPrivateAcl $path $false}
     elseif(Test-Path -LiteralPath $path){throw 'PAIRING_CHECKPOINT_ALREADY_EXISTS'}
-    $plain=[Text.Encoding]::UTF8.GetBytes(($record|ConvertTo-Json -Depth 10 -Compress))
-    $entropy=[Text.Encoding]::UTF8.GetBytes('Sokna.WindowsServices.Pairing.Resume.v1')
     $tmp=Join-Path $dir ([guid]::NewGuid().ToString('N')+'.tmp')
     try{
-        $encrypted=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
         $fs=[IO.FileStream]::new($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough)
-        try{$fs.Write($encrypted,0,$encrypted.Length);$fs.Flush($true)}finally{$fs.Dispose()}
-        # The file owner may default to the elevated user. Set it before publication.
+        try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
         $acl=Get-Acl -LiteralPath $tmp
         $acl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
         Set-Acl -LiteralPath $tmp -AclObject $acl -ErrorAction Stop
@@ -467,10 +466,19 @@ function Save-PairingCheckpoint([string]$path,$record,[switch]$Replace){
         if($Replace){[IO.File]::Replace($tmp,$path,[System.Management.Automation.Language.NullString]::Value)}
         else{[IO.File]::Move($tmp,$path)}
         Assert-PairingPrivateAcl $path $false
+        $hash=[Security.Cryptography.SHA256]::Create();try{if([Convert]::ToBase64String($hash.ComputeHash([IO.File]::ReadAllBytes($path)))-cne[Convert]::ToBase64String($hash.ComputeHash($bytes))){throw 'PAIRING_PRIVATE_WRITE_READBACK'}}finally{$hash.Dispose()}
     }finally{
-        [Array]::Clear($plain,0,$plain.Length)
         if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}
     }
+}
+function Save-PairingCheckpoint([string]$path,$record,[switch]$Replace){
+    Add-Type -AssemblyName System.Security
+    $plain=[Text.Encoding]::UTF8.GetBytes(($record|ConvertTo-Json -Depth 10 -Compress))
+    $entropy=[Text.Encoding]::UTF8.GetBytes('Sokna.WindowsServices.Pairing.Resume.v1')
+    try{
+        $encrypted=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        Write-PairingPrivateBytes $path $encrypted -Replace:$Replace
+    }finally{[Array]::Clear($plain,0,$plain.Length)}
 }
 function Read-PairingCheckpoint([string]$path){
     Add-Type -AssemblyName System.Security
@@ -578,6 +586,65 @@ function Assert-PairingPrintProbe([Uri]$origin,[string]$token){
     }catch{throw 'PAIRING_PRINT_PROBE_NOT_VERIFIED'}
 }
 
+
+# A confirmed witness is a copy of the exact state bytes plus fingerprints,
+# not a second credential store. Only a protected R19+ completed initial
+# transaction may seed one. Older/multiple-transaction histories are not guessed.
+function Save-ConfirmedStateWitness($state,[string]$id,$paths){
+    $tx=[string]$state['transaction_id']
+    if($tx-notmatch'^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$'){return}
+    $txdir=Join-Path $DataRoot ('Installer\logs\'+$tx)
+    $target=Join-Path $txdir 'rollback\windows-services-state.target.json'
+    $commitPath=Join-Path $txdir 'state-commit-intent.json'
+    $manifestPath=Join-Path $InstallRoot 'payload-manifest.json'
+    if(-not(Test-Path -LiteralPath $target -PathType Leaf)-or-not(Test-Path -LiteralPath $commitPath -PathType Leaf)-or-not(Test-Path -LiteralPath $manifestPath -PathType Leaf)){return}
+    $commit=Get-Content -LiteralPath $commitPath -Raw|ConvertFrom-Json
+    $base=Get-Content -LiteralPath $target -Raw|ConvertFrom-Json
+    if([string]$commit.format-cne'sokna-windows-state-commit-intent-v1'-or[string]$commit.transaction_id-cne$tx-or[string]$commit.before_sha256-or[string]$commit.target_sha256-cne(Pairing-Digest $target)-or$base.paired-isnot[bool]-or$base.paired){return}
+    if([string]$base.transaction_id-cne$tx-or[string]$base.package_version-cne[string]$state['package_version']){return}
+    # Refuse unknown state properties; no token, bundle or pairing code can be
+    # copied into this state-only witness. The encrypted pending checkpoint is
+    # still the sole owner of in-flight pairing.
+    $allowed=@('format','package_owner','package_version','installed_at_utc','install_root','data_root','paired','local_base_url','paired_at_utc','pairing_lifecycle','runtime_service','print_service','maintenance_service','component_actions','shutdown_proof','external_infrastructure_mutated','business_data_mutated','transaction_id','print_data_root','pairing_phase','last_pairing_id')
+    if(@($state.Keys|Where-Object{$_-notin$allowed}).Count){return}
+    $bytes=[IO.File]::ReadAllBytes($statePath)
+    if($bytes.Length-gt65536){throw 'PAIRING_CONFIRMED_WITNESS_SIZE'}
+    $record=[ordered]@{format='sokna-pairing-confirmed-state-v1';transaction_id=$tx;pairing_id=$id;origin=[string]$state['local_base_url'];install_root=$InstallRoot;data_root=$DataRoot;manifest_sha256=(Pairing-Digest $manifestPath);initial_state_sha256=[string]$commit.target_sha256;state_sha256=(Pairing-Digest $statePath);state_base64=[Convert]::ToBase64String($bytes);hashes=(Get-PairingCredentialProof $paths)}
+    $path=Join-Path $checkpointDir 'confirmed-state.json'
+    $json=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Depth 10 -Compress))
+    Write-PairingPrivateBytes $path $json -Replace:(Test-Path -LiteralPath $path)
+}
+function Verify-ConfirmedStateReadOnly([string]$install,[string]$data,[string]$sha){
+    # Called only by elevated Setup Host while it owns the existing mutex.
+    # This command performs no write, SCM change, exchange, confirm or start.
+    if($sha-notmatch'^[a-f0-9]{64}$'){throw 'PAIRING_CONFIRMED_WITNESS_HASH_INVALID'}
+    $InstallRoot=Full $install 'InstallRoot';$DataRoot=Full $data 'DataRoot'
+    $path=Join-Path $DataRoot 'setup\pairing-resume-v1\confirmed-state.json'
+    Assert-PairingPrivateAcl ([IO.Path]::GetDirectoryName($path)) $true
+    Assert-PairingPrivateAcl $path $false
+    if((Pairing-Digest $path)-cne$sha-or(Get-Item -LiteralPath $path).Length-gt131072){throw 'PAIRING_CONFIRMED_WITNESS_UNVERIFIED'}
+    if(Test-Path -LiteralPath (Join-Path $DataRoot 'setup\pairing-resume-v1\checkpoint.dpapi')){throw 'PAIRING_RECOVERY_REQUIRED_BEFORE_EXCHANGE'}
+    $w=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+    if([string]$w.format-cne'sokna-pairing-confirmed-state-v1'-or[string]$w.pairing_id-notmatch'^wsp-[a-f0-9]{24}$'-or-not(Is-LoopbackOrigin ([string]$w.origin))){throw 'PAIRING_CONFIRMED_WITNESS_UNVERIFIED'}
+    if(-not([string]$w.install_root).Equals($InstallRoot,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$w.data_root).Equals($DataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_CONFIRMED_WITNESS_ROOTS'}
+    $runtimeExe=Join-Path $InstallRoot 'Runtime\SoknaRuntimeService.exe'
+    $printExe=Join-Path $InstallRoot 'PrintAgent\Service\Sokna.PrintAgent.Service.exe'
+    $runtimeDir=Join-Path $DataRoot 'runtime';$printRoot=Join-Path $DataRoot 'print-worker'
+    $runtimeConfig=Join-Path $runtimeDir 'runtime-config.json'
+    $runtimeToken=Join-Path $runtimeDir 'runtime-token.private';$localToken=Join-Path $runtimeDir 'local-token.private'
+    $printSecret=Join-Path $printRoot 'secret.dat'
+    $paths=[ordered]@{runtime_config=$runtimeConfig;runtime_token=$runtimeToken;local_token=$localToken;print_config=(Join-Path $printRoot 'config.json');print_secret=$printSecret;runtime_exe=$runtimeExe;print_exe=$printExe}
+    Assert-PairingServiceBindings $runtimeExe $runtimeConfig $printExe $printRoot
+    Assert-PairingCredentialProof $w $paths
+    if((Pairing-Digest (Join-Path $InstallRoot 'payload-manifest.json'))-cne[string]$w.manifest_sha256){throw 'PAIRING_CONFIRMED_WITNESS_MANIFEST'}
+    # Verify both the existing machine-protected credential and current active
+    # server authorization, without exchanging/confirming the consumed ticket.
+    Assert-PairingPrintProbe ([Uri][string]$w.origin) (Read-ProvisionedPrintToken $printSecret)
+    Assert-PairingCredentialProof $w $paths
+    if((Pairing-Digest $path)-cne$sha){throw 'PAIRING_CONFIRMED_WITNESS_CHANGED'}
+    Write-Output 'PAIRING_CONFIRMED_WITNESS_PROBE_OK'
+}
+
 function Save-PairingState($state){
     # Atomic replacement on the same volume; never publish partial JSON.
     $tmp=$statePath+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
@@ -611,6 +678,10 @@ function Set-DelayedAuto([string]$name){
 
 if($env:OS-ne'Windows_NT'){throw 'Windows Services pairing runs on Windows only.'}
 Assert-Admin
+if($VerifyConfirmedState){
+    try{Verify-ConfirmedStateReadOnly $VerifyInstallRoot $VerifyDataRoot $VerifyWitnessSha;exit 0}
+    catch{[Console]::Error.WriteLine('PAIRING_CONFIRMED_WITNESS_PROBE_REFUSED');exit 64}
+}
 $PlanFile=Full $PlanFile 'PlanFile'
 if(-not(Test-Path -LiteralPath $PlanFile -PathType Leaf)){throw 'Pairing plan file not found.'}
 $plan=Get-Content -LiteralPath $PlanFile -Raw|ConvertFrom-Json
@@ -723,6 +794,13 @@ try{
         # The protected same-ticket record precedes even the reversible Exchange.
         Save-PairingCheckpoint $checkpointPath $journal
         $stage='exchange_pending'
+    }
+    # A pending checkpoint is authoritative. Remove any older confirmed state
+    # witness before any Exchange or credential change, including resume.
+    $priorWitness=Join-Path $checkpointDir 'confirmed-state.json'
+    if(Test-Path -LiteralPath $priorWitness){
+        Assert-PairingPrivateAcl $priorWitness $false
+        Remove-Item -LiteralPath $priorWitness -Force -ErrorAction Stop
     }
     $baseUri=[Uri]$baseUrl
     $endpoint=New-Object Uri($baseUri,'internal/windows-services/v1/pairing.php')
@@ -843,6 +921,7 @@ try{
     $state.Remove('pending_pairing_id')
     $state['last_pairing_id']=$pairingId
     Save-PairingState $state
+    Save-ConfirmedStateWitness $state $pairingId $proofPaths
     Remove-Item -LiteralPath $checkpointPath -Force -ErrorAction Stop
 
     [ordered]@{success=$true;mode='pair';paired=$true;pairing_lifecycle='independent-v1';service_reinstall=$false;payload_replacement=$false;runtime_started=$startWhenPaired;print_agent_started=$true}|ConvertTo-Json -Compress

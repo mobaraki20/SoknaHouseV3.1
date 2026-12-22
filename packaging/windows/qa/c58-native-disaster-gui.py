@@ -369,9 +369,143 @@ def f09_initial_marker_recovery(exe):
  (out/'f09-initial-marker-recovery-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_INITIAL_MARKER_RESTORE','custom_roots':F09_CUSTOM,'checks':checks,'paired_marker_recovery':False,'actual_lifecycle_cut_recovery':False,'production_authorized':False},indent=2))
  print('PASS_F09_EXACT_INITIAL_MARKER_RESTORE',json.dumps(checks),flush=True)
 
+def f09_paired_marker_recovery(exe):
+ # Use the already existing loopback pairing fixture. The real shipped
+ # pairing script, DPAPI, Windows SCM and installed Host are exercised.
+ # This test does not claim acceptance against actual Local business DB.
+ import importlib.util,time,winreg
+ from pywinauto import Desktop
+ spec=importlib.util.spec_from_file_location('c80_pair_fixture',P.cwd()/'packaging/windows/qa/c80-native-pairing-resume.py')
+ fixture=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixture)
+ endpoint=fixture.PairEndpoint()
+ host=WINDOWS_PROGRAM/'SoknaSetupHost.exe'
+ state=WINDOWS_DATA/'setup/windows-services-state.json'
+ directory=WINDOWS_DATA/'setup/pairing-resume-v1'
+ witness=directory/'confirmed-state.json'
+ checkpoint=directory/'checkpoint.dpapi'
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ probe=tmp/'f09-paired-marker-admission';probe.mkdir()
+ shutil.copy2(host,probe/host.name)
+ checks={}
+ def inspect(expected):
+  proc=subprocess.run([str(probe/host.name),'--inspect-installation',str(WINDOWS_PROGRAM),'admit'],capture_output=True,timeout=120)
+  r=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
+  print('F09_PAIRED_MARKER_ADMISSION',r['code'],[x for x in r['evidence'] if x.startswith('INSTALL_INITIAL_STATE_PROOF_')],flush=True)
+  assert r['code']==expected and proc.returncode==(0 if expected=='OK' else 64),'F09_PAIRED_MARKER_ADMISSION_UNEXPECTED'
+  return r
+ def restore():
+  p=subprocess.run([str(host),'--restore-install-state',str(WINDOWS_PROGRAM)],capture_output=True,timeout=150)
+  print('F09_PAIRED_MARKER_HOST_EXIT',p.returncode,flush=True)
+  return p.returncode
+ def scm():
+  result={}
+  for name in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'):
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+name) as k:
+    vals={}
+    for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+     try:vals[field]=winreg.QueryValueEx(k,field)
+     except FileNotFoundError:vals[field]=None
+    result[name]=vals
+  return result
+ try:
+  assert not witness.exists() and not checkpoint.exists()
+  code,t=endpoint.issue('')
+  pairplan=tmp/'f09-paired-marker-plan.json'
+  pairplan.write_text(json.dumps(dict(format='sokna-windows-services-pair-plan-v1',schema_version=1,install_root=str(WINDOWS_PROGRAM),data_root=str(WINDOWS_DATA),pairing_base_url=endpoint.origin,pairing_code=code,start_when_paired=False)),encoding='utf-8')
+  env=dict(os.environ);env['PSModulePath']=str(native.parent/'Modules')
+  p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',str(WINDOWS_PROGRAM/'pair-windows-services.ps1'),'-PlanFile',str(pairplan)],env=env,capture_output=True,timeout=180)
+  if p.returncode:raise RuntimeError('F09_PAIRED_WITNESS_CREATE_FAILED:'+fixture.safe_error(p.stderr))
+  final=state.read_bytes();doc=json.loads(final.decode('utf-8-sig'))
+  assert doc['paired'] is True and doc['pairing_phase']=='confirmed' and doc['last_pairing_id']==t['id']
+  assert witness.exists() and not checkpoint.exists(),'F09_PAIRED_WITNESS_MISSING'
+  original=witness.read_bytes()
+  w=json.loads(original.decode('utf-8-sig'))
+  import base64
+  assert base64.b64decode(w['state_base64'])==final and w['state_sha256']==sha(state)
+  assert w['pairing_id']==t['id'] and w['transaction_id']==doc['transaction_id']
+  assert 'pairing_code' not in w and 'bundle' not in w and t['confirmed']
+  creds=[WINDOWS_DATA/x for x in ('runtime/runtime-config.json','runtime/runtime-token.private','runtime/local-token.private','print-worker/config.json','print-worker/secret.dat')]
+  hashes={str(x):sha(x) for x in creds}
+  service_before=scm()
+  exchange_before=t['exchange'];confirm_before=t['confirm']
+  checks['real_pairing_created_exact_private_witness']=True
+  assert restore()!=0 and state.read_bytes()==final
+  state.unlink()
+  # A historical paired installation with no confirmed witness cannot be
+  # reconstructed just from service/credential presence.
+  displaced=directory/'qa-witness-displaced.json'
+  witness.rename(displaced)
+  try:
+   inspect('INSTALL_STATE_MISSING_WITH_EVIDENCE')
+   assert restore()!=0 and not state.exists()
+  finally:displaced.rename(witness)
+  checks['legacy_paired_without_witness_refused']=True
+  try:
+   w['state_sha256']='0'*64
+   witness.write_text(json.dumps(w),encoding='utf-8')
+   inspect('INSTALL_STATE_MISSING_WITH_EVIDENCE')
+   assert restore()!=0 and not state.exists()
+  finally:witness.write_bytes(original)
+  checks['tampered_witness_refused']=True
+  token=creds[1];old=token.read_bytes()
+  try:
+   token.write_bytes(b'F09 synthetic altered runtime credential')
+   inspect('INSTALL_STATE_MISSING_WITH_EVIDENCE')
+   assert restore()!=0 and not state.exists()
+  finally:token.write_bytes(old)
+  checks['changed_credentials_refused']=True
+  inspect('INSTALL_STATE_RECOVERABLE')
+  # Credential authorization must still be active on the original origin.
+  # Only the existing fixture server authorization is changed here.
+  with endpoint.lock:endpoint.active=None
+  try:
+   assert restore()!=0 and not state.exists()
+  finally:
+   with endpoint.lock:endpoint.active=t
+  checks['revoked_live_print_token_refused']=True
+  probe_before=t['probe']
+  proc=subprocess.Popen([str(exe)])
+  desktop=Desktop(backend='win32')
+  try:
+   dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid)
+   dash.wait('exists ready',timeout=120)
+   repair=dash.child_window(title='بازگردانی نشانگر نصب')
+   repair.wait('exists visible enabled',timeout=120)
+   repair.wrapper_object().post_message(0x00F5)
+   confirm=desktop.window(title='بازگردانی نشانگر نصب',process=proc.pid)
+   confirm.wait('exists ready',timeout=30)
+   yes=confirm.child_window(control_id=6);yes.wait('exists enabled',timeout=30)
+   yes.wrapper_object().post_message(0x00F5)
+   deadline=time.monotonic()+180
+   acknowledged=False
+   while time.monotonic()<deadline:
+    for window in desktop.windows(process=proc.pid):
+     if not window.is_visible() or window.window_text()!='بازگردانی نشانگر نصب' or window.class_name()!='#32770':continue
+     children=window.descendants()
+     if not any('اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.' in c.window_text() for c in children):continue
+     buttons=[c for c in children if c.class_name()=='Button' and c.is_visible() and c.is_enabled()]
+     if len(buttons)!=1:continue
+     buttons[0].post_message(0x00F5);acknowledged=True;break
+    if acknowledged:break
+    time.sleep(.25)
+   assert acknowledged and state.exists() and state.read_bytes()==final,'F09_PAIRED_MARKER_GUI_RESTORE_FAILED'
+   assert inspect('OK')['paired'] is True
+   checks['native_dashboard_restored_exact_paired_marker']=True
+  finally:
+   if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+  assert t['probe']>probe_before and t['exchange']==exchange_before and t['confirm']==confirm_before
+  assert all(sha(P(x))==h for x,h in hashes.items()) and scm()==service_before and witness.read_bytes()==original
+  checks['read_only_probe_without_exchange_or_confirm']=True
+  checks['credentials_and_service_registration_unchanged']=True
+  (out/'f09-paired-marker-recovery-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_PAIRED_MARKER_SYNTHETIC_HTTP_ONLY','custom_roots':F09_CUSTOM,'checks':checks,'actual_scm':True,'actual_dpapi':True,'actual_local_business_db':False,'actual_lifecycle_cut_recovery':False,'production_authorized':False},indent=2))
+  print('PASS_F09_EXACT_PAIRED_MARKER_SYNTHETIC_HTTP_ONLY',json.dumps(checks),flush=True)
+ finally:
+  endpoint.close()
+
 if DURABLE_INSTALL_ONLY:
  installed_ui=c82_install()
  if os.environ.get('SOKNA_F09_INITIAL_MARKER')=='YES':f09_initial_marker_recovery(installed_ui)
+ if os.environ.get('SOKNA_F09_PAIRED_MARKER')=='YES':f09_paired_marker_recovery(installed_ui)
  raise SystemExit(0)
 def f09_acl_diagnostic():
  # Read-only ACL diagnosis on the disposable host; no security changes.

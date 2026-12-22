@@ -169,7 +169,7 @@ internal static class InstallationAdmission
     // the protected R19 lifecycle. No reconstruction from version numbers,
     // registry hints or component presence. Paired and ambiguous history
     // remain blocked until an independent current pairing witness is available.
-    internal sealed record InitialStateProof(string Path, byte[] Bytes, string Transaction, string DataRoot, string InstallRoot);
+    internal sealed record InitialStateProof(string Path, byte[] Bytes, string Transaction, string DataRoot, string InstallRoot, bool Paired, string WitnessSha);
     static void RequireInitial(bool condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         if (!condition) throw new InvalidOperationException("INSTALL_INITIAL_STATE_PROOF_UNVERIFIED_" + line);
@@ -185,7 +185,11 @@ internal static class InstallationAdmission
         RequireInitial(Exists(path) && (File.GetAttributes(path) & FileAttributes.Directory) == 0);
         var info = new FileInfo(path);
         RequireInitial(info.Length > 0 && info.Length <= limit);
-        var doc = WindowsOperationGate.ParseUtf8Json(File.ReadAllBytes(path));
+        return ParseProofJson(File.ReadAllBytes(path));
+    }
+    static JsonDocument ParseProofJson(byte[] bytes)
+    {
+        var doc = WindowsOperationGate.ParseUtf8Json(bytes);
         try
         {
             void Unique(JsonElement el)
@@ -248,16 +252,21 @@ internal static class InstallationAdmission
             programDrive.DriveType == DriveType.Fixed && programDrive.DriveFormat == "NTFS");
         var state = Path.Combine(data, State);
         RequireInitial(!Exists(state));
-        // No later pairing, disaster restore, or independent Maintenance
-        // lifecycle can be inferred from the old first-install marker.
+        // Only a new, protected confirmed witness can extend the exact
+        // initial-install proof to a paired installation. Existing credentials
+        // alone remain insufficient; pending pairing/disaster always blocks.
         WindowsOperationGate.AssertNoDisaster(data);
         WindowsOperationGate.AssertNoPairing(data);
+        var witnessPath = Path.Combine(data, @"setup\pairing-resume-v1\confirmed-state.json");
+        bool pairedWitness = Exists(witnessPath);
         foreach (var root in new[] { data, DefaultData }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var rel in new[] { @"runtime\runtime-config.json", @"runtime\runtime-token.private", @"runtime\local-token.private",
-                @"print-worker\secret.dat", @"print-worker\config.json", @"setup\pairing-resume-v1",
-                @"setup\maintenance-only-component-receipt-v1.json", @"Installer\disaster-v1\current.json" })
+            foreach (var rel in new[] { @"setup\maintenance-only-component-receipt-v1.json", @"Installer\disaster-v1\current.json" })
                 RequireInitial(!Exists(Path.Combine(root, rel)));
+            if (!pairedWitness || !Same(root, data))
+                foreach (var rel in new[] { @"runtime\runtime-config.json", @"runtime\runtime-token.private", @"runtime\local-token.private",
+                    @"print-worker\secret.dat", @"print-worker\config.json", @"setup\pairing-resume-v1" })
+                    RequireInitial(!Exists(Path.Combine(root, rel)));
         }
         // Prevent deleting/replacing the proof or the recovered state via a
         // writable parent. No existing directory ACL is altered by recovery.
@@ -410,7 +419,9 @@ internal static class InstallationAdmission
                 RequireInitial(serviceName == requiredName);
                 using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + serviceName);
                 RequireInitial(k != null && RegistrationMatches(id, Convert.ToString(k.GetValue("ImagePath")) ?? "", exe, data));
-                if (id == "runtime") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 3);
+                if (id == "runtime") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 3 ||
+                    (pairedWitness && Convert.ToInt32(k.GetValue("Start", -1)) == 2));
+                if (pairedWitness && id == "print-agent") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 2);
             }
         }
         // Current durable Print root must match, including custom installations.
@@ -418,7 +429,63 @@ internal static class InstallationAdmission
         // Re-read the exact target after all evidence checks; do not restore a
         // file whose bytes changed during proof construction.
         RequireInitial(!Exists(state) && RecoveryHash(targetPath) == Text(commit, "target_sha256"));
-        return new InitialStateProof(state, bytes, tx, data, install);
+        if (!pairedWitness) return new InitialStateProof(state, bytes, tx, data, install, false, "");
+
+        // The confirmed witness lives in the same private pairing directory.
+        // It contains no token/ticket, only the exact marker and hashes.
+        AssertProofPath(Path.GetDirectoryName(witnessPath)!, true);
+        AssertProofPath(witnessPath, false);
+        var witnessBytes = File.ReadAllBytes(witnessPath);
+        RequireInitial(witnessBytes.Length is > 0 and <= 131072);
+        using var witnessDoc = ParseProofJson(witnessBytes);
+        var witness = witnessDoc.RootElement;
+        string witnessSha = Convert.ToHexStringLower(SHA256.HashData(witnessBytes));
+        var pairingId = Text(witness, "pairing_id");
+        var origin = Text(witness, "origin");
+        RequireInitial(Text(witness, "format") == "sokna-pairing-confirmed-state-v1" &&
+            Text(witness, "transaction_id") == tx && Regex.IsMatch(pairingId, "^wsp-[a-f0-9]{24}$") &&
+            Same(Canonical(Text(witness, "install_root")), install) && Same(Canonical(Text(witness, "data_root")), data) &&
+            Text(witness, "initial_state_sha256") == Text(commit, "target_sha256") &&
+            Text(witness, "manifest_sha256") == RecoveryHash(ProgramFile("payload-manifest.json")));
+        RequireInitial(Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback &&
+            uri.Scheme is "http" or "https" && uri.Port is >= 1024 and <= 65535 &&
+            uri.AbsolutePath == "/" && uri.Query == "" && uri.Fragment == "" && uri.UserInfo == "");
+        var pairedBytes = Convert.FromBase64String(Text(witness, "state_base64"));
+        RequireInitial(pairedBytes.Length is > 0 and <= 65536 && Text(witness, "state_sha256") == Convert.ToHexStringLower(SHA256.HashData(pairedBytes)));
+        using var pairedDoc = ParseProofJson(pairedBytes);
+        var pairedState = pairedDoc.RootElement;
+        var changed = new HashSet<string>(StringComparer.Ordinal)
+        { "paired", "paired_at_utc", "local_base_url", "pairing_lifecycle", "pairing_phase", "last_pairing_id", "print_data_root" };
+        foreach (var p in marker.EnumerateObject())
+            if (!changed.Contains(p.Name))
+                RequireInitial(pairedState.TryGetProperty(p.Name, out var next) && JsonElement.DeepEquals(p.Value, next));
+        foreach (var p in pairedState.EnumerateObject())
+            RequireInitial(changed.Contains(p.Name) || marker.TryGetProperty(p.Name, out _));
+        RequireInitial(ExactBool(pairedState, "paired", true) && Text(pairedState, "pairing_phase") == "confirmed" &&
+            Text(pairedState, "last_pairing_id") == pairingId && Text(pairedState, "pairing_lifecycle") == "independent-v1" &&
+            Text(pairedState, "local_base_url") == origin && DateTimeOffset.TryParse(Text(pairedState, "paired_at_utc"), out _) &&
+            Same(Canonical(Text(pairedState, "print_data_root")), Path.Combine(data, "print-worker")));
+        var paths = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["runtime_config"] = Path.Combine(data, @"runtime\runtime-config.json"),
+            ["runtime_token"] = Path.Combine(data, @"runtime\runtime-token.private"),
+            ["local_token"] = Path.Combine(data, @"runtime\local-token.private"),
+            ["print_config"] = Path.Combine(data, @"print-worker\config.json"),
+            ["print_secret"] = Path.Combine(data, @"print-worker\secret.dat"),
+            ["runtime_exe"] = ProgramFile(ids["runtime"]),
+            ["print_exe"] = ProgramFile(ids["print-agent"])
+        };
+        var credentialHashes = witness.GetProperty("hashes");
+        RequireInitial(credentialHashes.ValueKind == JsonValueKind.Object && credentialHashes.EnumerateObject().Count() == paths.Count);
+        foreach (var (key, file) in paths)
+        {
+            AssertProofPath(file, false, program: key.EndsWith("_exe", StringComparison.Ordinal));
+            RequireInitial(Text(credentialHashes, key) == RecoveryHash(file));
+        }
+        RequireInitial(!Exists(state) && RecoveryHash(witnessPath) == witnessSha);
+        // Eligibility is read-only. Elevated Host additionally requires the
+        // authenticated live Print probe before it can create the marker.
+        return new InitialStateProof(state, pairedBytes, tx, data, install, true, witnessSha);
     }
 
     static bool CanRestoreInitialState(string install, string data, out string diagnostic)
@@ -584,7 +651,7 @@ internal static class InstallationAdmission
     {
         "INSTALL_ROOT_CONFLICT" => "شواهد مسیر برنامه با یکدیگر تعارض دارند. هیچ نصب یا حذفی انجام ندهید؛ مسیرهای ثبت سرویس و نصب قبلی باید با گزارش عیب‌یابی بررسی شوند.",
         "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
-        "INSTALL_STATE_RECOVERABLE" => "نشانگر نصب اولیه مفقود شده ولی تراکنش کامل و فایل‌های فعلی احراز شدند. می‌توانید فقط همان اطلاعات نصب را بازگردانید؛ هیچ سرویس یا داده‌ای جایگزین نمی‌شود.",
+        "INSTALL_STATE_RECOVERABLE" => "نشانگر نصب مفقود شده ولی تراکنش کامل و شواهد هویت فعلی احراز شدند. برای نصب متصل، اعتبار اتصال نیز پیش از بازگردانی بررسی می‌شود؛ هیچ سرویس یا داده‌ای جایگزین نمی‌شود.",
         "INSTALL_STATE_MISSING_WITH_EVIDENCE" => "نصب قبلی شناسایی شد اما اطلاعات قطعی اتصال مفقود است. نصب تازه یا اتصال مجدد خودکار مجاز نیست؛ گزارش تشخیص را نگه دارید تا هویت از نسخه پشتیبان معتبر بررسی شود. نیازی به حذف سرویس یا داده نیست.",
         "INSTALL_STATE_UNVERIFIED" or "WINDOWS_PAIRING_STATE_UNVERIFIED" => "اطلاعات نصب یا اتصال قبلی خوانا یا معتبر نیست؛ قبل از تغییر باید هویت آن از شواهد معتبر بازیابی شود. اطلاعات را حذف نکنید.",
         "INSTALL_COPY_MANIFEST_INVALID" => "مسیر یکی از فایل‌های بسته یا مانیفست کپی قابل تأیید نیست؛ پیش از هر جایگزینی متوقف شد. بسته معتبر و مسیر نصب را بررسی کنید.",

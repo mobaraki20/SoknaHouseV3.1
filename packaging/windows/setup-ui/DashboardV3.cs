@@ -309,7 +309,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private async Task RestoreInitialStateAsync()
     {
-        if (MessageBox.Show(this, "فقط اطلاعات دقیق نصب اولیه از تراکنش تأییدشده بازگردانده می‌شود. سرویس‌ها، داده‌ها و تنظیمات جایگزین نمی‌شوند. ادامه می‌دهید؟",
+        if (MessageBox.Show(this, "فقط اطلاعات دقیق نصب از شواهد تأییدشده بازگردانده می‌شود. اگر نصب متصل باشد، اعتبار اتصال نیز بررسی می‌شود. سرویس‌ها، داده‌ها و تنظیمات جایگزین نمی‌شوند. ادامه می‌دهید؟",
             "بازگردانی نشانگر نصب", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2,
             MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
         SetBusy(true, "در حال احراز و بازگردانی نشانگر نصب…");

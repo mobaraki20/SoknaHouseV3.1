@@ -197,7 +197,7 @@ begin
   Result := InspectInstallation(WizardDirValue, 'admit-shell');
   AdmissionCode := ReadAdmissionFile('sokna-admission.code');
   if (Result <> '') and (AdmissionCode = 'INSTALL_STATE_RECOVERABLE') and not WizardSilent then begin
-    if MsgBox('نشانگر نصب اولیه از تراکنش معتبر قابل بازگردانی است. فقط همان اطلاعات نصب بازیابی می‌شود؛ سرویس یا داده‌ای جایگزین نمی‌شود. ادامه می‌دهید؟', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
+    if MsgBox('نشانگر نصب از شواهد معتبر قابل بازگردانی است. در نصب متصل، اعتبار اتصال نیز بررسی می‌شود. فقط همان اطلاعات نصب بازیابی می‌شود؛ سرویس یا داده‌ای جایگزین نمی‌شود. ادامه می‌دهید؟', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
       Host := ExpandConstant('{tmp}\SoknaSetupHost.exe');
       if Exec(Host, '--restore-install-state "' + WizardDirValue + '"', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
         Result := InspectInstallation(WizardDirValue, 'admit-shell')
