@@ -4,26 +4,34 @@ has a real SQLite file to archive. This is not a full cross-machine reinstall.""
 import os,pathlib,json,zipfile,hashlib,subprocess,secrets,shutil,sqlite3
 P=pathlib.Path
 assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
-root=P(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve();tmp=P(os.environ['RUNNER_TEMP']).resolve()
-assert root.is_relative_to(tmp/'c36-clean') and root==P(os.environ['SOKNA_QA_INFRA_ROOT']).resolve()
-password=os.environ['SOKNA_C50_FIXTURE_PASSWORD'];assert password.startswith('QaC36') and len(password)==37
+tmp=P(os.environ['RUNNER_TEMP']).resolve()
+DURABLE_INSTALL_ONLY=os.environ.get('SOKNA_F09_DURABLE_INSTALL_ONLY')=='YES'
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
 F09_CUSTOM=os.environ.get('SOKNA_F09_CUSTOM_RECOVERY')=='YES'
 WINDOWS_DATA=P(os.environ['ProgramData'])/('SOKNA F09 Disaster Data' if F09_CUSTOM else 'SOKNA')
 WINDOWS_PROGRAM=P(os.environ['ProgramFiles'])/('SOKNA F09 Disaster Program' if F09_CUSTOM else 'SOKNA Windows Services')
-hn5=os.environ.get('SOKNA_C65_HN5')=='YES'
-source_web_sha='acba62b4b326fb59e95a03df87ea442efd0e154072a857d8489241897b0a0d74'
-target_web_sha='612c8de0a9f928b1e759019035090773bf33fa21c6c1668086889e32db644475' if hn5 else source_web_sha
-candidate=list((P.cwd()/'hn4').rglob('LOCAL-231HN5-CLEAN-WEB-QA-NOT-INSTALL.zip' if hn5 else 'LOCAL-231HN4-CLEAN-WEB-QA-NOT-INSTALL.zip'));assert len(candidate)==1 and sha(candidate[0])==target_web_sha
-web=root/'Web';php=root/'Infrastructure/PHP/php.exe';ini=root/'Infrastructure/PHP/php.ini';out=tmp/'c58-native-receipt';out.mkdir()
-with zipfile.ZipFile(candidate[0]) as z:
- assert z.testzip() is None
- for n in z.namelist():assert (web/n).resolve().is_relative_to(web.resolve())
- z.extractall(web)
-def php_run(code,args=(),input=None):
- p=subprocess.run([str(php),'-c',str(ini),'-r',code,*map(str,args)],input=input,text=True,capture_output=True,timeout=420)
- if p.returncode:raise RuntimeError('PHP_FIXTURE_FAILED_'+str(p.returncode))
- return p.stdout
+out=tmp/'c58-native-receipt';out.mkdir()
+if DURABLE_INSTALL_ONLY:
+ assert os.environ.get('SOKNA_F09_RECOVERY')=='YES' and os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES'
+ # Native Windows PowerShell must not inherit PowerShell 7 module paths.
+ os.environ.pop('PSModulePath',None)
+else:
+ root=P(os.environ['SOKNA_C50_FIXTURE_ROOT']).resolve()
+ assert root.is_relative_to(tmp/'c36-clean') and root==P(os.environ['SOKNA_QA_INFRA_ROOT']).resolve()
+ password=os.environ['SOKNA_C50_FIXTURE_PASSWORD'];assert password.startswith('QaC36') and len(password)==37
+ hn5=os.environ.get('SOKNA_C65_HN5')=='YES'
+ source_web_sha='acba62b4b326fb59e95a03df87ea442efd0e154072a857d8489241897b0a0d74'
+ target_web_sha='612c8de0a9f928b1e759019035090773bf33fa21c6c1668086889e32db644475' if hn5 else source_web_sha
+ candidate=list((P.cwd()/'hn4').rglob('LOCAL-231HN5-CLEAN-WEB-QA-NOT-INSTALL.zip' if hn5 else 'LOCAL-231HN4-CLEAN-WEB-QA-NOT-INSTALL.zip'));assert len(candidate)==1 and sha(candidate[0])==target_web_sha
+ web=root/'Web';php=root/'Infrastructure/PHP/php.exe';ini=root/'Infrastructure/PHP/php.ini'
+ with zipfile.ZipFile(candidate[0]) as z:
+  assert z.testzip() is None
+  for n in z.namelist():assert (web/n).resolve().is_relative_to(web.resolve())
+  z.extractall(web)
+ def php_run(code,args=(),input=None):
+  p=subprocess.run([str(php),'-c',str(ini),'-r',code,*map(str,args)],input=input,text=True,capture_output=True,timeout=420)
+  if p.returncode:raise RuntimeError('PHP_FIXTURE_FAILED_'+str(p.returncode))
+  return p.stdout
 # C82 uses the exact packed C81 product. Existing C53 normal install UI sequence,
 # not a handwritten service installer. Only disposable hosted runner is admitted.
 def c82_install():
@@ -40,7 +48,7 @@ def c82_install():
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
-  if f09 and not F09_CUSTOM:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
+  if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
   if F09_CUSTOM and comp['source']=='ae4f2d323c92313776c3fdf8135662205f93f194':assert sha(shell)=='021bbb79a84b7ba77addbf019c65e4876c990d311769a865b9300ddc7c93b701'
   if F09_CUSTOM and comp['source']=='6122850a41df0062cce33e3a097844cdbebed9a6':assert sha(shell)=='d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
@@ -48,6 +56,13 @@ def c82_install():
   assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
   assert comp['source']=='6b9e02d7b0874e66e3c3885713aaf06e00f2d056'
  assert comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
+ if DURABLE_INSTALL_ONLY:
+  assert comp['source']==os.environ['GITHUB_SHA'] and comp['durable_evidence_qa'] is True
+  assert comp['core_sha256']=='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469'
+  assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+  native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
+  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
+
  data=WINDOWS_DATA
  logs=data/'Installer'/'logs'
  before=set(logs.glob('*/install-result.json'))
@@ -193,10 +208,44 @@ def c82_install():
  components=json.loads((shell.parent/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
  for item in components['components']:
   assert sha(installroot/item['installed_primary'])==mapping[item['payload_primary']],'C82_COMPONENT_HASH'
+ if DURABLE_INSTALL_ONLY:
+  txdir=receipt_path.parent
+  def load(name):return json.loads((txdir/name).read_text(encoding='utf-8-sig'))
+  tx=txdir.name
+  plan_sha=sha(txdir/'update-plan.json')
+  w=load('wrapper-intent.json');c=load('core-intent.json');commit=load('state-commit-intent.json')
+  assert all(x['transaction_id']==tx and x['correlation_id']==receipt['correlation_id'] for x in (w,c,commit))
+  assert w['plan_sha256']==c['plan_sha256']==plan_sha and w['core_sha256']==comp['core_sha256']
+  assert w['legacy_snapshot'] is None and c['old_state_exists'] is False and c['first_recovery_provision'] is True
+  assert P(c['install_root']).resolve()==WINDOWS_PROGRAM and P(c['data_root']).resolve()==WINDOWS_DATA
+  ids=['recovery-initial','runtime','print-agent','maintenance']
+  for sequence,name in enumerate(ids):
+   snap=load('rollback/'+name+'.snapshot.json')
+   assert snap['format']=='sokna-windows-component-snapshot-v1' and snap['transaction_id']==tx and snap['sequence']==sequence and snap['component_id']==name
+   assert snap['existed'] is False and snap['was_installed'] is False and snap['tree']=={'exists':False,'rows':[]}
+   assert P(snap['root']).resolve().is_relative_to(WINDOWS_PROGRAM) and P(snap['backup']).resolve()==txdir/'rollback'/name
+  for name in ('recovery-initial-intent.json','maintenance-copy-intent.json'):
+   stage=load(name)
+   assert stage['transaction_id']==tx and P(stage['stage']).resolve().is_relative_to(WINDOWS_PROGRAM) and P(stage['target']).resolve().is_relative_to(WINDOWS_PROGRAM)
+   assert stage['source_tree']['exists'] is True and stage['source_tree']['rows']
+  assert commit['target_sha256']==sha(txdir/'rollback/windows-services-state.target.json')==sha(WINDOWS_DATA/'setup/windows-services-state.json')
+  assert load('wrapper-core-exited.json')['exit_code']==0 and load('legacy-retirement-completed.json')['completed'] is True
+  verified=[e for e in events if e.get('event_name')=='powershell_lifecycle_completed']
+  assert len(verified)==1 and verified[0]['data']['receipt_verified'] is True
+  env=dict(os.environ,SOKNA_TEST_TX=str(txdir))
+  native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+  env['PSModulePath']=str(native.parent/'Modules')
+  command="$ErrorActionPreference='Stop'; $a=[IO.Directory]::GetAccessControl($env:SOKNA_TEST_TX,[Security.AccessControl.AccessControlSections]'Owner,Access'); $trusted=@([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18','S-1-5-32-544'); if(-not$a.AreAccessRulesProtected-or-not$a.AreAccessRulesCanonical-or$a.GetOwner([Security.Principal.SecurityIdentifier]).Value-notin$trusted-or@($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|Where-Object{$_.AccessControlType-eq'Allow'-and$_.IdentityReference.Value-notin$trusted}).Count){throw 'TRANSACTION_ACL'}; 'PRIVATE'"
+  assert subprocess.check_output([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,text=True,timeout=30).strip()=='PRIVATE'
+  (out/'f09-durable-install-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_PACKED_DURABLE_INSTALL','source':comp['source'],'installer_sha256':sha(shell),'core_sha256':comp['core_sha256'],'wrapper_sha256':comp['wrapper_sha256'],'custom_roots':F09_CUSTOM,'four_snapshot_intents':True,'exact_plan_and_target_state':True,'private_transaction_acl':True,'wrapper_and_core_receipts_verified':True,'actual_lifecycle_cut_recovery':False,'production_authorized':False},indent=2))
+  print('PASS_F09_EXACT_PACKED_DURABLE_INSTALL',F09_CUSTOM,flush=True)
  result.wrapper_object().close()
  dash.wrapper_object().close()
  (out/'c82-exact-install.json').write_text(json.dumps({'status':'PASS_EXACT_C81_NORMAL_INSTALL','installer_sha256':sha(shell),'component_actions':actions,'installed_shell_and_five_components_verified':True,'production_authorized':False},indent=2))
  return installroot/'SoknaSetupUi.exe'
+if DURABLE_INSTALL_ONLY:
+ c82_install()
+ raise SystemExit(0)
 def f09_acl_diagnostic():
  # Read-only ACL diagnosis on the disposable host; no security changes.
  command=r'''

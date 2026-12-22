@@ -3606,3 +3606,47 @@ jobs:
           path: ${{ runner.temp }}/f09-1134/
           if-no-files-found: error
           retention-days: 7
+
+  f09-durable-install:
+    name: Exact packed F09 transaction evidence on fresh Windows (${{ matrix.root }})
+    needs: [f09-compose]
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [default, custom]
+    env:
+      SOKNA_F09_DURABLE_INSTALL_ONLY: 'YES'
+      SOKNA_F09_RECOVERY: 'YES'
+      SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
+      SOKNA_C82_TARGET_ONLY: 'YES'
+      SOKNA_C82_BUILD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
+          path: exact1133
+      - name: Reuse the existing packed installer GUI sequence (no Local setup or transfer)
+        shell: pwsh
+        run: |
+          python -m pip install pywinauto==0.6.9
+          if($LASTEXITCODE-ne0){throw 'F09_NATIVE_GUI_DEPENDENCY'}
+          python -m py_compile packaging/windows/qa/c58-native-disaster-gui.py
+          if($LASTEXITCODE-ne0){throw 'F09_NATIVE_GUI_SYNTAX'}
+          python packaging/windows/qa/c58-native-disaster-gui.py
+          if($LASTEXITCODE-ne0){throw 'F09_PACKED_DURABLE_INSTALL_FAILED'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-F09-DURABLE-INSTALL-${{ matrix.root }}-RECEIPT-ONLY
+          path: ${{ runner.temp }}/c58-native-receipt/
+          if-no-files-found: warn
+

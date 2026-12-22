@@ -136,8 +136,133 @@ function Registration-Matches([string]$id,[string]$image,[string]$installed,[str
     rep("transaction_id=$Tx};WriteJson $statePath $state;Event 'transaction_commit_completed' 'completed';", "transaction_id=$Tx};foreach($k in $newFields.Keys){$state[$k]=$newFields[$k]};Assert-OldStateUnchanged;$encoding=[Text.UTF8Encoding]::new($true);$commitBytes=[byte[]]($encoding.GetPreamble()+$encoding.GetBytes(($state|ConvertTo-Json -Depth 12)));$committedStateSha=StateBytesSha $commitBytes;WriteStateAtomically $statePath $commitBytes;$stateCommitted=$true;Event 'transaction_commit_completed' 'completed';")
     rep("$rb=Rollback;if($firstRecoveryProvision", "$rb=Rollback;if($stateCommitted){try{if((Sha $statePath)-cne$committedStateSha){throw 'INSTALL_STATE_CHANGED_AFTER_COMMIT'};if($null-ne$oldStateBytes){WriteStateAtomically $statePath $oldStateBytes}else{Remove-Item -LiteralPath $statePath -Force -ErrorAction Stop};Event 'install_state_rollback' 'completed'}catch{$rb=$false;Event 'install_state_rollback' 'failed' @{error=(Safe $_.Exception.Message)}}};if($firstRecoveryProvision")
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+# F09 durable evidence extends the already accepted deterministic patch.
+# This stage does not implement unattended rollback or infer identity from logs.
+DURABLE_IO = r'''function DurablePath([string]$path){
+ for($p=[IO.Path]::GetFullPath($path);$p;$p=[IO.Path]::GetDirectoryName($p)){
+  try{if([IO.File]::GetAttributes($p)-band[IO.FileAttributes]::ReparsePoint){throw 'LIFECYCLE_EVIDENCE_REPARSE'}}catch [IO.FileNotFoundException]{}catch [IO.DirectoryNotFoundException]{}
+ }
+}
+function DurableBytes([string]$path,[byte[]]$bytes,[bool]$replace=$false){
+ DurablePath $path
+ $exists=[IO.File]::Exists($path)
+ if($exists-and-not$replace){throw 'LIFECYCLE_EVIDENCE_ALREADY_EXISTS'}
+ $tmp=$path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+ try{
+  $fs=[IO.FileStream]::new($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough)
+  try{$fs.Write($bytes,0,$bytes.Length);$fs.Flush($true)}finally{$fs.Dispose()}
+  DurablePath $path
+  if($exists){[IO.File]::Replace($tmp,$path,[System.Management.Automation.Language.NullString]::Value)}else{[IO.File]::Move($tmp,$path)}
+ }finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}
+}
+function DurableJson([string]$path,$value,[bool]$replace=$false){
+ $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($value|ConvertTo-Json -Depth 20))
+ DurableBytes $path $bytes $replace
+}
+function DurableSha([string]$path){
+ DurablePath $path
+ $stream=[IO.File]::OpenRead($path);$hash=[Security.Cryptography.SHA256]::Create()
+ try{return ([BitConverter]::ToString($hash.ComputeHash($stream))).Replace('-','').ToLowerInvariant()}
+ finally{$hash.Dispose();$stream.Dispose()}
+}
+'''
+DURABLE_TREE = r'''function DurableTree([string]$root,[bool]$flush=$false){
+ DurablePath $root
+ if(-not[IO.Directory]::Exists($root)){
+  if([IO.File]::Exists($root)){throw 'LIFECYCLE_SNAPSHOT_ROOT_NOT_DIRECTORY'}
+  return [ordered]@{exists=$false;rows=@()}
+ }
+ $base=[IO.Path]::GetFullPath($root).TrimEnd('\')+'\'
+ $stack=[Collections.Generic.Stack[string]]::new();$stack.Push($root)
+ $rows=[Collections.Generic.List[object]]::new()
+ while($stack.Count){
+  $dir=$stack.Pop()
+  foreach($p in [IO.Directory]::EnumerateFileSystemEntries($dir)){
+   $attr=[IO.File]::GetAttributes($p)
+   if($attr-band[IO.FileAttributes]::ReparsePoint){throw 'LIFECYCLE_SNAPSHOT_REPARSE'}
+   $rel=$p.Substring($base.Length).Replace('\','/')
+   if($attr-band[IO.FileAttributes]::Directory){$rows.Add([ordered]@{path=$rel;kind='directory'});$stack.Push($p);continue}
+   if($flush){$fs=[IO.File]::Open($p,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read);try{$fs.Flush($true)}finally{$fs.Dispose()}}
+   $rows.Add([ordered]@{path=$rel;kind='file';size=([IO.FileInfo]::new($p)).Length;sha256=(DurableSha $p)})
+  }
+ }
+ return [ordered]@{exists=$true;rows=@($rows.ToArray()|Sort-Object {$_.path})}
+}
+function SaveDurableSnapshot([string]$id,$source){
+ $s=$Snapshots[$id]
+ $actual=DurableTree $s.Backup $true
+ $before=$source|ConvertTo-Json -Compress -Depth 8
+ if(($actual|ConvertTo-Json -Compress -Depth 8)-cne$before-or((DurableTree $s.Root)|ConvertTo-Json -Compress -Depth 8)-cne$before){throw 'LIFECYCLE_SNAPSHOT_DURABILITY_MISMATCH'}
+ $registration=$null
+ if($s.WasInstalled){
+  $reg=Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$s.Service) -ErrorAction Stop
+  $registration=[ordered]@{image_path=$s.ServiceImage;start=[int]$reg.Start;delayed=(Prop $reg 'DelayedAutoStart' $null);account=[string](Prop $reg 'ObjectName' '')}
+ }
+ $record=[ordered]@{format='sokna-windows-component-snapshot-v1';transaction_id=$Tx;correlation_id=$Corr;sequence=$Applied.Count;component_id=$id;root=$s.Root;backup=$s.Backup;before_tree_sha256=$s.BeforeHash;existed=$s.Existed;service=$s.Service;was_installed=$s.WasInstalled;was_running=$s.WasRunning;registration=$registration;print_fence=$s.PrintFence;tree=$actual}
+ DurableJson (Join-Path $Backup ($id+'.snapshot.json')) $record
+}
+'''
+
+def durable_extension(raw, wrapper=False):
+    expected = '3db41c752a7e3167e643233d5d45ea443cce274f8ffce4abeeb7e6d928d6aa2b' if wrapper else '2e6ba88e8325f6e064c725ea05830ca2fe61b75c4e5ef958349cbe78c7a91095'
+    if sha(raw) != expected:
+        raise ValueError('F09_DURABLE_BASE_PIN')
+    return durable_text(raw, wrapper)
+
+def durable_text(raw, wrapper=False):
+    s=raw.decode('utf-8-sig'); bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1: raise ValueError('F09_DURABLE_ANCHOR '+a[:100])
+        s=s.replace(a,b)
+    if wrapper:
+        a="function Write-Json([string]$path,$value){$value|ConvertTo-Json -Depth 14|Set-Content -LiteralPath $path -Encoding UTF8}"
+        rep(a,DURABLE_IO+"function Write-Json([string]$path,$value){DurableJson $path $value $true}")
+        a="try{$LegacySnapshot=Get-LegacySnapshot;Quiesce-Legacy $LegacySnapshot}"
+        b="try{$LegacySnapshot=Get-LegacySnapshot;DurableJson (Join-Path $TxDir 'wrapper-intent.json') ([ordered]@{format='sokna-windows-wrapper-intent-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);core_sha256=(DurableSha $core);legacy_snapshot=$LegacySnapshot});Quiesce-Legacy $LegacySnapshot}"
+        rep(a,b)
+        rep('  if([int]$coreProcess.ExitCode-ne0){Restore-Legacy $LegacySnapshot;exit [int]$coreProcess.ExitCode}',"  DurableJson (Join-Path $TxDir 'wrapper-core-exited.json') ([ordered]@{format='sokna-windows-core-exit-v1';transaction_id=$Tx;exit_code=[int]$coreProcess.ExitCode})\n  if([int]$coreProcess.ExitCode-ne0){Restore-Legacy $LegacySnapshot;exit [int]$coreProcess.ExitCode}")
+        rep('  Retire-Legacy $LegacySnapshot\n',"  DurableJson (Join-Path $TxDir 'legacy-retirement-intent.json') ([ordered]@{format='sokna-windows-legacy-retirement-v1';transaction_id=$Tx;legacy_present=($null-ne$LegacySnapshot)})\n  Retire-Legacy $LegacySnapshot\n  DurableJson (Join-Path $TxDir 'legacy-retirement-completed.json') ([ordered]@{format='sokna-windows-legacy-retirement-v1';transaction_id=$Tx;legacy_present=($null-ne$LegacySnapshot);completed=$true})\n")
+        # The PowerShell automatic $PID variable is read-only (case insensitive).
+        start=s.index('function Wait-PidExit('); end=s.index('function Quiesce-Legacy(',start)
+        wait=s[start:end]
+        if wait.count('$pid')!=6: raise ValueError('F09_DURABLE_LEGACY_PID_ANCHOR')
+        s=s[:start]+wait.replace('$pid','$processId')+s[end:]
+        # A committed core may already have enabled the replacement worker.
+        # Never restart the old worker merely because post-commit recording failed.
+        rep("  try{Restore-Legacy $LegacySnapshot}catch{Add-Event 'legacy_print_rollback_failed'", "  try{if($null-eq$coreProcess-or[int]$coreProcess.ExitCode-ne0){Restore-Legacy $LegacySnapshot}}catch{Add-Event 'legacy_print_rollback_failed'")
+    else:
+        a='function WriteJson([string]$p,$o){$o|ConvertTo-Json -Depth 12|Set-Content $p -Encoding UTF8}'
+        rep(a,DURABLE_IO+"function WriteJson([string]$p,$o){DurableJson $p $o $true}")
+        rep('function SaveSnap([string]$id,[string]$root,[string]$svcName){$dst=',DURABLE_TREE+'function SaveSnap([string]$id,[string]$root,[string]$svcName){$tree=DurableTree $root;$dst=')
+        # Insert at the end of the exact existing snapshot function (one line).
+        lines=s.splitlines(keepends=True); hits=[i for i,l in enumerate(lines) if l.startswith('function SaveSnap(')]
+        if len(hits)!=1 or not lines[hits[0]].rstrip('\r\n').endswith('}}'): raise ValueError('F09_DURABLE_SNAPSHOT_END')
+        i=hits[0]; line=lines[i]; body=line.rstrip('\r\n'); lines[i]=body[:-1]+';SaveDurableSnapshot $id $tree}'+line[len(body):]; s=''.join(lines)
+        a="try{\n if([string]$plan.mode-eq'uninstall')"
+        b="""try{
+ # Preserve exact previous identity bytes and intent before any component mutation.
+ Assert-OldStateUnchanged
+ if($null-ne$oldStateBytes){DurableBytes (Join-Path $Backup 'windows-services-state.before.json') $oldStateBytes}
+ DurableJson (Join-Path $TxDir 'core-intent.json') ([ordered]@{format='sokna-windows-core-intent-v1';transaction_id=$Tx;correlation_id=$Corr;install_root=$InstallRoot;data_root=$DataRoot;plan_sha256=(DurableSha $PlanFile);old_state_exists=($null-ne$oldStateBytes);old_state_sha256=$oldStateSha;mode=[string]$plan.mode;first_recovery_provision=$firstRecoveryProvision})
+ if([string]$plan.mode-eq'uninstall')"""
+        rep(a,b)
+        a="$stage=$dst+'.__incoming.'+[guid]::NewGuid().ToString('N');$backup=$dst+'.__old.'+[guid]::NewGuid().ToString('N');Copy-Item $src $stage"
+        b="$stage=$dst+'.__incoming.'+[guid]::NewGuid().ToString('N');$backup=$dst+'.__old.'+[guid]::NewGuid().ToString('N');DurableJson (Join-Path $TxDir 'maintenance-copy-intent.json') ([ordered]@{format='sokna-windows-tree-copy-v1';transaction_id=$Tx;target=$dst;stage=$stage;old_tree=$backup;source_tree=(DurableTree $src)});Copy-Item $src $stage"
+        rep(a,b)
+        # The initial independent Recovery directory uses a separate atomic move.
+        a="   New-Item -ItemType Directory -Path $maintRoot -ErrorAction Stop|Out-Null\r\n   $stage=Join-Path $maintRoot ('Recovery.__initial.'+[guid]::NewGuid().ToString('N'))"
+        b="   $stage=Join-Path $maintRoot ('Recovery.__initial.'+[guid]::NewGuid().ToString('N'))\r\n   DurableJson (Join-Path $TxDir 'recovery-initial-intent.json') ([ordered]@{format='sokna-windows-tree-copy-v1';transaction_id=$Tx;target=$maintRecovery;stage=$stage;source_tree=(DurableTree $src)})\r\n   New-Item -ItemType Directory -Path $maintRoot -ErrorAction Stop|Out-Null"
+        rep(a,b)
+        a='WriteStateAtomically $statePath $commitBytes;$stateCommitted=$true;'
+        b="DurableBytes (Join-Path $Backup 'windows-services-state.target.json') $commitBytes;DurableJson (Join-Path $TxDir 'state-commit-intent.json') ([ordered]@{format='sokna-windows-state-commit-intent-v1';transaction_id=$Tx;correlation_id=$Corr;before_sha256=$oldStateSha;target_sha256=$committedStateSha});"+a
+        rep(a,b)
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1]=='--wrapper':
+    if len(sys.argv)==3 and sys.argv[1] in ('--durable-core','--durable-wrapper'):
+        path=Path(sys.argv[2]); result=durable_extension(path.read_bytes(),sys.argv[1]=='--durable-wrapper'); label='F09_DURABLE_SHA256='
+    elif len(sys.argv)==3 and sys.argv[1]=='--wrapper':
         path=Path(sys.argv[2]); result=patch_wrapper(path.read_bytes()); label='F09_WRAPPER_SHA256='
     elif len(sys.argv)==2:
         path=Path(sys.argv[1]); result=patch(path.read_bytes()); label='F09_CORE_SHA256='

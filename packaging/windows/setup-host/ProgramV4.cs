@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Sokna.WindowsServices;
 using System.Security.Cryptography;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -71,7 +73,7 @@ internal static class ProgramV4
             if ((args.Length is 3 or 4) && args[0] == "--inspect-installation" && (args[2] is "discover" or "admit" or "admit-shell"))
                 return InspectInstallation(args[1], args[2], args.Length == 4 ? args[3] : null);
             var sourcePlanPath = ReadPlanArgument(args);
-            var plan = LoadAndValidate(sourcePlanPath);
+            var plan = LoadAndValidate(sourcePlanPath, out var sourcePlanBytes);
             activePlan = plan;
             // Do not create a transaction directory on a guessed data root.
             using var operation = WindowsOperationGate.Acquire();
@@ -83,9 +85,12 @@ internal static class ProgramV4
                 throw new HostPlanException(InstallationAdmission.Explain("INSTALL_DATA_ROOT_CONFLICT"));
             if (!string.Equals(InstallationAdmission.Canonical(plan.shell_root), InstallationAdmission.Canonical(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException("مسیر بسته با Host اجراشده یکسان نیست.");
-            systemDir = Path.Combine(plan.data_root, "Installer", "logs", plan.transaction_id);
-            Directory.CreateDirectory(systemDir);
-            CopyBootstrapEvidence(sourcePlanPath, plan);
+            var transactionDirectory = Path.Combine(plan.data_root, "Installer", "logs", plan.transaction_id);
+            // A new operation may not overwrite a previous transaction's plan,
+            // snapshots or receipt. Protect the directory before privileged I/O.
+            CreatePrivateTransaction(transactionDirectory);
+            systemDir = transactionDirectory;
+            CopyBootstrapEvidence(sourcePlanPath, sourcePlanBytes, plan);
             Event("setup_host_started", "started", new { process_id = Environment.ProcessId, mode = plan.mode, package_version = plan.package_version });
             // Recheck the existing gates before launching the lifecycle.
             WindowsOperationGate.AssertNoDisaster(plan.data_root);
@@ -137,10 +142,13 @@ internal static class ProgramV4
         var path = Path.GetFullPath(args[1]); if (!File.Exists(path)) throw new HostPlanException("فایل برنامه نصب وجود ندارد."); return path;
     }
 
-    private static SetupPlanV3 LoadAndValidate(string path)
+    private static SetupPlanV3 LoadAndValidate(string path, out byte[] sourceBytes)
     {
         var info = new FileInfo(path); if (info.Length is < 50 or > 1024 * 1024) throw new HostPlanException("اندازه فایل برنامه نصب معتبر نیست.");
-        var p = JsonSerializer.Deserialize<SetupPlanV3>(File.ReadAllText(path), Json) ?? throw new HostPlanException("فایل برنامه نصب قابل خواندن نیست.");
+        sourceBytes = File.ReadAllBytes(path);
+        if (sourceBytes.Length is < 50 or > 1024 * 1024) throw new HostPlanException("اندازه فایل برنامه نصب معتبر نیست.");
+        using var doc = WindowsOperationGate.ParseUtf8Json(sourceBytes);
+        var p = doc.RootElement.Deserialize<SetupPlanV3>(Json) ?? throw new HostPlanException("فایل برنامه نصب قابل خواندن نیست.");
         if (p.format != "sokna-windows-install-plan-v3" || p.schema_version != 3) throw new HostPlanException("نسخه برنامه نصب پشتیبانی نمی‌شود.");
         if (!Regex.IsMatch(p.transaction_id, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$")) throw new HostPlanException("شناسه transaction معتبر نیست.");
         if (!Regex.IsMatch(p.correlation_id, "^corr-[a-f0-9]{32}$") || !Regex.IsMatch(p.setup_session_id, "^ui-[a-f0-9]{32}$")) throw new HostPlanException("شناسه correlation/session معتبر نیست.");
@@ -287,13 +295,53 @@ internal static class ProgramV4
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
 
-    private static void CopyBootstrapEvidence(string sourcePlanPath, SetupPlanV3 p)
+    private static void CreatePrivateTransaction(string path)
+    {
+        if (WindowsOperationGate.MarkerExists(path))
+            throw new HostPlanException("این تراکنش از قبل وجود دارد؛ گزارش و پشتیبان آن نباید جایگزین شود. (LIFECYCLE_TRANSACTION_EXISTS)");
+        var parent = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(parent);
+        _ = WindowsOperationGate.MarkerExists(parent);
+        using var identity = WindowsIdentity.GetCurrent();
+        var trusted = new[] { identity.User!.Value, "S-1-5-18", "S-1-5-32-544" };
+        var ancestors = trusted.Append("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464").ToArray();
+        const FileSystemRights replace = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+        for (string? dir = parent; dir != null; dir = Path.GetDirectoryName(dir))
+        {
+            var acl = new DirectoryInfo(dir).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (!acl.AreAccessRulesCanonical || !ancestors.Contains(acl.GetOwner(typeof(SecurityIdentifier)).Value) ||
+                acl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x =>
+                    x.AccessControlType == AccessControlType.Allow && !ancestors.Contains(x.IdentityReference.Value) &&
+                    (x.PropagationFlags & PropagationFlags.InheritOnly) == 0 && (x.FileSystemRights & replace) != 0))
+                throw new HostPlanException("مالکیت یا حفاظت پوشه تراکنش قابل تأیید نیست. (LIFECYCLE_TRANSACTION_PARENT_UNSAFE)");
+        }
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(true, false);
+        foreach (var sid in trusted.Distinct())
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        if (WindowsOperationGate.MarkerExists(path)) throw new HostPlanException("LIFECYCLE_TRANSACTION_EXISTS");
+        new DirectoryInfo(path).Create(security);
+        _ = WindowsOperationGate.MarkerExists(path);
+        var actual = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+        if (!actual.AreAccessRulesProtected || !actual.AreAccessRulesCanonical || !trusted.Contains(actual.GetOwner(typeof(SecurityIdentifier)).Value) ||
+            actual.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x => x.AccessControlType == AccessControlType.Allow && !trusted.Contains(x.IdentityReference.Value)) ||
+            Directory.EnumerateFileSystemEntries(path).Any())
+            throw new HostPlanException("LIFECYCLE_TRANSACTION_PRIVATE_ACL_UNVERIFIED");
+    }
+
+    private static void CopyBootstrapEvidence(string sourcePlanPath, byte[] sourcePlanBytes, SetupPlanV3 p)
     {
         var userDir = Path.GetDirectoryName(sourcePlanPath)!;
         var expectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SOKNA", "Installer", "logs", p.transaction_id);
         if (!string.Equals(Path.GetFullPath(userDir).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(expectedRoot).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) throw new HostPlanException("plan خارج از پوشه bootstrap مورد انتظار است.");
-        File.Copy(sourcePlanPath, Path.Combine(systemDir, "update-plan.json"), true);
-        var events = Path.Combine(userDir, "bootstrap-events.jsonl"); if (File.Exists(events)) File.Copy(events, Path.Combine(systemDir, "bootstrap-events.jsonl"), true);
+        var target = Path.Combine(systemDir, "update-plan.json");
+        // Use exactly the bytes already parsed and validated; never reread the
+        // caller-controlled original after admission.
+        if (WindowsOperationGate.MarkerExists(target)) throw new HostPlanException("LIFECYCLE_TRANSACTION_PLAN_EXISTS");
+        WriteResultAtomically(target, sourcePlanBytes);
+        var events = Path.Combine(userDir, "bootstrap-events.jsonl");
+        if (WindowsOperationGate.MarkerExists(events) && new FileInfo(events).Length <= 1024 * 1024)
+            File.Copy(events, Path.Combine(systemDir, "bootstrap-events.jsonl"), false);
     }
 
     private static void Event(string name, string result, object? data = null)
@@ -359,6 +407,20 @@ internal static class ProgramV4
             if (!File.ReadAllBytes(result).SequenceEqual(failed)) throw new InvalidOperationException("lifecycle_receipt_replace_selftest_failed");
         }
         finally { Directory.Delete(dir, true); }
+        if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted")
+        {
+            var privateTx = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA-F09-transaction-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                CreatePrivateTransaction(privateTx);
+                var witness = Path.Combine(privateTx, "install-result.json");
+                WriteResultAtomically(witness, ok);
+                bool refused = false;
+                try { CreatePrivateTransaction(privateTx); } catch (HostPlanException) { refused = true; }
+                if (!refused || !File.ReadAllBytes(witness).SequenceEqual(ok)) throw new InvalidOperationException("lifecycle_existing_transaction_selftest_failed");
+            }
+            finally { if (Directory.Exists(privateTx)) Directory.Delete(privateTx, true); }
+        }
         var sample = Redact("token=abc123 ws1_0123456789abcdef01234567_0123456789abcdef0123456789abcdef0123456789abcdef");
         if (sample.Contains("abc123") || sample.Contains("ws1_")) throw new InvalidOperationException("redaction_selftest_failed");
     }

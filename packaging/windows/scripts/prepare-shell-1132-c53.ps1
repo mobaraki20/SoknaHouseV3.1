@@ -105,6 +105,21 @@ if($UniversalAdmission){
   $wrapperDst=Join-Path $shell 'setup-windows-components-v4.ps1'
   & python ./packaging/windows/scripts/patch-core-f09.py --wrapper $wrapperDst
   Need ($LASTEXITCODE-eq0-and(Get-ExactSha $wrapperDst)-ceq'3db41c752a7e3167e643233d5d45ea443cce274f8ffce4abeeb7e6d928d6aa2b') 'F09_WRAPPER_PIN'
+  # Extend only the exact accepted F09 intermediate scripts, with independent
+  # Workspace-computed final pins. No component binary is rebuilt.
+  & python ./packaging/windows/scripts/patch-core-f09.py --durable-core $coreDst
+  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469') 'F09_DURABLE_CORE_PIN'
+  & python ./packaging/windows/scripts/patch-core-f09.py --durable-wrapper $wrapperDst
+  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $wrapperDst)-ceq'bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8') 'F09_DURABLE_WRAPPER_PIN'
+  $durableQa=Join-Path $lab 'durable-evidence-qa.json'
+  $nativePS=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $previousModules=$env:PSModulePath
+  try{
+    $env:PSModulePath=Join-Path (Split-Path $nativePS -Parent) 'Modules'
+    & $nativePS -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./packaging/windows/qa/f09-durable-evidence.ps1 -CorePath $coreDst -WrapperPath $wrapperDst -ReceiptPath $durableQa
+    Need ($LASTEXITCODE-eq0-and[IO.File]::Exists($durableQa)) 'F09_NATIVE_DURABLE_EVIDENCE_QA'
+  }finally{$env:PSModulePath=$previousModules}
+
   $c.package_version=$nextVersion
   $c|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'windows-services-component-manifest-v2.json') -Encoding UTF8
   Set-Content (Join-Path $shell 'WINDOWS_SERVICES_VERSION.txt') $nextVersion -Encoding UTF8
@@ -142,8 +157,9 @@ if($UniversalAdmission){
   $exe=Join-Path $out "SOKNA-Windows-Services-Setup-$nextVersion.exe"
   Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
   $delivery=Join-Path $env:RUNNER_TEMP 'f09-1134';New-Item $delivery -ItemType Directory|Out-Null
+  Copy-Item -LiteralPath $durableQa -Destination $delivery
   Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
-  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);durable_evidence_qa=$true;native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
   return
 }
 
