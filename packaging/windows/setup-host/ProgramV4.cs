@@ -218,10 +218,73 @@ internal static class ProgramV4
         var outTask = process.StandardOutput.ReadToEndAsync(); var errTask = process.StandardError.ReadToEndAsync(); process.WaitForExit(); Task.WaitAll(outTask, errTask);
         var stdout = Redact(outTask.Result); var stderr = Redact(errTask.Result);
         File.WriteAllText(Path.Combine(systemDir, "powershell-stdout.log"), Limit(stdout, 200_000)); File.WriteAllText(Path.Combine(systemDir, "powershell-stderr.log"), Limit(stderr, 200_000));
-        Event("powershell_lifecycle_completed", process.ExitCode == 0 ? "completed" : "failed", new { exit_code = process.ExitCode });
         var resultPath = Path.Combine(systemDir, "install-result.json");
-        if (!File.Exists(resultPath)) WriteResultBestEffort(process.ExitCode == 0 ? "completed" : "failed", process.ExitCode == 0 ? "عملیات کامل شد." : "Lifecycle بدون نتیجه ساختاریافته متوقف شد.", "—", "Lifecycle", false, false, process.ExitCode);
-        return process.ExitCode;
+        // A child exit alone is not a commit receipt. Preserve the original
+        // child evidence if the outer wrapper contradicts it or it is invalid.
+        bool verified = false;
+        try
+        {
+            if (WindowsOperationGate.MarkerExists(resultPath))
+            {
+                var info = new FileInfo(resultPath);
+                if (info.Length is > 0 and <= 1024 * 1024)
+                    verified = LifecycleReceiptMatches(File.ReadAllBytes(resultPath), p.transaction_id, p.correlation_id, process.ExitCode);
+            }
+        }
+        catch { verified = false; }
+        int outcome = process.ExitCode;
+        if (!verified)
+        {
+            outcome = outcome == 0 ? 2 : outcome;
+            Event("powershell_lifecycle_result_unverified", "failed", new { child_exit_code = process.ExitCode, exit_code = outcome });
+            if (WindowsOperationGate.MarkerExists(resultPath))
+            {
+                var evidence = Path.Combine(systemDir, "lifecycle-child-result.json");
+                if (WindowsOperationGate.MarkerExists(evidence))
+                    throw new InvalidOperationException("LIFECYCLE_RESULT_EVIDENCE_CONFLICT");
+                File.Move(resultPath, evidence);
+            }
+            WriteResultBestEffort("failed", "نتیجه قطعی عملیات ویندوز احراز نشد؛ نصب موفق یا بازگشت کامل تأیید نشده است. گزارش همین تراکنش را نگه دارید.", "—", "Lifecycle", false, false, outcome);
+        }
+        Event("powershell_lifecycle_completed", verified && outcome == 0 ? "completed" : "failed", new { exit_code = outcome, child_exit_code = process.ExitCode, receipt_verified = verified });
+        return outcome;
+    }
+
+    private static bool LifecycleReceiptMatches(byte[] bytes, string transaction, string correlation, int childExit)
+    {
+        try
+        {
+            using var doc = WindowsOperationGate.ParseUtf8Json(bytes);
+            var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object) return false;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            if (r.EnumerateObject().Any(x => !names.Add(x.Name))) return false;
+            return r.GetProperty("format").GetString() == "sokna-install-result-v1" &&
+                r.GetProperty("transaction_id").GetString() == transaction &&
+                r.GetProperty("correlation_id").GetString() == correlation &&
+                r.GetProperty("exit_code").TryGetInt32(out var code) && code == childExit &&
+                r.GetProperty("status").GetString() == (childExit == 0 ? "completed" : "failed") &&
+                (r.GetProperty("rollback_complete").ValueKind is JsonValueKind.True or JsonValueKind.False);
+        }
+        catch { return false; }
+    }
+
+    private static void WriteResultAtomically(string path, byte[] bytes)
+    {
+        bool existed = WindowsOperationGate.MarkerExists(path);
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                f.Write(bytes);
+                f.Flush(true);
+            }
+            if (WindowsOperationGate.MarkerExists(path) != existed)
+                throw new InvalidOperationException("LIFECYCLE_RESULT_CHANGED");
+            if (existed) File.Replace(tmp, path, null); else File.Move(tmp, path);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
 
     private static void CopyBootstrapEvidence(string sourcePlanPath, SetupPlanV3 p)
@@ -247,7 +310,7 @@ internal static class ProgramV4
         {
             if (activePlan is null || string.IsNullOrWhiteSpace(systemDir)) return;
             var result = new { format = "sokna-install-result-v1", transaction_id = activePlan.transaction_id, correlation_id = activePlan.correlation_id, completed_at_utc = DateTimeOffset.UtcNow, status, exit_code = exitCode, summary = Redact(summary), failed_component = component, failed_phase = phase, rollback_complete = rollback, reboot_required = reboot };
-            File.WriteAllText(Path.Combine(systemDir, "install-result.json"), JsonSerializer.Serialize(result, Json));
+            WriteResultAtomically(Path.Combine(systemDir, "install-result.json"), JsonSerializer.SerializeToUtf8Bytes(result, Json));
         }
         catch { }
     }
@@ -268,6 +331,34 @@ internal static class ProgramV4
     private static void SelfTest()
     {
         WindowsOperationGate.SelfTest();
+        const string tx = "ins-20261222T000000Z-0123456789", corr = "corr-0123456789abcdef0123456789abcdef";
+        byte[] Receipt(string status, int code, string transaction = tx, string correlation = corr) =>
+            JsonSerializer.SerializeToUtf8Bytes(new { format = "sokna-install-result-v1", transaction_id = transaction, correlation_id = correlation, status, exit_code = code, rollback_complete = false });
+        var ok = Receipt("completed", 0);
+        var failed = Receipt("failed", 2);
+        if (!LifecycleReceiptMatches(ok, tx, corr, 0) ||
+            !LifecycleReceiptMatches(failed, tx, corr, 2) ||
+            !LifecycleReceiptMatches(new byte[] { 0xef, 0xbb, 0xbf }.Concat(ok).ToArray(), tx, corr, 0) ||
+            LifecycleReceiptMatches([], tx, corr, 0) ||
+            LifecycleReceiptMatches(System.Text.Encoding.UTF8.GetBytes("{invalid"), tx, corr, 0) ||
+            LifecycleReceiptMatches(ok, tx, corr, 23) ||
+            LifecycleReceiptMatches(failed, tx, corr, 0) ||
+            LifecycleReceiptMatches(Receipt("completed", 0, "wrong"), tx, corr, 0) ||
+            LifecycleReceiptMatches(Receipt("completed", 0, tx, "wrong"), tx, corr, 0) ||
+            LifecycleReceiptMatches(Receipt("failed", 0), tx, corr, 0) ||
+            LifecycleReceiptMatches(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(ok)[..^1] + ",\"status\":\"completed\"}"), tx, corr, 0))
+            throw new InvalidOperationException("lifecycle_receipt_selftest_failed");
+        var dir = Path.Combine(Path.GetTempPath(), "sokna-result-selftest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var result = Path.Combine(dir, "install-result.json");
+            WriteResultAtomically(result, ok);
+            if (!File.ReadAllBytes(result).SequenceEqual(ok)) throw new InvalidOperationException("lifecycle_receipt_create_selftest_failed");
+            WriteResultAtomically(result, failed);
+            if (!File.ReadAllBytes(result).SequenceEqual(failed)) throw new InvalidOperationException("lifecycle_receipt_replace_selftest_failed");
+        }
+        finally { Directory.Delete(dir, true); }
         var sample = Redact("token=abc123 ws1_0123456789abcdef01234567_0123456789abcdef0123456789abcdef0123456789abcdef");
         if (sample.Contains("abc123") || sample.Contains("ws1_")) throw new InvalidOperationException("redaction_selftest_failed");
     }

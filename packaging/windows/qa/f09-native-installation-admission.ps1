@@ -42,6 +42,9 @@ try{
  $p=Start-Process $hostPath -ArgumentList '--admission-self-test' -Wait -PassThru
  Need ($p.ExitCode-eq0) 'PATH_RULES_SELFTEST'
  $checks.path_rules=$true
+ $p=Start-Process $hostPath -ArgumentList '--host-self-test' -Wait -PassThru
+ Need ($p.ExitCode-eq0) 'LIFECYCLE_RECEIPT_SELFTEST'
+ $checks.lifecycle_receipt_identity_and_atomic_write=$true
  $r=Inspect $program 'admit' 'OK'
  Need (!$r.existing-and$r.paired-eq$false-and$r.data_root-eq$default) 'FRESH_CLASSIFICATION'
  $checks.clean_no_evidence=$true
