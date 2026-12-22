@@ -219,7 +219,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private void Wire()
     {
-        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
+        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (admission?.Code == "INSTALL_STATE_RECOVERABLE") await RestoreInitialStateAsync(); else if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
         logs.Click += (_, _) => OpenFolder(Path.Combine(dataRoot, "Installer", "logs")); diagnostics.Click += async (_, _) => await BuildDiagnosticsAsync();
     }
 
@@ -255,6 +255,12 @@ internal sealed class WindowsServicesDashboardV3 : Form
         packageState.ForeColor = serviceState.ForeColor = connectionState.ForeColor = SetupPalette.Warning;
         actionTitle.Text = "نصب موجود نیازمند بررسی است";
         actionText.Text = admission?.Detail ?? "مسیر نصب قابل تأیید نیست.";
+        if (admission?.Code == "INSTALL_STATE_RECOVERABLE")
+        {
+            dataRoot = admission.DataRoot;
+            repair.Text = "بازگردانی نشانگر نصب";
+            repair.Visible = true;
+        }
         footer.Text = (admission?.Code ?? "INSTALL_INSPECTION_FAILED") + " • گزارش عیب‌یابی در دسترس است.";
     }
 
@@ -300,6 +306,25 @@ internal sealed class WindowsServicesDashboardV3 : Form
     }
 
     internal void ApplyTestPlan(ComponentPlanSnapshot test) { plan = test; Render(test); }
+
+    private async Task RestoreInitialStateAsync()
+    {
+        if (MessageBox.Show(this, "فقط اطلاعات دقیق نصب اولیه از تراکنش تأییدشده بازگردانده می‌شود. سرویس‌ها، داده‌ها و تنظیمات جایگزین نمی‌شوند. ادامه می‌دهید؟",
+            "بازگردانی نشانگر نصب", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2,
+            MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
+        SetBusy(true, "در حال احراز و بازگردانی نشانگر نصب…");
+        try
+        {
+            var code = await RunElevatedAsync(Path.Combine(shellRoot, "SoknaSetupHost.exe"), $"--restore-install-state {Q(installRoot)}");
+            if (code != 0) { ShowError("هویت نصب دوباره احراز نشد؛ هیچ جایگزینی مجاز نیست. گزارش بررسی را نگه دارید."); return; }
+            await RefreshAsync();
+            if (admission?.Allowed == true)
+                MessageBox.Show(this, "اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.", "بازگردانی نشانگر نصب", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { footer.Text = "درخواست Administrator لغو شد."; }
+        catch (Exception e) { ShowError(e.Message); }
+        finally { SetBusy(false); }
+    }
 
     private async Task RunLifecycleAsync(string mode, bool forceRepair)
     {
@@ -433,7 +458,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         {
             bool usable = admission?.Allowed == true && plan != null;
             primary.Enabled = usable && (plan!.HasMutation || NeedsMetadataCommit(plan)) && !plan.IsBlocked;
-            repair.Enabled = usable; uninstall.Enabled = usable && !plan!.IsBlocked;
+            repair.Enabled = usable || admission?.Code == "INSTALL_STATE_RECOVERABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
             pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = usable && !plan!.IsBlocked && plan.PrimaryRows.All(x => x.CurrentVersion != "—");
             logs.Enabled = admission?.Allowed == true;
         }

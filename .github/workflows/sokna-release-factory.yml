@@ -3619,6 +3619,7 @@ jobs:
         root: [default, custom]
     env:
       SOKNA_F09_DURABLE_INSTALL_ONLY: 'YES'
+      SOKNA_F09_INITIAL_MARKER: ${{ contains(github.event.head_commit.message, '[f09-initial-marker]') && 'YES' || 'NO' }}
       SOKNA_F09_RECOVERY: 'YES'
       SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: 'YES'

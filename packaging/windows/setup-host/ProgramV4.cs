@@ -72,6 +72,7 @@ internal static class ProgramV4
             if (args.Length == 1 && args[0] == "--admission-self-test") { InstallationAdmission.SelfTest(); return 0; }
             if ((args.Length is 3 or 4) && args[0] == "--inspect-installation" && (args[2] is "discover" or "admit" or "admit-shell"))
                 return InspectInstallation(args[1], args[2], args.Length == 4 ? args[3] : null);
+            if (args.Length == 2 && args[0] == "--restore-install-state") return RestoreInitialState(args[1]);
             var sourcePlanPath = ReadPlanArgument(args);
             var plan = LoadAndValidate(sourcePlanPath, out var sourcePlanBytes);
             activePlan = plan;
@@ -111,6 +112,28 @@ internal static class ProgramV4
             WriteResultBestEffort("failed", e.Message, "—", "Setup Host", false, false, 2);
             return FailConsole("عملیات سرویس‌های سکنا کامل نشد: " + e.Message, 2);
         }
+    }
+
+    private static int RestoreInitialState(string selected)
+    {
+        using var operation = WindowsOperationGate.Acquire();
+        var admission = InstallationAdmission.Inspect(selected, true, false);
+        if (admission.Code != "INSTALL_STATE_RECOVERABLE" ||
+            !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
+            throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
+        var proof = InstallationAdmission.ProveMissingInitialState(admission.InstallRoot, admission.DataRoot);
+        // Only create the missing marker, never replace a current one.
+        // The private transaction and exact plan/commit/SCM evidence are
+        // independently revalidated above under the existing operation mutex.
+        WriteResultAtomically(proof.Path, proof.Bytes, mustBeNew: true);
+        if (!File.ReadAllBytes(proof.Path).SequenceEqual(proof.Bytes))
+            throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
+        var verified = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
+        if (!verified.Allowed || !verified.Existing || verified.Paired != false ||
+            !string.Equals(verified.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase))
+            throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
+        InstallationAdmission.AssertOperationalRoots(verified);
+        return 0;
     }
 
     private static int InspectInstallation(string selected, string mode, string? dataHint)
@@ -277,9 +300,10 @@ internal static class ProgramV4
         catch { return false; }
     }
 
-    private static void WriteResultAtomically(string path, byte[] bytes)
+    private static void WriteResultAtomically(string path, byte[] bytes, bool mustBeNew = false)
     {
         bool existed = WindowsOperationGate.MarkerExists(path);
+        if (mustBeNew && existed) throw new InvalidOperationException("INSTALL_STATE_ALREADY_EXISTS");
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

@@ -243,8 +243,119 @@ def c82_install():
  dash.wrapper_object().close()
  (out/'c82-exact-install.json').write_text(json.dumps({'status':'PASS_EXACT_C81_NORMAL_INSTALL','installer_sha256':sha(shell),'component_actions':actions,'installed_shell_and_five_components_verified':True,'production_authorized':False},indent=2))
  return installroot/'SoknaSetupUi.exe'
+def f09_initial_marker_recovery(exe):
+ # Exact installed package only; every mutation is confined to a fresh
+ # synthetic hosted fixture. No real installation or business data.
+ import time,winreg
+ from pywinauto import Desktop
+ assert DURABLE_INSTALL_ONLY and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ assert exe.resolve()==(WINDOWS_PROGRAM/'SoknaSetupUi.exe').resolve()
+ state=WINDOWS_DATA/'setup/windows-services-state.json'
+ before=state.read_bytes()
+ doc=json.loads(before.decode('utf-8-sig'))
+ assert doc['paired'] is False
+ txdir=WINDOWS_DATA/'Installer/logs'/doc['transaction_id']
+ saved=txdir/'rollback/windows-services-state.target.json'
+ assert saved.read_bytes()==before
+ host=WINDOWS_PROGRAM/'SoknaSetupHost.exe'
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ # An extracted copy exercises exactly the same read-only Inno admission.
+ probe=tmp/'f09-marker-readonly-host';probe.mkdir()
+ shutil.copy2(host,probe/host.name)
+ def inspect(expected):
+  p=subprocess.run([str(probe/host.name),'--inspect-installation',str(WINDOWS_PROGRAM),'admit'],capture_output=True,timeout=120)
+  result=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
+  print('F09_MARKER_ADMISSION',result['code'],[x for x in result['evidence'] if x.startswith('INSTALL_INITIAL_STATE_PROOF_')],flush=True)
+  assert result['code']==expected and p.returncode==(0 if expected=='OK' else 64),'F09_MARKER_ADMISSION_UNEXPECTED'
+  return result
+ def restore():
+  p=subprocess.run([str(host),'--restore-install-state',str(WINDOWS_PROGRAM)],capture_output=True,timeout=120)
+  print('F09_MARKER_HOST_EXIT',p.returncode,flush=True)
+  return p.returncode
+ def scm():
+  result={}
+  for name in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'):
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+name) as k:
+    vals={}
+    for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+     try:vals[field]=winreg.QueryValueEx(k,field)
+     except FileNotFoundError:vals[field]=None
+    result[name]=vals
+  return result
+ before_scm=scm()
+ payload=json.loads((WINDOWS_PROGRAM/'payload-manifest.json').read_text(encoding='utf-8-sig'))
+ pins={row['path']:row['sha256'] for row in payload['files']}
+ checks={}
+ # Existing marker must never be replaced, even by an identical witness.
+ assert restore()!=0 and state.read_bytes()==before
+ checks['existing_marker_not_overwritten']=True
+ state.unlink()
+ # Tamper with the exact committed state evidence. It remains invalid even
+ # if the JSON is syntactically valid and the altered field is whitespace.
+ try:
+  saved.write_bytes(before+b' ')
+  inspect('INSTALL_STATE_MISSING_WITH_EVIDENCE')
+  assert restore()!=0 and not state.exists()
+ finally:saved.write_bytes(before)
+ checks['tampered_target_refused']=True
+ # Credential witness is synthetic only. No pairing or token rotation.
+ cred=WINDOWS_DATA/'runtime/runtime-token.private'
+ assert not cred.exists()
+ cred.parent.mkdir(parents=True,exist_ok=True)
+ try:
+  cred.write_bytes(b'F09 synthetic non-credential evidence')
+  inspect('INSTALL_STATE_MISSING_WITH_EVIDENCE')
+  assert restore()!=0 and not state.exists()
+ finally:cred.unlink()
+ checks['credential_evidence_refused']=True
+ # A second transaction cannot be silently selected by timestamp.
+ ambiguous=txdir.parent/'ins-20990101T000000Z-0123456789'
+ assert not ambiguous.exists();ambiguous.mkdir()
+ try:
+  (ambiguous/'update-plan.json').write_text('{}')
+  inspect('INSTALL_STATE_MISSING_WITH_EVIDENCE')
+  assert restore()!=0 and not state.exists()
+ finally:shutil.rmtree(ambiguous)
+ checks['ambiguous_history_refused']=True
+ result=inspect('INSTALL_STATE_RECOVERABLE')
+ assert result['install_root'].casefold()==str(WINDOWS_PROGRAM).casefold() and result['data_root'].casefold()==str(WINDOWS_DATA).casefold()
+ # Exercise the actual installed Dashboard confirmation, not a direct
+ # write of the marker by the harness.
+ p=subprocess.Popen([str(exe)])
+ desktop=Desktop(backend='win32')
+ try:
+  dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=p.pid)
+  dash.wait('exists ready',timeout=120)
+  repair=dash.child_window(title='بازگردانی نشانگر نصب')
+  repair.wait('exists visible enabled',timeout=120)
+  repair.wrapper_object().post_message(0x00F5)
+  confirm=desktop.window(title='بازگردانی نشانگر نصب',process=p.pid)
+  confirm.wait('exists ready',timeout=30)
+  yes=confirm.child_window(control_id=6)
+  yes.wait('exists enabled',timeout=30)
+  yes.wrapper_object().post_message(0x00F5)
+  deadline=time.monotonic()+180
+  while time.monotonic()<deadline and not state.exists():time.sleep(.25)
+  assert state.exists() and state.read_bytes()==before,'F09_EXACT_MARKER_NOT_RESTORED'
+  success=desktop.window(title='بازگردانی نشانگر نصب',process=p.pid)
+  success.wait('exists ready',timeout=120)
+  ok=success.child_window(control_id=1)
+  ok.wait('exists enabled',timeout=30)
+  ok.wrapper_object().post_message(0x00F5)
+  checks['native_dashboard_restore']=True
+  assert inspect('OK')['paired'] is False
+  assert scm()==before_scm and all(sha(WINDOWS_PROGRAM/n)==h for n,h in pins.items())
+  assert saved.read_bytes()==before and state.read_bytes()==before
+  checks['exact_marker_and_original_evidence']=True
+  checks['service_registration_and_shell_unchanged']=True
+ finally:
+  if p.poll() is None:p.terminate();p.wait(timeout=20)
+ (out/'f09-initial-marker-recovery-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_INITIAL_MARKER_RESTORE','custom_roots':F09_CUSTOM,'checks':checks,'paired_marker_recovery':False,'actual_lifecycle_cut_recovery':False,'production_authorized':False},indent=2))
+ print('PASS_F09_EXACT_INITIAL_MARKER_RESTORE',json.dumps(checks),flush=True)
+
 if DURABLE_INSTALL_ONLY:
- c82_install()
+ installed_ui=c82_install()
+ if os.environ.get('SOKNA_F09_INITIAL_MARKER')=='YES':f09_initial_marker_recovery(installed_ui)
  raise SystemExit(0)
 def f09_acl_diagnostic():
  # Read-only ACL diagnosis on the disposable host; no security changes.

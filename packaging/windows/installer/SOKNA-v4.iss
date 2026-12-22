@@ -185,7 +185,7 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Chosen, AdmissionCode: String;
+var Chosen, AdmissionCode, Host: String; Code: Integer;
 begin
   Result := '';
   if ExistingServicesSetupOpen() then begin
@@ -196,6 +196,15 @@ begin
   AdmittedDataRoot := '';
   Result := InspectInstallation(WizardDirValue, 'admit-shell');
   AdmissionCode := ReadAdmissionFile('sokna-admission.code');
+  if (Result <> '') and (AdmissionCode = 'INSTALL_STATE_RECOVERABLE') and not WizardSilent then begin
+    if MsgBox('نشانگر نصب اولیه از تراکنش معتبر قابل بازگردانی است. فقط همان اطلاعات نصب بازیابی می‌شود؛ سرویس یا داده‌ای جایگزین نمی‌شود. ادامه می‌دهید؟', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
+      Host := ExpandConstant('{tmp}\SoknaSetupHost.exe');
+      if Exec(Host, '--restore-install-state "' + WizardDirValue + '"', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+        Result := InspectInstallation(WizardDirValue, 'admit-shell')
+      else Result := 'بازگردانی نشانگر احراز نشد؛ هیچ فایلی جایگزین نمی‌شود. گزارش نصب را نگه دارید.';
+      AdmissionCode := ReadAdmissionFile('sokna-admission.code');
+    end;
+  end;
   if (Result <> '') and not WizardSilent and ((AdmissionCode = 'INSTALL_STATE_MISSING_WITH_EVIDENCE') or (AdmissionCode = 'INSTALL_SELECTED_DATA_UNVERIFIED')) then begin
     Chosen := RequestedDataRoot;
     if BrowseForFolder('پوشه داده نصب قبلی را انتخاب کنید؛ اطلاعات اتصال باید در آن موجود باشد.', Chosen, False) then begin
