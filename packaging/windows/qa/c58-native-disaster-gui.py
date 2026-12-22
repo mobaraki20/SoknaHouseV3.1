@@ -216,16 +216,17 @@ $rows=@()
 foreach($key in $paths.Keys){
  $p=$paths[$key];$depth=0
  while($p){
-  $item=Get-Item -LiteralPath $p -Force
-  if($item.Attributes-band[IO.FileAttributes]::ReparsePoint){throw 'F09_DIAGNOSTIC_REPARSE_REFUSED'}
-  $acl=Get-Acl -LiteralPath $p
+  $attributes=[IO.File]::GetAttributes($p)
+  if($attributes-band[IO.FileAttributes]::ReparsePoint){throw 'F09_DIAGNOSTIC_REPARSE_REFUSED'}
+  $sections=[Security.AccessControl.AccessControlSections]'Owner,Access'
+  $acl=if($attributes-band[IO.FileAttributes]::Directory){[IO.Directory]::GetAccessControl($p,$sections)}else{[IO.File]::GetAccessControl($p,$sections)}
   $allow=if($depth){$ancestors}else{$trusted}
   $mask=if($depth){$replace}else{$write}
   $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
   $violations=@(foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
    if($rule.AccessControlType-eq'Allow' -and $rule.IdentityReference.Value-notin$allow -and !($rule.PropagationFlags-band[Security.AccessControl.PropagationFlags]::InheritOnly) -and ($rule.FileSystemRights-band$mask)){
     $sid=$rule.IdentityReference.Value
-    [ordered]@{sid=$(if($sid-match'^S-1-(?:3-0|5-(?:11|18|32-\d+)|15-2-\d+)$'){$sid}else{'OTHER_SID'});rights=[string]$rule.FileSystemRights;matched_rights=[string]($rule.FileSystemRights-band$mask);inherited=$rule.IsInherited;propagation=[string]$rule.PropagationFlags}
+    [ordered]@{sid=$(if($sid-match'^S-1-(?:3-0|5-(?:11|18|32-\d+|80-956008885-3418522649-1831038044-1853292631-2271478464)|15-2-\d+)$'){$sid}else{'OTHER_SID'});rights=[string]$rule.FileSystemRights;matched_rights=[string]($rule.FileSystemRights-band$mask);inherited=$rule.IsInherited;propagation=[string]$rule.PropagationFlags}
    }
   })
   $rows+=@([ordered]@{label=$key;depth=$depth;owner_trusted=($owner-in$allow);canonical=$acl.AreAccessRulesCanonical;protected=$acl.AreAccessRulesProtected;violations=$violations})
@@ -234,7 +235,8 @@ foreach($key in $paths.Keys){
 }
 [ordered]@{scope='READ_ONLY_DISPOSABLE_FIXTURE';rows=$rows;production_authorized=$false}|ConvertTo-Json -Depth 8 -Compress
 '''
- raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',command],text=True,timeout=90)
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ raw=subprocess.check_output([str(native),'-NoProfile','-NonInteractive','-Command',command],text=True,timeout=90)
  evidence=json.loads(raw)
  assert evidence['scope']=='READ_ONLY_DISPOSABLE_FIXTURE' and evidence['production_authorized'] is False
  (out/'f09-recovery-acl-diagnostic.json').write_text(json.dumps(evidence,indent=2))
