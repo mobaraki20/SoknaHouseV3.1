@@ -23,7 +23,7 @@ Need ((Hash $lockPath)-ceq'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd
 $lock=Get-Content $lockPath -Raw|ConvertFrom-Json
 foreach($a in $lock.artifacts){
  $dst=Join-Path $kit $a.filename
- if($env:SOKNA_C82_ACTIVATION-eq'YES'){
+ if($env:SOKNA_C82_ACTIVATION-eq'YES' -or $env:SOKNA_C58_OFFLINE_INPUTS-eq'YES'){
   # All four vendor inputs are exact locked bytes from the existing offline kit.
   # The 1.0.29 installer itself is NOT used or qualified by this fixture.
   $input=@(Get-ChildItem exact1029-inputs -Recurse -File -Filter $a.filename)

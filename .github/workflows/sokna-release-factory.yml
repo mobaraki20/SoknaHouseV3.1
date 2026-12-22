@@ -3056,6 +3056,7 @@ jobs:
     timeout-minutes: 55
     env:
       SOKNA_C58_FIXTURE: fresh
+      SOKNA_C58_OFFLINE_INPUTS: 'YES'
       SOKNA_C59_CROSS_MACHINE: source
       SOKNA_C82_ACTIVATION: ${{ contains(github.event.head_commit.message, '[c82-activation]') && 'YES' || 'NO' }}
     outputs:
@@ -3095,7 +3096,6 @@ jobs:
           name: SCM-OPS-C58-HN4-EXACT-CANDIDATE
           path: hn4
       - uses: actions/download-artifact@v4
-        if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
           github-token: ${{ github.token }}
           run-id: 50437077575
