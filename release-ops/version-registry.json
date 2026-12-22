@@ -159,8 +159,17 @@
       "short_code": "36w",
       "version": "3.0.0-g3.6-workspace.36w",
       "sha256": "b7d6685cc2f2cd8942f963801007da3496bdd412ad213cbb971927797253e1ba",
+      "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_SUPERSEDED_FIELD_HOST_NOT_QUALIFIED",
+      "evidence": "Run 51002126090; exact final receipt artifact 17523191905; wrapper SHA256 465d9ab72e06c36adc0b049f5d9077c1b2921f1e7f39cd8ce52e0654cea1f73b; source afebaa78bd2bf32a0e76995225b4d8c3cb802944; field JX LSAPI and configured PHP slot mismatch; superseded by 37A, no installation authorization"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "37a",
+      "version": "3.0.0-g3.6-workspace.37a",
+      "sha256": "c921658311a7042361dbbc8aa2bec1f0ff037fa077e2dde3d239145837df505e",
       "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_FIELD_SOURCE_APPROVAL_PENDING",
-      "evidence": "Run 51002126090; exact final receipt artifact 17523191905; wrapper SHA256 465d9ab72e06c36adc0b049f5d9077c1b2921f1e7f39cd8ce52e0654cea1f73b; source afebaa78bd2bf32a0e76995225b4d8c3cb802944"
+      "evidence": "Run 51032603793; final receipt artifact 17536238357; wrapper SHA256 751830f0d21dfa9b7deafba0c7f0f889e449462a07edcdbb58691bd2fcbedbf0; source 06c1eebd13495280cd0263e7447830cd34bdba07; LSAPI 26, Apache 56, FPM 48, active-cache 77; field PHP slot correction and exact preflight pending"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
