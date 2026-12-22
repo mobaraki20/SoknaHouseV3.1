@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -300,5 +300,64 @@ jobs:
         with:
           name: SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT
           path: ${{ runner.temp }}/c79-local-receipt/
+          if-no-files-found: warn
+          retention-days: 90
+
+  local-c81-web-clean:
+    name: Exact Local C81 Web QA ZIP browser clean setup
+    needs: select
+    if: needs.select.outputs.route == 'local-c81-web-clean'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, gd, curl, zip, sodium
+          coverage: none
+      - name: Build only the existing registered Web QA stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib
+          q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
+          assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
+          assert q['route']=='local-c81-web-clean' and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
+          assert q['source_tree']=='e6ca69b5cfd80a0dcbf83d57638bd37806373c94'
+          PY
+          mkdir -p "$RUNNER_TEMP/c81-web-clean-receipt"
+          rc=0
+          python release-ops/factory.py --route local-clean --checkpoint SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221 --version 3.0.0-g6.2-workspace.232cqa-qa --out "$RUNNER_TEMP/c81-web-factory" || rc=$?
+          test "$rc" -eq 2
+          cp "$RUNNER_TEMP/c81-web-factory/factory-result.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-result.json"
+          cp "$RUNNER_TEMP/c81-web-factory/web-qa/factory-build-receipt.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-build-receipt.json"
+      - name: Native exact package clean setup and binding verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright
+          python release-ops/tests/local-c81-native/web-clean-native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY
+          path: ${{ runner.temp }}/c81-web-clean-receipt/
           if-no-files-found: warn
           retention-days: 90
