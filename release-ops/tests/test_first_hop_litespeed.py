@@ -137,7 +137,7 @@ def run_product(repo, origin, cases, out):
     """Exercise the exact existing launcher/package with native LSAPI and DB.
     All server settings, credentials, interruption, and repair are disposable.
     """
-    import base64, re, shutil, socket
+    import base64, re, shutil, socket, xml.etree.ElementTree as ET
     import prepare_first_hop_target as producer
     assert H(origin.read_bytes())==ORIGIN
     exp=json.loads((cases/'expectations.json').read_text())
@@ -192,6 +192,26 @@ def run_product(repo, origin, cases, out):
         subprocess.run(['docker','pull',IMAGE],check=True,timeout=180)
         result['image_id']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
         subprocess.run(['docker','run','-d','--name',name,'--network','host','-v',str(root)+':/var/www/vhosts/localhost/html','-v',str(storage)+':/scm-private','-v',str(cert)+':/usr/local/lsws/admin/conf/webadmin.crt:ro','-v',str(key)+':/usr/local/lsws/admin/conf/webadmin.key:ro','-v',str(cert)+':/scm-ca.crt:ro',IMAGE],check=True,timeout=90)
+        # Only the disposable native server has a missing EA MIME alias.
+        # The owner's LSAPI already executes PHP 8.3 with the exact ea-php82
+        # suffix. Model that observed host-owned dispatch, not a product change.
+        # LiteSpeed's documented Script Handler first-suffix MIME mapping
+        # associates application/x-httpd-ea-php82 with the same LSAPI app.
+        template='/usr/local/lsws/conf/templates/docker.xml'
+        config=ET.fromstring(subprocess.check_output(['docker','exec',name,'cat',template],timeout=30))
+        handlers=config.find('./virtualHostConfig/scriptHandlerList')
+        assert handlers is not None
+        native=[n for n in handlers.findall('scriptHandler') if 'php' in [x.strip() for x in (n.findtext('suffix') or '').split(',')] and n.findtext('type')=='lsapi']
+        assert len(native)==1 and native[0].findtext('handler')
+        assert not any('ea-php82' in [x.strip() for x in (n.findtext('suffix') or '').split(',')] for n in handlers.findall('scriptHandler'))
+        alias=ET.SubElement(handlers,'scriptHandler')
+        ET.SubElement(alias,'suffix').text='ea-php82'
+        ET.SubElement(alias,'type').text='lsapi'
+        ET.SubElement(alias,'handler').text=native[0].findtext('handler')
+        subprocess.run(['docker','exec','-i',name,'sh','-c','cat > "$1"','sh',template],input=ET.tostring(config,encoding='utf-8',xml_declaration=True),check=True,timeout=30)
+        subprocess.run(['docker','restart',name],check=True,timeout=45)
+        result['fixture_mime_alias']={'suffix':'ea-php82','type':'lsapi','handler':native[0].findtext('handler'),'scope':'disposable container only'}
+        assert H((root/'.htaccess').read_bytes())==result['source_htaccess_sha256']
         url='https://127.0.0.1';entry=url+'/sokna-first-hop.php';console=url+'/emergency.php?ui=managed';recovery_url=url+'/recovery.php'
         def client():
             s=requests.Session();s.trust_env=False;s.verify=str(cert);s.headers.update({'Cache-Control':'no-cache','Connection':'close'});return s
