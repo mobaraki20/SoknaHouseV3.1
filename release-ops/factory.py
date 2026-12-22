@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One migration entrypoint: use existing builders/gates, never install or publish.
-Local producers remain blocked. Public Update requires the exact JO continuity prefix and guarded JW intermediate.
+Local Web/Update use the existing registered producer; final Clean and native authorization remain separate. Public Update requires the exact JO continuity prefix and guarded JW intermediate.
 """
 import argparse
 import hashlib
@@ -198,6 +198,71 @@ def public_update(repo, out, inputs, checkpoint, version):
                 native_acceptance='NOT_RUN', formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
 
 
+LOCAL_BUILDER = 'release-ops/qa-local-public-field-ux-20261202/local-231hf-private-pair/build_local_qa_pair.py'
+LOCAL_SHARED_PINS = {
+    'SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221': (
+        'release-ops/inputs/local-c81-shared-manifest.json',
+        '680da3a174047b7ebfc4e226314aa7665b48ec909802b112f4ff67d700ec4d0f'),
+}
+
+
+def local_registered_build(repo, out, checkpoint, version, update=None):
+    """Use the existing Local producer and registered source; no release authority."""
+    from export_source import export
+    ops = repo / 'release-ops'
+    active = doc(ops / 'active-source.json')
+    need(active['active_checkpoint'] == checkpoint and active['development_only'] is True
+         and active['source_approved'] is False and active['owner_approval_for_release'] is False,
+         'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
+    need(file_sha(repo / IDENTITY) == IDENTITY_SHA, 'LOCAL_IDENTITY_CONTRACT_PIN')
+    shared_rel, shared_sha = LOCAL_SHARED_PINS.get(checkpoint, (None, None))
+    if shared_rel:
+        need(file_sha(repo / shared_rel) == shared_sha, 'LOCAL_SHARED_MANIFEST_PIN')
+    src = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', out / 'source')
+    dest = out / ('candidate' if update else 'web-qa')
+    args = [sys.executable, str(repo / LOCAL_BUILDER),
+            '--update-from-source' if update else '--clean-from-source',
+            '--source', str(src), '--checkpoint', checkpoint, '--version', version,
+            '--out', str(dest), '--identity-contract', str(repo / IDENTITY),
+            '--identity-contract-sha256', IDENTITY_SHA,
+            '--active', str(ops / 'active-source.json'), '--register', str(ops / 'source-register.json'),
+            '--version-registry', str(ops / 'version-registry.json')]
+    if shared_rel:
+        args += ['--shared-manifest', str(repo / shared_rel), '--shared-manifest-sha256', shared_sha]
+    if update:
+        policy = update['maintenance-contract']
+        need(file_sha(policy) == update['maintenance-contract-sha256'], 'LOCAL_MAINTENANCE_CONTRACT_PIN')
+        req = doc(policy)['requirements']
+        need(all(tuple(map(int, req[k].split('.'))) >= (0, 3, 31)
+                 for k in ('maintenance_supervisor_min', 'update_engine_min')), 'LOCAL_MAINTENANCE_MINIMUM_0331')
+        for key, value in update.items():
+            args += ['--' + key, str(value)]
+    p = subprocess.run(args, capture_output=True, text=True)
+    (out / 'builder.log').write_text(p.stdout + p.stderr, encoding='utf-8')
+    if p.returncode:
+        # Keep the existing producer's actual refusal; no candidate admission.
+        reason = p.stderr.strip().splitlines()[-1] if p.stderr.strip() else 'LOCAL_BUILDER_FAILED'
+        raise ValueError('LOCAL_EXISTING_BUILDER_REFUSED: ' + reason)
+    proof = doc(dest / 'factory-build-receipt.json')
+    name = proof['update_file' if update else 'web_file']
+    digest = proof['update_sha256' if update else 'web_sha256']
+    need(Path(name).name == name and proof['checkpoint'] == checkpoint and proof['version'] == version
+         and proof['source_sha256'] == file_sha(src) and proof['functional_source_drift'] == 0
+         and proof['production_authorized'] is False and proof['operator_authorized'] is False
+         and proof['native_acceptance'] == 'NOT_RUN' and file_sha(dest / name) == digest,
+         'LOCAL_BUILDER_RECEIPT_IDENTITY')
+    need(proof['status'] == ('REGISTERED_SOURCE_LOCAL_UPDATE_QA_ONLY' if update else 'REGISTERED_SOURCE_LOCAL_WEB_QA_ONLY'),
+         'LOCAL_BUILDER_RECEIPT_SCOPE')
+    if update:
+        return dict(status='PASS_STATIC_QA_NOT_INSTALL', candidate_file=name, candidate_sha256=digest,
+                    source_sha256=file_sha(src), native_acceptance='NOT_RUN',
+                    formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
+    return dict(status='BLOCKED', reason='LOCAL_CLEAN_COMPONENT_COMPOSITION_AND_NATIVE_INSTALL_UNQUALIFIED',
+                web_qa_file=name, web_qa_sha256=digest, source_sha256=file_sha(src),
+                web_qa_status='PASS_STATIC_QA_NOT_INSTALL', native_acceptance='NOT_RUN',
+                formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', type=Path, default=ROOT)
@@ -205,15 +270,34 @@ def main():
     p.add_argument('--out', required=True, type=Path)
     p.add_argument('--inputs', type=Path)
     p.add_argument('--checkpoint'); p.add_argument('--version')
+    for name in ('origin-catalog', 'maintenance-contract'):
+        p.add_argument('--' + name, type=Path)
+    for name in ('origin-catalog-sha256', 'maintenance-contract-sha256', 'created-at', 'expires-at'):
+        p.add_argument('--' + name)
+    p.add_argument('--sequence', type=int)
     a = p.parse_args(); repo = a.repo.resolve(); out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
     result = dict(route=a.route, production_authorized=False, installation_authorized=False, REG003='NOT_RUN', native_acceptance='NOT_RUN', status='BLOCKED')
     try:
         if a.route == 'local-clean':
-            if a.inputs is not None:
-                result['component_inputs'] = stage_clean_components(repo, a.inputs.resolve(), out / 'components')
-            result['reason'] = 'LOCAL_PRODUCER_AND_NATIVE_PRIOR_TOOL_DECISION_UNRESOLVED; PHP_8_3_VENDOR_TARGET_NOT_QUALIFIED'
+            if a.checkpoint or a.version:
+                need(bool(a.checkpoint and a.version) and a.inputs is None,
+                     'LOCAL_WEB_QA_REQUIRES_CHECKPOINT_VERSION_WITHOUT_HISTORICAL_COMPONENTS')
+                need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
+                result.update(local_registered_build(repo, out, a.checkpoint, a.version))
+            else:
+                if a.inputs is not None:
+                    result['component_inputs'] = stage_clean_components(repo, a.inputs.resolve(), out / 'components')
+                result['reason'] = 'LOCAL_CLEAN_COMPONENT_COMPOSITION_AND_NATIVE_INSTALL_UNQUALIFIED'
         elif a.route == 'local-update':
-            result['reason'] = 'HB_EXACT_ORIGIN_AND_MAINTENANCE_0329_REQUIRED; PRIOR_TOOL_DECISION_UNRESOLVED'
+            update = {name: getattr(a, name.replace('-', '_')) for name in (
+                'origin-catalog', 'origin-catalog-sha256', 'maintenance-contract',
+                'maintenance-contract-sha256', 'sequence', 'created-at', 'expires-at')}
+            if a.checkpoint and a.version and all(update.values()):
+                need(a.inputs is None, 'LOCAL_UPDATE_REQUIRES_EXPLICIT_PINNED_INPUTS')
+                need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
+                result.update(local_registered_build(repo, out, a.checkpoint, a.version, update))
+            else:
+                result['reason'] = 'LOCAL_UPDATE_EXPLICIT_CHECKPOINT_VERSION_ORIGIN_POLICY_AND_SEQUENCE_REQUIRED'
         elif a.route == 'public-update':
             need(bool(a.inputs and a.checkpoint and a.version), 'EXPLICIT_PINNED_INPUTS_CHECKPOINT_AND_QA_VERSION_REQUIRED')
             need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
