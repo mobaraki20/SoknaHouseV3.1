@@ -168,8 +168,17 @@
       "short_code": "37a",
       "version": "3.0.0-g3.6-workspace.37a",
       "sha256": "c921658311a7042361dbbc8aa2bec1f0ff037fa077e2dde3d239145837df505e",
-      "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_FIELD_SOURCE_APPROVAL_PENDING",
-      "evidence": "Run 51032603793; final receipt artifact 17536238357; wrapper SHA256 751830f0d21dfa9b7deafba0c7f0f889e449462a07edcdbb58691bd2fcbedbf0; source 06c1eebd13495280cd0263e7447830cd34bdba07; LSAPI 26, Apache 56, FPM 48, active-cache 77; field PHP slot correction and exact preflight pending"
+      "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_FIELD_REJECTED_SUPERSEDED",
+      "evidence": "Run 51032603793; final receipt artifact 17536238357; wrapper SHA256 751830f0d21dfa9b7deafba0c7f0f889e449462a07edcdbb58691bd2fcbedbf0; source 06c1eebd13495280cd0263e7447830cd34bdba07; LSAPI 26, Apache 56, FPM 48, active-cache 77; field PHP slot correction and exact preflight pending; 2026-12-22 field rejection host_handler_php_slot_below_minimum despite actual PHP 8.3.38; no install; corrected code in 37I"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "37i",
+      "version": "3.0.0-g3.6-workspace.37i",
+      "sha256": "a5b433047a6ec4b748c66b091b779d8bc3ce4f79a7cde5e1f86619001890b4d0",
+      "status": "EXACT_CANDIDATE_THREE_NATIVE_PASS_LSAPI_FIELD_SOURCE_APPROVAL_PENDING",
+      "evidence": "Original producer 51078316844; wrapper SHA256 8516173790d45f7859892f1e834c30a4b9d86c4523ab5aae727a859becf542df; source ca25de7fd5d53f598f582c74f983bb483cbebaad; Apache 56, FPM 48, cache 77; original exact ZIP reused in targeted run 51081185059; no installation authorization"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
