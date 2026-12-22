@@ -3178,8 +3178,11 @@ jobs:
             $combos=@($elements|Where-Object {try{$_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ComboBox -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen -and $_.Current.Name-match'(scale|size of text, apps)'}catch{$false}})
             if($combos.Count-ne1){throw 'DISPLAY_SCALE_CONTROL_NOT_AVAILABLE_IN_RUNNER'}
             $combos[0].GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand();Start-Sleep -Seconds 1
-            $options=@(SettingsElements|Where-Object {try{$_.Current.Name-in@("$percent%","$percent% (Recommended)") -and !$_.Current.IsOffscreen -and $_.Current.IsEnabled -and $_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ListItem}catch{$false}})
-            if($options.Count-ne1){throw 'REQUESTED_VISIBLE_SCALE_OPTION_NOT_AVAILABLE'}
+            $expanded=@(SettingsElements)
+            @($expanded|ForEach-Object {try{@{name=$_.Current.Name;type=$_.Current.ControlType.ProgrammaticName;offscreen=$_.Current.IsOffscreen;enabled=$_.Current.IsEnabled}}catch{}})|ConvertTo-Json -Depth 4|Set-Content "$out/settings-$percent-expanded.json" -Encoding utf8
+            $options=@($expanded|Where-Object {try{$_.Current.Name-in@("$percent%","$percent% (Recommended)") -and $_.Current.IsEnabled -and $_.Current.ControlType-eq[System.Windows.Automation.ControlType]::ListItem}catch{$false}})
+            if($options.Count-ne1){throw 'REQUESTED_SCALE_OPTION_NOT_AVAILABLE'}
+            if($options[0].Current.IsOffscreen){try{$options[0].GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{throw 'REQUESTED_SCALE_OPTION_OFFSCREEN'}}
             $options[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select();Start-Sleep -Seconds 3
           }
           try{

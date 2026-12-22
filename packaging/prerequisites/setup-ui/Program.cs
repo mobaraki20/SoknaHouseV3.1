@@ -500,7 +500,7 @@ internal sealed partial class MainForm : Form
         toolbar.Controls.Add(help,2,0);outer.Controls.Add(toolbar,0,2);
         var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=SetupPalette.Surface,Margin=new Padding(0,4,0,0)};
         var list=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,ColumnCount=3,RowCount=5,RightToLeft=RightToLeft.No,BackColor=SetupPalette.Surface,Padding=new Padding(5)};
-        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(LargeDpi?148:212)));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(LargeDpi?168:212)));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));
         list.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(32)));
         for(int i=0;i<4;i++)list.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(LargeDpi?88:62)));
         string[] columns=["عملیات فایل","وضعیت دریافت و اعتبارسنجی","جزء / نسخه و حجم"];
@@ -514,7 +514,7 @@ internal sealed partial class MainForm : Form
             select.Click+=async(_,_)=>await ImportOnlyAsync(dependency);download.Click+=async(_,_)=>await DownloadOnlyAsync([dependency]);
             if(LargeDpi)
             {
-                var buttons=Table(1,2);buttons.RowStyles.Add(new RowStyle(SizeType.Percent,50));buttons.RowStyles.Add(new RowStyle(SizeType.Percent,50));
+                var buttons=Table(1,2);buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));buttons.RowStyles.Add(new RowStyle(SizeType.Percent,50));buttons.RowStyles.Add(new RowStyle(SizeType.Percent,50));
                 download.Dock=select.Dock=DockStyle.Fill;download.Margin=select.Margin=new Padding(3);
                 buttons.Controls.Add(download,0,0);buttons.Controls.Add(select,0,1);list.Controls.Add(buttons,0,row);
             }
