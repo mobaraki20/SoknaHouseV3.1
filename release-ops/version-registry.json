@@ -177,8 +177,17 @@
       "short_code": "37i",
       "version": "3.0.0-g3.6-workspace.37i",
       "sha256": "a5b433047a6ec4b748c66b091b779d8bc3ce4f79a7cde5e1f86619001890b4d0",
-      "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_FIELD_SOURCE_APPROVAL_PENDING",
-      "evidence": "Original producer 51078316844; wrapper SHA256 8516173790d45f7859892f1e834c30a4b9d86c4523ab5aae727a859becf542df; source ca25de7fd5d53f598f582c74f983bb483cbebaad; Apache 56, FPM 48, cache 77; original exact ZIP reused in targeted run 51081185059; no installation authorization; native LiteSpeed 27/27 on exact 2384-byte host .htaccess, ea-php82 mapped to real LSAPI 8.3, run 51081185059 artifact 17556861422; final four-receipt exact gate 51082563949 artifact 17555394483; 208/208 native controls. Original ZIP unchanged."
+      "status": "EXACT_FACTORY_NATIVE_PASS_CANDIDATE_FIELD_REJECTED_SUPERSEDED",
+      "evidence": "Original producer 51078316844; wrapper SHA256 8516173790d45f7859892f1e834c30a4b9d86c4523ab5aae727a859becf542df; source ca25de7fd5d53f598f582c74f983bb483cbebaad; Apache 56, FPM 48, cache 77; original exact ZIP reused in targeted run 51081185059; no installation authorization; native LiteSpeed 27/27 on exact 2384-byte host .htaccess, ea-php82 mapped to real LSAPI 8.3, run 51081185059 artifact 17556861422; final four-receipt exact gate 51082563949 artifact 17555394483; 208/208 native controls. Original ZIP unchanged.; field first-hop lifecycle_lock/public_update_maintenance; same existing mutex and journal routing corrected in 37M; not authorized for field use"
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "37m",
+      "version": "3.0.0-g3.6-workspace.37m",
+      "sha256": "7da7f49ea7b012eb9fa39c6aa0a17903d33f7540526ff02f5d56d6fe82d0754e",
+      "status": "EXACT_FACTORY_NATIVE_PASS_SINGLE_CLICK_BROWSER_AND_FIELD_PENDING",
+      "evidence": "Original producer and final gate 51088790827; wrapper d6996148c75bc54f5b113d89464f74cb9d457746f4418280e45257d8e75958be; source eb2c75a54a9e1361fcc04112ecb15e5a00f485d0; 211/211 native controls, including actual shared writer wait and foreign-marker protection. Real single-click browser harness 51100175140 stopped by CSP-prohibited test evaluation; locator-only harness fix b81ddfa3730c83d97056859596916af845cf01c7, targeted exact-byte rerun 51100952030. No source/field/production authorization."
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
