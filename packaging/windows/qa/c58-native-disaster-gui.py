@@ -60,6 +60,8 @@ def c82_install():
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and comp['durable_evidence_qa'] is True
   if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES':
    assert comp['source']=='463eeac213ba6fa7569d17befa4ae479002f8819' and sha(shell)=='69d5e7e692c56e0cbec6efa45aeafe3611be43229581deb8e5648e014c409302','MARKER_RETEST_EXACT_PACKAGE'
+  if os.environ.get('SOKNA_F09_R22_RETEST')=='YES':
+   assert comp['source']=='36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' and sha(shell)=='c4a23522df07eb8d99cf86f68a129bb79b8c5a5cea60904af80ca722f7ec914d','R22_RETEST_EXACT_PACKAGE'
   assert comp['core_sha256']=='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469'
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
@@ -533,6 +535,95 @@ def f09_initial_marker_recovery(exe):
  (out/'f09-initial-marker-recovery-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_INITIAL_MARKER_RESTORE','custom_roots':F09_CUSTOM,'checks':checks,'paired_marker_recovery':False,'actual_lifecycle_cut_recovery':False,'production_authorized':False},indent=2))
  print('PASS_F09_EXACT_INITIAL_MARKER_RESTORE',json.dumps(checks),flush=True)
 
+def f09_inno_marker_recovery(exe):
+ # Exercise the actual packed bootstrap and Inno PrepareToInstall recovery,
+ # not the installed Dashboard's marker button. No second lifecycle is run.
+ import time,winreg
+ from pywinauto import Desktop
+ assert DURABLE_INSTALL_ONLY and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ data=WINDOWS_DATA;state=data/'setup/windows-services-state.json'
+ original=state.read_bytes();doc=json.loads(original.decode('utf-8-sig'));assert doc['paired'] is False
+ txdir=data/'Installer/logs'/doc['transaction_id']
+ original_receipt=(txdir/'install-result.json').read_bytes()
+ before_tx=set((data/'Installer/logs').glob('ins-*/update-plan.json'))
+ payload=json.loads((WINDOWS_PROGRAM/'payload-manifest.json').read_text(encoding='utf-8-sig'))
+ pins={r['path']:r['sha256'] for r in payload['files']}
+ components=json.loads((WINDOWS_PROGRAM/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
+ installed={r['installed_primary']:sha(WINDOWS_PROGRAM/r['installed_primary']) for r in components['components']}
+ shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.34.exe'));assert len(shells)==1
+ shell=shells[0];composition=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'));assert composition['installer_sha256']==sha(shell)
+ userlogs=P(os.environ['LOCALAPPDATA'])/'SOKNA/Installer/logs'
+ before_logs=set(userlogs.glob('*/inno-elevated.log'))
+ def scm():
+  out={}
+  for n in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'):
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+n) as key:
+    row={}
+    for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+     try:row[field]=winreg.QueryValueEx(key,field)
+     except FileNotFoundError:row[field]=None
+    out[n]=row
+  return out
+ before_scm=scm()
+ desktop=Desktop(backend='win32')
+ deadline=time.monotonic()+30
+ while time.monotonic()<deadline and desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز').exists(timeout=.2):time.sleep(.2)
+ assert not desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز').exists(timeout=.2),'F09_INNO_OLD_DASHBOARD_OPEN'
+ state.unlink()
+ proc=subprocess.Popen([str(shell)])
+ wizard=desktop.window(class_name='TWizardForm')
+ wizard.wait('exists visible enabled',timeout=120)
+ approved=False;finished=False
+ try:
+  for _ in range(12):
+   w=wizard.wrapper_object()
+   actions=[b for b in w.descendants() if b.class_name()=='TNewButton' and b.is_visible() and b.is_enabled() and b.window_text().replace('&','').strip() in ('Next >','Next','Install','Finish')]
+   assert len(actions)==1,'F09_INNO_WIZARD_ACTION_NOT_UNIQUE'
+   button=actions[0];caption=button.window_text().replace('&','').strip()
+   if caption=='Install':
+    assert not approved and not state.exists()
+    button.post_message(0x00F5)
+    deadline=time.monotonic()+120
+    while time.monotonic()<deadline:
+     for modal in desktop.windows():
+      if not modal.is_visible() or modal.class_name()!='#32770':continue
+      children=modal.descendants()
+      if not any('نشانگر نصب از شواهد معتبر قابل بازگردانی است.' in c.window_text() for c in children):continue
+      yes=[c for c in children if c.class_name()=='Button' and c.is_visible() and c.is_enabled() and (c.control_id()==6 or c.window_text().replace('&','').strip().casefold()=='yes')]
+      if len(yes)!=1:continue
+      assert not state.exists() and all(sha(WINDOWS_PROGRAM/n)==h for n,h in pins.items())
+      yes[0].post_message(0x00F5);approved=True
+      print('F09_INNO_MARKER_EXPLICIT_CONSENT',flush=True);break
+     if approved:break
+     time.sleep(.25)
+    assert approved,'F09_INNO_RECOVERY_CONFIRMATION_NOT_FOUND'
+    deadline=time.monotonic()+120
+    while time.monotonic()<deadline and not state.exists():time.sleep(.2)
+    assert state.exists() and state.read_bytes()==original,'F09_INNO_EXACT_STATE_NOT_RESTORED'
+    wizard.child_window(title_re=r'^&?Finish',class_name='TNewButton').wait('exists visible enabled',timeout=180)
+   else:
+    button.click()
+    if caption=='Finish':finished=True;break
+    time.sleep(.6)
+  assert approved and finished
+  dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز');dash.wait('exists ready',timeout=120)
+  dash.wrapper_object().close()
+  assert proc.wait(timeout=60)==0,'F09_INNO_BOOTSTRAP_NOT_COMPLETED'
+  new_logs=set(userlogs.glob('*/inno-elevated.log'))-before_logs
+  assert len(new_logs)==1
+  log=new_logs.pop().read_text(encoding='utf-8-sig',errors='replace')
+  a=log.rfind('SOKNA_INSTALLATION_ADMISSION_EXIT=64');b=log.rfind('SOKNA_INSTALLATION_ADMISSION_EXIT=0');c=log.find('Starting the installation process')
+  print('F09_INNO_PREFLIGHT_LOG_ORDER',a,b,c,flush=True)
+  assert 0<=a<b<c,'F09_INNO_RECOVERY_NOT_BEFORE_COPY'
+  assert state.read_bytes()==original and (txdir/'install-result.json').read_bytes()==original_receipt
+  assert set((data/'Installer/logs').glob('ins-*/update-plan.json'))==before_tx
+  assert scm()==before_scm and all(sha(WINDOWS_PROGRAM/n)==h for n,h in pins.items()) and all(sha(WINDOWS_PROGRAM/n)==h for n,h in installed.items())
+  checks={'actual_packed_inno_explicit_consent':True,'exact_marker_recovered_before_copy':True,'no_new_component_lifecycle':True,'original_receipt_services_and_installed_bytes_preserved':True}
+  (out/'f09-inno-marker-receipt.json').write_text(json.dumps({'status':'PASS_F09_EXACT_INNO_MARKER_RECOVERY','custom_roots':F09_CUSTOM,'installer_sha256':sha(shell),'checks':checks,'production_authorized':False},indent=2))
+  print('PASS_F09_EXACT_INNO_MARKER_RECOVERY',json.dumps(checks),flush=True)
+ finally:
+  if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+
 def f09_paired_marker_recovery(exe):
  # Use the already existing loopback pairing fixture. The real shipped
  # pairing script, DPAPI, Windows SCM and installed Host are exercised.
@@ -670,6 +761,7 @@ if DURABLE_INSTALL_ONLY:
  installed_ui=c82_install()
  if os.environ.get('SOKNA_F09_CUT_COMMIT')=='YES':raise SystemExit(0)
  if os.environ.get('SOKNA_F09_INITIAL_MARKER')=='YES':f09_initial_marker_recovery(installed_ui)
+ if os.environ.get('SOKNA_F09_INNO_MARKER')=='YES':f09_inno_marker_recovery(installed_ui)
  if os.environ.get('SOKNA_F09_PAIRED_MARKER')=='YES':f09_paired_marker_recovery(installed_ui)
  raise SystemExit(0)
 def f09_acl_diagnostic():

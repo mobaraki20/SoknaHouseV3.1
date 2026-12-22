@@ -3610,7 +3610,7 @@ jobs:
   f09-durable-install:
     name: Exact packed F09 transaction evidence on fresh Windows (${{ matrix.root }})
     needs: [f09-compose]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]')) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') || contains(github.event.head_commit.message, '[f09-r22-regression]')) }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
@@ -3621,12 +3621,14 @@ jobs:
       SOKNA_F09_DURABLE_INSTALL_ONLY: 'YES'
       SOKNA_F09_INITIAL_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-initial-marker]') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_MARKER_RETEST: ${{ contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && 'YES' || 'NO' }}
-      SOKNA_F09_PAIRED_MARKER: ${{ contains(github.event.head_commit.message, '[f09-paired-marker]') && 'YES' || 'NO' }}
+      SOKNA_F09_PAIRED_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-paired-marker]') || contains(github.event.head_commit.message, '[f09-r22-regression]')) && 'YES' || 'NO' }}
+      SOKNA_F09_R22_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
+      SOKNA_F09_INNO_MARKER: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
       SOKNA_F09_CUT_COMMIT: ${{ contains(github.event.head_commit.message, '[f09-cut-commit]') && 'YES' || 'NO' }}
       SOKNA_F09_RECOVERY: 'YES'
       SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: 'YES'
-      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && '463eeac213ba6fa7569d17befa4ae479002f8819' || github.sha }}
+      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && '36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && '463eeac213ba6fa7569d17befa4ae479002f8819' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -3635,7 +3637,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
-        if: env.SOKNA_F09_MARKER_RETEST != 'YES'
+        if: env.SOKNA_F09_MARKER_RETEST != 'YES' && env.SOKNA_F09_R22_RETEST != 'YES'
         with:
           name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
           path: exact1133
@@ -3644,6 +3646,13 @@ jobs:
         with:
           name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
           run-id: '51077102041'
+          github-token: ${{ github.token }}
+          path: exact1133
+      - uses: actions/download-artifact@v4
+        if: env.SOKNA_F09_R22_RETEST == 'YES'
+        with:
+          name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
+          run-id: '51086649411'
           github-token: ${{ github.token }}
           path: exact1133
       - name: Reuse the existing packed installer GUI sequence (no Local setup or transfer)
