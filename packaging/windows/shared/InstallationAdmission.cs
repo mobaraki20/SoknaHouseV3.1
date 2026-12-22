@@ -169,7 +169,7 @@ internal static class InstallationAdmission
     // the protected R19 lifecycle. No reconstruction from version numbers,
     // registry hints or component presence. Paired and ambiguous history
     // remain blocked until an independent current pairing witness is available.
-    internal sealed record InitialStateProof(string Path, byte[] Bytes, string Transaction, string DataRoot, string InstallRoot, bool Paired, string WitnessSha);
+    internal sealed record InitialStateProof(string Path, byte[] Bytes, string Transaction, string DataRoot, string InstallRoot, bool Paired, string WitnessSha, string Correlation, string PlanSha, string ResultSha);
     static void RequireInitial(bool condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         if (!condition) throw new InvalidOperationException("INSTALL_INITIAL_STATE_PROOF_UNVERIFIED_" + line);
@@ -241,7 +241,7 @@ internal static class InstallationAdmission
             }
         }
     }
-    internal static InitialStateProof ProveMissingInitialState(string install, string data)
+    internal static InitialStateProof ProveMissingInitialState(string install, string data, bool reconcileCommit = false)
     {
         install = Canonical(install); data = Canonical(data);
         RequireInitial(!Same(install, data) && !install.StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase) &&
@@ -251,7 +251,7 @@ internal static class InstallationAdmission
         RequireInitial(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS" &&
             programDrive.DriveType == DriveType.Fixed && programDrive.DriveFormat == "NTFS");
         var state = Path.Combine(data, State);
-        RequireInitial(!Exists(state));
+        RequireInitial(Exists(state) == reconcileCommit);
         // Only a new, protected confirmed witness can extend the exact
         // initial-install proof to a paired installation. Existing credentials
         // alone remain insufficient; pending pairing/disaster always blocks.
@@ -259,6 +259,7 @@ internal static class InstallationAdmission
         WindowsOperationGate.AssertNoPairing(data);
         var witnessPath = Path.Combine(data, @"setup\pairing-resume-v1\confirmed-state.json");
         bool pairedWitness = Exists(witnessPath);
+        RequireInitial(!reconcileCommit || !pairedWitness);
         foreach (var root in new[] { data, DefaultData }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             foreach (var rel in new[] { @"setup\maintenance-only-component-receipt-v1.json", @"Installer\disaster-v1\current.json" })
@@ -321,6 +322,11 @@ internal static class InstallationAdmission
         RequireInitial(new FileInfo(targetPath).Length is > 0 and <= 1024 * 1024);
         var bytes = File.ReadAllBytes(targetPath);
         RequireInitial(Text(commit, "target_sha256") == Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        if (reconcileCommit)
+        {
+            AssertProofPath(state, false);
+            RequireInitial(File.ReadAllBytes(state).SequenceEqual(bytes));
+        }
         using var stateDoc = ReadRecoveryJson(targetPath);
         var marker = stateDoc.RootElement;
         RequireInitial(Text(marker, "format") == "sokna-windows-services-install-state-v2" &&
@@ -331,7 +337,9 @@ internal static class InstallationAdmission
             !marker.TryGetProperty("pending_pairing_id", out _) && !marker.TryGetProperty("pairing_phase", out _) &&
             ExactBool(marker, "external_infrastructure_mutated", false) && ExactBool(marker, "business_data_mutated", false) &&
             Same(Canonical(Text(marker, "install_root")), install) && Same(Canonical(Text(marker, "data_root")), data));
-        using var resultDoc = ReadRecoveryJson(Evidence("install-result.json"));
+        var resultPath = Evidence("install-result.json");
+        var resultSha = RecoveryHash(resultPath);
+        using var resultDoc = ReadRecoveryJson(resultPath);
         var result = resultDoc.RootElement;
         RequireInitial(Text(result, "format") == "sokna-install-result-v1" && Text(result, "transaction_id") == tx &&
             Text(result, "correlation_id") == corr && Text(result, "status") == "completed" &&
@@ -347,19 +355,47 @@ internal static class InstallationAdmission
         // commit alone is not enough to recover a missing installation marker.
         var eventPath = Evidence("system-events.jsonl");
         RequireInitial(new FileInfo(eventPath).Length is > 0 and <= 4 * 1024 * 1024);
-        int completed = 0;
+        int completed = 0, queueRecorded = 0;
         foreach (var line in File.ReadLines(eventPath))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             using var ev = JsonDocument.Parse(line);
             var e = ev.RootElement;
+            if (Text(e, "event_name") == "local_adoption_queue_recorded")
+            {
+                RequireInitial(Text(e, "transaction_id") == tx && Text(e, "correlation_id") == corr);
+                queueRecorded++;
+            }
             if (Text(e, "event_name") != "powershell_lifecycle_completed") continue;
             RequireInitial(Text(e, "transaction_id") == tx && Text(e, "correlation_id") == corr &&
                 Text(e, "result") == "completed" && e.GetProperty("data").GetProperty("exit_code").GetInt32() == 0 &&
                 ExactBool(e.GetProperty("data"), "receipt_verified", true));
             completed++;
         }
-        RequireInitial(completed == 1);
+        var reconciledPath = Path.Combine(txdir, "host-reconciled.json");
+        bool hasReconciled = Exists(reconciledPath);
+        if (reconcileCommit || hasReconciled)
+        {
+            // Only a fully completed, unambiguous wrapper can be reconciled.
+            // This does not invent an exit code for a killed Host or rerun
+            // any Local adoption, writer, or component action.
+            RequireInitial(completed == 0 && queueRecorded == 1);
+            var post = result.GetProperty("post_install_local_adoption");
+            RequireInitial(Text(post, "state") is "queued" or "skipped" or "deferred");
+            RequireInitial(ExactBool(post, "windows_components_committed", true) &&
+                ExactBool(post, "windows_rollback_performed", false) &&
+                ExactBool(post, "activation_performed", false) &&
+                ExactBool(post, "database_mutation_performed", false) &&
+                ExactBool(post, "public_mutation_performed", false) &&
+                ExactBool(post, "legacy_print_service_retired", false));
+            if (reconcileCommit) RequireInitial(!hasReconciled);
+            else
+            {
+                using var rd = ReadRecoveryJson(Evidence("host-reconciled.json"));
+                RequireInitial(ReconciledReceiptMatches(rd.RootElement, tx, corr, planSha, resultSha, Text(commit, "target_sha256")));
+            }
+        }
+        else RequireInitial(completed == 1);
 
         string ProgramFile(string relative)
         {
@@ -428,8 +464,10 @@ internal static class InstallationAdmission
         AssertOperationalRoots(new Result(install, data, "OK", "", true, false, version, version, []));
         // Re-read the exact target after all evidence checks; do not restore a
         // file whose bytes changed during proof construction.
-        RequireInitial(!Exists(state) && RecoveryHash(targetPath) == Text(commit, "target_sha256"));
-        if (!pairedWitness) return new InitialStateProof(state, bytes, tx, data, install, false, "");
+        RequireInitial(Exists(state) == reconcileCommit && RecoveryHash(targetPath) == Text(commit, "target_sha256") &&
+            RecoveryHash(resultPath) == resultSha);
+        if (reconcileCommit) RequireInitial(File.ReadAllBytes(state).SequenceEqual(bytes));
+        if (!pairedWitness) return new InitialStateProof(state, bytes, tx, data, install, false, "", corr, planSha, resultSha);
 
         // The confirmed witness lives in the same private pairing directory.
         // It contains no token/ticket, only the exact marker and hashes.
@@ -485,7 +523,53 @@ internal static class InstallationAdmission
         RequireInitial(!Exists(state) && RecoveryHash(witnessPath) == witnessSha);
         // Eligibility is read-only. Elevated Host additionally requires the
         // authenticated live Print probe before it can create the marker.
-        return new InitialStateProof(state, pairedBytes, tx, data, install, true, witnessSha);
+        return new InitialStateProof(state, pairedBytes, tx, data, install, true, witnessSha, corr, planSha, resultSha);
+    }
+
+    static bool ReconciledReceiptMatches(JsonElement row, string tx, string corr, string planSha, string resultSha, string stateSha) =>
+        Text(row, "format") == "sokna-windows-host-reconciled-v1" &&
+        Text(row, "transaction_id") == tx && Text(row, "correlation_id") == corr &&
+        Text(row, "plan_sha256") == planSha && Text(row, "result_sha256") == resultSha &&
+        Text(row, "state_sha256") == stateSha && ExactBool(row, "receipt_verified", true) &&
+        ExactBool(row, "original_host_exit_unknown", true);
+
+    // Check only the current committed transaction, never select a historical
+    // transaction by timestamp. Older products without durable intents keep
+    // their existing admission behavior.
+    static bool NeedsHostReconciliation(string data, string tx)
+    {
+        if (!Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$")) return false;
+        var dir = Path.Combine(data, "Installer", "logs", tx);
+        var commit = Path.Combine(dir, "state-commit-intent.json");
+        if (!Exists(commit)) return false;
+        var events = Path.Combine(dir, "system-events.jsonl");
+        if (Exists(events))
+        {
+            RequireInitial(new FileInfo(events).Length is > 0 and <= 4 * 1024 * 1024);
+            foreach (var line in File.ReadLines(events))
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                using var d = JsonDocument.Parse(line);
+                var e = d.RootElement;
+                if (Text(e, "event_name") == "powershell_lifecycle_completed" &&
+                    Text(e, "transaction_id") == tx && Text(e, "result") == "completed" &&
+                    e.GetProperty("data").GetProperty("exit_code").GetInt32() == 0 &&
+                    ExactBool(e.GetProperty("data"), "receipt_verified", true)) return false;
+            }
+        }
+        var reconciled = Path.Combine(dir, "host-reconciled.json");
+        if (Exists(reconciled))
+        {
+            AssertProofPath(dir, true);
+            AssertProofPath(reconciled, false);
+            using var r = ReadRecoveryJson(reconciled);
+            using var c = ReadRecoveryJson(commit);
+            RequireInitial(ReconciledReceiptMatches(r.RootElement, tx, Text(c.RootElement, "correlation_id"),
+                RecoveryHash(Path.Combine(dir, "update-plan.json")), RecoveryHash(Path.Combine(dir, "install-result.json")),
+                Text(c.RootElement, "target_sha256")));
+            return false;
+        }
+        return true;
     }
 
     static bool CanRestoreInitialState(string install, string data, out string diagnostic)
@@ -570,6 +654,7 @@ internal static class InstallationAdmission
             data = Choose(dataRoots, DefaultData, "INSTALL_DATA_ROOT_CONFLICT");
             _ = Exists(data);
             string? recordedInstall = null;
+            string committedTransaction = "";
             var statePath = Path.Combine(data, State);
             bool stateExists = Exists(statePath);
             if (stateExists)
@@ -588,6 +673,7 @@ internal static class InstallationAdmission
                 if (installs.Any(x => !Same(x, recordedInstall))) throw new InvalidOperationException("INSTALL_STATE_ROOT_CONFLICT");
                 installs.Add(recordedInstall);
                 paired = status.GetBoolean();
+                committedTransaction = Text(state, "transaction_id");
                 var v = ComparableVersion(Text(state,"package_version"));
                 version = v.EndsWith(".0", StringComparison.Ordinal) ? v[..^2] : v;
             }
@@ -626,6 +712,13 @@ internal static class InstallationAdmission
                 throw new InvalidOperationException("INSTALL_STATE_MISSING_WITH_EVIDENCE");
             }
             if (!stateExists) paired = false;
+            if (stateExists && paired == false && (!requireSelectedRoot || Same(install, proposed)) &&
+                NeedsHostReconciliation(data, committedTransaction))
+            {
+                try { _ = ProveMissingInitialState(install, data, reconcileCommit: true); }
+                catch { throw new InvalidOperationException("INSTALL_COMMIT_UNVERIFIED"); }
+                throw new InvalidOperationException("INSTALL_COMMIT_RECONCILABLE");
+            }
             var uiPath = Path.Combine(install, "SoknaSetupUi.exe");
             if (Exists(uiPath))
             {
@@ -651,6 +744,8 @@ internal static class InstallationAdmission
     {
         "INSTALL_ROOT_CONFLICT" => "شواهد مسیر برنامه با یکدیگر تعارض دارند. هیچ نصب یا حذفی انجام ندهید؛ مسیرهای ثبت سرویس و نصب قبلی باید با گزارش عیب‌یابی بررسی شوند.",
         "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
+        "INSTALL_COMMIT_RECONCILABLE" => "نصب اجزا کامل و احراز شده اما تأیید نهایی Host ثبت نشده است. می‌توانید تأیید همان تراکنش را تکمیل کنید؛ فایل یا سرویس تغییر نمی‌کند.",
+        "INSTALL_COMMIT_UNVERIFIED" => "نتیجه قطعی تراکنش قبل احراز نشد. نصب یا حذف مجدد را اجرا نکنید؛ گزارش همان تراکنش محفوظ است.",
         "INSTALL_STATE_RECOVERABLE" => "نشانگر نصب مفقود شده ولی تراکنش کامل و شواهد هویت فعلی احراز شدند. برای نصب متصل، اعتبار اتصال نیز پیش از بازگردانی بررسی می‌شود؛ هیچ سرویس یا داده‌ای جایگزین نمی‌شود.",
         "INSTALL_STATE_MISSING_WITH_EVIDENCE" => "نصب قبلی شناسایی شد اما اطلاعات قطعی اتصال مفقود است. نصب تازه یا اتصال مجدد خودکار مجاز نیست؛ گزارش تشخیص را نگه دارید تا هویت از نسخه پشتیبان معتبر بررسی شود. نیازی به حذف سرویس یا داده نیست.",
         "INSTALL_STATE_UNVERIFIED" or "WINDOWS_PAIRING_STATE_UNVERIFIED" => "اطلاعات نصب یا اتصال قبلی خوانا یا معتبر نیست؛ قبل از تغییر باید هویت آن از شواهد معتبر بازیابی شود. اطلاعات را حذف نکنید.",

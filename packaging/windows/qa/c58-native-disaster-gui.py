@@ -173,6 +173,9 @@ def c82_install():
  proceed.wait('exists visible enabled',timeout=30)
  print('INTEGRATION_PLAN_READY',flush=True)
  proceed.wrapper_object().post_message(0x00F5)
+ if os.environ.get('SOKNA_F09_CUT_COMMIT')=='YES':
+  f09_cut_committed_host(logs,dash,desktop,comp,shell)
+  return None
  result=desktop.window(title='نتیجه عملیات')
  failure=desktop.window(title='عملیات کامل نشد')
  deadline=time.monotonic()+600
@@ -245,6 +248,167 @@ def c82_install():
  dash.wrapper_object().close()
  (out/'c82-exact-install.json').write_text(json.dumps({'status':'PASS_EXACT_C81_NORMAL_INSTALL','installer_sha256':sha(shell),'component_actions':actions,'installed_shell_and_five_components_verified':True,'production_authorized':False},indent=2))
  return installroot/'SoknaSetupUi.exe'
+def f09_cut_committed_host(logs,dash,desktop,comp,shell):
+ # Actual packed Host is suspended after it has launched its actual wrapper.
+ # The actual core and wrapper complete; Host is then killed before its
+ # final receipt event. No production fault-injection flag is added.
+ import ctypes,time,winreg
+ from ctypes import wintypes
+ assert DURABLE_INSTALL_ONLY and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ state=WINDOWS_DATA/'setup/windows-services-state.json'
+ host=WINDOWS_PROGRAM/'SoknaSetupHost.exe'
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ k32=ctypes.WinDLL('kernel32',use_last_error=True);nt=ctypes.WinDLL('ntdll')
+ k32.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];k32.OpenProcess.restype=wintypes.HANDLE
+ k32.QueryFullProcessImageNameW.argtypes=[wintypes.HANDLE,wintypes.DWORD,wintypes.LPWSTR,ctypes.POINTER(wintypes.DWORD)];k32.QueryFullProcessImageNameW.restype=wintypes.BOOL
+ k32.TerminateProcess.argtypes=[wintypes.HANDLE,wintypes.UINT];k32.TerminateProcess.restype=wintypes.BOOL
+ k32.WaitForSingleObject.argtypes=[wintypes.HANDLE,wintypes.DWORD];k32.WaitForSingleObject.restype=wintypes.DWORD
+ k32.CloseHandle.argtypes=[wintypes.HANDLE];k32.CloseHandle.restype=wintypes.BOOL
+ nt.NtSuspendProcess.argtypes=[wintypes.HANDLE];nt.NtSuspendProcess.restype=ctypes.c_long
+ nt.NtResumeProcess.argtypes=[wintypes.HANDLE];nt.NtResumeProcess.restype=ctypes.c_long
+ def events(txdir):
+  # A writer can be between appends; ignore an incomplete last line only
+  # during the live polling stage, never during final receipt verification.
+  rows=[]
+  for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig',errors='strict').splitlines():
+   if not line.strip():continue
+   try:rows.append(json.loads(line))
+   except ValueError:pass
+  return rows
+ def process_handle(pid,expected):
+  h=k32.OpenProcess(0x00100000|0x1000|0x0800|0x0001,False,pid)
+  assert h,'F09_CUT_OPEN_PROCESS'
+  buf=ctypes.create_unicode_buffer(32768);n=wintypes.DWORD(len(buf))
+  assert k32.QueryFullProcessImageNameW(h,0,buf,ctypes.byref(n)) and P(buf.value).resolve()==expected.resolve(),'F09_CUT_PROCESS_IDENTITY'
+  return h
+ deadline=time.monotonic()+120
+ txdir=None
+ while time.monotonic()<deadline:
+  intents=list(logs.glob('ins-*/wrapper-intent.json'))
+  if len(intents)==1:
+   txdir=intents[0].parent;break
+  time.sleep(.05)
+ assert txdir is not None,'F09_CUT_WRAPPER_NOT_STARTED'
+ rows=events(txdir)
+ started=[e for e in rows if e.get('event_name')=='setup_host_started']
+ assert len(started)==1 and not state.exists(),'F09_CUT_HOST_BOUNDARY_MISSED'
+ pid=int(started[0]['data']['process_id'])
+ h=process_handle(pid,host)
+ suspended=False;killed=False
+ try:
+  assert nt.NtSuspendProcess(h)==0,'F09_CUT_SUSPEND_FAILED';suspended=True
+  print('F09_ACTUAL_HOST_SUSPENDED',flush=True)
+  result=txdir/'install-result.json'
+  deadline=time.monotonic()+480
+  while time.monotonic()<deadline:
+   if result.exists() and state.exists():
+    try:
+     final=json.loads(result.read_text(encoding='utf-8-sig'))
+     if final.get('status')=='completed' and final.get('post_install_local_adoption',{}).get('windows_components_committed') is True:break
+    except ValueError:pass
+   time.sleep(.2)
+  else:raise RuntimeError('F09_CUT_CORE_WRAPPER_NOT_COMPLETED')
+  env=dict(os.environ,SOKNA_CUT_PLAN=str(txdir/'update-plan.json'));env['PSModulePath']=str(native.parent/'Modules')
+  command="$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='powershell.exe' OR Name='pwsh.exe'\" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($env:SOKNA_CUT_PLAN,[StringComparison]::OrdinalIgnoreCase)-ge0 }); if($p.Count){'ACTIVE'}else{'DONE'}"
+  deadline=time.monotonic()+60
+  while time.monotonic()<deadline:
+   if subprocess.check_output([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,text=True,timeout=20).strip()=='DONE':break
+   time.sleep(.5)
+  else:raise RuntimeError('F09_CUT_WRAPPER_STILL_ACTIVE')
+  assert not any(e.get('event_name')=='powershell_lifecycle_completed' for e in events(txdir))
+  assert k32.TerminateProcess(h,197) and k32.WaitForSingleObject(h,20000)==0,'F09_CUT_TERMINATE_FAILED'
+  killed=True
+  print('F09_ACTUAL_HOST_KILLED_AFTER_COMMIT',flush=True)
+ finally:
+  if suspended and not killed:nt.NtResumeProcess(h)
+  k32.CloseHandle(h)
+ # The old Dashboard may display the killed Host's failure. Terminate
+ # only that exact disposable GUI, not SCM services or other processes.
+ ui=WINDOWS_PROGRAM/'SoknaSetupUi.exe'
+ dh=process_handle(dash.wrapper_object().process_id(),ui)
+ try:
+  assert k32.TerminateProcess(dh,198) and k32.WaitForSingleObject(dh,20000)==0
+ finally:k32.CloseHandle(dh)
+ original_state=state.read_bytes()
+ original_result=result.read_bytes()
+ original_events=(txdir/'system-events.jsonl').read_bytes()
+ assert original_state==(txdir/'rollback/windows-services-state.target.json').read_bytes()
+ assert not any(e.get('event_name')=='powershell_lifecycle_completed' for e in events(txdir))
+ witness=txdir/'host-reconciled.json';assert not witness.exists()
+ probe=tmp/'f09-cut-probe';probe.mkdir();shutil.copy2(host,probe/host.name)
+ def inspect(expected):
+  p=subprocess.run([str(probe/host.name),'--inspect-installation',str(WINDOWS_PROGRAM),'admit'],capture_output=True,timeout=120)
+  r=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
+  print('F09_CUT_ADMISSION',r['code'],flush=True)
+  assert r['code']==expected and p.returncode==(0 if expected=='OK' else 64)
+ def reconcile():
+  p=subprocess.run([str(host),'--reconcile-install-commit',str(WINDOWS_PROGRAM)],capture_output=True,timeout=120)
+  print('F09_CUT_RECONCILE_EXIT',p.returncode,flush=True)
+  return p.returncode
+ def scm():
+  rows={}
+  for n in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'):
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+n) as key:
+    row={}
+    for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+     try:row[field]=winreg.QueryValueEx(key,field)
+     except FileNotFoundError:row[field]=None
+    rows[n]=row
+  return rows
+ before_scm=scm()
+ installed=json.loads((WINDOWS_PROGRAM/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
+ hashes={x['installed_primary']:sha(WINDOWS_PROGRAM/x['installed_primary']) for x in installed['components']}
+ checks={'actual_host_suspended_and_killed':True,'actual_core_and_wrapper_completed':True}
+ try:
+  result.write_bytes(original_result.replace(b'"completed"',b'"failed"',1))
+  assert result.read_bytes()!=original_result
+  inspect('INSTALL_COMMIT_UNVERIFIED')
+  assert reconcile()!=0 and not witness.exists()
+ finally:result.write_bytes(original_result)
+ checks['contradictory_result_refused']=True
+ inspect('INSTALL_COMMIT_RECONCILABLE')
+ # Reuse actual UI, including operator confirmation and result dialog.
+ proc=subprocess.Popen([str(ui)])
+ try:
+  d=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid)
+  d.wait('exists ready',timeout=120)
+  btn=d.child_window(title='تکمیل تأیید تراکنش');btn.wait('exists visible enabled',timeout=120);btn.wrapper_object().post_message(0x00F5)
+  c=desktop.window(title='تکمیل تأیید تراکنش',process=proc.pid);c.wait('exists ready',timeout=30)
+  y=c.child_window(control_id=6);y.wait('exists enabled',timeout=30);y.wrapper_object().post_message(0x00F5)
+  deadline=time.monotonic()+180;ack=False
+  while time.monotonic()<deadline:
+   for w in desktop.windows(process=proc.pid):
+    if not w.is_visible() or w.window_text()!='تکمیل تأیید تراکنش' or w.class_name()!='#32770':continue
+    children=w.descendants()
+    if not any('تأیید نهایی همان تراکنش بدون تغییر سرویس یا فایل ثبت شد.' in x.window_text() for x in children):continue
+    buttons=[x for x in children if x.class_name()=='Button' and x.is_visible() and x.is_enabled()]
+    if len(buttons)!=1:continue
+    buttons[0].post_message(0x00F5);ack=True;break
+   if ack:break
+   time.sleep(.25)
+  assert ack and witness.exists(),'F09_CUT_GUI_RECONCILE_FAILED'
+ finally:
+  if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+ inspect('OK')
+ checks['native_dashboard_reconciled_actual_cut']=True
+ r=json.loads(witness.read_text(encoding='utf-8-sig'))
+ assert r['receipt_verified'] is True and r['original_host_exit_unknown'] is True and r['result_sha256']==sha(result) and r['state_sha256']==sha(state)
+ before=witness.read_bytes()
+ assert reconcile()!=0 and witness.read_bytes()==before
+ assert state.read_bytes()==original_state and result.read_bytes()==original_result and (txdir/'system-events.jsonl').read_bytes()==original_events
+ assert scm()==before_scm and all(sha(WINDOWS_PROGRAM/n)==h for n,h in hashes.items())
+ checks['original_state_result_events_and_services_unchanged']=True
+ checks['idempotent_refusal_no_receipt_overwrite']=True
+ # Same recovered transaction remains the exact marker recovery authority.
+ state.unlink()
+ inspect('INSTALL_STATE_RECOVERABLE')
+ p=subprocess.run([str(host),'--restore-install-state',str(WINDOWS_PROGRAM)],capture_output=True,timeout=120)
+ assert p.returncode==0 and state.read_bytes()==original_state
+ inspect('OK')
+ checks['subsequent_exact_marker_restore']=True
+ (out/'f09-postcommit-cut-receipt.json').write_text(json.dumps({'status':'PASS_F09_ACTUAL_POSTCOMMIT_HOST_CUT','source':comp['source'],'installer_sha256':sha(shell),'custom_roots':F09_CUSTOM,'checks':checks,'precommit_partial_rollback':False,'actual_power_loss':False,'production_authorized':False},indent=2))
+ print('PASS_F09_ACTUAL_POSTCOMMIT_HOST_CUT',json.dumps(checks),flush=True)
+
 def f09_initial_marker_recovery(exe):
  # Exact installed package only; every mutation is confined to a fresh
  # synthetic hosted fixture. No real installation or business data.
@@ -504,6 +668,7 @@ def f09_paired_marker_recovery(exe):
 
 if DURABLE_INSTALL_ONLY:
  installed_ui=c82_install()
+ if os.environ.get('SOKNA_F09_CUT_COMMIT')=='YES':raise SystemExit(0)
  if os.environ.get('SOKNA_F09_INITIAL_MARKER')=='YES':f09_initial_marker_recovery(installed_ui)
  if os.environ.get('SOKNA_F09_PAIRED_MARKER')=='YES':f09_paired_marker_recovery(installed_ui)
  raise SystemExit(0)

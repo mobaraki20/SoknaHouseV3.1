@@ -185,7 +185,7 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Chosen, AdmissionCode, Host: String; Code: Integer;
+var Chosen, AdmissionCode, Host, RepairCommand, RepairMessage: String; Code: Integer;
 begin
   Result := '';
   if ExistingServicesSetupOpen() then begin
@@ -196,10 +196,17 @@ begin
   AdmittedDataRoot := '';
   Result := InspectInstallation(WizardDirValue, 'admit-shell');
   AdmissionCode := ReadAdmissionFile('sokna-admission.code');
-  if (Result <> '') and (AdmissionCode = 'INSTALL_STATE_RECOVERABLE') and not WizardSilent then begin
-    if MsgBox('نشانگر نصب از شواهد معتبر قابل بازگردانی است. در نصب متصل، اعتبار اتصال نیز بررسی می‌شود. فقط همان اطلاعات نصب بازیابی می‌شود؛ سرویس یا داده‌ای جایگزین نمی‌شود. ادامه می‌دهید؟', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
+  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE')) and not WizardSilent then begin
+    if AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE' then begin
+      RepairCommand := '--reconcile-install-commit';
+      RepairMessage := 'اجزا نصب شده‌اند و نتیجه آن‌ها احراز شده است. فقط تأیید نهایی همان تراکنش ثبت می‌شود. ادامه می‌دهید؟';
+    end else begin
+      RepairCommand := '--restore-install-state';
+      RepairMessage := 'نشانگر نصب از شواهد معتبر قابل بازگردانی است. در نصب متصل، اعتبار اتصال نیز بررسی می‌شود. فقط همان اطلاعات نصب بازیابی می‌شود؛ سرویس یا داده‌ای جایگزین نمی‌شود. ادامه می‌دهید؟';
+    end;
+    if MsgBox(RepairMessage, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
       Host := ExpandConstant('{tmp}\SoknaSetupHost.exe');
-      if Exec(Host, '--restore-install-state "' + WizardDirValue + '"', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+      if Exec(Host, RepairCommand + ' "' + WizardDirValue + '"', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
         Result := InspectInstallation(WizardDirValue, 'admit-shell')
       else Result := 'بازگردانی نشانگر احراز نشد؛ هیچ فایلی جایگزین نمی‌شود. گزارش نصب را نگه دارید.';
       AdmissionCode := ReadAdmissionFile('sokna-admission.code');

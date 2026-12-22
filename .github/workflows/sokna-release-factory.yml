@@ -3622,6 +3622,7 @@ jobs:
       SOKNA_F09_INITIAL_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-initial-marker]') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_MARKER_RETEST: ${{ contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_PAIRED_MARKER: ${{ contains(github.event.head_commit.message, '[f09-paired-marker]') && 'YES' || 'NO' }}
+      SOKNA_F09_CUT_COMMIT: ${{ contains(github.event.head_commit.message, '[f09-cut-commit]') && 'YES' || 'NO' }}
       SOKNA_F09_RECOVERY: 'YES'
       SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: 'YES'

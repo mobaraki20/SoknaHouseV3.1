@@ -73,6 +73,7 @@ internal static class ProgramV4
             if ((args.Length is 3 or 4) && args[0] == "--inspect-installation" && (args[2] is "discover" or "admit" or "admit-shell"))
                 return InspectInstallation(args[1], args[2], args.Length == 4 ? args[3] : null);
             if (args.Length == 2 && args[0] == "--restore-install-state") return RestoreInitialState(args[1]);
+            if (args.Length == 2 && args[0] == "--reconcile-install-commit") return ReconcileInitialCommit(args[1]);
             var sourcePlanPath = ReadPlanArgument(args);
             var plan = LoadAndValidate(sourcePlanPath, out var sourcePlanBytes);
             activePlan = plan;
@@ -121,6 +122,7 @@ internal static class ProgramV4
         if (admission.Code != "INSTALL_STATE_RECOVERABLE" ||
             !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
+        VerifyNoLifecycleOrphan();
         var proof = InstallationAdmission.ProveMissingInitialState(admission.InstallRoot, admission.DataRoot);
         if (proof.Paired)
         {
@@ -141,6 +143,70 @@ internal static class ProgramV4
             throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
         InstallationAdmission.AssertOperationalRoots(verified);
         return 0;
+    }
+
+    private static int ReconcileInitialCommit(string selected)
+    {
+        using var operation = WindowsOperationGate.Acquire();
+        var admission = InstallationAdmission.Inspect(selected, true, false);
+        if (admission.Code != "INSTALL_COMMIT_RECONCILABLE" ||
+            !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
+            throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
+        VerifyNoLifecycleOrphan();
+        var proof = InstallationAdmission.ProveMissingInitialState(admission.InstallRoot, admission.DataRoot, reconcileCommit: true);
+        // Keep the original result, state and all event bytes untouched.
+        // This is a new observation of a committed transaction, NOT a
+        // manufactured exit code for the interrupted original Host.
+        var receipt = Path.Combine(proof.DataRoot, "Installer", "logs", proof.Transaction, "host-reconciled.json");
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            format = "sokna-windows-host-reconciled-v1",
+            transaction_id = proof.Transaction, correlation_id = proof.Correlation,
+            plan_sha256 = proof.PlanSha, result_sha256 = proof.ResultSha,
+            state_sha256 = Convert.ToHexStringLower(SHA256.HashData(proof.Bytes)),
+            receipt_verified = true, original_host_exit_unknown = true,
+            reconciled_at_utc = DateTimeOffset.UtcNow.ToString("O")
+        }, Json);
+        WriteResultAtomically(receipt, bytes, mustBeNew: true);
+        if (!File.ReadAllBytes(receipt).SequenceEqual(bytes))
+            throw new HostPlanException("INSTALL_COMMIT_RECONCILIATION_READBACK_FAILED");
+        var verified = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
+        if (!verified.Allowed || !verified.Existing || verified.Paired != false ||
+            !File.ReadAllBytes(proof.Path).SequenceEqual(proof.Bytes))
+            throw new HostPlanException("INSTALL_COMMIT_RECONCILIATION_READBACK_FAILED");
+        return 0;
+    }
+
+    private static void VerifyNoLifecycleOrphan()
+    {
+        // A killed Host releases the mutex but its PS descendants may remain.
+        // Refuse rather than killing an unknown process or racing its writes.
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var psi = new ProcessStartInfo(powershell) { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.Environment["PSModulePath"] = Path.Combine(Path.GetDirectoryName(powershell)!, "Modules");
+        const string command = """
+$ErrorActionPreference='Stop'
+$names=@('setup-windows-components-v4.ps1','setup-windows-components-core-v5.ps1','queue-local-slot-adoption-r8.ps1','recover-retained-windows-services.ps1','pair-windows-services.ps1')
+foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction Stop)){
+ if([int]$p.ProcessId-eq$PID){continue}
+ if(-not$p.CommandLine){throw 'LIFECYCLE_PROCESS_IDENTITY_UNVERIFIED'}
+ foreach($name in $names){if(([string]$p.CommandLine).IndexOf($name,[StringComparison]::OrdinalIgnoreCase)-ge0){throw 'LIFECYCLE_PROCESS_STILL_ACTIVE'}}
+}
+'NO_LIFECYCLE_ORPHAN'
+""";
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", command }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi) ?? throw new HostPlanException("LIFECYCLE_PROCESS_IDENTITY_UNVERIFIED");
+        var output = p.StandardOutput.ReadToEndAsync();
+        var error = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(30000))
+        {
+            try { p.Kill(true); p.WaitForExit(5000); } catch { }
+            throw new HostPlanException("LIFECYCLE_PROCESS_IDENTITY_UNVERIFIED");
+        }
+        Task.WaitAll(output, error);
+        if (p.ExitCode != 0 || output.Result.Trim() != "NO_LIFECYCLE_ORPHAN")
+            throw new HostPlanException("LIFECYCLE_PROCESS_STILL_ACTIVE_OR_UNVERIFIED");
     }
 
     private static void VerifyLivePairing(InstallationAdmission.InitialStateProof proof)
