@@ -1309,15 +1309,54 @@ final class RoutinePublicUpdateService
     private function firstHopProbeFence(string $baseUrl,array $journal,array $recovery):void
     {
         $f=$journal['first_hop_web_fence'];$this->firstHopProbeOrigin($baseUrl,$f['base_path']);
-        $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>4,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>"Cache-Control: no-cache\r\nConnection: close\r\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
+        $runtime=PublicUpdatePreflight::firstHopFileRuntime();
+        $lsapi=$runtime['qualified']&&$runtime['server']==='litespeed'&&$runtime['handler']==='lsapi';
         $paths=['/','/index.php','/health','/emergency.php','/recovery.php','/setup/index.php','/setup/api.php','/assets/product-ui.css','/src/Core/Database.php','/.htaccess'];
         $temp=$recovery['temporary_paths']['.htaccess']??null;
-        if(!is_string($temp))throw new PublicUpdateException('first_hop_fence_unqualified','Fence recovery reservation is missing.',409);
+        if(!is_string($temp)||$temp!==$this->transactionTemporaryPath('.htaccess',(string)$journal['transaction_id']))throw new PublicUpdateException('first_hop_fence_unqualified','Fence recovery reservation is missing.',409);
         $paths[]='/'.$temp;
-        foreach($paths as $p){
-            unset($http_response_header);$body=@file_get_contents($baseUrl.$p.'?sokna_fence_probe='.bin2hex(random_bytes(8)),false,$ctx,0,4096);
-            if(!is_string($body)||!preg_match('~\AHTTP/\d(?:\.\d)? 503(?: |$)~D',(string)($http_response_header[0]??''))||!str_contains($body,'SOKNA-FENCE-'.$f['token']))throw new PublicUpdateException('first_hop_web_fence_unverified','Actual HTTPS route did not prove the temporary fence.',409,['route'=>$p]);
+        if($lsapi)$paths[]='/emergency-next.php';
+        $private=['/.htaccess','/'.$temp];$privateBytes=[];
+        if($lsapi){
+            foreach($private as $p){$file=$this->componentRoot.$p;if(@lstat($file)!==false)$privateBytes[$p]=$this->firstHopExactBytes($file,16384);}
         }
+        // Apache retains its immediate exact witness. LSAPI caches rewritten
+        // rules briefly; require convergence and two complete fresh rounds.
+        // The journal and writer fence stay held; no product write on timeout.
+        $deadline=microtime(true)+24;$stable=0;$failed='/';
+        if($lsapi){
+            clearstatcache(true,$this->componentRoot.'/.htaccess');$mtime=@filemtime($this->componentRoot.'/.htaccess');
+            if(!is_int($mtime)||$mtime>time()+120)throw new PublicUpdateException('first_hop_fence_unqualified','Web fence timestamp is not qualified.',409);
+            $delay=max(0,$mtime+12-microtime(true));
+            if($delay>15)throw new PublicUpdateException('first_hop_fence_unqualified','Web fence timestamp is not qualified.',409);
+            if($delay>0)usleep((int)ceil($delay*1000000));
+        }
+        do{
+            $round=true;
+            foreach($paths as $p){
+                $remaining=$deadline-microtime(true);if($lsapi&&$remaining<=0){$failed=$p;$round=false;break;}
+                $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>$lsapi?min(4.0,max(0.1,$remaining)):4,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>"Cache-Control: no-cache\r\nConnection: close\r\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
+                unset($http_response_header);$body=@file_get_contents($baseUrl.$p.'?sokna_fence_probe='.bin2hex(random_bytes(8)),false,$ctx,0,8193);
+                $status=(string)($http_response_header[0]??'');
+                if(!$this->firstHopFenceResponseQualified($status,$body,$f['token'],$lsapi&&in_array($p,$private,true),$privateBytes[$p]??'')){$failed=$p;$round=false;break;}
+            }
+            if($round){if(!$lsapi||++$stable===2)return;}else $stable=0;
+            if(!$lsapi||microtime(true)>=$deadline)break;
+            usleep(1000000);
+        }while(microtime(true)<$deadline);
+        throw new PublicUpdateException('first_hop_web_fence_unverified','Actual HTTPS route did not prove the temporary fence.',409,['route'=>$failed]);
+    }
+
+    private function firstHopFenceResponseQualified(string $status,string|false $body,string $token,bool $privateDenial,string $raw):bool
+    {
+        if(!is_string($body))return false;
+        if(preg_match('~\AHTTP/\d(?:\.\d)? 503(?: |$)~D',$status)&&str_contains($body,'SOKNA-FENCE-'.$token))return true;
+        // Only the two exact reserved dotfile URLs may use independent server
+        // denial. No arbitrary 403, redirect, timeout or stale 200 is a witness.
+        if(!$privateDenial||!preg_match('~\AHTTP/\d(?:\.\d)? 403(?: |$)~D',$status)||strlen($body)>8192||$body==='')return false;
+        if(str_contains($body,'SOKNA temporary transaction fence')||str_contains($body,'cPanel-generated handler'))return false;
+        foreach(preg_split('/\r?\n/',$raw)?:[] as $line){$line=trim($line);if(strlen($line)>=12&&str_contains($body,$line))return false;}
+        return true;
     }
 
     private function firstHopProbeOrigin(string $baseUrl,string $basePath):void
@@ -2979,6 +3018,17 @@ final class RoutinePublicUpdateService
         if($active&&!@opcache_invalidate($dst,true))throw new PublicUpdateException('public_code_cache_unqualified','Replacement PHP code cache could not be invalidated.',409);
     }
 
+    private function prepareHostRuleReplacement(string $tmp,string $dst):void
+    {
+        if(PHP_SAPI!=='litespeed'||$dst!==$this->componentRoot.'/.htaccess')return;
+        clearstatcache(true,$dst);$old=@lstat($dst);$now=time();
+        if($old!==false&&(($old['mode']&0170000)!==0100000||$old['nlink']!==1||$old['mtime']>$now+120))throw new PublicUpdateException('first_hop_fence_unqualified','Previous host rules timestamp is not qualified.',409);
+        $stamp=max($now,$old===false?$now:$old['mtime']+1);
+        if(!@touch($tmp,$stamp))throw new PublicUpdateException('first_hop_fence_unqualified','Replacement host rules timestamp could not be made distinct.',409);
+        clearstatcache(true,$tmp);if(@filemtime($tmp)!==$stamp)throw new PublicUpdateException('first_hop_fence_unqualified','Replacement host rules timestamp could not be verified.',409);
+        $this->firstHopSyncFile($tmp);
+    }
+
     private function replaceFileWithRetry(string $src,string $dst,int $mode,string $phase,string $rel,string $transactionId='',?string $reservedRel=null): void
     {
         $this->mkdirPublic(dirname($dst));
@@ -2986,7 +3036,7 @@ final class RoutinePublicUpdateService
         // activations cannot take this fallback (applyDelta requires a reservation).
         if($reservedRel===null){
             $tmp=$dst.'.sokna-v2-'.bin2hex(random_bytes(4));
-            try{$this->copyFileWithRetry($src,$tmp,$phase.'_prepare',$rel,$mode===493?0755:0644,$transactionId);$cache=$this->prepareCachedCodeReplacement($tmp,$dst);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);@chmod($dst,$mode===493?0755:0644);$this->verifyCachedCodeReplacement($dst,$cache);}
+            try{$this->copyFileWithRetry($src,$tmp,$phase.'_prepare',$rel,$mode===493?0755:0644,$transactionId);$this->prepareHostRuleReplacement($tmp,$dst);$cache=$this->prepareCachedCodeReplacement($tmp,$dst);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);@chmod($dst,$mode===493?0755:0644);$this->verifyCachedCodeReplacement($dst,$cache);}
             catch(Throwable $e){@unlink($tmp);throw $e;}return;
         }
         if($reservedRel!==$this->transactionTemporaryPath($rel,$transactionId))throw new PublicUpdateException('recovery_manifest_invalid','Replacement reservation does not match the transaction.',409);
@@ -3010,7 +3060,7 @@ final class RoutinePublicUpdateService
                 $this->deleteFileWithRetry($tmp,$phase.'_prepare_cleanup',$rel,$transactionId);$created=false;if($i<4)usleep(75000*$i);
             }
             if(!$copied)throw new PublicUpdateException('copy_failed','Reserved replacement copy failed.',500,['file'=>$rel]);
-            @chmod($tmp,$mode===493?0755:0644);$cache=$this->prepareCachedCodeReplacement($tmp,$dst);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);$created=false;@chmod($dst,$mode===493?0755:0644);$this->verifyCachedCodeReplacement($dst,$cache);
+            @chmod($tmp,$mode===493?0755:0644);$this->prepareHostRuleReplacement($tmp,$dst);$cache=$this->prepareCachedCodeReplacement($tmp,$dst);$this->renameWithRetry($tmp,$dst,$phase,$rel,$transactionId);$created=false;@chmod($dst,$mode===493?0755:0644);$this->verifyCachedCodeReplacement($dst,$cache);
         }catch(Throwable $e){if($created)@unlink($tmp);throw $e;}
     }
 

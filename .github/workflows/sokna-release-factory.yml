@@ -126,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [mod_php, php_fpm, mod_php_active_cache]
+        runtime: [mod_php, php_fpm, mod_php_active_cache, litespeed]
     services:
       mariadb:
         image: mariadb:10.11
@@ -170,6 +170,8 @@ jobs:
           cases="$RUNNER_TEMP/first-hop-target-cases"
           mkdir -p "$RUNNER_TEMP/first-hop-target-proof"
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
+          php -l apps/public/src/Update/PublicUpdatePreflight.php
+          php release-ops/tests/test_first_hop_fence_policy.php apps/public/src
           php release-ops/tests/test_foundation_authority.php "$RUNNER_TEMP/first-hop-target-proof/foundation-authority-receipt.json"
           php -l release-ops/first-hop/browser-entry.php
           python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA"
@@ -179,7 +181,11 @@ jobs:
           runtime_flags=(--runtime-proof)
           if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
           if [ "${{ matrix.runtime }}" = mod_php_active_cache ]; then runtime_flags+=(--active-cache --operator-hash-transition); fi
-          sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+          if [ "${{ matrix.runtime }}" = litespeed ]; then
+            sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --product-cases "$cases" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+          else
+            sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+          fi
           cp "$cases/expectations.json" "$RUNNER_TEMP/first-hop-target-proof/expectations.json"
           git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
           if [ "${{ matrix.runtime }}" = mod_php ]; then
@@ -189,7 +195,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT
+          name: SOKNA-PUBLIC-37A-F10-CANDIDATE-EXACT-INPUT
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -197,7 +203,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-36W-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37A-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -220,7 +226,7 @@ jobs:
     with:
       contract_path: ${{ github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37A-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
@@ -262,7 +268,7 @@ jobs:
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-36W-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37A-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -329,7 +335,7 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PUBLIC-36W-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37A-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: f10-wrapper
       - name: Correlate all three native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
@@ -352,7 +358,9 @@ jobs:
               assert s['static']=='PASS' and s['sha256']==r['package_sha256'] and n['entry_sha256']==r['launcher_sha256'] and e['cases']['valid']['sha256']==r['package_sha256']
               assert n['passed']>0 and not n['release_ready']
               checks.append({'runtime':p.parent.name,'passed':n['passed'],'native_receipt_sha256':H(p.read_bytes()),'operator_hash_transition':n['operator_hash_transition_fixture']})
-          assert len(checks)==3 and sum(c['operator_hash_transition'] for c in checks)==1
+          assert len(checks)==4 and sum(c['operator_hash_transition'] for c in checks)==1
+          ls=[json.loads(p.read_bytes()) for p in pathlib.Path('native-proof').glob('*/native-receipt.json') if json.loads(p.read_bytes()).get('runtime_fixture')=='litespeed-lsapi']
+          assert len(ls)==1 and ls[0]['completed'] is True and ls[0]['native_product_transaction_run'] is True and ls[0]['package_sha256']==r['package_sha256']
           r.update(native=checks,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY

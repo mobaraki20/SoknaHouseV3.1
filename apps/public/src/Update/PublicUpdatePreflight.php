@@ -57,12 +57,13 @@ final class PublicUpdatePreflight
         $server=(string)($_SERVER['SERVER_SOFTWARE']??'');
         $handler=self::handler($server,PHP_SAPI);
         $cache=self::codeCachePolicy();
-        // LiteSpeed is not interchangeable with Apache merely because LSAPI
-        // executes PHP. Keep the existing mutation gate until an actual native
-        // server proves the fence, including nested paths and cleanup.
+        // Native LiteSpeed Enterprise has a separately witnessed HTTP fence.
+        // OpenLiteSpeed and active/unobserved LSAPI code caches are not admitted.
         $apache=preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',$server)===1&&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified'];
-        $qualified=PHP_VERSION_ID>=80300&&$apache&&$cache['qualified'];
-        $reason=PHP_VERSION_ID<80300?'php_version_below_minimum':(!$cache['qualified']?'php_cache_unqualified':(!$apache?($handler['server']==='litespeed'&&$handler['handler']==='lsapi'?'lsapi_file_fence_not_qualified':'web_handler_unqualified'):'qualified'));
+        $lsapi=$handler['server']==='litespeed'&&$handler['handler']==='lsapi'&&$handler['identified'];
+        $cacheOk=$cache['qualified']&&(!$lsapi||$cache['opcache_disabled']);
+        $qualified=PHP_VERSION_ID>=80300&&($apache||$lsapi)&&$cacheOk;
+        $reason=PHP_VERSION_ID<80300?'php_version_below_minimum':(!$cacheOk?'php_cache_unqualified':(!($apache||$lsapi)?'web_handler_unqualified':'qualified'));
         return ['qualified'=>$qualified,'php_version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'server'=>$handler['server'],'handler'=>$handler['handler'],
             'opcache_disabled'=>$cache['opcache_disabled'],'preload_disabled'=>$cache['preload_disabled'],'cache_mode'=>$cache['cache_mode'],'reason'=>$reason,'scope'=>'first_hop_file_fence_only'];
     }
@@ -145,7 +146,7 @@ final class PublicUpdatePreflight
         }
         $rootOk=$r!==null&&$d!==null&&self::within($r,$d)&&is_string($scriptReal)&&$scriptReal===$script&&($firstHop||in_array($scriptReal,[$r.'/index.php',$r.'/emergency.php',$r.'/emergency-next.php'],true));
         $add('document_root',$rootOk,['canonical_component'=>$r!==null,'canonical_document_root'=>$d!==null,'script_in_component'=>$rootOk],'canonical root under document root; known entrypoint','مسیر واقعی بدون alias');
-        if($firstHop){$firstHopRuntime=self::firstHopFileRuntime();$add('first_hop_file_runtime',$firstHopRuntime['qualified'],$firstHopRuntime,'qualified Apache mod_php or PHP-FPM; cache disabled or validate every request; no preload','سازگاری اجرای گذار پیش از پشتیبان‌گیری و قفل نگهداری بررسی می‌شود؛ تنظیمات میزبان تغییر نمی‌کنند');}
+        if($firstHop){$firstHopRuntime=self::firstHopFileRuntime();$add('first_hop_file_runtime',$firstHopRuntime['qualified'],$firstHopRuntime,'qualified Apache mod_php/PHP-FPM or LiteSpeed Enterprise LSAPI with disabled cache; no preload','سازگاری اجرای گذار پیش از پشتیبان‌گیری و قفل نگهداری بررسی می‌شود؛ تنظیمات میزبان تغییر نمی‌کنند');}
         $paths=array_merge(array_column($files,'path'),$deletes);
         if(!$firstHop&&in_array($phase,['activate_prepare','activate'],true)&&array_filter($paths,static fn($p)=>is_string($p)&&preg_match('/\.(?:php[0-9]*|phtml)$/iD',$p))){$cache=self::codeCachePolicy();$add('php_code_cache_coherence',$cache['qualified'],$cache,'cache disabled or validated every request','سازگاری کش PHP قبل از جایگزینی کد');}
         $pathsOk=$r!==null&&is_writable($r)&&is_executable($r)&&self::writableTargets($r,$paths);

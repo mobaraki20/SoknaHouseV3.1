@@ -133,5 +133,144 @@ def run(repo, origin, out):
         subprocess.run(['docker','rm','-f',name],check=False,timeout=30)
         out.write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
 
+def run_product(repo, origin, cases, out):
+    """Exercise the exact existing launcher/package with native LSAPI and DB.
+    All server settings, credentials, interruption, and repair are disposable.
+    """
+    import base64, re, shutil, socket
+    import prepare_first_hop_target as producer
+    assert H(origin.read_bytes())==ORIGIN
+    exp=json.loads((cases/'expectations.json').read_text())
+    launcher=cases/'valid/sokna-first-hop.php';package=cases/'valid/qa-target.zip'
+    assert H(launcher.read_bytes())==exp['cases']['valid']['entry_sha256']
+    assert H(package.read_bytes())==exp['cases']['valid']['sha256']
+    V='3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
+    CANON='020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
+    PASS='fixture-owner-only-strong-password'
+    suffix=('\n# php -- BEGIN cPanel-generated handler, do not edit\n# Set the “ea-php83” package as the default “PHP” programming language.\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n').encode()
+    name='scm-f10-lsapi-product';results=[];runtime=None
+    result={'scope':'exact native LiteSpeed product transaction, internal QA only','runtime_fixture':'litespeed-lsapi','entry_sha256':H(launcher.read_bytes()),'package_sha256':H(package.read_bytes()),'source_commit':exp['source_commit'],'native_product_transaction_run':True,'passed':0,'checks':results,'operator_hash_transition_fixture':False,'release_ready':False,'mutation_authorized':False,'errors':[]}
+    out.parent.mkdir(parents=True,exist_ok=True)
+    def check(n,c):
+        if not c:raise AssertionError(n)
+        results.append(n);print('PASS',n,flush=True)
+    def snapshot(p):return {f.relative_to(p).as_posix():H(f.read_bytes()) for f in p.rglob('*') if f.is_file()}
+    def js(p,x):p.write_text(json.dumps(x),encoding='utf-8')
+    try:
+      with tempfile.TemporaryDirectory(prefix='scm-native-lsapi-') as td:
+        t=pathlib.Path(td);t.chmod(0o755);root=t/'site';root.mkdir();storage=t/'private';storage.mkdir(mode=0o700)
+        with zipfile.ZipFile(origin) as z:
+            z.extractall(root);ref=json.loads(z.read('tools/clean-install-identity-v1.json'));old={r['path']:z.read(r['path']) for r in ref['files']}
+        assert producer.tree(old)==CANON
+        (root/'.htaccess').write_bytes(old['.htaccess']+suffix)
+        # Representative cPanel runtime ini; no owner paths or actual data.
+        runtime_ini=b'; cPanel-generated php ini directives, do not edit\nlog_errors = On\n'
+        (root/'.user.ini').write_bytes(runtime_ini)
+        (storage/'emergency').mkdir(mode=0o700);(storage/'routine-update-v2').mkdir(mode=0o700);(storage/'sessions').mkdir(mode=0o700);(storage/'public-update-lifecycle.lock').touch()
+        cfg={'app':{'storage_dir':'/scm-private','base_path':'','base_url':'https://127.0.0.1'},'db':{'host':'127.0.0.1','port':'33306','name':'scm_first_hop_qa','user':'scm_first_hop_qa','pass':'scm-fixture-only-password','charset':'utf8mb4'},'relay':{'secret_encryption_key_base64':base64.b64encode(b'Q'*32).decode()}}
+        (root/'config.php').write_text('<?php return '+subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',json.dumps(cfg)],text=True)+';')
+        js(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-lsapi-root'})
+        state=storage/'routine-update-v2/state.json';marker=storage/'routine-update-v2/activation.lock'
+        js(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':V,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':producer.tree(old|{'.user.ini':runtime_ini}),'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
+        h=subprocess.check_output(['php','-r','echo password_hash($argv[1],PASSWORD_DEFAULT);',PASS],text=True);js(storage/'emergency/access.json',{'format':'sokna-public-emergency-access-v1','password_hash':h})
+        bootstrap=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Core/Migrations.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$m=new \Sokna\PublicEdge\Core\Migrations($db,$root.'/database/migrations');$m->migrate();if(count($m->verifiedAppliedVersions())!==13)throw new RuntimeException('fixture schema');$db->exec("INSERT INTO installations(installation_id,display_name) VALUES('fixture-installation','fixture sentinel')");require $root.'/src/Emergency/PublicUpdateException.php';require $root.'/src/Emergency/PairingSecretStore.php';$pair=new \Sokna\PublicEdge\Emergency\PairingSecretStore($db,$c->string('relay.secret_encryption_key_base64'));$pair->put('fixture-installation',str_repeat('P',48));echo hash('sha256',(string)$db->query("SELECT secret_ciphertext FROM installation_pairing_secrets WHERE installation_id='fixture-installation'")->fetchColumn());'''
+        pairing_sha=subprocess.check_output(['php','-r',bootstrap,str(root)],text=True,timeout=60).strip();assert re.fullmatch('[a-f0-9]{64}',pairing_sha)
+        def pairing_exact():
+            script=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Emergency/PublicUpdateException.php';require $root.'/src/Emergency/PairingSecretStore.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$pair=new \Sokna\PublicEdge\Emergency\PairingSecretStore($db,$c->string('relay.secret_encryption_key_base64'));if($pair->secret('fixture-installation')!==str_repeat('P',48))exit(2);echo hash('sha256',(string)$db->query("SELECT secret_ciphertext FROM installation_pairing_secrets WHERE installation_id='fixture-installation'")->fetchColumn());'''
+            return subprocess.check_output(['php','-r',script,str(root)],text=True,timeout=30)==pairing_sha
+        # Native process config is verified via a temporary lab-only probe,
+        # removed before exact source inspection. No production probe is used.
+        probe=root/'scm-runtime-fixture.php';probe.write_text('<?php header("Content-Type: application/json");echo json_encode(["php"=>PHP_VERSION,"sapi"=>PHP_SAPI,"server"=>$_SERVER["SERVER_SOFTWARE"]??"","https"=>$_SERVER["HTTPS"]??"","cache"=>ini_get("opcache.enable"),"preload"=>ini_get("opcache.preload"),"ini"=>php_ini_loaded_file(),"scan"=>php_ini_scanned_files(),"uid"=>posix_geteuid(),"gid"=>posix_getegid(),"extensions"=>get_loaded_extensions(),"cafile"=>ini_get("openssl.cafile")]);')
+        cert=t/'cert.pem';key=t/'key.pem'
+        subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],check=True,capture_output=True)
+        for p in [root,*root.rglob('*')]:os.chown(p,1000,1000)
+        with socket.socket() as sock:sock.bind(('127.0.0.1',443))
+        subprocess.run(['docker','pull',IMAGE],check=True,timeout=180)
+        result['image_id']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
+        subprocess.run(['docker','run','-d','--name',name,'--network','host','-v',str(root)+':/var/www/vhosts/localhost/html','-v',str(storage)+':/scm-private','-v',str(cert)+':/usr/local/lsws/admin/conf/webadmin.crt:ro','-v',str(key)+':/usr/local/lsws/admin/conf/webadmin.key:ro','-v',str(cert)+':/scm-ca.crt:ro',IMAGE],check=True,timeout=90)
+        url='https://127.0.0.1';entry=url+'/sokna-first-hop.php';console=url+'/emergency.php?ui=managed';recovery_url=url+'/recovery.php'
+        def client():
+            s=requests.Session();s.trust_env=False;s.verify=str(cert);s.headers.update({'Cache-Control':'no-cache','Connection':'close'});return s
+        def wait_get(s,where,predicate,seconds=40):
+            until=time.monotonic()+seconds;last=None
+            while time.monotonic()<until:
+                try:
+                    last=s.get(where,timeout=(3,6),allow_redirects=False)
+                    if predicate(last):return last
+                except (requests.RequestException,ValueError):pass
+                time.sleep(1)
+            raise AssertionError(('GET did not converge',where.split('?')[0],last.status_code if last is not None else None,last.text[:300] if last is not None else 'transport'))
+        s=client();q=wait_get(s,url+'/scm-runtime-fixture.php',lambda r:r.status_code==200 and r.json().get('sapi')=='litespeed');rt=q.json();result['runtime_before']=rt
+        assert rt['php'].startswith('8.3.') and rt['ini'].startswith('/usr/local/lsws/') and rt['uid']>0
+        for p in [root,*root.rglob('*'),storage,*storage.rglob('*')]:os.chown(p,rt['uid'],rt['gid'])
+        # Only configure this disposable container to the observed owner cache
+        # contract. Restart it before any actual product transaction.
+        ini='\nopcache.enable=0\nopcache.preload=\nopenssl.cafile=/scm-ca.crt\nsession.save_path=/scm-private/sessions\nerror_log=/scm-private/php-test.log\nlog_errors=On\nallow_url_fopen=On\nmemory_limit=256M\nmax_execution_time=120\npost_max_size=16M\nupload_max_filesize=16M\n'
+        scanned=[p.strip() for p in (rt['scan'] or '').split(',') if p.strip()];target_ini=(str(pathlib.PurePosixPath(scanned[-1]).parent/'zzzz-scm-fixture.ini') if scanned else rt['ini']);assert target_ini.startswith('/usr/local/lsws/') and '..' not in target_ini
+        subprocess.run(['docker','exec','-i',name,'sh','-c','cat >> "$1"','sh',target_ini],input=ini.encode(),check=True,timeout=30)
+        subprocess.run(['docker','restart',name],check=True,timeout=45)
+        s=client();q=wait_get(s,url+'/scm-runtime-fixture.php',lambda r:r.status_code==200 and r.json().get('cache')=='0');rt=q.json();result['runtime']=rt
+        check('native PHP 8.3 LSAPI HTTPS cache disabled and exact TLS trust',rt['php'].startswith('8.3.') and rt['sapi']=='litespeed' and rt['cache']=='0' and rt['preload']=='' and rt['cafile']=='/scm-ca.crt' and str(rt['https']).lower() in ('1','on','true'))
+        check('required actual native PHP extensions',set(['pdo_mysql','zip','sodium','openssl','session']).issubset({e.lower() for e in rt['extensions']}))
+        probe.unlink();shutil.copyfile(launcher,root/'sokna-first-hop.php');os.chown(root/'sokna-first-hop.php',rt['uid'],rt['gid']);before=snapshot(root);statebytes=state.read_bytes()
+        def csrf(page):return re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+        def post(s,action,expected=200,password=PASS,token=None,human=False):
+            page=wait_get(s,entry,lambda r:r.status_code==200 and 'name="csrf"' in r.text)
+            q=s.post(entry,headers={'Accept':'text/html' if human else 'application/json'},data={'csrf':token if token is not None else csrf(page),'password':password,'action':action},timeout=180,allow_redirects=False)
+            if q.status_code!=expected:raise AssertionError((action,q.status_code,q.text[:2500],json.loads(state.read_text()).get('activation_journal',{}).get('phase') if json.loads(state.read_text()).get('activation_journal') else None))
+            return q if human else q.json()
+        q=post(s,'readiness',expected=403,token='0'*64,human=True);check('readiness CSRF and no product mutation',snapshot(root)==before and state.read_bytes()==statebytes)
+        j=post(s,'readiness');check('combined initial readiness exact package, host, DB and no persistent mutation',j['code']=='readiness_inspected' and j['preflight']['environment']['ok'] and j['runtime']['qualified'] and snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists())
+        j=post(s,'prepare');check('private stage exact bound ZIP',j['preparation']['private_stage_verified'])
+        j=post(s,'preflight');check('real metadata preflight does not claim restore proof',j['preflight']['environment']['ok'] and not marker.exists())
+        def backup_apply(s):
+            j=post(s,'backup');st=json.loads(state.read_text());check('actual native DB backup and restore proof',j['result']['backup_verified'] and j['result']['restore_verified'] and st['activation_journal']['lab_db_backup_verified'] and marker.exists())
+            j=post(s,'apply');check('actual LSAPI applies exact bytes under retained fence',j['result']['files_applied'] and marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='first_hop_applied')
+        def handoff(s):
+            j=post(s,'handoff');check('native handoff retains writer marker and exact pending journal',j['result']['target_ready_for_installed_owner'] and marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='pending_external_verification')
+        backup_apply(s)
+        # Real process/container restart after file apply while fence retained;
+        # no replay of the interrupted request or manual journal alteration.
+        subprocess.run(['docker','restart',name],check=True,timeout=45);s=client();wait_get(s,entry,lambda r:r.status_code==200 and 'name="csrf"' in r.text)
+        check('fenced transaction survives real LSAPI restart',marker.exists() and json.loads(state.read_text())['activation_journal']['phase']=='first_hop_applied')
+        handoff(s);wait_get(s,console,lambda r:r.status_code==200 and 'name="csrf"' in r.text)
+        q=s.get(url+'/menu',timeout=30);check('ordinary writer remains blocked at handoff',q.status_code==503 and marker.exists())
+        j=post(s,'rollback');wait_get(s,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==V)
+        check('native rollback restores exact JX files, ledger and pairing',snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists() and pairing_exact())
+        backup_apply(s);handoff(s)
+        normal=client();page=wait_get(normal,console,lambda r:r.status_code==200 and 'name="csrf"' in r.text);pending=state.read_bytes();token=csrf(page)
+        q=normal.post(console+'&action=commit',data={'csrf':token,'confirmation':'commit'},timeout=120);check('unauthenticated Commit cannot mutate ledger',state.read_bytes()==pending and marker.exists())
+        page=normal.post(console+'&action=login',data={'csrf':token,'emergency_password':PASS},timeout=30);assert page.status_code==200,(page.status_code,page.text[:300]);token=csrf(page)
+        q=normal.post(console+'&action=commit',data={'csrf':'0'*48,'confirmation':'commit'},timeout=30);check('installed Commit rejects invalid CSRF',state.read_bytes()==pending and marker.exists())
+        page=normal.post(console+'&action=commit',data={'csrf':token,'confirmation':'commit'},timeout=180);target=exp['target_version'];st=json.loads(state.read_text())
+        with zipfile.ZipFile(package) as z:target_files={r['path']:z.read('payload/'+r['path']) for r in json.loads(z.read('manifest.json'))['files']}
+        target_tree=producer.tree(target_files|{'.htaccess':target_files['.htaccess']+suffix})
+        if st.get('active_version')!=target:raise AssertionError(('native commit',page.status_code,page.text[-2000:],st.get('activation_journal')))
+        check('native exact committed target, launcher cleanup and no pending work',st['active_product_tree_sha256']==target_tree and st['activation_journal'] is None and st['pending_verification'] is None and st['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+        check('native commit preserves cPanel rules, ini, original config and pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and pairing_exact())
+        q=wait_get(normal,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==target);h=q.json();check('fresh target health on native LSAPI',h['ok'] and h['database']=='ready' and h['pending_migrations']==0)
+        repair=root/'src/Recovery/StableRecoveryService.php';good=repair.read_bytes();committed=state.read_bytes();repair.write_bytes(b'<?php invalid fixture;');rescue=client()
+        page=rescue.get(recovery_url,timeout=30);assert page.status_code==200;page=rescue.post(recovery_url+'?action=login',data={'csrf':csrf(page),'password':PASS},timeout=30);assert page.status_code==200 and '?action=repair' in page.text
+        page=rescue.post(recovery_url+'?action=repair',data={'csrf':csrf(page),'confirm':'REPAIR'},timeout=30);check('native independent recovery repairs exact file',page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists())
+        successor=exp['successor'];sp=cases/'qa-successor.zip';assert H(sp.read_bytes())==successor['package_sha256']
+        page=normal.get(console,timeout=30);token=csrf(page)
+        with sp.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':token},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
+        st=json.loads(state.read_text());check('native ordinary successor binds exact committed source',isinstance(st['staged'],dict) and st['staged']['base_tree_sha256']==target_tree and st['staged']['package_sha256']==successor['package_sha256'])
+        page=normal.post(console+'&action=activate',data={'csrf':csrf(page),'confirmation':'activate'},timeout=180);st=json.loads(state.read_text());check('native ordinary successor uses real backup and shared journal',isinstance(st['pending_verification'],dict) and st['pending_verification']['version']==successor['version'] and st['activation_journal']['lab_db_backup_verified'] and marker.exists())
+        page=normal.post(console+'&action=commit',data={'csrf':csrf(page),'confirmation':'commit'},timeout=180);st=json.loads(state.read_text())
+        with zipfile.ZipFile(sp) as z:dest={r['path']:z.read('payload/'+r['path']) for r in json.loads(z.read('manifest.json'))['files']}
+        next_tree=producer.tree(dest|{'.htaccess':dest['.htaccess']+suffix})
+        check('native ordinary successor exact commit and marker cleanup',st['active_version']==successor['version'] and st['active_product_tree_sha256']==next_tree and not marker.exists() and st['activation_journal'] is None and st['pending_verification'] is None)
+        q=wait_get(normal,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==successor['version']);h=q.json();check('native successor migrates additive schema and preserves pairing',h['ok'] and h['pending_migrations']==0 and h['applied_migrations']==14 and h['catalog_migrations']==14 and pairing_exact())
+        check('native successor preserves exact runtime ini and cPanel suffix',(root/'.htaccess').read_bytes()==dest['.htaccess']+suffix and (root/'.user.ini').read_bytes()==runtime_ini)
+        result['completed']=True
+    except Exception as e:
+        result['errors'].append(type(e).__name__+':'+str(e)[:2000]);raise
+    finally:
+        subprocess.run(['docker','logs','--tail','80',name],check=False,timeout=15)
+        subprocess.run(['docker','rm','-f',name],check=False,timeout=30)
+        result['passed']=len(results);out.write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
+
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',type=pathlib.Path,required=True);p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);a=p.parse_args();run(a.repo,a.origin,a.out)
+    p=argparse.ArgumentParser();p.add_argument('--repo',type=pathlib.Path,required=True);p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--product-cases',type=pathlib.Path);a=p.parse_args();run_product(a.repo,a.origin,a.product_cases,a.out) if a.product_cases is not None else run(a.repo,a.origin,a.out)
