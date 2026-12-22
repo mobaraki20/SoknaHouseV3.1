@@ -244,6 +244,98 @@ foreach($key in $paths.Keys){
  failed=[x for x in evidence['rows'] if not x['owner_trusted'] or not x['canonical'] or x['violations']]
  print('F09_RECOVERY_ACL_VIOLATIONS',json.dumps(failed),flush=True)
  return failed
+def f09_negative_acl_checks(exe):
+ # Only fresh, synthetic, hosted fixture roots. No system ancestor ACL change.
+ import time,re
+ from pywinauto import Desktop
+ assert F09_CUSTOM and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ assert exe.resolve()==(WINDOWS_PROGRAM/'SoknaSetupUi.exe').resolve()
+ paths={'program':WINDOWS_PROGRAM,'data':WINDOWS_DATA}
+ pins={str(p):sha(p) for p in (exe,WINDOWS_PROGRAM/'payload-manifest.json',WINDOWS_DATA/'setup/windows-services-state.json')}
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ command=r'''
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'F09_DISPOSABLE_REQUIRED'}
+$path=if($env:F09_ACL_TARGET-eq'program'){Join-Path $env:ProgramFiles 'SOKNA F09 Disaster Program'}elseif($env:F09_ACL_TARGET-eq'data'){Join-Path $env:ProgramData 'SOKNA F09 Disaster Data'}else{throw 'F09_ACL_TARGET_INVALID'}
+if([IO.File]::GetAttributes($path)-band[IO.FileAttributes]::ReparsePoint){throw 'F09_ACL_REPARSE'}
+$section=[Security.AccessControl.AccessControlSections]::Access
+$acl=[IO.Directory]::GetAccessControl($path,$section)
+switch($env:F09_ACL_ACTION){
+ 'read' { $acl.GetSecurityDescriptorSddlForm($section);break }
+ 'inject' {
+  if($env:F09_ACL_SID-notin@('S-1-5-32-545','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')){throw 'F09_ACL_SID_INVALID'}
+  $sid=[Security.Principal.SecurityIdentifier]::new($env:F09_ACL_SID)
+  $right=[Security.AccessControl.FileSystemRights]::WriteData
+  $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,$right,[Security.AccessControl.InheritanceFlags]::None,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+  $acl.AddAccessRule($rule)
+  [IO.Directory]::SetAccessControl($path,$acl)
+  $acl=[IO.Directory]::GetAccessControl($path,$section)
+  $proof=@($acl.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier])|Where-Object{$_.IdentityReference.Value-eq$sid.Value-and-not$_.IsInherited-and$_.AccessControlType-eq'Allow'-and($_.FileSystemRights-band$right)})
+  if(!$proof.Count){throw 'F09_EXPLICIT_ACE_NOT_PRESENT'}
+  'INJECTED';break
+ }
+ 'restore' {
+  if([string]::IsNullOrWhiteSpace($env:F09_ACL_ORIGINAL)){throw 'F09_ACL_ORIGINAL_REQUIRED'}
+  $acl.SetSecurityDescriptorSddlForm($env:F09_ACL_ORIGINAL,$section)
+  [IO.Directory]::SetAccessControl($path,$acl)
+  $actual=[IO.Directory]::GetAccessControl($path,$section).GetSecurityDescriptorSddlForm($section)
+  if($actual-cne$env:F09_ACL_ORIGINAL){throw 'F09_ACL_RESTORE_MISMATCH'}
+  'RESTORED';break
+ }
+ default {throw 'F09_ACL_ACTION_INVALID'}
+}
+'''
+ def acl(target,action,sid='',original=''):
+  # SDDL stays in memory, not console, receipt or disk.
+  env=dict(os.environ,F09_ACL_TARGET=target,F09_ACL_ACTION=action,F09_ACL_SID=sid,F09_ACL_ORIGINAL=original)
+  env['PSModulePath']=str(native.parent/'Modules')
+  p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,text=True,capture_output=True,timeout=60)
+  assert p.returncode==0,'F09_ACL_TEST_'+action.upper()+'_FAILED'
+  return p.stdout.strip()
+ def entry(should_refuse):
+  p=subprocess.Popen([str(exe),'--disaster-recovery'])
+  try:
+   desktop=Desktop(backend='win32')
+   blocked=desktop.window(title='بازیابی مسدود شد',process=p.pid)
+   dlg=desktop.window(title='سکنا | پشتیبان و بازیابی حادثه',process=p.pid)
+   deadline=time.monotonic()+45
+   while time.monotonic()<deadline:
+    if blocked.exists(timeout=0.2):
+     labels=[x.window_text() for x in blocked.wrapper_object().descendants() if x.is_visible()]
+     codes={m for label in labels for m in re.findall(r'\b(?:RECOVERY|INSTALL|WINDOWS|DISASTER)_[A-Z_]{2,85}\b',label)}
+     assert should_refuse and codes=={'RECOVERY_CUSTOM_UNTRUSTED_WRITER'},'F09_ACL_REFUSAL_UNEXPECTED'
+     return
+    if dlg.exists(timeout=0.2) and dlg.is_visible() and dlg.is_enabled():
+     assert not should_refuse,'F09_UNTRUSTED_WRITER_ACCEPTED'
+     return
+    if p.poll() is not None:raise RuntimeError('F09_ACL_ENTRY_EXIT_'+str(p.returncode))
+    time.sleep(0.25)
+   raise RuntimeError('F09_ACL_ENTRY_TIMEOUT')
+  finally:
+   if p.poll() is None:
+    # No operation is started; only the admission screen is examined.
+    p.terminate();p.wait(timeout=15)
+ servicing='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+ cases=[('ordinary_user_program_writer','program','S-1-5-32-545'),('explicit_servicing_program_writer','program',servicing),('explicit_servicing_data_writer','data',servicing)]
+ checks={}
+ entry(False)
+ for label,target,sid in cases:
+  original=acl(target,'read')
+  assert original.startswith(('D:','D:P')),'F09_ACL_ORIGINAL_INVALID'
+  try:
+   assert acl(target,'inject',sid)=='INJECTED'
+   entry(True)
+  finally:
+   assert acl(target,'restore',original=original)=='RESTORED'
+  entry(False)
+  checks[label]=True
+ assert all(sha(P(p))==h for p,h in pins.items()),'F09_ACL_TEST_FILES_CHANGED'
+ assert not (WINDOWS_DATA/'Installer/disaster-v1/current.json').exists()
+ checks['restored_acl_positive_entry']=True
+ checks['installed_files_unchanged']=True
+ (out/'f09-negative-acl-receipt.json').write_text(json.dumps({'status':'PASS_EXACT_INSTALLED_RECOVERY_ACL_NEGATIVE','checks':checks,'production_authorized':False},indent=2))
+ print('F09_ACL_NEGATIVE_PASS',json.dumps(checks),flush=True)
+
 def c82_scm():
  raw=subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB') } | Select-Object Name,State,StartMode | ConvertTo-Json -Compress"],text=True)
  return {x['Name']:x for x in json.loads(raw)}
@@ -476,8 +568,8 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if hn5:
   expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
   if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES' and source_run!=os.environ['GITHUB_RUN_ID']:
-   assert source_run==('51000754323' if F09_CUSTOM else '50745759567')
-   expected_receipt='322f3a97e3c53384cb25392edc1b3ff6eefa554b666127682a3d484a9940d8bf' if F09_CUSTOM else '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
+   assert source_run==('51015751859' if F09_CUSTOM else '50745759567')
+   expected_receipt='17e3b4352ca888f5bf3f4f1b2b18b886521b57ad6588c62448e8affb91fcfc34' if F09_CUSTOM else '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
    assert os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']==expected_receipt
   elif os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES' and source_run==os.environ['GITHUB_RUN_ID']:
    expected_receipt=os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']
@@ -513,6 +605,9 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if c82:
   assert hn5 and cross=='target'
   installed_ui=c82_install()
+  if os.environ.get('SOKNA_F09_ACL_ONLY')=='YES':
+   f09_negative_acl_checks(installed_ui)
+   raise SystemExit(0)
  # A bit-flipped authenticated ciphertext with a corrected outer hash MUST fail
  # cryptographic inspection, not just the preflight checksum.
  bad=tmp/'c59-corrupt';bad.mkdir();shutil.copy2(stream,bad/stream.name)
