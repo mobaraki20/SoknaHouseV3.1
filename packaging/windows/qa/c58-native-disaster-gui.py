@@ -57,7 +57,9 @@ def c82_install():
   assert comp['source']=='6b9e02d7b0874e66e3c3885713aaf06e00f2d056'
  assert comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
  if DURABLE_INSTALL_ONLY:
-  assert comp['source']==os.environ['GITHUB_SHA'] and comp['durable_evidence_qa'] is True
+  assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and comp['durable_evidence_qa'] is True
+  if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES':
+   assert comp['source']=='463eeac213ba6fa7569d17befa4ae479002f8819' and sha(shell)=='69d5e7e692c56e0cbec6efa45aeafe3611be43229581deb8e5648e014c409302','MARKER_RETEST_EXACT_PACKAGE'
   assert comp['core_sha256']=='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469'
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
@@ -337,11 +339,25 @@ def f09_initial_marker_recovery(exe):
   deadline=time.monotonic()+180
   while time.monotonic()<deadline and not state.exists():time.sleep(.25)
   assert state.exists() and state.read_bytes()==before,'F09_EXACT_MARKER_NOT_RESTORED'
-  success=desktop.window(title='بازگردانی نشانگر نصب',process=p.pid)
-  success.wait('exists ready',timeout=120)
-  ok=success.child_window(control_id=1)
-  ok.wait('exists enabled',timeout=30)
-  ok.wrapper_object().post_message(0x00F5)
+  # Both confirmation and completion have the same title. A title-only
+  # WindowSpecification can bind the old dialog or a disabled owner.
+  # Require the actual completion message and its single enabled button.
+  deadline=time.monotonic()+120
+  acknowledged=False
+  while time.monotonic()<deadline:
+   for window in desktop.windows(process=p.pid):
+    if not window.is_visible() or window.window_text()!='بازگردانی نشانگر نصب' or window.class_name()!='#32770':continue
+    children=window.descendants()
+    if not any('اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.' in c.window_text() for c in children):continue
+    buttons=[c for c in children if c.class_name()=='Button' and c.is_visible() and c.is_enabled()]
+    if len(buttons)!=1:continue
+    buttons[0].post_message(0x00F5)
+    acknowledged=True
+    print('F09_MARKER_SUCCESS_DIALOG_ACKNOWLEDGED',flush=True)
+    break
+   if acknowledged:break
+   time.sleep(.25)
+  assert acknowledged,'F09_MARKER_SUCCESS_DIALOG_UNVERIFIED'
   checks['native_dashboard_restore']=True
   assert inspect('OK')['paired'] is False
   assert scm()==before_scm and all(sha(WINDOWS_PROGRAM/n)==h for n,h in pins.items())
