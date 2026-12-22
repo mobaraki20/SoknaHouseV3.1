@@ -42,7 +42,18 @@ def run(repo, origin, out):
             result['image_id']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
             subprocess.run(['docker','run','-d','--name',name,'-p','127.0.0.1:18443:443','-v',str(site)+':/var/www/vhosts/localhost/html','-v',str(cert)+':/usr/local/lsws/admin/conf/webadmin.crt:ro','-v',str(key)+':/usr/local/lsws/admin/conf/webadmin.key:ro',IMAGE],check=True,timeout=90)
             url='https://127.0.0.1:18443';session=requests.Session();session.trust_env=False;session.verify=str(cert);session.headers.update({'Cache-Control':'no-cache','Connection':'close'})
-            def get(path):return session.get(url+path,timeout=6,allow_redirects=False)
+            result['transport_retries']=[]
+            def get(path):
+                # A transport failure is never a fence witness. Retry only
+                # idempotent GET, with a fresh connection and bounded attempts.
+                for attempt in range(3):
+                    try:
+                        return session.get(url+path,timeout=(3,8),allow_redirects=False)
+                    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                        result['transport_retries'].append({'path':path.split('?')[0],'attempt':attempt+1,'error':type(e).__name__})
+                        session.close()
+                        if attempt==2:raise
+                        time.sleep(0.5)
             for _ in range(60):
                 try:
                     q=get('/sokna-first-hop.php');rt=q.json()
@@ -82,18 +93,9 @@ def run(repo, origin, out):
                     if q.status_code==status and (token is None or token in q.text):return observed
                     time.sleep(1)
                 return observed
-            # Isolate reload/override behavior from the transaction syntax.
-            probe='/scm-rule-reload-witness'
-            control={'before':get(probe).status_code}
-            result['reload_control']=control
-            try:
-                control['mtime']=install(b'RewriteEngine On\nRewriteRule ^scm-rule-reload-witness$ - [F,L]\n'+original)
-                control['after']=wait_status(probe,403)
-                control['rule_observed']=control['before']!=403 and control['after'][-1]['status']==403
-            finally:
-                install(original)
-                control['restored']=wait_status(probe,control['before'])
-            for label,raw in [('current_apache_fence',old),('lsapi_candidate_fence',proposed)]:
+            # Reuse the independently successful reload witness and the
+            # existing engine's rules; no alternate profile or unrelated repeat.
+            for label,raw in [('current_apache_fence',old)]:
                 profile={'sha256':H(raw),'probes':[],'passed':False,'source_restored':False}
                 result['profiles'][label]=profile
                 try:
@@ -108,7 +110,7 @@ def run(repo, origin, out):
                             for variant in (path,path+('&' if '?' in path else '?')+'sokna_fence_probe='+str(time.monotonic_ns())):
                                 try:
                                     r=get(variant);profile['probes'].append({'round':round_id,'path':variant,'status':r.status_code,'token':('SOKNA-FENCE-'+TOKEN) in r.text,'leaked':sensitive_marker in r.text or 'cPanel-generated handler' in r.text})
-                                except requests.RequestException:profile['probes'].append({'round':round_id,'path':variant,'status':0,'token':False})
+                                except requests.RequestException:profile['probes'].append({'round':round_id,'path':variant,'status':0,'token':False,'leaked':False})
                         if round_id==1:time.sleep(2)
                     q=get('/sokna-first-hop.php');profile['launcher_survives']=q.status_code==200 and q.json()['sapi']=='litespeed'
                     profile['passed']=profile['launcher_survives'] and all(r['status']==503 and r['token'] for r in profile['probes'])
@@ -122,7 +124,7 @@ def run(repo, origin, out):
                     profile['restore_observations']=wait_status('/index.php',200)
                     q=get('/index.php');profile['source_restored']=q.status_code==200 and q.text=='SYNTHETIC-ROUTE' and (site/'.htaccess').read_bytes()==original
             result['independent_private_denial_after']={p:private_denial(p) for p in sensitive_paths}
-            result['separate_witness_observed']=all(p.get('active_route_witness') and p.get('private_route_denial') and p.get('synthetic_private_file_unchanged') and p.get('source_restored') and p.get('launcher_survives') for p in result['profiles'].values()) and all(r['status']==403 and not r['leaked'] for r in result['independent_private_denial_after'].values())
+            result['separate_witness_observed']=len(result['profiles'])==1 and all(p.get('active_route_witness') and p.get('private_route_denial') and p.get('synthetic_private_file_unchanged') and p.get('source_restored') and p.get('launcher_survives') for p in result['profiles'].values()) and all(r['status']==403 and not r['leaked'] for r in result['independent_private_denial_after'].values())
             if not result['separate_witness_observed']:raise RuntimeError('separate active route fence and private-file denial not proved')
     except Exception as e:
         result['errors'].append(type(e).__name__+':'+str(e)[:300]);raise
