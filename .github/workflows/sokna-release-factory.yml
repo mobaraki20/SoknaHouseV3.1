@@ -3236,8 +3236,8 @@ jobs:
             if(!$report.interactive){throw 'WINDOWS_INTERACTIVE_DESKTOP_UNAVAILABLE'}
             $allAccepted=$true
             $scales=if($sameRun){@(125,150)}else{@(150)}
-            if(!$sameRun){Try-LargerResolution}
             foreach($scale in $scales){
+              if($scale-eq150){Try-LargerResolution}
               Set-Scale $scale
               $caseDir=Join-Path $out ('dpi-'+$scale);New-Item -ItemType Directory -Force $caseDir|Out-Null
               $proc=Start-Process $app -ArgumentList @('--layout-self-test',('"'+$caseDir+'"')) -Wait -PassThru
