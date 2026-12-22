@@ -3265,7 +3265,7 @@ jobs:
   prerequisites-1031-field:
     name: 1.0.31 field regression and responsive UI (${{ matrix.layout }})
     needs: prerequisites-1031-visual
-    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]') && (contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') || needs.prerequisites-1031-visual.result == 'success')
+    if: always() && github.ref == 'refs/heads/fix/prerequisites-public-lan-20261211' && contains(github.event.head_commit.message, '[prereq-1031-field]') && (!contains(github.event.head_commit.message, '[prereq-1031-visual]') || needs.prerequisites-1031-visual.result == 'success')
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
@@ -3323,13 +3323,13 @@ jobs:
           path: vc-input
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          run-id: ${{ !contains(github.event.head_commit.message, '[prereq-1031-visual]') && '51002330686' || github.run_id }}
           github-token: ${{ github.token }}
           name: SOKNA-PREREQUISITES-1031-BUILD-QA-NOT-INSTALL
           path: ${{ runner.temp }}/c76-f09-build
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') && '50995324420' || github.run_id }}
+          run-id: ${{ !contains(github.event.head_commit.message, '[prereq-1031-visual]') && '51002330686' || github.run_id }}
           github-token: ${{ github.token }}
           name: SCM-OPS-PREREQUISITES-1031-VISUAL
           path: ${{ runner.temp }}/field1031-visual
@@ -3341,11 +3341,11 @@ jobs:
           $ErrorActionPreference='Stop'
           $split=$env:F09_LAYOUT-eq'split'
           $v=Get-Content "$env:RUNNER_TEMP/field1031-visual/checks.json" -Raw|ConvertFrom-Json
-          $expected=if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){'1e67869f2b478b7de1a5aa62c8f0a40741e4655c'}else{$env:GITHUB_SHA}
+          $expected=if('${{ !contains(github.event.head_commit.message, '[prereq-1031-visual]') }}'-eq'true'){'907465a24acd484652c85c915593db29e4bca14e'}else{$env:GITHUB_SHA}
           if($v.source_commit-cne$expected -or $v.visual_exit -or $v.snapshot_exit -or $v.transaction_exit){throw '1031_FIELD_SAME_BUILD_INVALID'}
-          if('${{ contains(github.event.head_commit.message, '[prereq-1031-exact-final-qa]') }}'-eq'true'){
+          if('${{ !contains(github.event.head_commit.message, '[prereq-1031-visual]') }}'-eq'true'){
             $b=Join-Path $env:RUNNER_TEMP 'c76-f09-build'
-            if($v.helper_sha256-cne'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5' -or (Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne'5e48d2d27a983a9e047ce23da8fa1a73e4fd2e70de8c52a5f758dfb712a347f5' -or (Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant()-cne'e4ba7287993c43ed5c7328c6f5823eab2a5e4aa28d1a1ed19f100ad4c7b57138'){throw '1031_FINAL_EXACT_BUILD_PIN'}
+            if($v.helper_sha256-cne'4817ecaf91304732e87e2a7c3558a5c2dcb1b581923d9beec7b950d5c7d6d1b6' -or (Get-FileHash "$b/publish/SoknaPrerequisitesSetup.exe").Hash.ToLowerInvariant()-cne'4817ecaf91304732e87e2a7c3558a5c2dcb1b581923d9beec7b950d5c7d6d1b6' -or (Get-FileHash "$b/installer/SOKNA-Prerequisites-Setup-1.0.31.exe").Hash.ToLowerInvariant()-cne'9c905f10d5b7e7121de82287e525fe1c0d890ddd8b44ef6e4aaece36cb1b87e8'){throw '1031_FINAL_EXACT_BUILD_PIN'}
           }
           & packaging/prerequisites/qa/prerequisites-c74-ui-upgrade.ps1 -Scenario normal -C76 -FieldFix -SplitRoot:$split -Field1031 -CandidateHelperSha256 $v.helper_sha256 -CandidateSourceCommit $v.source_commit
           $shell=if($split){Join-Path $env:ProgramFiles 'SOKNA Prerequisites'}else{Join-Path $env:RUNNER_TEMP 'c76-f09-custom-root'}

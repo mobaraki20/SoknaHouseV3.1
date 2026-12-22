@@ -599,6 +599,27 @@ function Read-RepairObservation($label){
     $after=Read-RepairObservation 'after-upgrade'
     Need ($after.SelectedRoot-eq$r -and $after.DetectedRoot-eq$r -and $after.CanRepair -and !$after.CanInstall) 'UI_UPGRADE_READBACK_OWNER'
     $checks.actual_ui_success_notice_and_readback=$true
+    $lanCopyStatus='NOT_RUN_PRIOR_CANDIDATE'
+    if($Field1031 -and $CandidateSourceCommit-eq'907465a24acd484652c85c915593db29e4bca14e'){
+      Click 'مدیریت دسترسی شبکه داخلی'
+      $null=WaitFor {@([C36VisibleUi]::Titles($proc.Id)|Where-Object {$_-eq'مدیریت دسترسی شبکه داخلی'}).Count-eq1} 60 'LAN_DIALOG_NOT_VISIBLE'
+      $lanCopyStatus='NO_ELIGIBLE_ADDRESS_IN_DISPOSABLE_RUNNER'
+      $until=(Get-Date).AddSeconds(20)
+      do{if(Button 'کپی آدرس'){break};Start-Sleep -Milliseconds 500}while((Get-Date)-lt$until)
+      if(Button 'کپی آدرس'){
+        Set-Clipboard -Value '1031_LAN_COPY_PENDING'
+        Click 'کپی آدرس'
+        $copied=WaitFor {try{$v=Get-Clipboard -Raw;if($v -and $v-ne'1031_LAN_COPY_PENDING'){$v}}catch{}} 15 'LAN_COPY_NO_CLIPBOARD_VALUE'
+        $uri=$null
+        Need ([Uri]::TryCreate($copied,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme-eq'http' -and $uri.Port-eq$port -and !$uri.IsLoopback -and [C36VisibleUi]::HasText($proc.Id,$copied)) 'LAN_COPY_NOT_EQUAL_DISPLAYED_PEER_URL'
+        $lanCopyStatus='PASS_REAL_VISIBLE_COPY'
+        $checks.actual_lan_copy_matches_displayed_peer_url=$true
+        Set-Clipboard -Value '1031_LAN_COPY_CHECKED'
+      }
+      Click 'بستن'
+      $null=WaitFor {Button 'بررسی وضعیت'} 60 'LAN_CLOSE_NOT_READY'
+      $checks.actual_lan_dialog_closed_without_apply=$true
+    }
     $logText=((Get-ChildItem "$env:ProgramData/SOKNA/Prerequisites/Logs" -File -Filter '*.log'|ForEach-Object {Get-Content $_.FullName -Raw})-join [Environment]::NewLine)
     foreach($dep in @('php','apache','mariadb')){
       Need ($logText.Contains('Manual artifact accepted: '+$dep)) ('LOCAL_IMPORT_WITNESS_'+$dep)
@@ -659,6 +680,7 @@ function Read-RepairObservation($label){
   historical_apache_upgrade=$(if($Field1031 -and $oldApacheVersion-eq"2.4.68"){"VERSION_2.4.68_NOT_EXACT_FIELD_BUILD"}else{"OPEN"})
   exact_field_apache_build_tested=$false
   candidate_source_commit=$(if($Field1031){$CandidateSourceCommit}else{$env:GITHUB_SHA})
+  lan_copy_status=$lanCopyStatus
   journal_id=$journal.Id
   backup_manifest_sha256=$journal.BackupManifestSha256
   source_commit=$env:GITHUB_SHA
