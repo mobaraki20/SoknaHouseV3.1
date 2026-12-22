@@ -42,6 +42,7 @@ def c82_install():
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
   if f09 and not F09_CUSTOM:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
   if F09_CUSTOM and comp['source']=='ae4f2d323c92313776c3fdf8135662205f93f194':assert sha(shell)=='021bbb79a84b7ba77addbf019c65e4876c990d311769a865b9300ddc7c93b701'
+  if F09_CUSTOM and comp['source']=='6122850a41df0062cce33e3a097844cdbebed9a6':assert sha(shell)=='d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
  else:
   assert sha(shell)=='5a85801369e4cba23eba6169841fbe3a5216590688e2f4d89a3bd460643c62d5'
@@ -465,10 +466,13 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   stream=manifest.with_name(manifest.name.removesuffix('.recovery.json')+'.skbf')
   transfer.mkdir(exist_ok=False);shutil.copy2(manifest,transfer/manifest.name);shutil.copy2(stream,transfer/stream.name)
   proof={'status':'SOURCE_SYNTHETIC_EXPORT_ONLY','source_machine_sha256':machine_pin,'source_id':source_id,'source_web_sha256':sha(candidate[0]),'manifest':manifest.name,'manifest_sha256':sha(manifest),'stream_sha256':sha(stream),'fingerprints':before,'media_sha256':sha(media),'agent':seeded,'source_unchanged':json.loads(php_run(fingerprint,(root,)))==before}
+  proof['activation_admin_fixture']=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
   assert proof['source_unchanged'];(transfer/'source-receipt.json').write_text(json.dumps(proof,indent=2));(out/'cross-source-receipt.json').write_text(json.dumps(proof,indent=2))
   raise SystemExit(0)
  transfer=P.cwd()/'cross-transfer';proof=json.loads((transfer/'source-receipt.json').read_text(encoding='utf-8-sig'))
  checks={'source_receipt_status':proof['status']=='SOURCE_SYNTHETIC_EXPORT_ONLY','distinct_machine_guid_sha256':proof['source_machine_sha256']!=machine_pin,'exact_source_web_sha256':proof['source_web_sha256']==source_web_sha,'exact_target_web_sha256':sha(candidate[0])==target_web_sha,'source_preserved':proof['source_unchanged'] is True}
+ if F09_CUSTOM and os.environ.get('SOKNA_C82_ACTIVATION')=='YES':
+  checks['activation_admin_fixture']=proof.get('activation_admin_fixture') is True
  if hn5:
   expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
   if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES' and source_run!=os.environ['GITHUB_RUN_ID']:
