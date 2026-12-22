@@ -317,10 +317,10 @@ internal sealed partial class MainForm
         string kind=preview?.Kind??(mode==OperationMode.Install?"نصب زیرساخت جدید":mode==OperationMode.Recover?"بازیابی سرویس‌های موجود":x.RetainedLinkedRepair?"تعمیر محدود زیرساخت":"تعمیر زیرساخت موجود");
         var f=new Form{Text="برنامه عملیات زیرساخت",ClientSize=new Size(780,530),MinimumSize=new Size(680,460),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(10f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
         var t=Table(1,5);t.Padding=new Padding(20);t.BackColor=SetupPalette.Canvas;
-        foreach(int h in new[]{40,72,172})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+        foreach(int h in new[]{UiPx(44),72,172})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
         t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
         var title=Caption(kind,true);title.Font=SetupPalette.Font(16f,FontStyle.Bold);t.Controls.Add(title,0,0);
-        var paths=Table(2,2);paths.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));
+        var paths=Table(2,2);paths.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,UiPx(128)));
         for(int i=0;i<2;i++)paths.RowStyles.Add(new RowStyle(SizeType.Percent,50));
         paths.Controls.Add(Caption(x.SelectedRoot,false,true),0,0);paths.Controls.Add(Caption("مسیر زیرساخت",true),1,0);
         var address=x.ActualPort is int port?$"http://127.0.0.1:{port}/":mode==OperationMode.Install?LocalWebUrl():"آدرس احراز نشد";
@@ -332,7 +332,7 @@ internal sealed partial class MainForm
             new ComponentPlan("PHP","نمونه",Artifact("php").Version,"بررسی سلامت"),
             new ComponentPlan("Apache","نمونه",CompactVersion(Artifact("apache").Version),"بررسی سرویس"),
             new ComponentPlan("MariaDB","نمونه",Artifact("mariadb").Version,"حفظ داده"),
-            new ComponentPlan("Visual C++ x64","نمونه",Artifact("vc_runtime").Version,"بررسی سازگاری")};
+            new ComponentPlan("VC++ x64","نمونه",Artifact("vc_runtime").Version,"بررسی سازگاری")};
         for(int i=0;i<rows.Length;i++){var r=rows[i];grid.Controls.Add(Caption(r.Action),0,i+1);grid.Controls.Add(Caption(r.Target,false,true),1,i+1);grid.Controls.Add(Caption(r.Current,false,true),2,i+1);grid.Controls.Add(Caption(r.Name,true,true),3,i+1);}
         t.Controls.Add(grid,0,2);
         var box=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.None,RightToLeft=RightToLeft.Yes,BackColor=SetupPalette.Surface,Font=SetupPalette.Font(10f),TabStop=false};
@@ -370,7 +370,7 @@ internal sealed partial class MainForm
         AdapterObservation[] current=Array.Empty<AdapterObservation>();
         var f=new Form{Text="مدیریت دسترسی شبکه داخلی",ClientSize=new Size(780,620),MinimumSize=new Size(700,590),StartPosition=FormStartPosition.CenterParent,Font=SetupPalette.Font(9.5f),BackColor=SetupPalette.Canvas,ForeColor=SetupPalette.Text,RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,AutoScaleMode=AutoScaleMode.Dpi,ShowInTaskbar=false,Icon=Icon};
         var t=Table(1,11);t.Padding=new Padding(16);t.BackColor=SetupPalette.Canvas;
-        foreach(int h in new[]{34,62,24,34,26,40,24,UiPx(40),38})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+        foreach(int h in new[]{UiPx(40),62,UiPx(28),34,UiPx(28),40,UiPx(28),UiPx(40),38})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
         t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
         var heading=Caption("دسترسی شبکه داخلی",true);heading.Font=SetupPalette.Font(16f,FontStyle.Bold);t.Controls.Add(heading,0,0);
         var status=Caption(PrerequisiteInspection.LanReason(x));status.AutoEllipsis=false;status.ForeColor=SetupPalette.Warning;status.TextAlign=ContentAlignment.TopLeft;t.Controls.Add(status,0,1);
@@ -526,7 +526,7 @@ internal sealed partial class MainForm
         t.Controls.Add(msg,0,1);
         var ok=new Button{Text="بستن",DialogResult=DialogResult.OK};
         if(technical!=null){
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute,26));t.RowStyles.Add(new RowStyle(SizeType.Absolute,82));
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(30)));t.RowStyles.Add(new RowStyle(SizeType.Absolute,82));
             t.Controls.Add(Caption("جزئیات فنی / مسیر گزارش",true),0,2);
             var tech=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,RightToLeft=RightToLeft.No,TextAlign=HorizontalAlignment.Left,Text=technical,Font=new Font("Consolas",9.5f),TabStop=false};
             t.Controls.Add(tech,0,3);t.RowStyles.Add(new RowStyle(SizeType.Absolute,UiPx(48)));
