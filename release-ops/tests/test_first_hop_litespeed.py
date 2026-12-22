@@ -133,7 +133,7 @@ def run(repo, origin, out):
         subprocess.run(['docker','rm','-f',name],check=False,timeout=30)
         out.write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
 
-def run_product(repo, origin, cases, out):
+def run_product(repo, origin, cases, out, single_browser_only=False):
     """Exercise the exact existing launcher/package with native LSAPI and DB.
     All server settings, credentials, interruption, and repair are disposable.
     """
@@ -262,6 +262,44 @@ def run_product(repo, origin, cases, out):
             q=s.post(entry,headers={'Accept':'text/html' if human else 'application/json'},data={'csrf':token if token is not None else csrf(page),'password':password,'action':action},timeout=180,allow_redirects=False)
             if q.status_code!=expected:raise AssertionError((action,q.status_code,q.text[:2500],json.loads(state.read_text()).get('activation_journal',{}).get('phase') if json.loads(state.read_text()).get('activation_journal') else None))
             return q if human else q.json()
+        if single_browser_only:
+            # No network mocks, injected responses, or direct calls to the
+            # mutation endpoints. Exercise the original exact launcher UI.
+            from playwright.sync_api import sync_playwright
+            pub=subprocess.check_output(['openssl','x509','-in',str(cert),'-pubkey','-noout'])
+            der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
+            spki=base64.b64encode(hashlib.sha256(der).digest()).decode('ascii')
+            result['browser_single_click']=False
+            with sync_playwright() as pw:
+                chrome=shutil.which('google-chrome') or shutil.which('chromium')
+                assert chrome, 'native Chromium unavailable'
+                browser=pw.chromium.launch(executable_path=chrome,args=['--no-sandbox','--ignore-certificate-errors-spki-list='+spki])
+                try:
+                    page=browser.new_page();errors=[];requests_seen=[]
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.on('request',lambda r:requests_seen.append([r.method,r.url.split('?')[0]]))
+                    page.goto(entry,wait_until='domcontentloaded',timeout=45000)
+                    check('exact browser UI shows one enabled action',page.locator('button').count()==1 and page.locator('#start').is_enabled())
+                    page.locator('input[name=password]').fill(PASS)
+                    with (storage/'public-update-lifecycle.lock').open('rb') as lease:
+                        fcntl.flock(lease,fcntl.LOCK_SH)
+                        release=threading.Timer(2.5,lambda:fcntl.flock(lease,fcntl.LOCK_UN));release.start()
+                        try:page.locator('#start').click()
+                        finally:release.join()
+                    page.wait_for_function("document.querySelector('#start').disabled === false || document.querySelector('#status').textContent.includes('ارتقا با موفقیت انجام شد')",timeout=240000)
+                    status=page.locator('#status').inner_text();result['browser_status']=status;result['browser_errors']=errors;result['browser_requests']=requests_seen
+                    page.screenshot(path=str(out.parent/'single-click-final.png'))
+                    check('one actual browser click completes native database and file transition','ارتقا با موفقیت انجام شد' in status and not errors)
+                    check('password removed from form and no second owner gesture',page.locator('input[name=password]').input_value()=='' and page.locator('#start').is_disabled())
+                finally:browser.close()
+            target=exp['target_version'];st=json.loads(state.read_text())
+            with zipfile.ZipFile(package) as z:target_files={r['path']:z.read('payload/'+r['path']) for r in json.loads(z.read('manifest.json'))['files']}
+            expected=producer.tree(target_files|{'.htaccess':target_files['.htaccess']+suffix})
+            check('single click committed exact target and removed launcher and writer marker',st['active_version']==target and st['active_product_tree_sha256']==expected and st['activation_journal'] is None and st['pending_verification'] is None and st['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+            check('single click retained original settings and encrypted pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and pairing_exact())
+            q=wait_get(client(),url+'/health',lambda r:r.status_code==200 and r.json().get('version')==target);h=q.json()
+            check('single click fresh health verifies migration catalog',h['ok'] and h['database']=='ready' and h['pending_migrations']==0)
+            result['browser_single_click']=True;result['completed']=True;return
         page=s.get(entry,headers={'Accept':'text/html'},timeout=30)
         check('one browser action for initial transition',page.status_code==200 and 'id="transition-form"' in page.text and page.text.count('<button')==1)
         q=post(s,'advance',expected=403,token='0'*64,human=True);check('advance CSRF and no product mutation',snapshot(root)==before and state.read_bytes()==statebytes)
@@ -329,4 +367,4 @@ def run_product(repo, origin, cases, out):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',type=pathlib.Path,required=True);p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--product-cases',type=pathlib.Path);a=p.parse_args();run_product(a.repo,a.origin,a.product_cases,a.out) if a.product_cases is not None else run(a.repo,a.origin,a.out)
+    p=argparse.ArgumentParser();p.add_argument('--repo',type=pathlib.Path,required=True);p.add_argument('--origin',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--product-cases',type=pathlib.Path);p.add_argument('--single-browser-only',action='store_true');a=p.parse_args();run_product(a.repo,a.origin,a.product_cases,a.out,a.single_browser_only) if a.product_cases is not None else run(a.repo,a.origin,a.out)

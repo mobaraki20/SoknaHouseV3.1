@@ -85,10 +85,23 @@ jobs:
   # Capability-only development run never produces a release candidate. Keep
   # the existing native matrix for the later exact product build.
   public-lsapi-native-capability:
-    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA LSAPI capability:') }}
+    if: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'QA LSAPI capability:') || startsWith(github.event.head_commit.message, 'QA single-click 37M:')) }}
     name: Native LiteSpeed fence capability - NO PRODUCT ACTIVATION
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: scm-fixture-root-only
+          MARIADB_DATABASE: scm_first_hop_qa
+          MARIADB_USER: scm_first_hop_qa
+          MARIADB_PASSWORD: scm-fixture-only-password
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,6 +114,7 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/jx-origin
       - name: Exercise actual LiteSpeed Enterprise HTTPS and fence rules in a disposable container
+        if: ${{ !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -111,15 +125,80 @@ jobs:
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
           sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip" --out "$RUNNER_TEMP/lsapi-proof/receipt.json"
       - name: Store only capability receipt; never produce a package
-        if: always()
+        if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
         uses: actions/upload-artifact@v4
         with:
           name: SOKNA-PUBLIC-LSAPI-CAPABILITY-PROOF-ONLY
           path: ${{ runner.temp }}/lsapi-proof/
           if-no-files-found: warn
           retention-days: 30
+      - name: Download original exact 37M inner artifact
+        if: ${{ startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-37M-F10-CANDIDATE-EXACT-INPUT
+          run-id: 51088790827
+          github-token: ${{ github.token }}
+          path: exact-inner
+      - name: Download original exact 37M wrapper
+        if: ${{ startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-37M-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          run-id: 51088790827
+          github-token: ${{ github.token }}
+          path: exact-wrapper
+      - name: Reuse original native expectations
+        if: ${{ startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-litespeed-RECEIPT-ONLY
+          run-id: 51088790827
+          github-token: ${{ github.token }}
+          path: original-native
+      - name: Real single browser click against original native LSAPI and MariaDB
+        if: ${{ startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y php8.3-cli php8.3-zip php8.3-mysql python3-requests python3-venv
+          sudo update-alternatives --set php /usr/bin/php8.3
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/browser-venv"
+          "$RUNNER_TEMP/browser-venv/bin/pip" install 'playwright==1.51.0'
+          command -v google-chrome
+          cases="$RUNNER_TEMP/single-click-cases"
+          proof="$RUNNER_TEMP/single-click-proof"
+          mkdir -p "$cases/valid" "$proof"
+          python3 - "$cases" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          cases=pathlib.Path(sys.argv[1])
+          r=json.loads(pathlib.Path('exact-wrapper/factory-build-receipt.json').read_bytes())
+          assert r['source_commit']=='eb2c75a54a9e1361fcc04112ecb15e5a00f485d0'
+          raw=(pathlib.Path('exact-inner')/r['package']).read_bytes()
+          z=(pathlib.Path('exact-wrapper')/r['wrapper']).read_bytes()
+          assert H(raw)==r['package_sha256']=='7da7f49ea7b012eb9fa39c6aa0a17903d33f7540526ff02f5d56d6fe82d0754e'
+          assert H(z)==r['wrapper_sha256']=='d6996148c75bc54f5b113d89464f74cb9d457746f4418280e45257d8e75958be'
+          with zipfile.ZipFile(pathlib.Path('exact-wrapper')/r['wrapper']) as a:
+              assert a.namelist()==['sokna-first-hop.php'] and a.testzip() is None
+              entry=a.read('sokna-first-hop.php')
+          assert H(entry)==r['launcher_sha256']=='237936d58e16db430d1cfe611909f8c5a66cf6d05ad6b52a33654236ae839c9e'
+          (cases/'valid/qa-target.zip').write_bytes(raw)
+          (cases/'valid/sokna-first-hop.php').write_bytes(entry)
+          (cases/'expectations.json').write_bytes(pathlib.Path('original-native/expectations.json').read_bytes())
+          PY
+          sudo "$RUNNER_TEMP/browser-venv/bin/python" release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip" --product-cases "$cases" --single-browser-only --out "$proof/receipt.json"
+      - name: Keep single-click proof only
+        if: ${{ always() && startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-37M-NATIVE-SINGLE-CLICK-PROOF-ONLY
+          path: ${{ runner.temp }}/single-click-proof/
+          if-no-files-found: warn
+          retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -233,7 +312,7 @@ jobs:
       producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37M-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04
