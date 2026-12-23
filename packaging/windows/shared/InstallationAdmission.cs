@@ -804,7 +804,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "ff2d4e49bb671027ef480a970646e0cc5fd66b105db9dc9dcde8d33ed1a6b89f"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -976,7 +976,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && coreSha == "ff2d4e49bb671027ef480a970646e0cc5fd66b105db9dc9dcde8d33ed1a6b89f");
+        RequireInitial(coreSha == Text(w, "core_sha256") && coreSha == "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e");
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -1030,7 +1030,21 @@ internal static class InstallationAdmission
         {
             const AccessControlSections sections = AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access;
             var acl = directory ? (FileSystemSecurity)new DirectoryInfo(p).GetAccessControl(sections) : new FileInfo(p).GetAccessControl(sections);
-            RequireInitial(acl.GetSecurityDescriptorSddlForm(sections) == Text(expected, "sddl") &&
+            var observed = acl.GetSecurityDescriptorSddlForm(sections);
+            var prior = Text(expected, "sddl");
+            bool EquivalentLeafAcl()
+            {
+                if (observed == prior) return true;
+                var a = new RawSecurityDescriptor(prior); var b = new RawSecurityDescriptor(observed);
+                if ((a.ControlFlags ^ b.ControlFlags) != ControlFlags.DiscretionaryAclAutoInherited ||
+                    !Equals(a.Owner, b.Owner) || !Equals(a.Group, b.Group) ||
+                    a.SystemAcl != null || b.SystemAcl != null || a.DiscretionaryAcl == null || b.DiscretionaryAcl == null ||
+                    a.DiscretionaryAcl.BinaryLength != b.DiscretionaryAcl.BinaryLength) return false;
+                var aa = new byte[a.DiscretionaryAcl.BinaryLength]; var bb = new byte[b.DiscretionaryAcl.BinaryLength];
+                a.DiscretionaryAcl.GetBinaryForm(aa, 0); b.DiscretionaryAcl.GetBinaryForm(bb, 0);
+                return aa.SequenceEqual(bb);
+            }
+            RequireInitial((directory ? observed == prior : EquivalentLeafAcl()) &&
                 (!directory || (int)File.GetAttributes(p) == expected.GetProperty("attributes").GetInt32()));
             foreach (var k in new[] { "creation_ticks", "write_ticks" })
                 RequireInitial(expected.GetProperty(k).GetInt64() >= DateTime.MinValue.Ticks && expected.GetProperty(k).GetInt64() <= DateTime.MaxValue.Ticks);

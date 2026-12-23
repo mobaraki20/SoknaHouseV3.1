@@ -6,6 +6,20 @@ function RuntimeCutMeta([string]$path){
  $acl=Get-Acl -LiteralPath $path -ErrorAction Stop
  [ordered]@{sddl=$acl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]'Owner,Group,Access');attributes=[int]$f.Attributes;creation_ticks=$f.CreationTimeUtc.Ticks;write_ticks=$f.LastWriteTimeUtc.Ticks}
 }
+# File.Replace may set only SE_DACL_AUTO_INHERITED (0x0400) on a leaf.
+# Owner/group and the complete ordered binary DACL must still be identical.
+function RuntimeCutAclEqual([string]$before,[string]$after){
+ if($before-ceq$after){return $true}
+ $a=[Security.AccessControl.RawSecurityDescriptor]::new($before);$b=[Security.AccessControl.RawSecurityDescriptor]::new($after)
+ if(([int]$a.ControlFlags-bxor[int]$b.ControlFlags)-ne0x0400-or$a.Owner.Value-cne$b.Owner.Value-or$a.Group.Value-cne$b.Group.Value-or$null-eq$a.DiscretionaryAcl-or$null-eq$b.DiscretionaryAcl-or$null-ne$a.SystemAcl-or$null-ne$b.SystemAcl){return $false}
+ if($a.DiscretionaryAcl.BinaryLength-ne$b.DiscretionaryAcl.BinaryLength){return $false}
+ $aa=New-Object byte[] $a.DiscretionaryAcl.BinaryLength;$bb=New-Object byte[] $b.DiscretionaryAcl.BinaryLength
+ $a.DiscretionaryAcl.GetBinaryForm($aa,0);$b.DiscretionaryAcl.GetBinaryForm($bb,0)
+ return ([Convert]::ToBase64String($aa)-ceq[Convert]::ToBase64String($bb))
+}
+function RuntimeCutFileMetaEqual($before,$after){
+ return ((RuntimeCutAclEqual ([string]$before.sddl) ([string]$after.sddl))-and[int]$before.attributes-eq[int]$after.attributes-and[long]$before.creation_ticks-eq[long]$after.creation_ticks-and[long]$before.write_ticks-eq[long]$after.write_ticks)
+}
 function Save-RetainedRuntimeCut($r){
  $s=$Snapshots['runtime']
  if(-not$s.Existed-or-not$s.WasInstalled-or$null-eq$s.Registration-or$Applied.Count-ne1){return}
@@ -59,7 +73,7 @@ function Copy-RetainedRuntimeTarget($s,$r){
  if(((RuntimeCutMeta $file)|ConvertTo-Json -Compress)-cne($intent.file_meta|ConvertTo-Json -Compress)-or((RuntimeCutMeta $s.Root)|ConvertTo-Json -Compress)-cne($intent.root_meta|ConvertTo-Json -Compress)){throw 'RETAINED_RUNTIME_METADATA_CHANGED'}
  Wait-OwnedProcessesExit $s.Root 15 $true
  RuntimeCutReplace $r.TargetPath $file $stage ([string]$intent.target_sha256)
- if((RuntimeCutMeta $file).sddl-cne[string]$intent.file_meta.sddl){throw 'RETAINED_RUNTIME_REPLACEMENT_ACL'}
+ if(-not(RuntimeCutAclEqual ([string]$intent.file_meta.sddl) ([string](RuntimeCutMeta $file).sddl))){throw 'RETAINED_RUNTIME_REPLACEMENT_ACL'}
  # This must precede any deletion/recreation of the prior registration.
  DurableJson (Join-Path $TxDir 'runtime-registration-intent.json') ([ordered]@{format='sokna-windows-runtime-registration-intent-v1';transaction_id=$Tx;correlation_id=$Corr;replacement_sha256=(DurableSha $file)})
 }
@@ -77,7 +91,7 @@ function Restore-RetainedRuntime($s,$intent){
  $tree=DurableTree $s.Root
  if(-not$tree.exists-or@($tree.rows|Where-Object{$_.kind-ne'file'-or$_.path-notin@('SoknaRuntimeService.exe',[IO.Path]::GetFileName($stage))}).Count-ne0){throw 'RETAINED_RUNTIME_TREE_CHANGED'}
  $meta=RuntimeCutMeta $file;$rootMeta=RuntimeCutMeta $s.Root
- if($meta.sddl-cne[string]$intent.file_meta.sddl-or$rootMeta.sddl-cne[string]$intent.root_meta.sddl-or$rootMeta.attributes-ne[int]$intent.root_meta.attributes){throw 'RETAINED_RUNTIME_ACL_CHANGED'}
+ if(-not(RuntimeCutAclEqual ([string]$intent.file_meta.sddl) ([string]$meta.sddl))-or$rootMeta.sddl-cne[string]$intent.root_meta.sddl-or$rootMeta.attributes-ne[int]$intent.root_meta.attributes){throw 'RETAINED_RUNTIME_ACL_CHANGED'}
  $prior=$s.Registration;$live=Service-Info 'SoknaRuntime';$reg=Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaRuntime'
  $current=DurableSha $file;$isOld=$current-ceq[string]$intent.old_sha256
  if(-not$live.Installed-or$live.ImagePath-cne[string]$prior.image_path-or[string]$reg.ObjectName-ine'LocalSystem'-or-not(Registration-Matches 'runtime' $live.ImagePath $file $DataRoot)){throw 'RETAINED_RUNTIME_REGISTRATION_CHANGED'}
@@ -95,7 +109,7 @@ function Restore-RetainedRuntime($s,$intent){
  [IO.File]::SetLastWriteTimeUtc($file,[DateTime]::new([long]$intent.file_meta.write_ticks,[DateTimeKind]::Utc))
  [IO.Directory]::SetCreationTimeUtc($s.Root,[DateTime]::new([long]$intent.root_meta.creation_ticks,[DateTimeKind]::Utc))
  [IO.Directory]::SetLastWriteTimeUtc($s.Root,[DateTime]::new([long]$intent.root_meta.write_ticks,[DateTimeKind]::Utc))
- if((DurableSha $file)-cne[string]$intent.old_sha256-or((RuntimeCutMeta $file)|ConvertTo-Json -Compress)-cne($intent.file_meta|ConvertTo-Json -Compress)-or((RuntimeCutMeta $s.Root)|ConvertTo-Json -Compress)-cne($intent.root_meta|ConvertTo-Json -Compress)){throw 'RETAINED_RUNTIME_FILE_READBACK'}
+ if((DurableSha $file)-cne[string]$intent.old_sha256-or-not(RuntimeCutFileMetaEqual $intent.file_meta (RuntimeCutMeta $file))-or((RuntimeCutMeta $s.Root)|ConvertTo-Json -Compress)-cne($intent.root_meta|ConvertTo-Json -Compress)){throw 'RETAINED_RUNTIME_FILE_READBACK'}
  Restore-OwnedStartup $s
  Assert-RetainedRuntimeBoundary
 }

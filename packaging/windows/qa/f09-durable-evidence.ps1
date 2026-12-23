@@ -160,7 +160,7 @@ try{
  # and new bytes, exact shipped Core and real (stopped) SCM registration.
  # This test does not execute the synthetic executable or simulate a real
  # process cut; the separate packed GUI test covers the actual cut.
- foreach($name in @('Registration-Matches','RuntimeCutMeta','Save-RetainedRuntimeCut','RuntimeCutPrefix','RuntimeCutReplace','Copy-RetainedRuntimeTarget','Assert-RetainedRuntimeBoundary','Restore-RetainedRuntime')){
+ foreach($name in @('Registration-Matches','RuntimeCutMeta','RuntimeCutAclEqual','RuntimeCutFileMetaEqual','Save-RetainedRuntimeCut','RuntimeCutPrefix','RuntimeCutReplace','Copy-RetainedRuntimeTarget','Assert-RetainedRuntimeBoundary','Restore-RetainedRuntime')){
   Need ($core.ContainsKey($name)) 'F09_RETAINED_RUNTIME_FUNCTION_MISSING'
   Invoke-Expression $core[$name]
  }
@@ -211,7 +211,12 @@ try{
   $diag.dacl_after_flags=@($newAcl.DiscretionaryAcl|ForEach-Object{[int]$_.AceFlags})
   Write-Host ('F09_RETAINED_RUNTIME_ATOMIC_DIAGNOSTIC '+($diag|ConvertTo-Json -Compress))
   Need $diag.new_hash 'F09_RETAINED_RUNTIME_ATOMIC_HASH'
-  Need $diag.acl_exact 'F09_RETAINED_RUNTIME_ATOMIC_ACL'
+  Need (RuntimeCutAclEqual $priorMeta.sddl $afterMeta.sddl) 'F09_RETAINED_RUNTIME_ATOMIC_ACL'
+  $checks.retained_runtime_leaf_dacl_exact_except_autoinherited_bookkeeping=$true
+  # Deliberately change an access mask in the synthetic descriptor, not the live ACL.
+  $ace=$newAcl.DiscretionaryAcl[0];$ace.AccessMask=$ace.AccessMask-bxor1
+  Need (-not(RuntimeCutAclEqual $priorMeta.sddl ($newAcl.GetSddlForm([Security.AccessControl.AccessControlSections]'Owner,Group,Access')))) 'F09_RETAINED_RUNTIME_CHANGED_ACCESS_MASK_ACCEPTED'
+  $checks.retained_runtime_changed_access_mask_refused=$true
   Need $diag.stage_absent 'F09_RETAINED_RUNTIME_ATOMIC_STAGE'
   Need $diag.registration_intent_absent 'F09_RETAINED_RUNTIME_ATOMIC_REGISTRATION'
   $checks.retained_runtime_atomic_replacement_distinct_bytes_acl_preserved=$true
@@ -238,7 +243,7 @@ try{
   Need ((Invoke-RetainedRuntimeCore)-eq0-and(Test-Path -LiteralPath $receipt)-and(DurableSha $file)-ceq$oldSha-and-not(Test-Path -LiteralPath $stage)) 'F09_RETAINED_RUNTIME_CONSUMER'
   $receiptDoc=[IO.File]::ReadAllText($receipt)|ConvertFrom-Json
   Need ($receiptDoc.retained_runtime-and$receiptDoc.rollback_complete-and$receiptDoc.original_host_exit_unknown-and$receiptDoc.request_sha256-ceq$requestSha) 'F09_RETAINED_RUNTIME_RECEIPT'
-  Need (((RuntimeCutMeta $file)|ConvertTo-Json -Compress)-ceq($priorMeta|ConvertTo-Json -Compress)-and((RuntimeCutMeta $program)|ConvertTo-Json -Compress)-ceq($priorRoot|ConvertTo-Json -Compress)) 'F09_RETAINED_RUNTIME_EXACT_METADATA'
+  Need ((RuntimeCutFileMetaEqual $priorMeta (RuntimeCutMeta $file))-and((RuntimeCutMeta $program)|ConvertTo-Json -Compress)-ceq($priorRoot|ConvertTo-Json -Compress)) 'F09_RETAINED_RUNTIME_EXACT_METADATA'
   Need ((DurableSha $statePath)-ceq$oldStateSha-and(DurableSha $snap)-ceq$snapSha-and(DurableSha $intent)-ceq$intentSha-and(Service-Info $name).ImagePath-ceq$image-and(Service-Info $name).State-eq'Stopped'-and[int](Get-ItemProperty -LiteralPath $reg).Start-eq2-and[int](Get-ItemProperty -LiteralPath $reg).DelayedAutoStart-eq1) 'F09_RETAINED_RUNTIME_EXACT_PRIOR_STATE'
   $checks.retained_runtime_original_file_metadata_scm_state_recovered=$true
   $receiptSha=DurableSha $receipt
