@@ -921,7 +921,7 @@ jobs:
             # Existing fixture-only builder. Never reserve or reissue 37M.
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           else
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA"
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA" --candidate-code 37u
             sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
             python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
           fi
@@ -956,13 +956,13 @@ jobs:
             git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
           fi
           if [ "${{ matrix.runtime }}" = mod_php ]; then
-            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff"
+            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 37u
           fi
       - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT
+          name: SOKNA-PUBLIC-37U-F10-CANDIDATE-EXACT-INPUT
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -970,7 +970,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37Q-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37U-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -993,7 +993,7 @@ jobs:
     with:
       contract_path: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-37U-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
@@ -1035,7 +1035,7 @@ jobs:
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-37U-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -1126,7 +1126,7 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37Q-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37U-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: f10-wrapper
       - name: Correlate six native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
