@@ -190,6 +190,15 @@
       "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
       "evidence": "Run 51267820664 job 158365243499 artifact 17636020206; 25/25 exact Web native browser setup and authenticated menu settings save, Local publish, reload and DB-backed readback. Source tree 03d9130a99b5dc6fa8fbf1fce5eae0bcac75b69a. No full Windows installer or production authorization.",
       "web_native_receipt_sha256": "bdf4505faba581b54771f1e3556e232d50e6e1009cb7db0d400eb9b71636d73c"
+    },
+    {
+      "component": "local",
+      "kind": "local-clean",
+      "short_code": "232r13qa",
+      "version": "3.0.0-g6.2-workspace.232r13qa-qa",
+      "sha256": "9ecf34c327f6b3f80c74495130e017610fd87c29935840853befbab7bfd0034f",
+      "status": "QA_WEB_SETUP_PASS_SCHEDULE_EDITOR_FAILED_NOT_INSTALLER",
+      "evidence": "Runs 51463623743 and 51464212935: exact Web built, initial UI setup passed; schedule form check failed, not qualified for composition. Corrected fixture and isolated date fields in R14."
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",

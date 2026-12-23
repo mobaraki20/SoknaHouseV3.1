@@ -38,6 +38,7 @@ profiles = {
     'local-r6-web-clean': ('SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222', '3.0.0-g6.2-workspace.232r6qa-qa', 'LOCAL-232R6QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '93c35e32123214b3dd1d352ea5be81c01f3302bd4ac7c8caa1ee084457e2fef4', 'fa395922b01bee8fbbe6c731caa90e65b8233edbb9441a363c9efca8201d9f62', 'PASS_EXACT_R6_WEB_QA_BROWSER_SETUP_SCOPE'),
     'local-r11-web-clean': ('SCM-OPS-LOCAL-C82-R11-SOFTWARE-ONLY-20261223', '3.0.0-g6.2-workspace.232r11qa-qa', 'LOCAL-232R11QA-CLEAN-WEB-QA-NOT-INSTALL.zip', 'd382f335a75afabe2528fb562a91e7c0db891011fd75971da33c59a68de52897', '7e354c742a5aaeef52811d3e6804b550e98ae4667644f242c21ab17df90a3c65', 'PASS_EXACT_R11_WEB_QA_BROWSER_SETUP_SCOPE'),
     'local-r13-web-clean': ('SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223', '3.0.0-g6.2-workspace.232r13qa-qa', 'LOCAL-232R13QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '9ecf34c327f6b3f80c74495130e017610fd87c29935840853befbab7bfd0034f', '7e55fe7da9d4bc65dc1e45cf8c47ae468818450235dabe95d251f8861f17fb7c', 'PASS_EXACT_R13_WEB_QA_BROWSER_SETUP_SCOPE'),
+    'local-r14-web-clean': ('SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224', '3.0.0-g6.2-workspace.232r14qa-qa', 'LOCAL-232R14QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '58ff375d66eb911776aa1c164995a6c536194bc66819e3dc1ddbbf6f6eef2a44', '6d83ca2c825e544cb36f9bb63869d7b653e40d9a5abf56c199572b7816d86699', 'PASS_EXACT_R14_WEB_QA_BROWSER_SETUP_SCOPE'),
 }
 checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
 assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
@@ -146,7 +147,7 @@ try:
                     check(guest.is_checked()==g and staff.is_checked()==s and snap['draft_theme']['menu_groups_visible'] is g and snap['published_theme']['menu_groups_visible'] is g and snap['staff_menu_groups_visible'] is s,'actual_admin_'+name+'_fresh_readback')
                 receipt['http_admin_form_tested']=True
                 save()
-            if request['route'] == 'local-r13-web-clean':
+            if request['route'] in ('local-r13-web-clean','local-r14-web-clean'):
                 # Seed only the disposable installed database via its canonical services.
                 # Exercise the actual authenticated editor and network save/readback.
                 seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$a=$p->query("SELECT id,role FROM users WHERE username='c81-clean-owner'")->fetch(PDO::FETCH_ASSOC);$s=$core->catalogAdmin();$m=(int)$s->saveMenu(['name'=>'R13 UI Breakfast','status'=>'active','daily_start'=>'07:00','daily_end'=>'12:00'],$a)['id'];$cat=(int)$s->saveCategory(['name'=>'R13 UI Category','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$i=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R13 UI Item','price'=>18000,'lifecycle_status'=>'active','available'=>true,'guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];echo json_encode($i);'''
@@ -180,8 +181,19 @@ try:
                 form=open_editor()
                 dates=form.locator('[data-item-date-range]')
                 check(dates.get_attribute('open') is None and not form.locator('[name=schedule_start]').input_value() and not form.locator('[name=schedule_end]').input_value(),'optional_dates_initially_empty_and_collapsed')
-                form.locator('[name=daily_start]').fill('07:00')
-                form.locator('[name=daily_end]').fill('12:00')
+                def pick_time(name,hour):
+                    control=form.locator('[name='+name+'] + .sc-time-control .sc-time-trigger')
+                    expect(control).to_be_visible()
+                    control.click()
+                    picker=page.locator('dialog.sc-time-picker[open]')
+                    picker.locator('[data-time-hour]').select_option(hour)
+                    picker.locator('[data-time-minute]').select_option('00')
+                    picker.locator('[data-time-apply]').click()
+                    expect(picker).not_to_be_visible()
+                    expect(form.locator('[name='+name+']')).to_have_value(hour+':00')
+                pick_time('daily_start','07')
+                pick_time('daily_end','12')
+                check(form.locator('[name=schedule_date_start]').get_attribute('type')=='date' and form.locator('[name=schedule_start]').get_attribute('type')=='datetime-local','scoped_native_dates_not_reenhanced')
                 sent=save_item(form)
                 check(hhmm(sent['daily_start'])=='07:00' and hhmm(sent['daily_end'])=='12:00' and sent['schedule_start']==sent['schedule_end']=='','actual_daily_save_without_dates')
                 form=open_editor()
@@ -195,6 +207,19 @@ try:
                 check(sent['schedule_start'] in ('2026-12-23T00:00','2026-12-23T00:00:00') and sent['schedule_end']=='2026-12-24T23:59:59','actual_date_only_full_day_bounds')
                 form=open_editor()
                 check(form.locator('[name=schedule_date_start]').input_value()=='2026-12-23' and form.locator('[name=schedule_date_end]').input_value()=='2026-12-24' and form.locator('[name=schedule_end]').input_value()=='2026-12-24T23:59:59','actual_date_only_readback')
+                advanced=form.locator('[data-item-exact-dates]')
+                if advanced.get_attribute('open') is None:
+                    advanced.locator(':scope > summary').click()
+                form.locator('[name=schedule_start]').fill('2026-12-23T09:15:12')
+                form.locator('[name=schedule_end]').fill('2026-12-24T11:16:23')
+                sent=save_item(form)
+                check(sent['schedule_start']=='2026-12-23T09:15:12' and sent['schedule_end']=='2026-12-24T11:16:23','actual_advanced_seconds_preserved_in_save')
+                form=open_editor()
+                check(form.locator('[name=schedule_start]').input_value()=='2026-12-23T09:15:12' and form.locator('[name=schedule_end]').input_value()=='2026-12-24T11:16:23','actual_advanced_seconds_readback')
+                # Save again without touching the advanced values; no shared enhancement may truncate them.
+                sent=save_item(form)
+                check(sent['schedule_start']=='2026-12-23T09:15:12' and sent['schedule_end']=='2026-12-24T11:16:23','actual_noop_resave_preserves_seconds')
+                form=open_editor()
                 form.locator('[name=schedule_date_start]').fill('')
                 form.locator('[name=schedule_date_end]').fill('')
                 sent=save_item(form)
