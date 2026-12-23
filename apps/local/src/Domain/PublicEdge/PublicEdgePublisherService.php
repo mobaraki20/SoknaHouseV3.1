@@ -965,7 +965,7 @@ final class PublicEdgePublisherService
                 return $out+['legacy_bridge_input_sha256'=>$bridge['input_sha256'],'legacy_bridge_target_product_tree_sha256'=>$bridge['manifest']['provenance']['legacy_bridge_v1']['target_product_tree_sha256']];
             }finally{@unlink($bridge['path']);}
         }
-        $preflight=PublicUpdatePackagePreflight::inspect($zipPath,$status);
+        $preflight=PublicUpdatePackagePreflight::inspect($zipPath,$status,fn():array=>$this->supportDiagnostics(20));
         if($this->routineUpdateSupported($status))
             return $this->stageRoutineUpdate($zipPath,$size,$preflight['mode']==='universal_full');
 
