@@ -668,6 +668,16 @@ internal static class InstallationAdmission
         RequireInitial(Text(request.RootElement, "format") == "sokna-windows-initial-cut-request-v1" &&
             Text(request.RootElement, "transaction_id") == tx &&
             Text(request.RootElement, "plan_sha256") == Text(row, "plan_sha256"));
+        if (ExactBool(request.RootElement, "retained_maintenance", true))
+        {
+            var mrPath = Path.Combine(dir, "maintenance-recovery-reconciled.json"); AssertProofPath(mrPath, false);
+            using var md = ReadRecoveryJson(mrPath); var mr = md.RootElement;
+            RequireInitial(ExactBool(row, "retained_maintenance", true) && Text(mr, "format") == "sokna-windows-retained-maintenance-recovery-v1" &&
+                Text(mr, "transaction_id") == tx && Text(mr, "correlation_id") == Text(row, "correlation_id") &&
+                Text(mr, "plan_sha256") == Text(row, "plan_sha256") && Text(mr, "request_sha256") == requestSha &&
+                Text(mr, "snapshot_sha256") == RecoveryHash(Path.Combine(dir, @"rollback\maintenance.snapshot.json")) &&
+                Text(mr, "copy_intent_sha256") == RecoveryHash(Path.Combine(dir, "maintenance-copy-intent.json")) && ExactBool(mr, "forward", false));
+        }
         return true;
     }
 
@@ -682,7 +692,7 @@ internal static class InstallationAdmission
         RequireInitial(Text(row, "format") == "sokna-windows-retained-prefix-reconciled-v1" &&
             Text(row, "transaction_id") == tx && Text(plan, "transaction_id") == tx &&
             Text(row, "correlation_id") == Text(plan, "correlation_id") &&
-            Text(row, "retained_component") == "print-agent" &&
+            (Text(row, "retained_component") is "print-agent" or "maintenance") &&
             ExactBool(row, "remaining_upgrade_required", true) && ExactBool(row, "original_host_exit_unknown", true));
         foreach (var (rel, field) in new (string, string)[] {
             ("update-plan.json","plan_sha256"),("core-intent.json","core_intent_sha256"),("wrapper-intent.json","wrapper_intent_sha256"),
@@ -691,6 +701,29 @@ internal static class InstallationAdmission
         {
             var evidence = Path.Combine(dir, rel); AssertProofPath(evidence, false);
             RequireInitial(Text(row, field) == RecoveryHash(evidence));
+        }
+        if (Text(row, "retained_component") == "maintenance")
+        {
+            foreach (var (rel, field) in new[] { (@"rollback\maintenance.snapshot.json","maintenance_snapshot_sha256"),
+                ("maintenance-copy-intent.json","maintenance_copy_sha256"), ("maintenance-registration-intent.json","maintenance_activation_sha256"),
+                ("maintenance-recovery-reconciled.json","maintenance_recovery_sha256") })
+            {
+                var pth = Path.Combine(dir, rel); AssertProofPath(pth, false);
+                RequireInitial(Text(row, field) == RecoveryHash(pth));
+            }
+            using var md = ReadRecoveryJson(Path.Combine(dir, "maintenance-recovery-reconciled.json"));
+            RequireInitial(Text(md.RootElement, "format") == "sokna-windows-retained-maintenance-recovery-v1" &&
+                Text(md.RootElement, "transaction_id") == tx && Text(md.RootElement, "correlation_id") == Text(row, "correlation_id") &&
+                Text(md.RootElement, "plan_sha256") == Text(row, "plan_sha256") &&
+                Text(md.RootElement, "snapshot_sha256") == Text(row, "maintenance_snapshot_sha256") &&
+                Text(md.RootElement, "copy_intent_sha256") == Text(row, "maintenance_copy_sha256") && ExactBool(md.RootElement, "forward", true));
+            var requestSha = Text(md.RootElement, "request_sha256");
+            RequireInitial(Regex.IsMatch(requestSha, "^[a-f0-9]{64}$"));
+            var requests = Directory.EnumerateFiles(dir, "initial-rollback-request-*.json").Where(f => RecoveryHash(f) == requestSha).ToArray();
+            RequireInitial(requests.Length == 1); AssertProofPath(requests[0], false);
+            using var rd = ReadRecoveryJson(requests[0], 4 * 1024 * 1024);
+            RequireInitial(Text(rd.RootElement, "transaction_id") == tx && Text(rd.RootElement, "plan_sha256") == Text(row, "plan_sha256") &&
+                ExactBool(rd.RootElement, "retained_maintenance", true) && ExactBool(rd.RootElement, "maintenance_forward", true));
         }
         RequireInitial(!Exists(Path.Combine(dir, "install-result.json")) &&
             !Exists(Path.Combine(dir, "state-commit-intent.json")) &&
@@ -889,7 +922,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -993,7 +1026,7 @@ internal static class InstallationAdmission
     // The first retained Runtime replacement is reversible before registration
     // replacement. Its original service, prior state and ACL must still exist.
     // No claim is made for a later component or an already-started new binary.
-    internal static InitialCutProof ProveRetainedRuntimeCut(string install, string data, string? pending = null, bool forwardPrint = false)
+    internal static InitialCutProof ProveRetainedRuntimeCut(string install, string data, string? pending = null, bool forwardPrint = false, bool maintenanceCut = false, bool forwardMaintenance = false)
     {
         install = Canonical(install); data = Canonical(data);
         RequireInitial(!Same(install, data) && !install.StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase) &&
@@ -1016,9 +1049,12 @@ internal static class InstallationAdmission
         var dir = Path.Combine(data, "Installer", "logs", tx);
         AssertProofPath(dir, true);
         RequireInitial(Exists(Path.Combine(dir, "print-registration-intent.json")) == forwardPrint &&
+            Exists(Path.Combine(dir, "maintenance-copy-intent.json")) == maintenanceCut &&
+            Exists(Path.Combine(dir, "maintenance-registration-intent.json")) == forwardMaintenance &&
+            (!maintenanceCut || forwardPrint) && (!forwardMaintenance || maintenanceCut) &&
             !Exists(Path.Combine(dir, "retained-prefix-reconciled.json")));
         foreach (var rel in new[] { "runtime-registration-intent.json", "state-commit-intent.json", "legacy-retirement-intent.json",
-            "wrapper-core-exited.json", "initial-rollback-reconciled.json", "install-result.json", "maintenance-copy-intent.json",
+            "wrapper-core-exited.json", "initial-rollback-reconciled.json", "install-result.json",
             "recovery-initial-intent.json", @"rollback\windows-services-state.target.json" })
             RequireInitial(!Exists(Path.Combine(dir, rel)));
         string Evidence(string rel)
@@ -1063,7 +1099,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -1076,12 +1112,13 @@ internal static class InstallationAdmission
                 Text(planned[id], "target_sha256") == files[Text(components[id], "payload_primary")].Sha &&
                 (Text(planned[id], "action") is "KEEP" or "UPDATE" or "REPAIR" or "INSTALL"));
         var backup = Evidence("rollback");
-        RequireInitial(Directory.EnumerateFiles(backup, "*.snapshot.json").Count() == 1);
+        RequireInitial(Directory.EnumerateFiles(backup, "*.snapshot.json").Count() == (maintenanceCut ? 2 : 1));
         // Share the original transaction, prior marker, protected package and
         // plan proof above; the Print leaf-tree strategy differs from Runtime.
         if (Exists(Path.Combine(dir, "retained-print-cut-intent.json")))
         {
-            RequireInitial(coreSha == "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
+            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643") &&
+                (!maintenanceCut || coreSha == "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
                 Text(planned["runtime"], "action") == "KEEP" && (Text(planned["print-agent"], "action") is "UPDATE" or "REPAIR"));
             const string primary = "Service/Sokna.PrintAgent.Service.exe";
             const string prefix = "_payload/print-worker/";
@@ -1259,6 +1296,7 @@ internal static class InstallationAdmission
                 var eventPath = Evidence("system-events.jsonl");
                 RequireInitial(new FileInfo(eventPath).Length is > 0 and <= 4 * 1024 * 1024);
                 int printStarted = 0, printRegistered = 0, printCompleted = 0, runtimeKept = 0;
+                int maintenanceStarted = 0, maintenanceCompleted = 0, engineCompleted = 0, recoveryKept = 0;
                 foreach (var line in File.ReadLines(eventPath))
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
@@ -1267,27 +1305,126 @@ internal static class InstallationAdmission
                     string name = Text(e, "event_name"), id = Text(e, "component"), result = Text(e, "result");
                     RequireInitial(!name.StartsWith("rollback_", StringComparison.Ordinal) &&
                         name is not ("component_action_failed" or "powershell_lifecycle_completed"));
-                    if (name == "component_action_started") { RequireInitial(id == "print-agent" && result == "started"); printStarted++; }
+                    if (name == "component_action_started")
+                    {
+                        RequireInitial(result == "started");
+                        if (id == "print-agent") { RequireInitial(runtimeKept == 1 && printStarted == 0); printStarted++; }
+                        else { RequireInitial(maintenanceCut && id == "maintenance" && printCompleted == 1 && maintenanceStarted == 0); maintenanceStarted++; }
+                    }
                     if (name == "print_registration_preserved") { RequireInitial(id == "print-agent" && result == "completed" && printStarted == 1); printRegistered++; }
                     if (name == "component_action_completed")
                     {
                         if (id == "runtime") { RequireInitial(result == "kept" && printStarted == 0); runtimeKept++; }
-                        else
+                        else if (id == "print-agent")
                         {
-                            RequireInitial(id == "print-agent" && result == "completed" && printRegistered == 1 &&
+                            RequireInitial(result == "completed" && printRegistered == 1 && printCompleted == 0 &&
                                 Text(e.GetProperty("data"), "action") == Text(plannedPrint, "action") &&
                                 Text(e.GetProperty("data"), "after_sha256") == tm[primary].sha256);
                             printCompleted++;
                         }
+                        else
+                        {
+                            RequireInitial(maintenanceCut && forwardMaintenance && maintenanceStarted == 1 &&
+                                (id is "maintenance" or "maintenance-update-engine" or "maintenance-recovery-console"));
+                            var row = e.GetProperty("data"); var action = Text(planned[id], "action");
+                            RequireInitial(Text(row, "action") == action && Text(row, "after_sha256") == Text(planned[id], "target_sha256") &&
+                                result == (action == "KEEP" ? "kept" : "completed"));
+                            if (id == "maintenance") { RequireInitial(maintenanceCompleted == 0); maintenanceCompleted++; }
+                            else if (id == "maintenance-update-engine") { RequireInitial(maintenanceCompleted == 1 && engineCompleted == 0); engineCompleted++; }
+                            else { RequireInitial(maintenanceCompleted == 1 && recoveryKept == 0 && action == "KEEP"); recoveryKept++; }
+                        }
                     }
                 }
                 RequireInitial(runtimeKept == 1 && printStarted == 1 && printRegistered == 1 && printCompleted == 1);
-                foreach (var id in ids.Where(x => x != "print-agent"))
+                RequireInitial(!maintenanceCut || maintenanceStarted == 1);
+                foreach (var id in ids.Where(x => x != "print-agent" && (!maintenanceCut || x is "runtime" or "maintenance-recovery-console")))
                 {
                     var previous = Text(planned[id], "installed_sha256");
                     RequireInitial(Regex.IsMatch(previous, "^[a-f0-9]{64}$") &&
                         RecoveryHash(ProgramFile(Text(components[id], "installed_primary"))) == previous &&
                         Text(planned[id], "action") != "INSTALL");
+                }
+                if (maintenanceCut)
+                {
+                    RequireInitial((Text(planned["maintenance"], "action") is "UPDATE" or "REPAIR") &&
+                        (Text(planned["maintenance-update-engine"], "action") is "UPDATE" or "REPAIR" or "KEEP") &&
+                        Text(planned["maintenance-recovery-console"], "action") == "KEEP");
+                    var msnap = Evidence(@"rollback\maintenance.snapshot.json"); var mcopy = Evidence("maintenance-copy-intent.json");
+                    using var md = ReadRecoveryJson(msnap, 4 * 1024 * 1024); using var mcd = ReadRecoveryJson(mcopy, 4 * 1024 * 1024);
+                    var ms = md.RootElement; var mc = mcd.RootElement;
+                    var mparent = Path.Combine(install, "Maintenance"); var mroot = Path.Combine(mparent, "App");
+                    var mbak = Path.Combine(backup, "maintenance"); var msource = Path.Combine(install, "_payload", "maintenance", "app");
+                    RequireInitial(Text(ms, "format") == "sokna-windows-component-snapshot-v1" &&
+                        Text(ms, "transaction_id") == tx && Text(ms, "correlation_id") == corr && ms.GetProperty("sequence").GetInt32() == 1 &&
+                        Text(ms, "component_id") == "maintenance" && Same(Canonical(Text(ms, "root")), mroot) &&
+                        Same(Canonical(Text(ms, "backup")), mbak) && Text(ms, "service") == "SoknaMaintenanceSupervisor" &&
+                        ExactBool(ms, "existed", true) && ExactBool(ms, "was_installed", true) &&
+                        (ms.GetProperty("was_running").ValueKind is JsonValueKind.True or JsonValueKind.False) &&
+                        ms.GetProperty("registration").ValueKind == JsonValueKind.Object && ms.GetProperty("print_fence").ValueKind == JsonValueKind.Null);
+                    var mold = ReadTree(mbak, false); var mtarg = ReadTree(msource, true);
+                    string TreeSha(CutTree t) => Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                        string.Join("\n", t.rows.Where(x => x.kind == "file").Select(x => x.path + "=" + x.sha256)))));
+                    RequireInitial(mold.rows.SequenceEqual(Recorded(ms.GetProperty("tree")).rows) && TreeSha(mold) == Text(ms, "before_tree_sha256"));
+                    foreach (var (id, name) in new[] { ("maintenance","SoknaMaintenanceSupervisor.exe"), ("maintenance-update-engine","SoknaMaintenanceUpdateEngine.exe") })
+                    {
+                        RequireInitial(mold.rows.Single(x => x.path == name).sha256 == Text(planned[id], "installed_sha256") &&
+                            mtarg.rows.Single(x => x.path == name).sha256 == Text(planned[id], "target_sha256"));
+                    }
+                    const string mprefix = "_payload/maintenance/app/";
+                    var mfiles = files.Where(x => x.Key.StartsWith(mprefix, StringComparison.OrdinalIgnoreCase))
+                        .ToDictionary(x => x.Key[mprefix.Length..], x => x.Value, StringComparer.OrdinalIgnoreCase);
+                    RequireInitial(mfiles.Count == mtarg.rows.Count(x => x.kind == "file"));
+                    foreach (var row in mtarg.rows.Where(x => x.kind == "file"))
+                        RequireInitial(mfiles.TryGetValue(row.path, out var exact) && exact.Size == row.size && exact.Sha == row.sha256);
+                    RequireInitial(Text(mc, "format") == "sokna-windows-tree-copy-v1" && Text(mc, "transaction_id") == tx &&
+                        Same(Canonical(Text(mc, "target")), mroot) && mtarg.rows.SequenceEqual(Recorded(mc.GetProperty("source_tree")).rows));
+                    string StagePath(string key, string marker)
+                    {
+                        var p = Canonical(Text(mc, key)); var n = Path.GetFileName(p);
+                        RequireInitial(Same(Path.GetDirectoryName(p)!, mparent) && n.StartsWith(marker, StringComparison.OrdinalIgnoreCase) &&
+                            Guid.TryParseExact(n[marker.Length..], "N", out _));
+                        AssertProofPath(mparent, false, program: true);
+                        if (Exists(p)) AssertProofPath(p, false, program: true);
+                        return p;
+                    }
+                    var mStage = StagePath("stage", "App.__incoming."); var moved = StagePath("old_tree", "App.__old.");
+                    CutTree MaybeTree(string p) => Exists(p) ? ReadTree(p, true) : new(false, []);
+                    var mlive = MaybeTree(mroot); var movedTree = MaybeTree(moved);
+                    var stageTree = ProveInitialCutTree(mStage, msource, mfiles);
+                    if (movedTree.exists) RequireInitial(movedTree.rows.SequenceEqual(mold.rows));
+                    var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "App", "Recovery", Path.GetFileName(mStage), Path.GetFileName(moved) };
+                    foreach (var p in Directory.EnumerateFileSystemEntries(mparent)) RequireInitial(allowed.Contains(Path.GetFileName(p)));
+                    var recovery = ReadTree(Path.Combine(mparent, "Recovery"), true);
+                    RequireInitial(recovery.rows.Length == 1 && recovery.rows[0].path == "SoknaMaintenanceRecoveryConsole.exe" &&
+                        recovery.rows[0].sha256 == Text(planned["maintenance-recovery-console"], "installed_sha256"));
+                    var mr = ms.GetProperty("registration"); var mImage = Text(mr, "image_path");
+                    RequireInitial((mr.GetProperty("start").GetInt32() is 2 or 3 or 4) &&
+                        Text(mr, "account").Equals("LocalSystem", StringComparison.OrdinalIgnoreCase) &&
+                        RegistrationMatches("maintenance", mImage, Path.Combine(mroot, "SoknaMaintenanceSupervisor.exe"), data));
+                    using var mk = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SoknaMaintenanceSupervisor");
+                    RequireInitial(mk != null && Convert.ToString(mk.GetValue("ImagePath")) == mImage &&
+                        string.Equals(Convert.ToString(mk.GetValue("ObjectName")), "LocalSystem", StringComparison.OrdinalIgnoreCase));
+                    int mStart = Convert.ToInt32(mk!.GetValue("Start", -1));
+                    var stages = new List<CutStage> {
+                        new("retained-print-cut-intent.json", RecoveryHash(pintent), plive),
+                        new("print-registration-intent.json", RecoveryHash(activation), plive),
+                        new("maintenance-copy-intent.json", RecoveryHash(mcopy), stageTree),
+                        new("maintenance-old-tree", RecoveryHash(mcopy), movedTree) };
+                    if (forwardMaintenance)
+                    {
+                        RequireInitial((mStart is 2 or 4) && mlive.exists && mlive.rows.SequenceEqual(mtarg.rows) && !stageTree.exists && !movedTree.exists);
+                        var maPath = Evidence("maintenance-registration-intent.json"); using var mad = ReadRecoveryJson(maPath);
+                        var ma = mad.RootElement;
+                        RequireInitial(Text(ma, "format") == "sokna-windows-maintenance-activation-intent-v1" &&
+                            Text(ma, "transaction_id") == tx && Text(ma, "correlation_id") == corr && Text(ma, "plan_sha256") == planSha &&
+                            Text(ma, "snapshot_sha256") == RecoveryHash(msnap) && Text(ma, "copy_intent_sha256") == RecoveryHash(mcopy) &&
+                            Text(ma, "target_tree_sha256") == TreeSha(mlive) && Text(ma, "image_path") == mImage);
+                        stages.Add(new("maintenance-registration-intent.json", RecoveryHash(maPath), mlive));
+                    }
+                    else RequireInitial(mStart == 4 && (!mlive.exists || mlive.rows.SequenceEqual(mold.rows) || mlive.rows.SequenceEqual(mtarg.rows)) &&
+                        (mlive.exists || movedTree.exists));
+                    return new(install, data, tx, corr, planPath, planSha, coreSha, RecoveryHash(corePath), RecoveryHash(wrapPath),
+                        [new("print-agent", RecoveryHash(psnap), plive, true, imagePath), new("maintenance", RecoveryHash(msnap), mlive, true, mImage)], stages.ToArray());
                 }
                 RequireInitial(!Exists(Path.Combine(backup, "maintenance.snapshot.json")));
                 return new(install, data, tx, corr, planPath, planSha, coreSha, RecoveryHash(corePath), RecoveryHash(wrapPath),
@@ -1554,13 +1691,17 @@ internal static class InstallationAdmission
                 if (stateExists && paired == true && (!requireSelectedRoot || Same(install, proposed)))
                 {
                     InitialCutProof retainedProof;
-                    bool forwardPrint = Exists(Path.Combine(data, "Installer", "logs", interrupted, "print-registration-intent.json"));
-                    try { retainedProof = ProveRetainedRuntimeCut(install, data, interrupted, forwardPrint); }
+                    var pendingDir = Path.Combine(data, "Installer", "logs", interrupted);
+                    bool forwardPrint = Exists(Path.Combine(pendingDir, "print-registration-intent.json"));
+                    bool maintenanceCut = Exists(Path.Combine(pendingDir, "maintenance-copy-intent.json"));
+                    bool forwardMaintenance = Exists(Path.Combine(pendingDir, "maintenance-registration-intent.json"));
+                    try { retainedProof = ProveRetainedRuntimeCut(install, data, interrupted, forwardPrint, maintenanceCut, forwardMaintenance); }
                     catch (Exception ex)
                     {
                         notes.Add(Regex.IsMatch(ex.Message, "^INSTALL_INITIAL_STATE_PROOF_UNVERIFIED_[0-9]{1,5}$") ? ex.Message : "INSTALL_RETAINED_RUNTIME_PROOF_" + ex.GetType().Name);
                         throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION");
                     }
+                    if (maintenanceCut) throw new InvalidOperationException(forwardMaintenance ? "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE" : "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE");
                     if (forwardPrint) throw new InvalidOperationException("INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE");
                     throw new InvalidOperationException(retainedProof.Snapshots[0].id == "print-agent" ? "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" : "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE");
                 }
@@ -1611,6 +1752,8 @@ internal static class InstallationAdmission
     {
         "INSTALL_ROOT_CONFLICT" => "شواهد مسیر برنامه با یکدیگر تعارض دارند. هیچ نصب یا حذفی انجام ندهید؛ مسیرهای ثبت سرویس و نصب قبلی باید با گزارش عیب‌یابی بررسی شوند.",
         "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
+        "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE" => "نسخه جدید Maintenance و Update Engine احراز شده است؛ فقط ادامه رو به جلو مجاز است.",
+        "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" => "کپی Maintenance پیش از فعال‌سازی قطع شده است؛ فقط همان مؤلفه بازگردانی می‌شود.",
         "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" => "عامل چاپ جدید فعال و احراز شده است. نسخه قبلی بازگردانده نمی‌شود؛ تأیید مرحله تکمیل‌شده و ادامه ارتقای اجزای باقی‌مانده امکان‌پذیر است.",
         "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" => "ارتقای عامل چاپ پیش از فعال شدن نسخه جدید قطع شده است. بازگردانی فایل‌ها و ثبت قبلی سرویس با حفظ صف چاپ امکان‌پذیر است.",
         "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" => "ارتقای Runtime پیش از جایگزینی ثبت سرویس قطع شده است. بازگردانی نسخه قبلی با حفظ اتصال و اطلاعات امکان‌پذیر است.",

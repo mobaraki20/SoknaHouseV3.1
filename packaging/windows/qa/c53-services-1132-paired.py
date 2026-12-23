@@ -345,14 +345,17 @@ r26=os.environ.get('SOKNA_F09_R26_PAIRED')=='YES'
 r27print=os.environ.get('SOKNA_F09_R27_PRINT_CUT')=='YES'
 r28queue=os.environ.get('SOKNA_F09_R28_NONEMPTY_QUEUE')=='YES'
 r29forward=os.environ.get('SOKNA_F09_R29_FORWARD')=='YES'
+r30maintenance=os.environ.get('SOKNA_F09_R30_MAINTENANCE_CUT')=='YES'
+r30mode=os.environ.get('SOKNA_F09_R30_MAINTENANCE_MODE','rollback').casefold()
 if r29forward:assert r27print and r28queue
+if r30maintenance:assert r27print and r28queue and r30mode in ('rollback','forward') and not r29forward
 if r27print:
  assert f09 and not metadata_test and composition['version']=='1.1.34'
- if r28queue and not r29forward:
+ if r28queue and not r29forward and not r30maintenance:
   assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
  if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
   assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
- assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==('f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
@@ -486,6 +489,17 @@ if r27print:
     except FileNotFoundError:values[field]=None
    return values
  old_print_scm=print_scm()
+ if r30maintenance:
+  old_maint_root=installroot/'Maintenance'/'App'
+  old_maint_tree={x.relative_to(old_maint_root).as_posix():sha(x) for x in old_maint_root.rglob('*') if x.is_file()}
+  def maint_scm():
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services\SoknaMaintenanceSupervisor') as key:
+    result={}
+    for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+     try:result[field]=winreg.QueryValueEx(key,field)
+     except FileNotFoundError:result[field]=None
+    return result
+  old_maint_scm=maint_scm()
  assert psutil.win_service_get('SoknaPrintWorker').status()=='running'
 proc=subprocess.Popen([str(shell1130)])
 wizard=desktop.window(title_re=r'^سکنا \| .*'+re.escape(target_version)+r'.*$',class_name='TWizardForm')
@@ -600,6 +614,79 @@ if r27print:
   assert not (txdir/'install-result.json').exists()
   activated_print_tree={str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}
   saved={p:p.read_bytes() for p in (txdir/'update-plan.json',intent,late,txdir/'core-intent.json',txdir/'wrapper-intent.json',txdir/'system-events.jsonl',txdir/'rollback/print-agent.snapshot.json')}
+ elif r30maintenance:
+  maintenance_intent=txdir/'maintenance-copy-intent.json'
+  maintenance_activation=txdir/'maintenance-registration-intent.json'
+  maintenance_root=installroot/'Maintenance'
+  stage=None
+  while time.monotonic()<deadline:
+   assert core.is_running(),'R30_MAINTENANCE_CORE_EXITED_EARLY'
+   if not maintenance_intent.exists():time.sleep(.002);continue
+   copy_row=json.loads(maintenance_intent.read_text(encoding='utf-8-sig'))
+   stage=Path(copy_row['stage'])
+   assert stage.parent.resolve()==maintenance_root.resolve(),'R30_MAINTENANCE_STAGE_ESCAPE'
+   if r30mode=='rollback':
+    if maintenance_activation.exists():raise RuntimeError('R30_ROLLBACK_CUT_MISSED_ACTIVATION')
+    try:
+     copied=any(p.is_file() and p.stat().st_size>0 for p in stage.rglob('*'))
+    except FileNotFoundError:copied=False
+    if copied:core.suspend();break
+    time.sleep(.002);continue
+   events=[]
+   for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+    try:events.append(json.loads(line))
+    except ValueError:pass
+   if maintenance_activation.exists() and any(e.get('event_name')=='component_action_completed' and e.get('component')=='maintenance' and e.get('result')=='completed' for e in events):
+    core.suspend();break
+   time.sleep(.002)
+  else:raise RuntimeError('R30_MAINTENANCE_CUT_NOT_OBSERVED')
+  try:
+   workers[1].suspend();workers[0].suspend()
+   assert intent.exists() and late.exists() and maintenance_intent.exists() and not (txdir/'state-commit-intent.json').exists()
+   assert state_path.read_bytes()==original_marker and (txdir/'rollback/windows-services-state.before.json').read_bytes()==original_marker
+   assert set((txdir/'rollback').glob('*.snapshot.json'))=={txdir/'rollback/print-agent.snapshot.json',txdir/'rollback/maintenance.snapshot.json'}
+   assert print_scm()==old_print_scm and psutil.win_service_get('SoknaPrintWorker').status()=='running'
+   print_pid_after_activation=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")
+   assert int(print_pid_after_activation)>0
+   if r30mode=='rollback':
+    assert not maintenance_activation.exists()
+    assert psutil.win_service_get('SoknaMaintenanceSupervisor').status()=='stopped'
+    assert stage.exists() and maint_scm()['Start']==(4,winreg.REG_DWORD)
+    if stage.exists():
+     stage_files=[x for x in stage.rglob('*') if x.is_file()]
+     assert stage_files,'R30_EMPTY_MAINTENANCE_STAGE'
+     sample=stage_files[0];rel=sample.relative_to(stage).as_posix()
+     source=installroot/'_payload/maintenance/app'/rel
+     assert source.is_file() and sample.stat().st_size<=source.stat().st_size
+   else:
+    assert maintenance_activation.exists() and not stage.exists()
+    assert psutil.win_service_get('SoknaMaintenanceSupervisor').status()=='running'
+    maintenance_pid_after_activation=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaMaintenanceSupervisor'\").ProcessId")
+    assert int(maintenance_pid_after_activation)>0
+   print('R30_MAINTENANCE_'+r30mode.upper()+'_CUT',flush=True)
+   for p in workers:p.kill()
+   for p in workers:p.wait(timeout=20)
+   cut=True
+  finally:
+   if not cut:
+    for p in reversed(workers):
+     try:
+      if p.is_running():p.resume()
+     except psutil.NoSuchProcess:pass
+  assert cut
+  old_ui.kill();old_ui.wait(timeout=20);time.sleep(2)
+  assert late.exists() and not (txdir/'install-result.json').exists()
+  if r30mode=='rollback' and stage.exists():
+   for staged in [x for x in stage.rglob('*') if x.is_file()]:
+    rel=staged.relative_to(stage).as_posix();source=installroot/'_payload/maintenance/app'/rel
+    assert source.is_file() and staged.stat().st_size<=source.stat().st_size
+    with source.open('rb') as f:assert f.read(staged.stat().st_size)==staged.read_bytes()
+  activated_print_tree={str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}
+  saved_paths=[txdir/'update-plan.json',intent,late,txdir/'core-intent.json',txdir/'wrapper-intent.json',
+   txdir/'rollback/print-agent.snapshot.json',txdir/'rollback/maintenance.snapshot.json',maintenance_intent]
+  if maintenance_activation.exists():saved_paths.append(maintenance_activation)
+  saved={p:p.read_bytes() for p in saved_paths}
+  saved_events=(txdir/'system-events.jsonl').read_bytes()
  else:
   stage=None
   while time.monotonic()<deadline:
@@ -624,7 +711,6 @@ if r27print:
    assert size>0
    rel=stage.relative_to(print_root).as_posix().rsplit('.__sokna-',1)[0]
    source=installroot/'_payload/print-worker'/rel
-   # The writer holds the stage with FileShare.None. Verify its prefix after termination.
    print('R27_ACTUAL_PRINT_STAGE_CUT',size,flush=True)
    for p in workers:p.kill()
    for p in workers:p.wait(timeout=20)
@@ -656,18 +742,19 @@ if r27print:
   return subprocess.run([str(host),'--rollback-interrupted-initial-install',str(installroot)],capture_output=True,timeout=330).returncode
  def reconcile_print():
   return subprocess.run([str(host),'--reconcile-install-commit',str(installroot)],capture_output=True,timeout=120).returncode
- unknown=print_root/'qa-unrelated-file.bin';assert not unknown.exists()
+ unknown=(installroot/'Maintenance'/'App'/'qa-unrelated-file.bin') if r30maintenance else print_root/'qa-unrelated-file.bin';assert not unknown.exists()
  unknown.write_bytes(b'R27 synthetic unrelated retained file')
  try:
   inspect_print('INSTALL_INTERRUPTED_TRANSACTION')
   assert rollback_print()!=0 and unknown.exists() and state_path.read_bytes()==original_marker
-  if r29forward:assert reconcile_print()!=0 and unknown.exists()
+  if r29forward or r30maintenance:assert reconcile_print()!=0 and unknown.exists()
  finally:unknown.unlink()
- inspect_print('INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE' if r29forward else 'INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE')
- if r29forward:assert rollback_print()!=0
+ expected_cut_code = ('INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE' if r30mode=='forward' else 'INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE') if r30maintenance else ('INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE' if r29forward else 'INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE')
+ inspect_print(expected_cut_code)
+ if r29forward or (r30maintenance and r30mode=='forward'):assert rollback_print()!=0
  recovery_ui=subprocess.Popen([str(exe)])
  dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=recovery_ui.pid);dash.wait('exists ready',timeout=120)
- caption='ادامه ارتقای نیمه‌تمام' if r29forward else 'بازگشت نصب نیمه‌تمام'
+ caption='ادامه ارتقای نیمه‌تمام' if (r29forward or (r30maintenance and r30mode=='forward')) else ('بازگشت Maintenance نیمه‌تمام' if r30maintenance else 'بازگشت نصب نیمه‌تمام')
  b=dash.child_window(title=caption);b.wait('exists visible enabled',timeout=120);b.wrapper_object().post_message(0x00F5)
  c=desktop.window(title=caption,process=recovery_ui.pid);c.wait('exists ready',timeout=30)
  yes=c.child_window(control_id=6);yes.wait('exists enabled',timeout=30);yes.wrapper_object().post_message(0x00F5)
@@ -676,7 +763,7 @@ if r27print:
   for win in desktop.windows(process=recovery_ui.pid):
    if not win.is_visible() or win.window_text()!=caption or win.class_name()!='#32770':continue
    children=win.descendants()
-   expected_ack='مرحله تکمیل‌شده عامل چاپ تأیید شد.' if r29forward else 'عامل چاپ قبلی و وضعیت سرویس بازگردانی شدند.'
+   expected_ack=('وضعیت Maintenance و Update Engine تأیید شد.' if r30maintenance and r30mode=='forward' else 'Maintenance قبلی بازگردانی شد؛ عامل چاپ و صف آن بدون تغییر باقی ماندند.' if r30maintenance else 'مرحله تکمیل‌شده عامل چاپ تأیید شد.' if r29forward else 'عامل چاپ قبلی و وضعیت سرویس بازگردانی شدند.')
    if not any(expected_ack in x.window_text() for x in children):continue
    buttons=[x for x in children if x.class_name()=='Button' and x.is_visible() and x.is_enabled()]
    if len(buttons)!=1:continue
@@ -684,17 +771,29 @@ if r27print:
   if ack:break
   time.sleep(.25)
  assert ack,'R27_PRINT_CUT_DASHBOARD_ROLLBACK'
- cut_receipt=txdir/('retained-prefix-reconciled.json' if r29forward else 'initial-rollback-reconciled.json')
+ cut_receipt=txdir/('retained-prefix-reconciled.json' if (r29forward or (r30maintenance and r30mode=='forward')) else 'initial-rollback-reconciled.json')
  rr=json.loads(cut_receipt.read_text(encoding='utf-8-sig'))
- if r29forward:
+ if r30maintenance:
+  if r30mode=='forward':
+   assert rr['retained_component']=='maintenance' and rr['maintenance_mode']=='forward' and rr['remaining_upgrade_required'] is True
+   assert rr['original_host_exit_unknown'] is True and not (txdir/'initial-rollback-reconciled.json').exists()
+   assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaMaintenanceSupervisor'\").ProcessId")==maintenance_pid_after_activation
+  else:
+   assert rr['retained_maintenance'] is True and rr['rollback_complete'] is True
+   assert {x.relative_to(old_maint_root).as_posix():sha(x) for x in old_maint_root.rglob('*') if x.is_file()}==old_maint_tree
+   assert maint_scm()==old_maint_scm and psutil.win_service_get('SoknaMaintenanceSupervisor').status()=='running'
+ elif r29forward:
   assert rr['retained_component']=='print-agent' and rr['remaining_upgrade_required'] is True and rr['original_host_exit_unknown'] is True
   assert not (txdir/'initial-rollback-reconciled.json').exists() and not (txdir/'install-result.json').exists()
   assert sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995'
   assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
  else:assert rr['retained_print'] is True and rr['rollback_complete'] is True
  assert inspect_print('OK')['paired'] is True
- assert {str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}==(activated_print_tree if r29forward else original_print_tree)
+ assert {str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}==(activated_print_tree if (r29forward or r30maintenance) else original_print_tree)
  assert state_path.read_bytes()==original_marker and print_scm()==old_print_scm and psutil.win_service_get('SoknaPrintWorker').status()=='running'
+ if r30maintenance:
+  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
+  assert (txdir/'system-events.jsonl').read_bytes().startswith(saved_events)
  assert all(sha(Path(x))==h for x,h in preserved.items()) and all(p.read_bytes()==v for p,v in saved.items())
  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before
  with sqlite3.connect(queue) as conn:
@@ -704,14 +803,19 @@ if r27print:
  assert local_call('status')==paired_before
  if r28queue:verify_nonempty_queue()
  rb=cut_receipt.read_bytes();assert rollback_print()!=0 and cut_receipt.read_bytes()==rb
- if r29forward:
+ if r30maintenance:
+  assert reconcile_print()!=0 and cut_receipt.read_bytes()==rb
+  print('R30_MAINTENANCE_'+r30mode.upper()+'_RECOVERY_VERIFIED',flush=True)
+ elif r29forward:
   assert reconcile_print()!=0 and cut_receipt.read_bytes()==rb
   print('R29_FORWARD_PREFIX_VERIFIED',flush=True)
  else:
   (evidence/'r27-print-cut-receipt.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',staged_bytes_at_cut=size,actual_local_public=True,unknown_file_refused=True,original_tree_state_scm_queue_preserved=True,runtime_pid_preserved=True,original_evidence_preserved=True,closed_rollback_refused=True,production_authorized=False),indent=2))
   print('PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',flush=True)
- button=dash.child_window(title='اجرای به‌روزرسانی');button.wait('exists visible enabled',timeout=120);button.wrapper_object().post_message(0x00F5)
- plan=desktop.window(title='برنامه نصب و به‌روزرسانی',process=recovery_ui.pid);plan.wait('exists ready',timeout=60)
+ button=dash.child_window(title='ثبت اطلاعات نسخه' if (r30maintenance and r30mode=='forward') else 'اجرای به‌روزرسانی')
+ button.wait('exists visible enabled',timeout=120);button.wrapper_object().post_message(0x00F5)
+ plan_title='ثبت اطلاعات نسخه' if (r30maintenance and r30mode=='forward') else 'برنامه نصب و به‌روزرسانی'
+ plan=desktop.window(title=plan_title,process=recovery_ui.pid);plan.wait('exists ready',timeout=60)
  proceed=plan.child_window(title='اجرای برنامه');proceed.wait('exists visible enabled',timeout=30);proceed.wrapper_object().post_message(0x00F5)
  result=desktop.window(title='نتیجه عملیات',process=recovery_ui.pid);failure=desktop.window(title='عملیات کامل نشد',process=recovery_ui.pid)
 deadline=time.monotonic()+600
@@ -777,12 +881,13 @@ if rollback_only:
  sys.exit(0)
 assert receipt['status']=='completed' and receipt['exit_code']==0,'1133_EXISTING_LIFECYCLE_FAILED'
 if patched:
- if not r29forward:assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['data'].get('startup_disabled') is True for e in [json.loads(l) for l in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if l.strip()])
+ if not r29forward and not r30maintenance:assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['data'].get('startup_disabled') is True for e in [json.loads(l) for l in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if l.strip()])
  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before,'RUNTIME_RESTARTED'
  assert ps("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker').Start")=='2','PRINT_STARTUP_NOT_RESTORED'
 assert all(actions.get(x)=='KEEP' for x in ('runtime','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
-assert actions.get('print-agent')==('KEEP' if r29forward else 'UPDATE') and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
-assert actions.get('maintenance')=='UPDATE' and actions.get('maintenance-update-engine')=='UPDATE','PAIR_NOT_UPDATED'
+assert actions.get('print-agent')==('KEEP' if (r29forward or r30maintenance) else 'UPDATE') and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
+expected_maintenance_action='KEEP' if r30maintenance and r30mode=='forward' else 'UPDATE'
+assert actions.get('maintenance')==expected_maintenance_action and actions.get('maintenance-update-engine')==expected_maintenance_action,'PAIR_NOT_UPDATED'
 assert all(sha(Path(p))==h for p,h in kept.items()),'KEPT_BINARY_DRIFT'
 assert sha(sup)=='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SUPERVISOR_PIN'
 assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04','ENGINE_PIN'
@@ -822,8 +927,23 @@ if f09:
   assert wrapper['core_sha256']==composition['core_sha256'] and wrapper['plan_sha256']==core['plan_sha256']==plan_sha
   assert all(x['transaction_id']==txdir.name for x in (commit,core,wrapper))
   assert json.loads((txdir/'wrapper-core-exited.json').read_text(encoding='utf-8-sig'))['exit_code']==0
-  assert json.loads((txdir/'legacy-retirement-completed.json').read_text(encoding='utf-8-sig'))['completed'] is True
-  if r29forward:
+  if not (r30maintenance and r30mode=='forward'):
+   assert json.loads((txdir/'legacy-retirement-completed.json').read_text(encoding='utf-8-sig'))['completed'] is True
+  if r30maintenance:
+   assert actions['print-agent']=='KEEP' and print_scm()==old_print_scm
+   assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
+   first_events=[json.loads(line) for line in (logs/prior_cut_tx/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+   assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in first_events)
+   if r30mode=='forward':
+    assert actions['maintenance']=='KEEP' and actions['maintenance-update-engine']=='KEEP'
+    assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaMaintenanceSupervisor'\").ProcessId")==maintenance_pid_after_activation
+   else:
+    assert actions['maintenance']=='UPDATE' and actions['maintenance-update-engine']=='UPDATE'
+   verify_nonempty_queue()
+   assert all(p.read_bytes()==v for p,v in saved.items()) and cut_receipt.read_bytes()==rb
+   (evidence/f'r30-maintenance-{r30mode}.json').write_text(json.dumps(dict(status='PASS_R30_MAINTENANCE_'+r30mode.upper(),actual_local_public=True,maintenance_recovery=True,print_pid_preserved=True,maintenance_pid_preserved=(r30mode=='forward'),nonempty_queue_preserved=True,prior_transaction_evidence_preserved=True,remaining_components_completed=True,actions=actions,production_authorized=False),indent=2))
+   print('PASS_R30_MAINTENANCE_'+r30mode.upper(),flush=True)
+  elif r29forward:
    assert actions['print-agent']=='KEEP' and not any(e['event_name'] in ('component_action_started','print_registration_preserved') and e['component']=='print-agent' for e in safe_events)
    assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
    assert print_scm()==old_print_scm

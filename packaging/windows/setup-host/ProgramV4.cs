@@ -153,19 +153,35 @@ internal static class ProgramV4
         VerifyNoLifecycleOrphan();
         var admission = InstallationAdmission.Inspect(selected, true, false);
         bool retainedPrint = admission.Code == "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE";
-        bool retained = retainedPrint || admission.Code == "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE";
+        bool retainedMaintenance = admission.Code == "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE";
+        bool retained = retainedPrint || retainedMaintenance || admission.Code == "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE";
         if ((!retained && admission.Code != "INSTALL_INITIAL_ROLLBACK_AVAILABLE") ||
             !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
         // Re-prove all absence, payload, tree and SCM evidence under the gate.
-        var proof = retained ? InstallationAdmission.ProveRetainedRuntimeCut(admission.InstallRoot, admission.DataRoot) : InstallationAdmission.ProveInitialCut(admission.InstallRoot, admission.DataRoot);
+        var proof = retained ? InstallationAdmission.ProveRetainedRuntimeCut(admission.InstallRoot, admission.DataRoot,
+            forwardPrint: retainedMaintenance, maintenanceCut: retainedMaintenance) : InstallationAdmission.ProveInitialCut(admission.InstallRoot, admission.DataRoot);
+        var txdir = Path.GetDirectoryName(proof.PlanPath)!;
+        _ = RunInterruptedCoreRecovery(proof, retained && !retainedPrint && !retainedMaintenance, retainedPrint, retainedMaintenance, false);
+        var result = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
+        if (!result.Allowed || result.Existing != retained || result.Paired != retained ||
+            !string.Equals(result.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(Path.Combine(txdir, "initial-rollback-reconciled.json")))
+            throw new HostPlanException("INITIAL_CUT_ROLLBACK_READBACK_FAILED");
+        return 0;
+    }
+
+    private static string RunInterruptedCoreRecovery(InstallationAdmission.InitialCutProof proof,
+        bool retainedRuntime, bool retainedPrint, bool retainedMaintenance, bool forwardMaintenance)
+    {
         var txdir = Path.GetDirectoryName(proof.PlanPath)!;
         var request = Path.Combine(txdir, "initial-rollback-request-" + Guid.NewGuid().ToString("N") + ".json");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             format = "sokna-windows-initial-cut-request-v1", transaction_id = proof.Transaction, correlation_id = proof.Correlation,
             plan_sha256 = proof.PlanSha, core_sha256 = proof.CoreSha, core_intent_sha256 = proof.CoreIntentSha,
-            wrapper_intent_sha256 = proof.WrapperIntentSha, snapshots = proof.Snapshots, stages = proof.Stages, retained_runtime = retained && !retainedPrint, retained_print = retainedPrint
+            wrapper_intent_sha256 = proof.WrapperIntentSha, snapshots = proof.Snapshots, stages = proof.Stages,
+            retained_runtime = retainedRuntime, retained_print = retainedPrint, retained_maintenance = retainedMaintenance, maintenance_forward = forwardMaintenance
         }, Json);
         var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
         WriteResultAtomically(request, bytes, mustBeNew: true);
@@ -189,30 +205,28 @@ internal static class ProgramV4
             throw new HostPlanException("INITIAL_CUT_ROLLBACK_TIMEOUT");
         }
         Task.WaitAll(output, error);
-        if (process.ExitCode != 0 || !output.Result.Split('\n').Any(x => x.Trim() == "INITIAL_CUT_ROLLBACK_VERIFIED"))
+        var expected = forwardMaintenance ? "RETAINED_MAINTENANCE_RECOVERY_VERIFIED" : "INITIAL_CUT_ROLLBACK_VERIFIED";
+        if (process.ExitCode != 0 || !output.Result.Split('\n').Any(x => x.Trim() == expected))
         {
-            var code = Regex.Match(error.Result, @"\b(?:INITIAL_CUT|RETAINED_RUNTIME|RETAINED_PRINT)_[A-Z_]{1,60}\b").Value;
+            var code = Regex.Match(error.Result, @"\b(?:INITIAL_CUT|RETAINED_RUNTIME|RETAINED_PRINT|RETAINED_MAINTENANCE)_[A-Z_]{1,60}\b").Value;
             throw new HostPlanException(code.Length > 0 ? code : "INITIAL_CUT_ROLLBACK_UNVERIFIED");
         }
-        var result = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
-        if (!result.Allowed || result.Existing != retained || result.Paired != retained ||
-            !string.Equals(result.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase) ||
-            !File.Exists(Path.Combine(txdir, "initial-rollback-reconciled.json")))
-            throw new HostPlanException("INITIAL_CUT_ROLLBACK_READBACK_FAILED");
-        return 0;
+        return sha;
     }
 
     private static int ReconcileInitialCommit(string selected)
     {
         using var operation = WindowsOperationGate.Acquire();
         var admission = InstallationAdmission.Inspect(selected, true, false);
-        if (admission.Code == "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE")
+        if (admission.Code is "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE")
         {
             if (!string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException("INSTALL_RETAINED_PREFIX_ROOT_MISMATCH");
             VerifyNoLifecycleOrphan();
-            var prefix = InstallationAdmission.ProveRetainedRuntimeCut(admission.InstallRoot, admission.DataRoot, forwardPrint: true);
-            return ReconcileRetainedPrintPrefix(prefix);
+            bool maintenance = admission.Code == "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE";
+            var prefix = InstallationAdmission.ProveRetainedRuntimeCut(admission.InstallRoot, admission.DataRoot, forwardPrint: true,
+                maintenanceCut: maintenance, forwardMaintenance: maintenance);
+            return ReconcileRetainedPrintPrefix(prefix, maintenance);
         }
         if (admission.Code != "INSTALL_COMMIT_RECONCILABLE" ||
             !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
@@ -242,12 +256,26 @@ internal static class ProgramV4
         return 0;
     }
 
-    private static int ReconcileRetainedPrintPrefix(InstallationAdmission.InitialCutProof proof)
+    private static int ReconcileRetainedPrintPrefix(InstallationAdmission.InitialCutProof proof, bool maintenance = false)
     {
         // Use the existing operation gate and exact read-only proof. The
         // new Print binary may already have processed queue records, so
         // neither rollback nor reactivation is performed here.
         var dir = Path.GetDirectoryName(proof.PlanPath)!;
+        string? maintenanceRequestSha = maintenance ? RunInterruptedCoreRecovery(proof, false, false, true, true) : null;
+        if (maintenance)
+        {
+            using var md = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, "maintenance-recovery-reconciled.json")));
+            var row = md.RootElement;
+            string Read(string key) => row.GetProperty(key).GetString() ?? "";
+            if (Read("format") != "sokna-windows-retained-maintenance-recovery-v1" ||
+                Read("transaction_id") != proof.Transaction || Read("correlation_id") != proof.Correlation ||
+                Read("plan_sha256") != proof.PlanSha || Read("request_sha256") != maintenanceRequestSha ||
+                Read("snapshot_sha256") != proof.Snapshots.Single(x => x.id == "maintenance").snapshot_sha256 ||
+                Read("copy_intent_sha256") != proof.Stages.Single(x => x.intent_name == "maintenance-copy-intent.json").intent_sha256 ||
+                row.GetProperty("forward").ValueKind != JsonValueKind.True)
+                throw new HostPlanException("RETAINED_MAINTENANCE_RECEIPT_UNVERIFIED");
+        }
         var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
         var psi = new ProcessStartInfo(powershell) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true };
@@ -259,9 +287,17 @@ if($null-eq$s-or$s.State-ne'Running'-or[int]$s.ProcessId-le0){throw 'RETAINED_PR
 $p=Get-Process -Id ([int]$s.ProcessId) -ErrorAction Stop
 $expected=[IO.Path]::Combine($env:SOKNA_PREFIX_INSTALL,'PrintAgent\Service\Sokna.PrintAgent.Service.exe')
 if(-not[string]::Equals([IO.Path]::GetFullPath($p.Path),[IO.Path]::GetFullPath($expected),[StringComparison]::OrdinalIgnoreCase)){throw 'RETAINED_PRINT_PROCESS_IDENTITY'}
+if($env:SOKNA_MAINTENANCE_PREFIX-eq'1'){
+ $m=Get-CimInstance Win32_Service -Filter "Name='SoknaMaintenanceSupervisor'"
+ if($null-eq$m-or$m.State-ne'Running'-or[int]$m.ProcessId-le0){throw 'RETAINED_MAINTENANCE_NOT_RUNNING'}
+ $mp=Get-Process -Id ([int]$m.ProcessId) -ErrorAction Stop
+ $me=[IO.Path]::Combine($env:SOKNA_PREFIX_INSTALL,'Maintenance\App\SoknaMaintenanceSupervisor.exe')
+ if(-not[string]::Equals([IO.Path]::GetFullPath($mp.Path),[IO.Path]::GetFullPath($me),[StringComparison]::OrdinalIgnoreCase)){throw 'RETAINED_MAINTENANCE_PROCESS_IDENTITY'}
+}
 'PRINT_PREFIX_VERIFIED'
 """;
         psi.Environment["SOKNA_PREFIX_INSTALL"] = proof.InstallRoot;
+        psi.Environment["SOKNA_MAINTENANCE_PREFIX"] = maintenance ? "1" : "0";
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", verify }) psi.ArgumentList.Add(a);
         using var process = Process.Start(psi) ?? throw new HostPlanException("INSTALL_RETAINED_PREFIX_PROCESS_UNVERIFIED");
         var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
@@ -283,11 +319,15 @@ if(-not[string]::Equals([IO.Path]::GetFullPath($p.Path),[IO.Path]::GetFullPath($
             format = "sokna-windows-retained-prefix-reconciled-v1",
             transaction_id = proof.Transaction, correlation_id = proof.Correlation, plan_sha256 = proof.PlanSha,
             core_intent_sha256 = proof.CoreIntentSha, wrapper_intent_sha256 = proof.WrapperIntentSha,
-            prior_state_sha256 = previous, snapshot_sha256 = proof.Snapshots.Single().snapshot_sha256,
+            prior_state_sha256 = previous, snapshot_sha256 = proof.Snapshots.Single(x => x.id == "print-agent").snapshot_sha256,
             intent_sha256 = proof.Stages.Single(x => x.intent_name == "retained-print-cut-intent.json").intent_sha256,
             activation_sha256 = proof.Stages.Single(x => x.intent_name == "print-registration-intent.json").intent_sha256,
             events_sha256 = Hash("system-events.jsonl"),
-            retained_component = "print-agent", remaining_upgrade_required = true,
+            maintenance_snapshot_sha256 = maintenance ? Hash(@"rollback\maintenance.snapshot.json") : null,
+            maintenance_copy_sha256 = maintenance ? Hash("maintenance-copy-intent.json") : null,
+            maintenance_activation_sha256 = maintenance ? Hash("maintenance-registration-intent.json") : null,
+            maintenance_recovery_sha256 = maintenance ? Hash("maintenance-recovery-reconciled.json") : null,
+            retained_component = maintenance ? "maintenance" : "print-agent", maintenance_mode = maintenance ? "forward" : null, remaining_upgrade_required = true,
             original_host_exit_unknown = true, reconciled_at_utc = DateTimeOffset.UtcNow.ToString("O")
         }, Json);
         var receipt = Path.Combine(dir, "retained-prefix-reconciled.json");

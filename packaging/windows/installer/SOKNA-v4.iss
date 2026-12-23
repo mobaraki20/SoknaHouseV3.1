@@ -196,8 +196,14 @@ begin
   AdmittedDataRoot := '';
   Result := InspectInstallation(WizardDirValue, 'admit-shell');
   AdmissionCode := ReadAdmissionFile('sokna-admission.code');
-  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE') or (AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE')) and not WizardSilent then begin
-    if AdmissionCode = 'INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE' then begin
+  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE') or (AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE')) and not WizardSilent then begin
+    if AdmissionCode = 'INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE' then begin
+      RepairCommand := '--reconcile-install-commit';
+      RepairMessage := 'نسخه جدید Maintenance و Update Engine احراز شده است. فقط ادامه رو به جلو مجاز است؛ عامل چاپ و اطلاعات حفظ می‌شوند. ادامه می‌دهید؟';
+    end else if AdmissionCode = 'INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE' then begin
+      RepairCommand := '--rollback-interrupted-initial-install';
+      RepairMessage := 'فقط Maintenance نیمه‌تمام از شواهد همان تراکنش بازیابی می‌شود؛ عامل چاپ و صف آن حفظ می‌شوند. ادامه می‌دهید؟';
+    end else if AdmissionCode = 'INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE' then begin
       RepairCommand := '--reconcile-install-commit';
       RepairMessage := 'عامل چاپ جدید فعال و احراز شده است. نسخه قبلی بازگردانده نمی‌شود. پس از تأیید مرحله تکمیل‌شده، ارتقای سایر اجزا ادامه پیدا می‌کند. اطلاعات و صف چاپ تغییر نمی‌کنند. ادامه می‌دهید؟';
     end else if AdmissionCode = 'INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE' then begin

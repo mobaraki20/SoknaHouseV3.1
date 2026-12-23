@@ -361,8 +361,30 @@ def retained_print_extension(raw,fragment):
     rep(" Assert-RetainedRuntimeBoundary\n $intentPath=Join-Path $TxDir 'retained-runtime-cut-intent.json'", " if((Prop $r 'retained_print' $false)-eq$true){Recover-RetainedPrintFromRequest $r $core $wrap $prior;return}\n Assert-RetainedRuntimeBoundary\n $intentPath=Join-Path $TxDir 'retained-runtime-cut-intent.json'")
     rep("if((Prop $requestKind 'retained_runtime' $false)-eq$true){Recover-InterruptedRetainedRuntime}", "if((Prop $requestKind 'retained_runtime' $false)-eq$true-or(Prop $requestKind 'retained_print' $false)-eq$true){Recover-InterruptedRetainedRuntime}")
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+def retained_maintenance_extension(raw,fragment):
+    if hashlib.sha256(raw).hexdigest()!='6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e':
+        raise ValueError('F09_RETAINED_MAINTENANCE_BASE_PIN')
+    s=raw.decode('utf-8-sig');bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1: raise ValueError('F09_RETAINED_MAINTENANCE_ANCHOR '+a[:120]+' '+str(s.count(a)))
+        s=s.replace(a,b)
+    anchor='function Restore([string]$id){if(-not$Snapshots.ContainsKey($id)){return};$s=$Snapshots[$id];'
+    rep(anchor,fragment.rstrip('\n')+'\n'+anchor)
+    rep("-or([bool](Prop $r 'retained_runtime' $false)-eq[bool](Prop $r 'retained_print' $false))", "-or((Prop $r 'retained_maintenance' $false)-isnot[bool])-or(@(@((Prop $r 'retained_runtime' $false),(Prop $r 'retained_print' $false),(Prop $r 'retained_maintenance' $false))|Where-Object{$_-eq$true}).Count-ne1)")
+    anchor=" if((Prop $r 'retained_print' $false)-eq$true){Recover-RetainedPrintFromRequest $r $core $wrap $prior;return}"
+    rep(anchor," if((Prop $r 'retained_maintenance' $false)-eq$true){Recover-RetainedMaintenanceFromRequest $r $core $wrap $prior;return}\n"+anchor)
+    rep("if((Prop $requestKind 'retained_runtime' $false)-eq$true-or(Prop $requestKind 'retained_print' $false)-eq$true){Recover-InterruptedRetainedRuntime}","if((Prop $requestKind 'retained_runtime' $false)-eq$true-or(Prop $requestKind 'retained_print' $false)-eq$true-or(Prop $requestKind 'retained_maintenance' $false)-eq$true){Recover-InterruptedRetainedRuntime}")
+    anchor="function ApplyMaintenance($r){$script:CurrentComponent='maintenance';SaveSnap 'maintenance' $maintApp 'SoknaMaintenanceSupervisor';$Applied.Add('maintenance');"
+    rep(anchor,anchor+"$s=$Snapshots['maintenance'];$retained=$paired-and$s.WasInstalled-and$s.Existed-and(Registration-Matches 'maintenance' $s.ServiceImage $maintExe $DataRoot)-and(Test-Path -LiteralPath (Join-Path $TxDir 'print-registration-intent.json'))-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'retained-runtime-cut-intent.json'));if($retained){Set-Service -Name 'SoknaMaintenanceSupervisor' -StartupType Disabled -ErrorAction Stop};")
+    anchor="$script:CurrentPhase='Service registration';Delete-Svc 'SoknaMaintenanceSupervisor' $maintApp;Create-Svc 'SoknaMaintenanceSupervisor' (Maintenance-Cmd $maintExe $DataRoot) 'SOKNA Maintenance Supervisor' $true;"
+    rep(anchor,"$script:CurrentPhase='Service registration';if($retained){$copy=Join-Path $TxDir 'maintenance-copy-intent.json';$c=[IO.File]::ReadAllText($copy)|ConvertFrom-Json;$null=DurableTree $maintApp $true;Assert-RequestedTree $maintApp $c.source_tree;$engine=@($script:Resolved|Where-Object Id -eq 'maintenance-update-engine');if($engine.Count-ne1-or(Sha $engine[0].InstalledPath)-cne$engine[0].TargetHash){throw 'MAINTENANCE_UPDATE_ENGINE_READBACK'};$live=Service-Info 'SoknaMaintenanceSupervisor';if($live.State-ne'Stopped'-or$live.ImagePath-cne$s.ServiceImage){throw 'RETAINED_MAINTENANCE_ACTIVATION_BOUNDARY'};DurableJson (Join-Path $TxDir 'maintenance-registration-intent.json') ([ordered]@{format='sokna-windows-maintenance-activation-intent-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);snapshot_sha256=(DurableSha (Join-Path $Backup 'maintenance.snapshot.json'));copy_intent_sha256=(DurableSha $copy);target_tree_sha256=(Owned-TreeHash $maintApp);image_path=$s.ServiceImage});Set-Service -Name 'SoknaMaintenanceSupervisor' -StartupType Automatic -ErrorAction Stop;Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaMaintenanceSupervisor' -Name DelayedAutoStart -Type DWord -Value 1 -ErrorAction Stop}else{Delete-Svc 'SoknaMaintenanceSupervisor' $maintApp;Create-Svc 'SoknaMaintenanceSupervisor' (Maintenance-Cmd $maintExe $DataRoot) 'SOKNA Maintenance Supervisor' $true};")
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1]=='--retained-print-core':
+    if len(sys.argv)==3 and sys.argv[1]=='--retained-maintenance-core':
+        path=Path(sys.argv[2]); fragment=Path(__file__).with_name('retained-maintenance-cut.ps1').read_text(encoding='utf-8'); result=retained_maintenance_extension(path.read_bytes(),fragment); label='F09_RETAINED_MAINTENANCE_CORE_SHA256='
+    elif len(sys.argv)==3 and sys.argv[1]=='--retained-print-core':
         path=Path(sys.argv[2]); fragment=Path(__file__).with_name('retained-print-cut.ps1').read_bytes().decode('utf-8').replace('\r\n','\n'); result=retained_print_extension(path.read_bytes(),fragment); label='F09_RETAINED_PRINT_CORE_SHA256='
     elif len(sys.argv)==3 and sys.argv[1]=='--retained-runtime-core':
         path=Path(sys.argv[2]); fragment=Path(__file__).with_name('retained-runtime-cut.ps1').read_bytes().decode('utf-8').replace('\r\n','\n'); result=retained_runtime_extension(path.read_bytes(),fragment); label='F09_RETAINED_RUNTIME_CORE_SHA256='

@@ -219,7 +219,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
 
     private void Wire()
     {
-        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE") await RestoreInitialStateAsync(); else if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
+        refresh.Click += async (_, _) => await RefreshAsync(); primary.Click += async (_, _) => await RunLifecycleAsync("install", false); repair.Click += async (_, _) => { if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE") await RestoreInitialStateAsync(); else if (plan?.Rows.Any(x => x.UpdateState == "retained_binary_requires_recovery") == true) await RunLifecycleAsync("rebind", false); else await RunLifecycleAsync("repair", true); }; uninstall.Click += async (_, _) => await RunUninstallAsync(); pair.Click += async (_, _) => await RunPairingAsync();
         logs.Click += (_, _) => OpenFolder(Path.Combine(dataRoot, "Installer", "logs")); diagnostics.Click += async (_, _) => await BuildDiagnosticsAsync();
     }
 
@@ -255,10 +255,13 @@ internal sealed class WindowsServicesDashboardV3 : Form
         packageState.ForeColor = serviceState.ForeColor = connectionState.ForeColor = SetupPalette.Warning;
         actionTitle.Text = "نصب موجود نیازمند بررسی است";
         actionText.Text = admission?.Detail ?? "مسیر نصب قابل تأیید نیست.";
-        if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE")
+        if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE")
         {
             dataRoot = admission.DataRoot;
-            repair.Text = (admission.Code is "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE") ? "بازگشت نصب نیمه‌تمام" : admission.Code == "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" ? "ادامه ارتقای نیمه‌تمام" : admission.Code == "INSTALL_COMMIT_RECONCILABLE" ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
+            repair.Text = admission.Code == "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" ? "بازگشت Maintenance نیمه‌تمام" :
+                (admission.Code is "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE") ? "بازگشت نصب نیمه‌تمام" :
+                (admission.Code is "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE") ? "ادامه ارتقای نیمه‌تمام" :
+                admission.Code == "INSTALL_COMMIT_RECONCILABLE" ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
             repair.Visible = true;
         }
         footer.Text = (admission?.Code ?? "INSTALL_INSPECTION_FAILED") + " • گزارش عیب‌یابی در دسترس است.";
@@ -310,18 +313,25 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private async Task RestoreInitialStateAsync()
     {
         bool retainedPrint = admission?.Code == "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE";
-        bool retained = retainedPrint || admission?.Code == "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE";
+        bool retainedMaintenance = admission?.Code == "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE";
+        bool retained = retainedPrint || retainedMaintenance || admission?.Code == "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE";
         bool rollback = retained || admission?.Code == "INSTALL_INITIAL_ROLLBACK_AVAILABLE";
-        bool forward = admission?.Code == "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE";
+        bool forwardMaintenance = admission?.Code == "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE";
+        bool forwardPrint = admission?.Code == "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE";
+        bool forward = forwardMaintenance || forwardPrint;
         bool reconcile = forward || admission?.Code == "INSTALL_COMMIT_RECONCILABLE";
-        var caption = forward ? "ادامه ارتقای نیمه‌تمام" : rollback ? "بازگشت نصب نیمه‌تمام" : reconcile ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
+        var caption = forward ? "ادامه ارتقای نیمه‌تمام" : retainedMaintenance ? "بازگشت Maintenance نیمه‌تمام" : rollback ? "بازگشت نصب نیمه‌تمام" : reconcile ? "تکمیل تأیید تراکنش" : "بازگردانی نشانگر نصب";
         if (MessageBox.Show(this, retainedPrint
             ? "نسخه قبلی عامل چاپ و وضعیت سرویس از شواهد همین تراکنش بازیابی می‌شوند. صف چاپ و اتصال قبلی حفظ می‌شوند. ادامه می‌دهید؟"
+            : retainedMaintenance
+            ? "فقط درخت برنامه Maintenance به Snapshot پیش از ارتقا بازمی‌گردد. عامل چاپ جدید، صف چاپ و اتصال فعال دست‌نخورده می‌مانند. ادامه می‌دهید؟"
             : retained
             ? "نسخه قبلی Runtime و وضعیت سرویس از شواهد همین تراکنش بازیابی می‌شوند. اتصال و داده‌های قبلی دست‌نخورده می‌مانند. ادامه می‌دهید؟"
             : rollback
             ? "فقط اجزایی که در همین نصب اولیه نیمه‌تمام ایجاد شده‌اند، پس از بررسی دقیق بازگردانده می‌شوند. پوشه داده و اطلاعات قبلی حذف نمی‌شوند. ادامه می‌دهید؟"
-            : forward
+            : forwardMaintenance
+            ? "درخت جدید Maintenance و Update Engine در مسیر نصب قرار گرفته است. نسخه قبلی بازگردانده نمی‌شود؛ سرویس احراز و ارتقا از همان مرحله ادامه می‌یابد. عامل چاپ و صف آن تغییر نمی‌کنند. ادامه می‌دهید؟"
+            : forwardPrint
             ? "عامل چاپ جدید فعال شده است. نسخه قبلی بازگردانده نمی‌شود. پس از تأیید این مرحله، ارتقای سایر اجزا را از مسیر عادی ادامه دهید. اطلاعات و صف چاپ تغییر نمی‌کنند. ادامه می‌دهید؟"
             : reconcile
             ? "اجزا نصب شده‌اند و نتیجه آن‌ها احراز شده است. فقط تأیید نهایی همان تراکنش ثبت می‌شود. ادامه می‌دهید؟"
@@ -336,7 +346,14 @@ internal sealed class WindowsServicesDashboardV3 : Form
             if (code != 0) { ShowError(rollback ? "بازگشت کامل احراز نشد؛ نصب مجدد را آغاز نکنید. داده‌ها و گزارش تراکنش حفظ شده‌اند." : "هویت نصب دوباره احراز نشد؛ هیچ جایگزینی مجاز نیست. گزارش بررسی را نگه دارید."); return; }
             await RefreshAsync();
             if (admission?.Allowed == true)
-                MessageBox.Show(this, forward ? "مرحله تکمیل‌شده عامل چاپ تأیید شد. اکنون از دکمه اجرای به‌روزرسانی، ارتقای اجزای باقی‌مانده را کامل کنید." : retainedPrint ? "عامل چاپ قبلی و وضعیت سرویس بازگردانی شدند. اکنون می‌توانید ارتقای عادی را دوباره اجرا کنید." : retained ? "Runtime قبلی و وضعیت سرویس بازگردانی شدند. اکنون می‌توانید ارتقای عادی را دوباره اجرا کنید." : rollback ? "نصب نیمه‌تمام به وضعیت پیش از نصب اجزا بازگشت. اکنون می‌توانید نصب عادی را انجام دهید." : reconcile ? "تأیید نهایی همان تراکنش بدون تغییر سرویس یا فایل ثبت شد." : "اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.", caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, forwardMaintenance ? "وضعیت Maintenance و Update Engine تأیید شد. اکنون از مسیر عادی به‌روزرسانی، ثبت نهایی نسخه را کامل کنید." :
+                    forwardPrint ? "مرحله تکمیل‌شده عامل چاپ تأیید شد. اکنون از دکمه اجرای به‌روزرسانی، ارتقای اجزای باقی‌مانده را کامل کنید." :
+                    retainedMaintenance ? "Maintenance قبلی بازگردانی شد؛ عامل چاپ و صف آن بدون تغییر باقی ماندند. اکنون می‌توانید ارتقای عادی را دوباره اجرا کنید." :
+                    retainedPrint ? "عامل چاپ قبلی و وضعیت سرویس بازگردانی شدند. اکنون می‌توانید ارتقای عادی را دوباره اجرا کنید." :
+                    retained ? "Runtime قبلی و وضعیت سرویس بازگردانی شدند. اکنون می‌توانید ارتقای عادی را دوباره اجرا کنید." :
+                    rollback ? "نصب نیمه‌تمام به وضعیت پیش از نصب اجزا بازگشت. اکنون می‌توانید نصب عادی را انجام دهید." :
+                    reconcile ? "تأیید نهایی همان تراکنش بدون تغییر سرویس یا فایل ثبت شد." :
+                    "اطلاعات نصب با همان بایت‌های قبلی بازگردانده شد.", caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { footer.Text = "درخواست Administrator لغو شد."; }
         catch (Exception e) { ShowError(e.Message); }
@@ -475,7 +492,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         {
             bool usable = admission?.Allowed == true && plan != null;
             primary.Enabled = usable && (plan!.HasMutation || NeedsMetadataCommit(plan)) && !plan.IsBlocked;
-            repair.Enabled = usable || admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
+            repair.Enabled = usable || admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
             pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = usable && !plan!.IsBlocked && plan.PrimaryRows.All(x => x.CurrentVersion != "—");
             logs.Enabled = admission?.Allowed == true;
         }
