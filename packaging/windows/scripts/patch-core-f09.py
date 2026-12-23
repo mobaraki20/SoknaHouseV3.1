@@ -277,8 +277,59 @@ def initial_cut_extension(raw):
     rep(anchor,block+fragment+anchor)
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 
+# Input/output exactly checked outside this transformation.
+HELPER=r'''# Keep prior SCM startup policy independent from the prior Running state.
+function Read-OwnedStartup($snapshot){
+ $name=[string]$snapshot.Service
+ $live=Service-Info $name
+ if(-not$live.Installed-or[string]$live.ImagePath-cne[string]$snapshot.ServiceImage){throw 'ROLLBACK_STARTUP_REGISTRATION_UNVERIFIED'}
+ $reg=Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$name) -ErrorAction Stop
+ $start=[int]$reg.Start;$delay=Prop $reg 'DelayedAutoStart' $null;$account=[string](Prop $reg 'ObjectName' '')
+ if($start-notin@(2,3,4)-or($null-ne$delay-and[int]$delay-notin@(0,1))-or$account-ine'LocalSystem'){throw 'ROLLBACK_STARTUP_POLICY_UNSUPPORTED'}
+ if($live.State-notin@('Running','Stopped')-or[bool]$live.WasRunning-ne[bool]$snapshot.WasRunning){throw 'ROLLBACK_STARTUP_STATE_CHANGED'}
+ return [ordered]@{image_path=$snapshot.ServiceImage;start=$start;delayed=$delay;account=$account}
+}
+function Restore-OwnedStartup($snapshot){
+ $prior=$snapshot.Registration;$name=[string]$snapshot.Service
+ if($null-eq$prior-or[int]$prior.start-notin@(2,3,4)-or($null-ne$prior.delayed-and[int]$prior.delayed-notin@(0,1))-or[string]$prior.account-ine'LocalSystem'-or[string]$prior.image_path-cne[string]$snapshot.ServiceImage){throw 'ROLLBACK_STARTUP_WITNESS_INVALID'}
+ $live=Service-Info $name
+ $key='HKLM:\SYSTEM\CurrentControlSet\Services\'+$name
+ $reg=Get-ItemProperty -LiteralPath $key -ErrorAction Stop
+ if(-not$live.Installed-or[string]$live.ImagePath-cne[string]$prior.image_path-or[string](Prop $reg 'ObjectName' '')-ine'LocalSystem'){throw 'ROLLBACK_STARTUP_REGISTRATION_CHANGED'}
+ $svc=Get-Service -Name $name -ErrorAction Stop
+ try{
+  if($snapshot.WasRunning){
+   if($svc.Status-eq'StopPending'){$svc.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))}
+   if($svc.Status-eq'StartPending'){$svc.WaitForStatus('Running',[TimeSpan]::FromSeconds(25))}
+   if($svc.Status-eq'Stopped'){Set-Service -Name $name -StartupType Manual -ErrorAction Stop;Start-Svc $name}
+  }elseif($svc.Status-ne'Stopped'){Stop-Svc $name $snapshot.Root}
+ }finally{$svc.Dispose()}
+ $mode=switch([int]$prior.start){2{'Automatic'};3{'Manual'};4{'Disabled'}}
+ Set-Service -Name $name -StartupType $mode -ErrorAction Stop
+ if($null-ne$prior.delayed){Set-ItemProperty -LiteralPath $key -Name DelayedAutoStart -Type DWord -Value ([int]$prior.delayed) -ErrorAction Stop}
+ elseif((Get-ItemProperty -LiteralPath $key).PSObject.Properties.Name-contains'DelayedAutoStart'){Remove-ItemProperty -LiteralPath $key -Name DelayedAutoStart -ErrorAction Stop}
+ $after=Read-OwnedStartup $snapshot
+ if([int]$after.start-ne[int]$prior.start-or$after.delayed-ne$prior.delayed-or[string]$after.image_path-cne[string]$prior.image_path-or[string]$after.account-ine[string]$prior.account){throw 'ROLLBACK_STARTUP_POLICY_READBACK_FAILED'}
+}
+'''
+def retained_startup_extension(raw):
+    if sha(raw)!='ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a': raise ValueError('F09_RETAINED_STARTUP_BASE_PIN')
+    s=raw.decode('utf-8-sig');bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1: raise ValueError('F09_RETAINED_STARTUP_ANCHOR '+a[:90])
+        s=s.replace(a,b)
+    rep('function SaveDurableSnapshot([string]$id,$source){',HELPER+'function SaveDurableSnapshot([string]$id,$source){')
+    rep("  $reg=Get-ItemProperty -LiteralPath ('HKLM:\\SYSTEM\\CurrentControlSet\\Services\\'+$s.Service) -ErrorAction Stop\n  $registration=[ordered]@{image_path=$s.ServiceImage;start=[int]$reg.Start;delayed=(Prop $reg 'DelayedAutoStart' $null);account=[string](Prop $reg 'ObjectName' '')}","  $registration=Read-OwnedStartup $s\n  if($id-eq'print-agent'-and($null-eq$s.PrintFence-or[int]$registration.start-ne[int]$s.PrintFence.Start-or$registration.delayed-ne$s.PrintFence.Delayed-or[string]$registration.image_path-cne[string]$s.PrintFence.ImagePath)){throw 'ROLLBACK_PRINT_STARTUP_SNAPSHOT_CHANGED'}")
+    rep(' $record=[ordered]@{format=\'sokna-windows-component-snapshot-v1\';'," $s|Add-Member -NotePropertyName Registration -NotePropertyValue $registration -Force\n $record=[ordered]@{format='sokna-windows-component-snapshot-v1';")
+    rep("'runtime'{Create-Svc 'SoknaRuntime' $s.ServiceImage 'SOKNA Runtime' $s.WasRunning;if($s.WasRunning){Start-Svc 'SoknaRuntime'}}", "'runtime'{Create-Svc 'SoknaRuntime' $s.ServiceImage 'SOKNA Runtime' $false;Restore-OwnedStartup $s}")
+    rep("'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' $s.ServiceImage 'SOKNA Maintenance Supervisor' $true;if($s.WasRunning){Start-Svc 'SoknaMaintenanceSupervisor'}}", "'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' $s.ServiceImage 'SOKNA Maintenance Supervisor' $false;Restore-OwnedStartup $s}")
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1]=='--initial-cut-core':
+    if len(sys.argv)==3 and sys.argv[1]=='--retained-startup-core':
+        path=Path(sys.argv[2]); result=retained_startup_extension(path.read_bytes()); label='F09_RETAINED_STARTUP_CORE_SHA256='
+    elif len(sys.argv)==3 and sys.argv[1]=='--initial-cut-core':
         path=Path(sys.argv[2]); result=initial_cut_extension(path.read_bytes()); label='F09_INITIAL_CUT_CORE_SHA256='
     elif len(sys.argv)==3 and sys.argv[1] in ('--durable-core','--durable-wrapper'):
         path=Path(sys.argv[2]); result=durable_extension(path.read_bytes(),sys.argv[1]=='--durable-wrapper'); label='F09_DURABLE_SHA256='

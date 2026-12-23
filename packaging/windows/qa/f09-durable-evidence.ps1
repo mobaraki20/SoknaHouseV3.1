@@ -99,6 +99,63 @@ try{
  }finally{if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}
  $checks.exact_writer_process_cut_persisted=$true
  $checks.legacy_wait_pid_binding=$true
+ # Exercise the actual shipped SaveSnap + Restore, not a second rollback
+ # implementation. Disposable runner only, fixed absent service names.
+ foreach($name in @('Safe','Sha','Prop','Service-Info','Service-Exe','Owned','Wait-ProcessExit','Get-OwnedProcesses','Wait-OwnedProcessesExit','Stop-Svc','Delete-Svc','Create-Svc','Start-Svc','Owned-TreeHash','Snapshot','SaveSnap','Restore','Read-OwnedStartup','Restore-OwnedStartup','Event')){
+  Need ($core.ContainsKey($name)) 'F09_STARTUP_FUNCTION_MISSING'
+  Invoke-Expression $core[$name]
+ }
+ $Events=Join-Path $lab 'startup-events.jsonl';$Session='qa-startup';$CurrentComponent='-';$CurrentPhase='Rollback QA'
+ foreach($case in @(
+  @{id='runtime';name='SoknaRuntime';start=2;delayed=1;mode='Automatic'},
+  @{id='maintenance';name='SoknaMaintenanceSupervisor';start=3;delayed=$null;mode='Manual'},
+  @{id='runtime';name='SoknaRuntime';start=4;delayed=0;mode='Disabled'}
+ )){
+  $name=$case.name;$id=$case.id
+  Need (!(Service-Info $name).Installed) 'F09_STARTUP_QA_PREEXISTING_SERVICE'
+  $program=Join-Path $lab ('startup-'+$id+'-'+$case.start)
+  [void][IO.Directory]::CreateDirectory($program)
+  $fake=Join-Path $program 'synthetic.bin.exe'
+  [IO.File]::WriteAllText($fake,'synthetic previous program')
+  $image='"'+$fake+'"'
+  $key='HKLM:\SYSTEM\CurrentControlSet\Services\'+$name
+  $Backup=Join-Path $lab ('startup-backup-'+$id+'-'+$case.start);[void][IO.Directory]::CreateDirectory($Backup)
+  $Snapshots=@{};$Applied=[Collections.Generic.List[string]]::new()
+  try{
+   # Never start the synthetic executable.
+   Create-Svc $name $image 'SOKNA synthetic startup rollback QA' $false
+   Set-Service -Name $name -StartupType $case.mode -ErrorAction Stop
+   if($null-ne$case.delayed){Set-ItemProperty -LiteralPath $key -Name DelayedAutoStart -Type DWord -Value ([int]$case.delayed) -ErrorAction Stop}
+   elseif((Get-ItemProperty -LiteralPath $key).PSObject.Properties.Name-contains'DelayedAutoStart'){Remove-ItemProperty -LiteralPath $key -Name DelayedAutoStart -ErrorAction Stop}
+   $before=DurableSha $fake
+   SaveSnap $id $program $name
+   $saved=$Snapshots[$id].Registration
+   $r=[IO.File]::ReadAllText((Join-Path $Backup ($id+'.snapshot.json')))|ConvertFrom-Json
+   Need ($saved.start-eq$case.start-and$saved.delayed-eq$case.delayed-and$r.registration.start-eq$case.start-and$r.registration.delayed-eq$case.delayed-and-not$r.was_running) 'F09_STARTUP_CAPTURE'
+   # Mutate both binary and startup policy in this synthetic fixture.
+   [IO.File]::WriteAllText($fake,'synthetic replacement program')
+   Set-Service -Name $name -StartupType Manual -ErrorAction Stop
+   Restore $id
+   $after=Read-OwnedStartup $Snapshots[$id]
+   Need ($after.start-eq$case.start-and$after.delayed-eq$case.delayed-and$after.image_path-ceq$image-and(DurableSha $fake)-ceq$before-and(Service-Info $name).State-eq'Stopped') 'F09_STARTUP_EXACT_RESTORE'
+   $checks['retained_'+$id+'_startup_'+$case.start+'_actual_rollback']=$true
+   # A mismatched account or command is not accepted as a prior witness.
+   $prior=$Snapshots[$id].Registration;$old=$prior.account
+   try{
+    $prior.account='synthetic invalid account'
+    $refused=$false
+    try{Restore-OwnedStartup $Snapshots[$id]}catch{$refused=$_.Exception.Message-match'ROLLBACK_STARTUP_WITNESS_INVALID'}
+    Need $refused 'F09_STARTUP_INVALID_WITNESS_ACCEPTED'
+   }finally{$prior.account=$old}
+  }finally{
+   if((Service-Info $name).Installed){
+    Need ((Service-Info $name).ImagePath-ceq$image) 'F09_STARTUP_QA_CLEANUP_IDENTITY'
+    Delete-Svc $name $program
+   }
+  }
+ }
+ $checks.retained_startup_invalid_witness_refused=$true
+
  [ordered]@{status='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY';checks=$checks;core_sha256=(DurableSha $CorePath);wrapper_sha256=(DurableSha $WrapperPath);actual_lifecycle_cut_recovery=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $ReceiptPath -Encoding UTF8
  Write-Host ('PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY '+$checks.Count)
 }finally{if([IO.Directory]::Exists($lab)){Remove-Item -LiteralPath $lab -Recurse -Force}}
