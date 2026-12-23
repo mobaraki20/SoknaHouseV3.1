@@ -84,7 +84,7 @@ permissions:
 jobs:
   exact-hh-37q-continuity:
     if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA continuity 37Q:') }}
-    name: Exact HH sender and historical JO JT JW JX to original 37Q and Routine successor - QA ONLY
+    name: Historical HH sender, exact 37Q and corrected Local Routine successor - QA ONLY
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -404,13 +404,36 @@ jobs:
           (f/'37q-expectations.json').write_text(json.dumps(e))
           print('PASS original 37Q wrapper and ZIP unchanged; exact previously tested successor fixture only')
           PY
-      - name: Adapt accepted historical sender harness to exact HH and pinned three-hop input; no product edits
+      - uses: actions/checkout@v4
+        with:
+          ref: c4fe8a1bca8f928cce860793c59fedaefa169c9c
+          path: corrected-local
+          persist-credentials: false
+      - name: Adapt accepted historical sender harness and isolate corrected sender fixture after HH negative control
         run: |
           set -euo pipefail
           python - <<'PY'
-          import os,pathlib
+          import os,pathlib,subprocess
+          fix=pathlib.Path('corrected-local/apps/local/src/Domain/PublicEdge')
+          assert subprocess.check_output(['git','-C','corrected-local','rev-parse','HEAD'],text=True).strip()=='c4fe8a1bca8f928cce860793c59fedaefa169c9c'
+          assert subprocess.check_output(['git','hash-object',str(fix/'PublicUpdatePackagePreflight.php')],text=True).strip()=='24b885e139110955ff072c92ff3767c75b56f348'
+          assert subprocess.check_output(['git','hash-object',str(fix/'PublicEdgePublisherService.php')],text=True).strip()=='4ea04a08291a4e624f6e2a20c7f2d1981d3a8b9b'
+          # Only the new preflight and exact one-line publisher delta are used in the disposable HH fixture.
+          old_call=b'PublicUpdatePackagePreflight::inspect($zipPath,$status);'
+          new_call=b'PublicUpdatePackagePreflight::inspect($zipPath,$status,fn():array=>$this->supportDiagnostics(20));'
+          assert (fix/'PublicEdgePublisherService.php').read_bytes().count(new_call)==1
+          hh=pathlib.Path('/var/www/sokna-ui-native-qa/local/web/src/Domain/PublicEdge')
+          assert subprocess.check_output(['git','hash-object',str(hh/'PublicUpdatePackagePreflight.php')],text=True).strip()=='51866c61aff804e277855771659b316569cd43e0'
+          assert subprocess.check_output(['git','hash-object',str(hh/'PublicEdgePublisherService.php')],text=True).strip()=='c1d0a7075de8262108f5f073dea2846485aeb20d'
+          dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'corrected-hh-sender';dst.mkdir()
+          (dst/'PublicUpdatePackagePreflight.php').write_bytes((fix/'PublicUpdatePackagePreflight.php').read_bytes())
+          old=(hh/'PublicEdgePublisherService.php').read_bytes();assert old.count(old_call)==1
+          (dst/'PublicEdgePublisherService.php').write_bytes(old.replace(old_call,new_call))
+          assert subprocess.check_output(['git','hash-object',str(dst/'PublicEdgePublisherService.php')],text=True).strip()=='46fb4f0db1b4d457d964189baa6b20f7565ca5f2'
           p=pathlib.Path('original-sender-driver/release-ops/qa-local-public-field-ux-20261202/ui-native/test_foundation_browser_driver.php')
           src=p.read_text()
+          assert src.count("[PHP_BINARY,'-d','upload_max_filesize=16M'")==1
+          src=src.replace("[PHP_BINARY,'-d','upload_max_filesize=16M'","[PHP_BINARY,'-d','opcache.enable_cli=0','-d','upload_max_filesize=16M'")
           old="$bridge=$fixture.'/bridge-QA-NOT-INSTALL.zip';$successor=$fixture.'/successor-QA-NOT-INSTALL.zip';"
           new="$bridge=$fixture.'/PUBLIC-35JT-FOUNDATION-EXACT-HISTORICAL-QA-NOT-INSTALL.zip';$successor=$fixture.'/PUBLIC-35JW-CONTROLLED-CANDIDATE-UPDATE-NOT-INSTALL.zip';"
           assert src.count(old)==1
@@ -425,7 +448,7 @@ jobs:
           """+block+r"""
            };
            $proofFile=getenv('RUNNER_TEMP').'/proof/sender-receipt.json';
-           $proof=['status'=>'IN_PROGRESS','scope'=>'EXACT_HH_SENDER_HTTP_DISPOSABLE_ONLY','hh_outer_sha256'=>$receipt['hh_outer_sha256'],'hh_web_sha256'=>$receipt['hh_web_sha256'],'receiver_run_id'=>$receipt['receiver_run_id'],'receiver_receipt_sha256'=>$receipt['receiver_receipt_sha256'],'origin'=>$receipt['origin']['version'],'steps'=>[],'production_authorized'=>false,'field_host_tested'=>false];
+           $proof=['status'=>'IN_PROGRESS','scope'=>'EXACT_HH_HISTORIC_AND_CORRECTED_SENDER_HTTP_DISPOSABLE_ONLY','hh_outer_sha256'=>$receipt['hh_outer_sha256'],'hh_web_sha256'=>$receipt['hh_web_sha256'],'receiver_run_id'=>$receipt['receiver_run_id'],'receiver_receipt_sha256'=>$receipt['receiver_receipt_sha256'],'origin'=>$receipt['origin']['version'],'steps'=>[],'production_authorized'=>false,'field_host_tested'=>false];
            $persist=static function()use(&$proof,$proofFile):void{file_put_contents($proofFile,json_encode($proof,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));};
            $persist();
            $current=$receipt['origin']['version'];
@@ -457,13 +480,14 @@ jobs:
           $rawState=static function()use($statePath):array{$o=[];$rc=1;exec('sudo -n cat -- '.escapeshellarg($statePath),$o,$rc);ck($rc===0,'read generated disposable ledger');return json_decode(implode("\n",$o),true,64,JSON_THROW_ON_ERROR);};
           $jx=$rawState();$jxPin=$jx['active_product_tree_sha256']??'';
           ck($jxPin===$receipt['steps'][2]['tree']&&($jx['active_managed_tree_sha256']??'')===$jxPin,'historically committed JX product and legacy pin with no INI');
-          $oldLedger=readHash($statePath);$proof['historical_jx_ledger_sha256']=$oldLedger;$proof['historical_jx_previous_version']=$jx['previous_version']??null;$persist();
+          $ledgerHash=static function()use($statePath):string{$o=[];$rc=1;exec('sudo -n sha256sum -- '.escapeshellarg($statePath),$o,$rc);ck($rc===0&&preg_match('/\A[a-f0-9]{64} /',$o[0]??'')===1,'non-null private ledger SHA256');return substr($o[0],0,64);};
+          $oldLedger=$ledgerHash();$proof['historical_jx_ledger_sha256']=$oldLedger;$proof['historical_jx_previous_version']=$jx['previous_version']??null;$persist();
           // Model only a known host-owned change AFTER the historical commit, not a forged ledger.
           $append=static function(string $p,string $bytes,bool $append=false):void{$cmd=['sudo','-n','tee'];if($append)$cmd[]='-a';$cmd[]=$p;$q=proc_open($cmd,[0=>['pipe','r'],1=>['file','/dev/null','w'],2=>['file','/dev/null','w']],$pp);ck(is_resource($q),'fixture host configuration operation');fwrite($pp[0],$bytes);fclose($pp[0]);ck(proc_close($q)===0,'fixture host configuration operation completed');};
           $append($publicWeb.'/.htaccess',"\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n",true);
           $append($publicWeb.'/.user.ini',"; disposable logging-only settings added after JX\nlog_errors=On\n");
           $iniPin=readHash($publicWeb.'/.user.ini');
-          ck(readHash($statePath)===$oldLedger,'host changes never edit generated historical ledger');
+          ck($ledgerHash()===$oldLedger,'host changes never edit generated historical ledger');
           $entry=$publicWeb.'/sokna-first-hop.php';
           ck(!file_exists($entry),'no existing launcher');
           $ret=1;passthru('sudo -n install -o www-data -g www-data -m 0644 '.escapeshellarg($fixture.'/sokna-first-hop.php').' '.escapeshellarg($entry),$ret);
@@ -477,7 +501,7 @@ jobs:
           return $res['body'];
           };
           $hop('advance','readiness_inspected');
-          ck(readHash($statePath)===$oldLedger,'readiness leaves historical ledger unchanged');
+          ck($ledgerHash()===$oldLedger,'readiness leaves historical ledger unchanged');
           $hop('backup','first_hop_backup_prepared');
           $hop('advance','first_hop_files_applied');
           $hop('advance','first_hop_handoff_ready');
@@ -497,18 +521,27 @@ jobs:
           // Use the actual installed HH UI/API sender, not a hand-crafted HMAC client.
           $next=$exact['successor'];$nextFile=$fixture.'/qa-successor.zip';
           ck(hash_file('sha256',$nextFile)===$next['package_sha256'],'exact prior successor fixture');
-          $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'actual HH stage from 37Q');
+          $preReject=$ledgerHash();
+          $reject=req($loc,'/system/public-update-upload.php',['csrf_token'=>$csrf,'package'=>new CURLFile($nextFile,'application/zip',basename($nextFile))],$lc,'multipart');
+          ck($reject['status']===409&&($reject['body']['code']??'')==='public_baseline_not_supported','unmodified exact HH rejects canonical-only host baseline');
+          ck($ledgerHash()===$preReject&&($state()['staged']??null)===null,'original HH rejection leaves Public ledger unchanged and no stage');
+          $proof['original_hh_negative_control']=true;$persist();
+          // Controlled source-fixture delta only. Not a Local installer or release.
+          $mods=['PublicUpdatePackagePreflight.php'=>'0a79177840207d083259dfb8581ebda987863f447cf82bcb905bf0dd481f7e2a','PublicEdgePublisherService.php'=>'4a96efa1af3b48b3d2705ae41949934a22f4799e689cab4b68734a125c3938c0'];
+          foreach($mods as $n=>$h){$src=getenv('RUNNER_TEMP').'/corrected-hh-sender/'.$n;$dst=$localWeb.'/src/Domain/PublicEdge/'.$n;ck(hash_file('sha256',$src)===$h&&copy($src,$dst)&&hash_file('sha256',$dst)===$h,'pinned corrected sender module '.$n);}
+          $proof['corrected_local_source_commit']='c4fe8a1bca8f928cce860793c59fedaefa169c9c';$proof['corrected_fixture_modules']=$mods;$persist();
+          $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'corrected HH fixture stage from 37Q');
           $api('public_update_activate');
-          $st=$state();ck(($st['active_version']??'')===$next['version']&&($st['managed_tree_sha256']??'')===$next['target_raw_handler_tree']&&($st['pending_verification']??null)===null&&($st['activation_journal']??null)===null,'actual HH activate/commit successor');
+          $st=$state();ck(($st['active_version']??'')===$next['version']&&($st['managed_tree_sha256']??'')===$next['target_raw_handler_tree']&&($st['pending_verification']??null)===null&&($st['activation_journal']??null)===null,'corrected HH fixture activate/commit successor');
           $h=req($pub,'/health');ck($h['status']===200&&($h['body']['ok']??false)===true&&($h['body']['version']??'')===$next['version']&&($h['body']['applied_migrations']??0)===14&&($h['body']['pending_migrations']??-1)===0,'successor fresh health and real new migration');
           $after=fp($pdo,$publicTables);$oldMigration=$publicBefore['schema_migrations'];ck($after['schema_migrations'][0]===14,'migration ledger grows once');unset($after['schema_migrations']);$oldBusiness=$publicBefore;unset($oldBusiness['schema_migrations']);
           ck($after===$oldBusiness&&fp($p,$localTables)===$localBefore,'existing Public and Local business and pairing rows preserved');
           ck(readHash($publicWeb.'/.user.ini')===$iniPin&&readHash($publicWeb.'/config.php')===$keep['config.php']&&readHash($publicWeb.'/install.lock')===$keep['install.lock'],'same installation and host settings after actual HH successor');
-          $proof['hh_successor']=['committed'=>true,'version'=>$next['version'],'package_sha256'=>$next['package_sha256'],'same_installation'=>true,'actual_hh_sender'=>true,'windows_os_installer_tested'=>false,'business_pairing_preserved'=>true,'migration_count'=>14];
+          $proof['hh_successor']=['committed'=>true,'version'=>$next['version'],'package_sha256'=>$next['package_sha256'],'same_installation'=>true,'actual_hh_sender'=>false,'corrected_hh_source_fixture'=>true,'windows_os_installer_tested'=>false,'business_pairing_preserved'=>true,'migration_count'=>14];
 
-            $proof['status']='PASS_EXACT_HH_37Q_CONTINUITY_ONLY';
+            $proof['status']='PASS_HH_HISTORIC_AND_CORRECTED_SENDER_37Q_CONTINUITY_ONLY';
             $proof['final_version']=$next['version'];$persist();
-            echo 'PASS EXACT_HH_37Q_CONTINUITY_ONLY'.PHP_EOL;
+            echo 'PASS HH_HISTORIC_AND_CORRECTED_SENDER_37Q_CONTINUITY_ONLY'.PHP_EOL;
            }catch(Throwable $e){$proof['status']='FAIL';$proof['failure_type']=get_class($e);$proof['completed_steps']=count($proof['steps']);$persist();throw $e;}
           }finally{proc_terminate($proc);proc_close($proc);}
           """
@@ -522,7 +555,7 @@ jobs:
           set -euo pipefail
           export NO_PROXY='native.sokna.test,127.0.0.1' no_proxy='native.sokna.test,127.0.0.1'
           /usr/bin/php8.3 -d openssl.cafile=/etc/ssl/certs/ca-certificates.crt -d curl.cainfo=/etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/hh-sender-driver.php" | tee "$RUNNER_TEMP/proof/sender.log"
-          grep -q '^PASS EXACT_HH_37Q_CONTINUITY_ONLY$' "$RUNNER_TEMP/proof/sender.log"
+          grep -q '^PASS HH_HISTORIC_AND_CORRECTED_SENDER_37Q_CONTINUITY_ONLY$' "$RUNNER_TEMP/proof/sender.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
