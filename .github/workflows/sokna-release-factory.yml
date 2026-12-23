@@ -82,6 +82,411 @@ permissions:
 # A ref-wide lock would create avoidable blockage/cancellation between them.
 
 jobs:
+  exact-hh-37q-continuity:
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA continuity 37Q:') }}
+    name: Exact HH sender and historical JO JT JW JX to original 37Q and Routine successor - QA ONLY
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOKNA_UI_NATIVE_QA: 'YES'
+      QA_VARIANT: host-ini
+      SOKNA_DB_BACKUP_QA: 'YES'
+      QA_PROFILE: receiver-continuity
+      QA_ROUTE: routine
+    services:
+      db:
+        image: mariadb:11.4.12
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-sokna-native-ci
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: ab78ef2f807773635d20fc156287f63f9cccc8c2
+          path: historical-plan
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: 93233d3d5756bd789bbf1041bb3af1e069cb0b68
+          path: original-builder
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-A23-59-FOLLOWUP-PUBLIC-FACTORY-QA-NOT-INSTALL
+          run-id: 46849811954
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jo-original-inputs
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-35JT-FOUNDATION-EXACT-HISTORICAL-QA-NOT-INSTALL
+          run-id: 47671482972
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/exact-public
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-35JW-EXACT-PUBLIC-CONTROLLED-CANDIDATE-NOT-INSTALL
+          run-id: 47444206301
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jw-original
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL
+          run-id: 47935896060
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jx-original
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-UNIFIED-FACTORY-CANDIDATE-DECISION-ONLY
+          run-id: 47444206301
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jw-decision
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-UNIFIED-FACTORY-CANDIDATE-DECISION-ONLY
+          run-id: 47935896060
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jx-decision
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-231HE-HB-GF-EXACT-QA-NOT-INSTALL
+          run-id: 47094243083
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-bridge-helper
+      - name: Native fixture dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-zip php8.3-mbstring php8.3-curl mariadb-client
+      - name: Select original chain bytes and materialize only missing exact JO input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast,hashlib,io,json,os,pathlib,shutil,subprocess,zipfile
+          P=pathlib.Path;H=lambda b:hashlib.sha256(b).hexdigest()
+          r=P(os.environ['RUNNER_TEMP']);q=json.loads(P('historical-plan/release-ops/qa-local-public-field-ux-20261202/native-qa-plan/registered-public-native-inputs.json').read_bytes())['receiver_continuity']
+          assert q['scope']=='EXACT_PUBLIC_RECEIVER_CHAIN_DISPOSABLE_QA_ONLY' and q['production_authorized'] is False and q['local_sender_acceptance'] is False
+          repo='mobaraki20/SoknaCafeV3';assert os.environ['GITHUB_REPOSITORY'].lower()=='mobaraki20/soknahousev3.1'
+          def verify_artifact(artifact_id,run,name):
+              api=lambda suffix:json.loads(subprocess.check_output(['gh','api','repos/'+repo+'/'+suffix],timeout=45))
+              x=api('actions/artifacts/'+artifact_id)
+              assert x['name']==name and str(x['workflow_run']['id'])==run and x['expired'] is False
+              assert api('actions/runs/'+run)['conclusion']=='success'
+          verify_artifact(q['origin']['parent_artifact_id'],q['origin']['parent_run'],'SOKNA-A23-59-FOLLOWUP-PUBLIC-FACTORY-QA-NOT-INSTALL')
+          for step,name in zip(q['steps'],['SOKNA-35JT-FOUNDATION-EXACT-HISTORICAL-QA-NOT-INSTALL','SOKNA-35JW-EXACT-PUBLIC-CONTROLLED-CANDIDATE-NOT-INSTALL','SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL']):
+              verify_artifact(step['artifact_id'],step['run'],name)
+          verify_artifact(q['bridge_helper']['artifact_id'],q['bridge_helper']['run'],'SOKNA-231HE-HB-GF-EXACT-QA-NOT-INSTALL')
+          # Original JO ZIP is present in Library, not an Actions archive. Recover
+          # byte-identical input with the immutable original PUBLIC-only builder
+          # statements. Do NOT execute the unrelated Local or JO Update output.
+          p=P('original-builder/release-ops/qa-public-disaster-20261202/build_exact_remote.py')
+          assert subprocess.check_output(['git','-C','original-builder','rev-parse','HEAD'],text=True).strip()==q['origin']['restore_source_commit']
+          nodes=ast.parse(p.read_text(encoding='utf-8')).body
+          def assigns(n,k):return isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id==k for t in n.targets)
+          start=next(i for i,n in enumerate(nodes) if assigns(n,'base') and ast.unparse(n.value)=='public.read_bytes()')
+          end=next(i for i,n in enumerate(nodes) if i>start and assigns(n,'update'))
+          names={'H','J','TREE','CANON','srcsha','report'}
+          prefix=[n for n in nodes[:start] if isinstance(n,(ast.Import,ast.ImportFrom,ast.FunctionDef)) or any(assigns(n,k) for k in names)]
+          ns={'__file__':str(p.resolve()),'public':r/'jo-original-inputs/PUBLIC-35JN-CLEAN-QA-NOT-INSTALL.zip','public_update':r/'jo-original-inputs/PUBLIC-35JN-UPDATE-QA-NOT-INSTALL.zip'}
+          exec(compile(ast.Module(body=prefix+nodes[start:end],type_ignores=[]),str(p),'exec'),ns)
+          jo=ns['pack'](ns['d'])
+          assert H(jo)==q['origin']['sha256'],'ORIGINAL_JO_BYTE_RECOVERY_FAILED'
+          scope=r/'origin-fixture';scope.mkdir();(scope/'origin-clean-fixture.zip').write_bytes(jo)
+          for step,folder in zip(q['steps'][1:],['jw-original','jx-original']):
+              src=r/folder/step['file'];assert H(src.read_bytes())==step['sha256']
+              dec=json.loads((r/(folder.split('-')[0]+'-decision')/'release-decision.json').read_bytes())
+              assert dec['factory_validated_same_zip'] is True and dec['built_inside_factory'] is True and step['sha256'] in dec['candidate_zip_sha256'] and str(dec['producer_run_id'])==str(dec['factory_gate_run_id'])==step['run'] and dec['production_authorized'] is False
+              shutil.copyfile(src,r/'exact-public'/step['file'])
+          for step in q['steps']:
+              f=r/'exact-public'/step['file'];assert H(f.read_bytes())==step['sha256']
+              with zipfile.ZipFile(f) as z:
+                  assert z.testzip() is None;m=json.loads(z.read('manifest.json'))
+                  assert m['version']==step['version'] and m['target_managed_tree_sha256']==step['tree']
+          helper=q['bridge_helper'];he=r/'original-bridge-helper/LOCAL-231HE-HB-GF-UI-ONLY-QA-NOT-INSTALL.zip'
+          assert H(he.read_bytes())==helper['outer_sha256']
+          with zipfile.ZipFile(he) as z:web=z.read('artifacts/local/web.zip')
+          assert H(web)==helper['web_sha256']
+          out=r/'bridge-helper';out.mkdir()
+          with zipfile.ZipFile(io.BytesIO(web)) as z:
+              for n,pin in helper['files'].items():
+                  data=z.read('src/Domain/PublicEdge/'+n);assert H(data)==pin;(out/n).write_bytes(data)
+          q['jo_input_recovered_byte_identical']=True
+          (scope/'origin-receipt.json').write_text(json.dumps(q,indent=2)+'\n')
+          print('PASS exact original JO input identity; exact three original updates; no new release package',flush=True)
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: a33b9e2e49984e615cfe6334c34bb2e8375d8ec8
+          path: original-sender-driver
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
+          run-id: 48775145977
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/exact-hh
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SOKNA-PUBLIC-JO-JT-JW-JX-RECEIVER-CONTINUITY-QA-RECEIPT-ONLY
+          run-id: 47942518692
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/existing-receiver-proof
+      - name: Verify installed HH exact bytes and prior receiver acceptance; prepare disposable fixture
+        run: |
+          set -euo pipefail
+          ROOT=/var/www/sokna-ui-native-qa
+          sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 "$ROOT"
+          mkdir -p "$ROOT/local/web" "$ROOT/local/data/guest-media" "$ROOT/public/webroot" "$RUNNER_TEMP/proof"
+          python - <<'PY'
+          import hashlib,io,json,os,pathlib,shutil,zipfile
+          P=pathlib.Path;H=lambda b:hashlib.sha256(b).hexdigest()
+          r=P(os.environ['RUNNER_TEMP']);root=P('/var/www/sokna-ui-native-qa')
+          package=r/'exact-hh/LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'
+          outer='c82eb662b05ec096b6151fdc4e116927aa20eb7a417df514ea57b080acd18e4b'
+          inner='09de906dc119462c5b0d720fc9a571fe249cdc52d6ad32a6458ae374cf1eb7b2'
+          assert H(package.read_bytes())==outer
+          with zipfile.ZipFile(package) as z:
+              assert z.testzip() is None
+              web=z.read('artifacts/local/web.zip')
+          assert H(web)==inner
+          def unpack(z,dst):
+              assert z.testzip() is None
+              assert all(not P(n).is_absolute() and '..' not in P(n).parts and '\\' not in n for n in z.namelist())
+              z.extractall(dst)
+          with zipfile.ZipFile(io.BytesIO(web)) as z:
+              assert z.read('VERSION.txt').decode().strip()=='3.0.0-g6.2-workspace.231hh-n08-retired-history-compat-20261211'
+              unpack(z,root/'local/web')
+          q=json.loads((r/'origin-fixture/origin-receipt.json').read_bytes())
+          jo=r/'origin-fixture/origin-clean-fixture.zip'
+          assert H(jo.read_bytes())==q['origin']['sha256']
+          with zipfile.ZipFile(jo) as z:unpack(z,root/'public/webroot')
+          a=json.loads((r/'existing-receiver-proof/receiver-continuity.json').read_bytes())
+          assert a['status']=='PASS_EXACT_PUBLIC_RECEIVER_CONTINUITY_ONLY' and a['production_authorized'] is False
+          assert [x['package_sha256'] for x in a['steps']]==[x['sha256'] for x in q['steps']]
+          fixture=r/'ui-qa/fixture';fixture.mkdir(parents=True)
+          for step in q['steps']:
+              p=r/'exact-public'/step['file'];assert H(p.read_bytes())==step['sha256']
+              shutil.copyfile(p,fixture/p.name)
+          (fixture/'receipt.json').write_text(json.dumps({'origin':q['origin'],'steps':q['steps'],'hh_outer_sha256':outer,'hh_web_sha256':inner,'receiver_run_id':'47942518692','receiver_receipt_sha256':H((r/'existing-receiver-proof/receiver-continuity.json').read_bytes()),'production_authorized':False},indent=2))
+          print('PASS exact HH Web, original JO/JT/JW/JX and existing factory/receiver receipts')
+          PY
+          # No INI at historical commit; add a logging-only INI after JX below.
+          test ! -e "$ROOT/public/webroot/php.ini"
+          test ! -e "$ROOT/public/webroot/.user.ini"
+          sudo chown -R www-data:www-data "$ROOT/public"
+          sudo a2enmod ssl rewrite headers php8.3
+          sudo mkdir -p /etc/apache2/sokna-native-qa-tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=SOKNA isolated native test CA' -keyout "$RUNNER_TEMP/qa-ca.key" -out "$RUNNER_TEMP/qa-ca.crt" >/dev/null 2>&1
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=native.sokna.test' -keyout "$RUNNER_TEMP/qa-server.key" -out "$RUNNER_TEMP/qa-server.csr" >/dev/null 2>&1
+          printf 'subjectAltName=DNS:native.sokna.test\nextendedKeyUsage=serverAuth\n' > "$RUNNER_TEMP/tls-ext.cnf"
+          openssl x509 -req -in "$RUNNER_TEMP/qa-server.csr" -CA "$RUNNER_TEMP/qa-ca.crt" -CAkey "$RUNNER_TEMP/qa-ca.key" -CAcreateserial -days 2 -extfile "$RUNNER_TEMP/tls-ext.cnf" -out "$RUNNER_TEMP/qa-server.crt" >/dev/null 2>&1
+          sudo install -m 0600 "$RUNNER_TEMP/qa-server.key" /etc/apache2/sokna-native-qa-tls/server.key
+          sudo install -m 0644 "$RUNNER_TEMP/qa-server.crt" /etc/apache2/sokna-native-qa-tls/server.crt
+          sudo install -m 0644 "$RUNNER_TEMP/qa-ca.crt" /usr/local/share/ca-certificates/sokna-native-qa.crt
+          sudo update-ca-certificates
+          printf '127.0.0.1 native.sokna.test\n' | sudo tee -a /etc/hosts >/dev/null
+          printf 'Listen 127.0.0.1:18443\n<VirtualHost 127.0.0.1:18443>\nServerName native.sokna.test\nDocumentRoot %s/public/webroot\nSSLEngine on\nSSLCertificateFile /etc/apache2/sokna-native-qa-tls/server.crt\nSSLCertificateKeyFile /etc/apache2/sokna-native-qa-tls/server.key\n<Directory %s/public/webroot>\nOptions FollowSymLinks\nAllowOverride All\nRequire local\n</Directory>\nphp_admin_value opcache.enable 0\nphp_admin_value upload_max_filesize 16M\nphp_admin_value post_max_size 24M\n</VirtualHost>\n' "$ROOT" "$ROOT" | sudo tee /etc/apache2/conf-enabled/sokna-native-qa.conf >/dev/null
+          sudo apache2ctl configtest
+          sudo service apache2 restart
+          curl --noproxy '*' -fsS https://native.sokna.test:18443/setup/api.php?action=status > "$RUNNER_TEMP/proof/setup-status.json"
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT
+          run-id: 51269615310
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/37q-inner
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-37Q-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          run-id: 51269615310
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/37q-wrapper
+      - uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php-RECEIPT-ONLY
+          run-id: 51269615310
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/37q-native
+      - name: Pin original 37Q and reconstruct ONLY its previously tested QA successor from exact payload
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 - <<'PY'
+          import os,pathlib,json,zipfile,hashlib,sys,base64,copy
+          P=pathlib.Path;r=P(os.environ['RUNNER_TEMP']);H=lambda b:hashlib.sha256(b).hexdigest()
+          f=r/'ui-qa/fixture';receipt=json.loads((r/'37q-wrapper/factory-build-receipt.json').read_bytes())
+          assert receipt['source_commit']=='e90ba5a19937e031110c41cad65cee46ed2af99c' and receipt['production_authorized'] is False
+          raw=(r/'37q-inner'/receipt['package']).read_bytes();assert H(raw)==receipt['package_sha256']=='722acbe5872d2704e6c35b392417b0fce8b9fc4fc971f90334d72b4d585dca9d'
+          w=r/'37q-wrapper'/receipt['wrapper'];assert H(w.read_bytes())==receipt['wrapper_sha256']=='0c1cf79d4448e2372b40e235dc4785a1d7e51cbece8415dc28a87e86609c86b1'
+          with zipfile.ZipFile(w) as z:
+              assert z.testzip() is None and z.namelist()==['sokna-first-hop.php'];entry=z.read('sokna-first-hop.php')
+          assert H(entry)==receipt['launcher_sha256']=='01be631069e77df03e955ba4aa47bafdf62e80086d116b716bc296ab2e1960f1'
+          (f/'sokna-first-hop.php').write_bytes(entry)
+          e=json.loads((r/'37q-native/expectations.json').read_bytes());assert e['cases']['valid']['sha256']==H(raw) and e['source_commit']==receipt['source_commit']
+          sys.path.insert(0,str(P('release-ops/tests').resolve()));import prepare_first_hop_target as p
+          with zipfile.ZipFile(r/'37q-inner'/receipt['package']) as z:
+              assert z.testzip() is None;manifest=json.loads(z.read('manifest.json'));managed={n[8:]:z.read(n) for n in z.namelist() if n.startswith('payload/')}
+          assert p.tree(managed)==receipt['target_tree_sha256']==e['target_tree'] and p.rows(managed)==manifest['files']
+          # Reuse the existing tested successor construction, not the 37Q producer.
+          src=P('release-ops/tests/prepare_first_hop_target.py').read_text();a=src.index('    successor_version=');b=src.index("    case('bad-baseline'",a)
+          import textwrap
+          ns=dict(vars(p),V=e['target_version'],source_commit=receipt['source_commit'],managed=managed,manifest=manifest,out=f,deepcopy=copy.deepcopy)
+          exec(compile(textwrap.dedent(src[a:b]),'existing-successor-fixture','exec'),ns)
+          assert ns['successor_info']==e['successor'] and H((f/'qa-successor.zip').read_bytes())==e['successor']['package_sha256']
+          (f/'37q-expectations.json').write_text(json.dumps(e))
+          print('PASS original 37Q wrapper and ZIP unchanged; exact previously tested successor fixture only')
+          PY
+      - name: Adapt accepted historical sender harness to exact HH and pinned three-hop input; no product edits
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,pathlib
+          p=pathlib.Path('original-sender-driver/release-ops/qa-local-public-field-ux-20261202/ui-native/test_foundation_browser_driver.php')
+          src=p.read_text()
+          old="$bridge=$fixture.'/bridge-QA-NOT-INSTALL.zip';$successor=$fixture.'/successor-QA-NOT-INSTALL.zip';"
+          new="$bridge=$fixture.'/PUBLIC-35JT-FOUNDATION-EXACT-HISTORICAL-QA-NOT-INSTALL.zip';$successor=$fixture.'/PUBLIC-35JW-CONTROLLED-CANDIDATE-UPDATE-NOT-INSTALL.zip';"
+          assert src.count(old)==1
+          src=src.replace(old,new)
+          start=src.index(" foreach(['sokna_ui_local'=>$p,'sokna_ui_public'=>$pdo] as $schema=>$db0){")
+          stop=src.index(" browserQa('foundation',$bridge);")
+          block=src[start:stop]
+          assert block.count("$copy=$schema.'_backup';")==1 and block.count("'/'.$schema.'.sql'")==1
+          block=block.replace("$copy=$schema.'_backup';","$copy=$schema.'_backup_'.$suffix;").replace("'/'.$schema.'.sql'","'/'.$schema.'_'.$suffix.'.sql'")
+          tail=r"""
+           $proveBackup=static function(string $suffix)use($p,$pdo,$pass):void{
+          """+block+r"""
+           };
+           $proofFile=getenv('RUNNER_TEMP').'/proof/sender-receipt.json';
+           $proof=['status'=>'IN_PROGRESS','scope'=>'EXACT_HH_SENDER_HTTP_DISPOSABLE_ONLY','hh_outer_sha256'=>$receipt['hh_outer_sha256'],'hh_web_sha256'=>$receipt['hh_web_sha256'],'receiver_run_id'=>$receipt['receiver_run_id'],'receiver_receipt_sha256'=>$receipt['receiver_receipt_sha256'],'origin'=>$receipt['origin']['version'],'steps'=>[],'production_authorized'=>false,'field_host_tested'=>false];
+           $persist=static function()use(&$proof,$proofFile):void{file_put_contents($proofFile,json_encode($proof,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));};
+           $persist();
+           $current=$receipt['origin']['version'];
+           try{
+            foreach($receipt['steps'] as $i=>$step){
+             $proveBackup('hop'.($i+1));
+             $path=$fixture.'/'.$step['file'];
+             ck(hash_file('sha256',$path)===$step['sha256'],'exact input before stage '.$step['file']);
+             $s0=$state();ck(($s0['active_version']??'')===$current&&($s0['pending_verification']??null)===null,'expected pre-stage version '.$current);
+             $u=$upload($path);
+             if($i===0)ck(($u['legacy_bridge_input_sha256']??'')===$step['sha256']&&($u['legacy_bridge_target_product_tree_sha256']??'')===$step['tree'],'actual HH legacy bridge provenance');
+             $s1=$state();ck(($s1['active_version']??'')===$current&&($s1['staged']['version']??'')===$step['version'],'actual stage with origin still active');
+             if($i>0)ck(($s1['staged']['package_sha256']??'')===$step['sha256'],'same exact input transmitted');
+             $api('public_update_activate');
+             $checkCommitted($step['version'],$step['tree']);
+             $s2=$state();ck(($s2['activation_journal']??null)===null&&($s2['staged']??null)===null&&($s2['db_forward_fence']??null)===null,'no pending transaction after commit');
+             foreach($keep as $n=>$h)ck(readHash($publicWeb.'/'.$n)===$h,'preserved '.$n);
+             ck(fp($p,$localTables)===$localBefore,'Local business and migration rows unchanged');
+             ck(fp($pdo,$publicTables)===$publicBefore,'Public business, pairing and migration rows unchanged');
+             ck(hash_file('sha256',$path)===$step['sha256'],'exact original package unchanged');
+             $proof['steps'][]=['origin'=>$current,'target'=>$step['version'],'package_sha256'=>$step['sha256'],'target_tree_sha256'=>$step['tree'],'local_sender_stage_activate_commit'=>true,'independent_pretransition_db_restore'=>true,'protected_files_unchanged'=>true,'business_and_ledger_rows_unchanged'=>true];
+             $persist();$current=$step['version'];
+            }
+            ck(count($proof['steps'])===3,'three sequential HH sender commits on one paired Public');
+
+          $proof['historical_jx_committed']=true;$persist();
+          $exact=json_decode(file_get_contents($fixture.'/37q-expectations.json'),true,64,JSON_THROW_ON_ERROR);
+          $statePath=$publicWeb.'/storage/routine-update-v2/state.json';
+          $rawState=static function()use($statePath):array{$o=[];$rc=1;exec('sudo -n cat -- '.escapeshellarg($statePath),$o,$rc);ck($rc===0,'read generated disposable ledger');return json_decode(implode("\n",$o),true,64,JSON_THROW_ON_ERROR);};
+          $jx=$rawState();$jxPin=$jx['active_product_tree_sha256']??'';
+          ck($jxPin===$receipt['steps'][2]['tree']&&($jx['active_managed_tree_sha256']??'')===$jxPin,'historically committed JX product and legacy pin with no INI');
+          $oldLedger=readHash($statePath);$proof['historical_jx_ledger_sha256']=$oldLedger;$proof['historical_jx_previous_version']=$jx['previous_version']??null;$persist();
+          // Model only a known host-owned change AFTER the historical commit, not a forged ledger.
+          $append=static function(string $p,string $bytes,bool $append=false):void{$cmd=['sudo','-n','tee'];if($append)$cmd[]='-a';$cmd[]=$p;$q=proc_open($cmd,[0=>['pipe','r'],1=>['file','/dev/null','w'],2=>['file','/dev/null','w']],$pp);ck(is_resource($q),'fixture host configuration operation');fwrite($pp[0],$bytes);fclose($pp[0]);ck(proc_close($q)===0,'fixture host configuration operation completed');};
+          $append($publicWeb.'/.htaccess',"\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n",true);
+          $append($publicWeb.'/.user.ini',"; disposable logging-only settings added after JX\nlog_errors=On\n");
+          $iniPin=readHash($publicWeb.'/.user.ini');
+          ck(readHash($statePath)===$oldLedger,'host changes never edit generated historical ledger');
+          $entry=$publicWeb.'/sokna-first-hop.php';
+          ck(!file_exists($entry),'no existing launcher');
+          $ret=1;passthru('sudo -n install -o www-data -g www-data -m 0644 '.escapeshellarg($fixture.'/sokna-first-hop.php').' '.escapeshellarg($entry),$ret);
+          ck($ret===0&&readHash($entry)===$exact['cases']['valid']['entry_sha256'],'original factory launcher exact bytes');
+          $hc=$root.'/37q-hop-cookie';
+          $hop=static function(string $action,string $want)use($pub,$hc,$emergency):array{
+          $page=req($pub,'/sokna-first-hop.php',null,$hc);ck($page['status']===200,'exact launcher GET');
+          $csrfHop=formToken($page['html'],'/name="csrf" value="([a-f0-9]{64})"/');
+          $res=req($pub,'/sokna-first-hop.php',['csrf'=>$csrfHop,'password'=>$emergency,'action'=>$action],$hc,'form');
+          ck($res['status']===200&&($res['body']['code']??'')===$want,'37Q '.$action.detail($res).' reason '.($res['body']['reason']??''));
+          return $res['body'];
+          };
+          $hop('advance','readiness_inspected');
+          ck(readHash($statePath)===$oldLedger,'readiness leaves historical ledger unchanged');
+          $hop('backup','first_hop_backup_prepared');
+          $hop('advance','first_hop_files_applied');
+          $hop('advance','first_hop_handoff_ready');
+          $ec=$root.'/37q-emergency-cookie';$console='/emergency.php?ui=managed';
+          $e=req($pub,$console,null,$ec);ck($e['status']===200,'actual installed Emergency console');
+          $et=formToken($e['html'],'/name="csrf" value="([a-f0-9]+)"/');
+          $e=req($pub,$console.'&action=login',['csrf'=>$et,'emergency_password'=>$emergency],$ec,'form');
+          ck(in_array($e['status'],[200,303],true),'existing Emergency credential');
+          $e=req($pub,$console,null,$ec);$et=formToken($e['html'],'/name="csrf" value="([a-f0-9]+)"/');
+          $e=req($pub,$console.'&action=commit',['csrf'=>$et,'confirmation'=>'commit'],$ec,'form');
+          ck(in_array($e['status'],[200,303],true),'installed owner commit request');
+          $checkCommitted($exact['target_version'],$exact['target_raw_handler_tree']);
+          $s37=$rawState();ck(($s37['previous_version']??'')===$current&&($s37['activation_journal']??null)===null&&!file_exists($entry),'37Q committed historical predecessor and removes launcher');
+          ck(readHash($publicWeb.'/.user.ini')===$iniPin&&readHash($publicWeb.'/config.php')===$keep['config.php']&&readHash($publicWeb.'/install.lock')===$keep['install.lock'],'same install and host INI preserved');
+          ck(fp($p,$localTables)===$localBefore&&fp($pdo,$publicTables)===$publicBefore,'historical business pairing and migration rows preserved through 37Q');
+          $proof['first_hop_37q']=['committed'=>true,'package_sha256'=>$exact['cases']['valid']['sha256'],'launcher_sha256'=>$exact['cases']['valid']['entry_sha256'],'raw_target_tree'=>$exact['target_raw_handler_tree'],'same_installation'=>true,'no_ledger_edits'=>true,'ini_added_after_commit'=>true];$persist();
+          // Use the actual installed HH UI/API sender, not a hand-crafted HMAC client.
+          $next=$exact['successor'];$nextFile=$fixture.'/qa-successor.zip';
+          ck(hash_file('sha256',$nextFile)===$next['package_sha256'],'exact prior successor fixture');
+          $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'actual HH stage from 37Q');
+          $api('public_update_activate');
+          $st=$state();ck(($st['active_version']??'')===$next['version']&&($st['managed_tree_sha256']??'')===$next['target_raw_handler_tree']&&($st['pending_verification']??null)===null&&($st['activation_journal']??null)===null,'actual HH activate/commit successor');
+          $h=req($pub,'/health');ck($h['status']===200&&($h['body']['ok']??false)===true&&($h['body']['version']??'')===$next['version']&&($h['body']['applied_migrations']??0)===14&&($h['body']['pending_migrations']??-1)===0,'successor fresh health and real new migration');
+          $after=fp($pdo,$publicTables);$oldMigration=$publicBefore['schema_migrations'];ck($after['schema_migrations'][0]===14,'migration ledger grows once');unset($after['schema_migrations']);$oldBusiness=$publicBefore;unset($oldBusiness['schema_migrations']);
+          ck($after===$oldBusiness&&fp($p,$localTables)===$localBefore,'existing Public and Local business and pairing rows preserved');
+          ck(readHash($publicWeb.'/.user.ini')===$iniPin&&readHash($publicWeb.'/config.php')===$keep['config.php']&&readHash($publicWeb.'/install.lock')===$keep['install.lock'],'same installation and host settings after actual HH successor');
+          $proof['hh_successor']=['committed'=>true,'version'=>$next['version'],'package_sha256'=>$next['package_sha256'],'same_installation'=>true,'actual_hh_sender'=>true,'windows_os_installer_tested'=>false,'business_pairing_preserved'=>true,'migration_count'=>14];
+
+            $proof['status']='PASS_EXACT_HH_37Q_CONTINUITY_ONLY';
+            $proof['final_version']=$next['version'];$persist();
+            echo 'PASS EXACT_HH_37Q_CONTINUITY_ONLY'.PHP_EOL;
+           }catch(Throwable $e){$proof['status']='FAIL';$proof['failure_type']=get_class($e);$proof['completed_steps']=count($proof['steps']);$persist();throw $e;}
+          }finally{proc_terminate($proc);proc_close($proc);}
+          """
+          src=src[:start]+tail
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'hh-sender-driver.php'
+          out.write_text(src)
+          PY
+          php8.3 -l "$RUNNER_TEMP/hh-sender-driver.php"
+      - name: Actual HH authenticated Local API sender, HTTPS and MariaDB; only synthetic records
+        run: |
+          set -euo pipefail
+          export NO_PROXY='native.sokna.test,127.0.0.1' no_proxy='native.sokna.test,127.0.0.1'
+          /usr/bin/php8.3 -d openssl.cafile=/etc/ssl/certs/ca-certificates.crt -d curl.cainfo=/etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/hh-sender-driver.php" | tee "$RUNNER_TEMP/proof/sender.log"
+          grep -q '^PASS EXACT_HH_37Q_CONTINUITY_ONLY$' "$RUNNER_TEMP/proof/sender.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PUBLIC-EXACT-HH-37Q-CONTINUITY-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/proof/sender-receipt.json
+            ${{ runner.temp }}/proof/sender.log
+          if-no-files-found: warn
+          retention-days: 90
+
   # Capability-only development run never produces a release candidate. Keep
   # the existing native matrix for the later exact product build.
   public-lsapi-native-capability:
@@ -198,7 +603,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -392,7 +797,7 @@ jobs:
       producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04
