@@ -530,6 +530,18 @@ jobs:
           $mods=['PublicUpdatePackagePreflight.php'=>'0a79177840207d083259dfb8581ebda987863f447cf82bcb905bf0dd481f7e2a','PublicEdgePublisherService.php'=>'4a96efa1af3b48b3d2705ae41949934a22f4799e689cab4b68734a125c3938c0'];
           foreach($mods as $n=>$h){$src=getenv('RUNNER_TEMP').'/corrected-hh-sender/'.$n;$dst=$localWeb.'/src/Domain/PublicEdge/'.$n;ck(hash_file('sha256',$src)===$h&&copy($src,$dst)&&hash_file('sha256',$dst)===$h,'pinned corrected sender module '.$n);}
           $proof['corrected_local_source_commit']='c4fe8a1bca8f928cce860793c59fedaefa169c9c';$proof['corrected_fixture_modules']=$mods;$persist();
+          // Capture only exact synthetic read-only status / inventory fields, never credentials,
+          // logs, connection data, or any business records. Diagnose before another mutation.
+          $actualStatus=$core->publicEdgePublisher()->updateStatus(20);
+          $actualDiag=$core->publicEdgePublisher()->supportDiagnostics(20);
+          $fields=['protocol','format','managed_tree_policy','current_version','active_version','managed_tree_sha256','expected_managed_tree_sha256','managed_tree_matches_expected','staged','pending_verification','activation_journal','db_forward_fence','interrupted_activation','emergency_state_reconciliation_pending','bridge_unlock_pending','maintenance_release_pending'];
+          $sel=array_fill_keys($fields,true);$healthFields=array_fill_keys(['ok','database','version','pending_migrations','applied_migrations','catalog_migrations'],true);
+          $safeStatus=['ok'=>$actualStatus['ok']??null,'protocols'=>$actualStatus['protocols']??[],'routine_update'=>array_intersect_key($actualStatus['routine_update']??[],$sel)];
+          $safeDiag=['ok'=>$actualDiag['ok']??null,'protocols'=>$actualDiag['protocols']??[],'health'=>array_intersect_key($actualDiag['health']??[],$healthFields),'routine_update'=>array_intersect_key($actualDiag['routine_update']??[],$sel),'managed_inventory'=>$actualDiag['managed_inventory']??[]];
+          // All values originate in the disposable fixture, no real data.
+          $z=new ZipArchive();ck($z->open($nextFile)===true,'open exact successor for read-only diagnosis');$manifest=json_decode($z->getFromName('manifest.json'),true,64,JSON_THROW_ON_ERROR);$z->close();
+          file_put_contents(getenv('RUNNER_TEMP').'/proof/sender-diagnostic.json',json_encode(['status'=>$safeStatus,'diagnostics'=>$safeDiag,'manifest'=>$manifest],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+          $proof['read_only_sender_diagnostic_captured']=true;$persist();
           $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'corrected HH fixture stage from 37Q');
           $api('public_update_activate');
           $st=$state();ck(($st['active_version']??'')===$next['version']&&($st['managed_tree_sha256']??'')===$next['target_raw_handler_tree']&&($st['pending_verification']??null)===null&&($st['activation_journal']??null)===null,'corrected HH fixture activate/commit successor');
@@ -563,6 +575,7 @@ jobs:
           path: |
             ${{ runner.temp }}/proof/sender-receipt.json
             ${{ runner.temp }}/proof/sender.log
+            ${{ runner.temp }}/proof/sender-diagnostic.json
           if-no-files-found: warn
           retention-days: 90
 
