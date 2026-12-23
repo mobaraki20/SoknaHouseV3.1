@@ -3660,6 +3660,7 @@ jobs:
       SOKNA_F09_MARKER_RETEST: ${{ contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_PAIRED_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-paired-marker]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') || contains(github.event.head_commit.message, '[f09-retained-postcommit]') || contains(github.event.head_commit.message, '[f09-runtime106-cut]')) && 'YES' || 'NO' }}
       SOKNA_F09_RUNTIME106_CUT: ${{ contains(github.event.head_commit.message, '[f09-runtime106-cut]') && 'YES' || 'NO' }}
+      SOKNA_F09_RUNTIME106_SWAP_CUT: ${{ contains(github.event.head_commit.message, '[f09-runtime106-swap-cut]') && 'YES' || 'NO' }}
       SOKNA_F09_RETAINED_POSTCOMMIT: ${{ contains(github.event.head_commit.message, '[f09-retained-postcommit]') && 'YES' || 'NO' }}
       SOKNA_F09_RETAINED_CUT: ${{ contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_R22_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}

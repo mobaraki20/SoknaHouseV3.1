@@ -831,6 +831,7 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
  host=WINDOWS_PROGRAM/'SoknaSetupHost.exe';logs=WINDOWS_DATA/'Installer/logs'
  runtime=WINDOWS_PROGRAM/'Runtime/SoknaRuntimeService.exe'
  target=WINDOWS_PROGRAM/'_payload/runtime/SoknaRuntimeService.exe'
+ after_swap=older and os.environ.get('SOKNA_F09_RUNTIME106_SWAP_CUT')=='YES'
  if older:
   assert sha(runtime)=='fbeccf2524c960f6c1ce36c6c41cbfcfe4a289b7066e8632f84ae27e74f9907b' and sha(target)=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
  original_state=state.read_bytes();original_witness=witness.read_bytes()
@@ -902,9 +903,15 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
   deadline=time.monotonic()+90
   # The 68 MB stage is written with WriteThrough. Observe the actual
   # staging file and suspend the exact writer before registration changes.
+  stage_seen=False
   while time.monotonic()<deadline:
    assert core.is_running() and not late.exists(),'F09_RETAINED_CUT_BOUNDARY_MISSED'
-   try:ready=stage.exists() and (not older or stage.stat().st_size>0)
+   try:
+    exists=stage.exists()
+    stage_seen=stage_seen or exists
+    # The stage disappears when ReplaceFile atomically installs its bytes.
+    # The Core performs two full hash readbacks before registration intent.
+    ready=(stage_seen and not exists and runtime.exists()) if after_swap else (exists and (not older or stage.stat().st_size>0))
    except FileNotFoundError:ready=False
    if ready:
     core.suspend()
@@ -913,7 +920,7 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
   else:raise RuntimeError('F09_RETAINED_CUT_STAGE_NOT_OBSERVED')
   try:
    workers[1].suspend();workers[0].suspend()
-   assert intent.exists() and stage.exists() and not late.exists()
+   assert intent.exists() and (not stage.exists() if after_swap else stage.exists()) and not late.exists()
    assert not (txdir/'state-commit-intent.json').exists()
    live_scm=scm()['SoknaRuntime']
    old_marker=state.read_bytes()==original_state
@@ -921,9 +928,13 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
    print('F09_RETAINED_CUT_FENCE_DIAGNOSTIC',json.dumps({'marker_exact':old_marker,'backup_marker_exact':backup_marker,'startup_before':before_scm['SoknaRuntime']['Start'],'startup_now':live_scm['Start'],'image_exact':live_scm['ImagePath']==before_scm['SoknaRuntime']['ImagePath']}),flush=True)
    assert old_marker and backup_marker,'F09_RETAINED_CUT_PRIOR_STATE_CHANGED'
    assert live_scm['Start']==(4,winreg.REG_DWORD),'F09_RETAINED_CUT_STARTUP_FENCE_LOST'
-   size=stage.stat().st_size
-   assert (0<size<=target.stat().st_size if older else 0<=size<=runtime.stat().st_size)
-   print('F09_ACTUAL_RETAINED_RUNTIME_STAGE_CUT',size,flush=True)
+   size=0 if after_swap else stage.stat().st_size
+   if after_swap:
+    assert sha(runtime)==sha(target) and sha(runtime)!=original_files[str(runtime)],'F09_106_ATOMIC_REPLACEMENT_NOT_PROVEN'
+    print('F09_ACTUAL_RETAINED_RUNTIME_AFTER_ATOMIC_SWAP_CUT',flush=True)
+   else:
+    assert (0<size<=target.stat().st_size if older else 0<=size<=runtime.stat().st_size)
+    print('F09_ACTUAL_RETAINED_RUNTIME_STAGE_CUT',size,flush=True)
    for p in workers:p.kill()
    for p in workers:p.wait(timeout=20)
    cut=True
@@ -1030,7 +1041,10 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
   checks['standard_retry_updated_only_runtime']=True
   checks['retry_preserved_pairing_and_data']=True
   status='PASS_F09_AUTHENTIC_RUNTIME106_TO_107_CUT_AND_RETRY'
- (out/'f09-retained-runtime-cut-receipt.json').write_text(json.dumps({'status':status,'custom_roots':F09_CUSTOM,'checks':checks,'same_runtime_bytes':not older,'staged_bytes_at_cut':size,'historical_runtime_fixture':older,'full_historical_installer_upgrade':False,'actual_local_business_db':False,'later_component_cut_recovery':False,'production_authorized':False},indent=2))
+  if after_swap:
+   checks['atomic_target_bytes_present_before_cut']=True
+   status='PASS_F09_AUTHENTIC_RUNTIME106_TO_107_POST_SWAP_CUT_AND_RETRY'
+ (out/'f09-retained-runtime-cut-receipt.json').write_text(json.dumps({'status':status,'custom_roots':F09_CUSTOM,'checks':checks,'same_runtime_bytes':not older,'staged_bytes_at_cut':size,'atomic_replacement_completed_before_cut':after_swap,'historical_runtime_fixture':older,'full_historical_installer_upgrade':False,'actual_local_business_db':False,'later_component_cut_recovery':False,'production_authorized':False},indent=2))
  print(status,json.dumps(checks),flush=True)
 
 def f09_paired_marker_recovery(exe):
