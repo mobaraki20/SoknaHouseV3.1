@@ -392,7 +392,10 @@ if r28queue:
   if mode=='protect':command+="[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($v),$e,[Security.Cryptography.DataProtectionScope]::LocalMachine))"
   elif mode=='unprotect':command+="[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($v),$e,[Security.Cryptography.DataProtectionScope]::LocalMachine))"
   else:raise RuntimeError('R28_QUEUE_DPAPI_MODE')
-  result_dp=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],input=value,text=True,capture_output=True,timeout=60)
+  native_ps_exe=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+  assert native_ps_exe.is_file(),'R28_QUEUE_NATIVE_POWERSHELL_UNAVAILABLE'
+  native_env=dict(os.environ);native_env.pop('PSModulePath',None)
+  result_dp=subprocess.run([str(native_ps_exe),'-NoProfile','-NonInteractive','-Command',command],input=value,text=True,capture_output=True,env=native_env,timeout=60)
   assert result_dp.returncode==0,'R28_QUEUE_DPAPI_FAILED'
   return result_dp.stdout.strip()
  assert ps("(Get-Service SoknaPrintWorker).Status.ToString()")=='Running'
@@ -418,11 +421,11 @@ if r28queue:
    cols=base_fields+(('server_scope',) if scope is not None else ())
    sql='INSERT INTO local_jobs('+','.join(cols)+') VALUES('+','.join('?' for _ in cols)+')'
    for item in jobs:
-    j=item['job'];a=item['attempt'];d=item['destination']
-    assert d['windows_queue_name']=='C54-DISPOSABLE-NO-SPOOL' and hashlib.sha256(j['payload_json'].encode()).hexdigest()==j['content_sha256']
-    vals=(a['id'],j['id'],a['attempt_no'],d['destination_key'],d['windows_queue_name'],d['paper_width_mm'],d['printable_width_mm'],d['copies'],d['layout_mode'],j['payload_json'],j['content_sha256'],item['receipt'],dpapi('protect',a['lease_token']),a['lease_expires_at'],item['local_state'],now,now)
+    job=item['job'];attempt=item['attempt'];dest=item['destination']
+    assert dest['windows_queue_name']=='C54-DISPOSABLE-NO-SPOOL' and hashlib.sha256(job['payload_json'].encode()).hexdigest()==job['content_sha256']
+    vals=(attempt['id'],job['id'],attempt['attempt_no'],dest['destination_key'],dest['windows_queue_name'],dest['paper_width_mm'],dest['printable_width_mm'],dest['copies'],dest['layout_mode'],job['payload_json'],job['content_sha256'],item['receipt'],dpapi('protect',attempt['lease_token']),attempt['lease_expires_at'],item['local_state'],now,now)
     conn.execute(sql,vals+((scope[0],) if scope is not None else ()))
-   del jobs,item,j,a,d,vals
+   del jobs,item,job,attempt,dest,vals
    conn.commit()
    conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
    assert {x[0] for x in conn.execute('SELECT state FROM local_jobs')}=={'Reserved','Unknown'}
