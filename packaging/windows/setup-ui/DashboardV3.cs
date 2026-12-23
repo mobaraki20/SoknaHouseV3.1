@@ -475,7 +475,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         {
             bool usable = admission?.Allowed == true && plan != null;
             primary.Enabled = usable && (plan!.HasMutation || NeedsMetadataCommit(plan)) && !plan.IsBlocked;
-            repair.Enabled = usable || admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
+            repair.Enabled = usable || admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE"; uninstall.Enabled = usable && !plan!.IsBlocked;
             pair.Enabled = localUrl.Enabled = pairingCode.Enabled = startRuntime.Enabled = usable && !plan!.IsBlocked && plan.PrimaryRows.All(x => x.CurrentVersion != "—");
             logs.Enabled = admission?.Allowed == true;
         }
