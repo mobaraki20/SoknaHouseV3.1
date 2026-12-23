@@ -339,8 +339,32 @@ def retained_runtime_extension(raw,fragment):
     rep('Copy-Item $r.TargetPath $runtimeExe -Force;',"if(Prop $Snapshots['runtime'] 'RuntimeCut' ''){Copy-RetainedRuntimeTarget $Snapshots['runtime'] $r}else{Copy-Item $r.TargetPath $runtimeExe -Force};")
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 
+def retained_print_extension(raw,fragment):
+    if hashlib.sha256(raw).hexdigest()!='72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e':raise ValueError('F09_RETAINED_PRINT_BASE_PIN')
+    s=raw.decode('utf-8-sig');bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1:raise ValueError('F09_RETAINED_PRINT_ANCHOR '+a[:120])
+        s=s.replace(a,b)
+    rep('function Copy-PrintTreeInPlace([string]$src,[string]$dst){','function Copy-PrintTreeInPlace([string]$src,[string]$dst,[bool]$durableCut=$false){')
+    rep("  $probe=Join-Path $dst ('.sokna-write-probe-'+[guid]::NewGuid().ToString('N'))","  $probe=Join-Path $dst ('.sokna-write-probe-'+$(if($durableCut){$Tx}else{[guid]::NewGuid().ToString('N')}))\n  if(Test-Path -LiteralPath $probe){throw 'PRINT_AGENT_PROBE_EXISTS'}")
+    rep('    Copy-Item -LiteralPath $file.FullName -Destination $dest -Force -ErrorAction Stop','    if($durableCut){RuntimeCutReplace $file.FullName $dest ($dest+\'.__sokna-\'+$Tx) (Sha $file.FullName) $true}else{Copy-Item -LiteralPath $file.FullName -Destination $dest -Force -ErrorAction Stop}')
+    rep('function RuntimeCutReplace([string]$source,[string]$file,[string]$stage,[string]$expected){','function RuntimeCutReplace([string]$source,[string]$file,[string]$stage,[string]$expected,[bool]$allowNew=$false){')
+    rep(" if(Test-Path -LiteralPath $stage){throw 'RETAINED_RUNTIME_STAGE_EXISTS'}\n if((DurableSha $source)"," if(Test-Path -LiteralPath $stage){throw 'RETAINED_RUNTIME_STAGE_EXISTS'}\n $existed=[IO.File]::Exists($file);if(-not$existed-and-not$allowNew){throw 'RETAINED_RUNTIME_DESTINATION_MISSING'}\n if((DurableSha $source)")
+    rep(' [IO.File]::Replace($stage,$file,[System.Management.Automation.Language.NullString]::Value)'," if($existed){[IO.File]::Replace($stage,$file,[System.Management.Automation.Language.NullString]::Value)}else{[IO.File]::Move($stage,$file)}")
+    anchor='function Restore([string]$id){if(-not$Snapshots.ContainsKey($id)){return};$s=$Snapshots[$id];'
+    rep(anchor,fragment+anchor+"if($id-eq'print-agent'-and(Prop $s 'PrintCut' '')-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'print-registration-intent.json'))){Restore-RetainedPrint $s ([IO.File]::ReadAllText($s.PrintCut)|ConvertFrom-Json);return};")
+    rep("SaveSnap 'print-agent' $printRoot 'SoknaPrintWorker';$Applied.Add('print-agent');", "SaveSnap 'print-agent' $printRoot 'SoknaPrintWorker';$Applied.Add('print-agent');Save-RetainedPrintCut $r;")
+    rep('Copy-PrintTreeInPlace $source $printRoot;if((Sha $printExe)',"Copy-PrintTreeInPlace $source $printRoot ([bool](Prop $Snapshots['print-agent'] 'PrintCut' ''));if((Sha $printExe)")
+    rep("Delete-Svc 'SoknaPrintWorker' $printRoot;Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;$script:CurrentPhase='Health verification';", "if(Prop $Snapshots['print-agent'] 'PrintCut' ''){Activate-RetainedPrint $Snapshots['print-agent']}else{Delete-Svc 'SoknaPrintWorker' $printRoot;Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true};$script:CurrentPhase='Health verification';")
+    rep("-or$r.retained_runtime-isnot[bool]-or-not$r.retained_runtime-or[string]$r.transaction_id", "-or((Prop $r 'retained_runtime' $false)-isnot[bool])-or((Prop $r 'retained_print' $false)-isnot[bool])-or([bool](Prop $r 'retained_runtime' $false)-eq[bool](Prop $r 'retained_print' $false))-or[string]$r.transaction_id")
+    rep(" Assert-RetainedRuntimeBoundary\n $intentPath=Join-Path $TxDir 'retained-runtime-cut-intent.json'", " if((Prop $r 'retained_print' $false)-eq$true){Recover-RetainedPrintFromRequest $r $core $wrap $prior;return}\n Assert-RetainedRuntimeBoundary\n $intentPath=Join-Path $TxDir 'retained-runtime-cut-intent.json'")
+    rep("if((Prop $requestKind 'retained_runtime' $false)-eq$true){Recover-InterruptedRetainedRuntime}", "if((Prop $requestKind 'retained_runtime' $false)-eq$true-or(Prop $requestKind 'retained_print' $false)-eq$true){Recover-InterruptedRetainedRuntime}")
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1]=='--retained-runtime-core':
+    if len(sys.argv)==3 and sys.argv[1]=='--retained-print-core':
+        path=Path(sys.argv[2]); fragment=Path(__file__).with_name('retained-print-cut.ps1').read_bytes().decode('utf-8').replace('\r\n','\n'); result=retained_print_extension(path.read_bytes(),fragment); label='F09_RETAINED_PRINT_CORE_SHA256='
+    elif len(sys.argv)==3 and sys.argv[1]=='--retained-runtime-core':
         path=Path(sys.argv[2]); fragment=Path(__file__).with_name('retained-runtime-cut.ps1').read_bytes().decode('utf-8').replace('\r\n','\n'); result=retained_runtime_extension(path.read_bytes(),fragment); label='F09_RETAINED_RUNTIME_CORE_SHA256='
     elif len(sys.argv)==3 and sys.argv[1]=='--retained-startup-core':
         path=Path(sys.argv[2]); result=retained_startup_extension(path.read_bytes()); label='F09_RETAINED_STARTUP_CORE_SHA256='

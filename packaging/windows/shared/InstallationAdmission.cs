@@ -862,7 +862,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -988,7 +988,7 @@ internal static class InstallationAdmission
         RequireInitial(Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$") && tx != Text(state, "transaction_id"));
         var dir = Path.Combine(data, "Installer", "logs", tx);
         AssertProofPath(dir, true);
-        foreach (var rel in new[] { "runtime-registration-intent.json", "state-commit-intent.json", "legacy-retirement-intent.json",
+        foreach (var rel in new[] { "runtime-registration-intent.json", "print-registration-intent.json", "state-commit-intent.json", "legacy-retirement-intent.json",
             "wrapper-core-exited.json", "initial-rollback-reconciled.json", "install-result.json", "maintenance-copy-intent.json",
             "recovery-initial-intent.json", @"rollback\windows-services-state.target.json" })
             RequireInitial(!Exists(Path.Combine(dir, rel)));
@@ -1034,7 +1034,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && coreSha == "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e");
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -1046,12 +1046,184 @@ internal static class InstallationAdmission
             RequireInitial(Text(planned[id], "target_version") == Text(components[id], "version") &&
                 Text(planned[id], "target_sha256") == files[Text(components[id], "payload_primary")].Sha &&
                 (Text(planned[id], "action") is "KEEP" or "UPDATE" or "REPAIR" or "INSTALL"));
+        var backup = Evidence("rollback");
+        RequireInitial(Directory.EnumerateFiles(backup, "*.snapshot.json").Count() == 1);
+        // Share the original transaction, prior marker, protected package and
+        // plan proof above; the Print leaf-tree strategy differs from Runtime.
+        if (Exists(Path.Combine(dir, "retained-print-cut-intent.json")))
+        {
+            RequireInitial(coreSha == "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
+                Text(planned["runtime"], "action") == "KEEP" && (Text(planned["print-agent"], "action") is "UPDATE" or "REPAIR"));
+            const string primary = "Service/Sokna.PrintAgent.Service.exe";
+            const string prefix = "_payload/print-worker/";
+            RequireInitial(Text(components["print-agent"], "payload_primary") == prefix + primary &&
+                Text(components["print-agent"], "installed_primary") == "PrintAgent/" + primary);
+            var psnap = Evidence(@"rollback\print-agent.snapshot.json");
+            var pintent = Evidence("retained-print-cut-intent.json");
+            using var sdPrint = ReadRecoveryJson(psnap, 4 * 1024 * 1024);
+            using var idPrint = ReadRecoveryJson(pintent, 4 * 1024 * 1024);
+            var ps = sdPrint.RootElement; var pi = idPrint.RootElement;
+            var proot = Path.Combine(install, "PrintAgent"); var pbak = Path.Combine(backup, "print-agent");
+            var psource = Path.Combine(install, "_payload", "print-worker");
+            RequireInitial(Text(ps, "format") == "sokna-windows-component-snapshot-v1" &&
+                Text(ps, "transaction_id") == tx && Text(ps, "correlation_id") == corr && ps.GetProperty("sequence").GetInt32() == 0 &&
+                Text(ps, "component_id") == "print-agent" && Same(Canonical(Text(ps, "root")), proot) &&
+                Same(Canonical(Text(ps, "backup")), pbak) && Text(ps, "service") == "SoknaPrintWorker" &&
+                ExactBool(ps, "existed", true) && ExactBool(ps, "was_installed", true) &&
+                (ps.GetProperty("was_running").ValueKind is JsonValueKind.True or JsonValueKind.False));
+            RequireInitial(Text(pi, "format") == "sokna-windows-retained-print-cut-v1" &&
+                Text(pi, "transaction_id") == tx && Text(pi, "correlation_id") == corr && Text(pi, "plan_sha256") == planSha &&
+                Text(pi, "snapshot_sha256") == RecoveryHash(psnap) && Text(pi, "old_state_sha256") == oldStateSha);
+            bool ValidRel(string rel) => Regex.IsMatch(rel, "^[A-Za-z0-9._/-]+$") &&
+                rel.Split('/').All(x => x is not ("" or "." or ".."));
+            string Leaf(string root, string rel)
+            {
+                RequireInitial(ValidRel(rel));
+                return Path.Combine(root, rel.Replace('/', '\\'));
+            }
+            CutTree ReadTree(string root, bool program)
+            {
+                AssertProofPath(root, false, program: program);
+                RequireInitial(Directory.Exists(root));
+                var printRows = new List<CutTreeRow>(); var stack = new Stack<string>(); stack.Push(root);
+                while (stack.Count > 0)
+                {
+                    foreach (var p in Directory.EnumerateFileSystemEntries(stack.Pop()))
+                    {
+                        AssertProofPath(p, false, program: program);
+                        var rel = Path.GetRelativePath(root, p).Replace('\\', '/');
+                        RequireInitial(ValidRel(rel));
+                        if (Directory.Exists(p)) { printRows.Add(new(rel, "directory", 0, "")); stack.Push(p); }
+                        else printRows.Add(new(rel, "file", new FileInfo(p).Length, RecoveryHash(p)));
+                        RequireInitial(printRows.Count <= 512);
+                    }
+                }
+                RequireInitial(printRows.Select(x => x.path).Distinct(StringComparer.OrdinalIgnoreCase).Count() == printRows.Count);
+                return new(true, printRows.OrderBy(x => x.path, StringComparer.OrdinalIgnoreCase).ToArray());
+            }
+            CutTree Recorded(JsonElement tree)
+            {
+                RequireInitial(ExactBool(tree, "exists", true));
+                var recordedRows = tree.GetProperty("rows").EnumerateArray().Select(x =>
+                {
+                    string rel = Text(x, "path"), kind = Text(x, "kind");
+                    RequireInitial(ValidRel(rel) && (kind is "file" or "directory"));
+                    if (kind == "directory") return new CutTreeRow(rel, kind, 0, "");
+                    long len = x.GetProperty("size").GetInt64(); string hash = Text(x, "sha256");
+                    RequireInitial(len >= 0 && Regex.IsMatch(hash, "^[a-f0-9]{64}$"));
+                    return new CutTreeRow(rel, kind, len, hash);
+                }).OrderBy(x => x.path, StringComparer.OrdinalIgnoreCase).ToArray();
+                RequireInitial(recordedRows.Length <= 512 && recordedRows.Select(x => x.path).Distinct(StringComparer.OrdinalIgnoreCase).Count() == recordedRows.Length);
+                return new(true, recordedRows);
+            }
+            var pold = ReadTree(pbak, false); var ptarget = ReadTree(psource, true);
+            RequireInitial(pold.rows.SequenceEqual(Recorded(ps.GetProperty("tree")).rows) &&
+                pold.rows.SequenceEqual(Recorded(pi.GetProperty("old_tree")).rows) &&
+                ptarget.rows.SequenceEqual(Recorded(pi.GetProperty("target_tree")).rows));
+            var om = pold.rows.ToDictionary(x => x.path, StringComparer.OrdinalIgnoreCase);
+            var tm = ptarget.rows.ToDictionary(x => x.path, StringComparer.OrdinalIgnoreCase);
+            var plannedPrint = planned["print-agent"];
+            RequireInitial(om.ContainsKey(primary) && tm.ContainsKey(primary) &&
+                om[primary].sha256 == Text(plannedPrint, "installed_sha256") &&
+                tm[primary].sha256 == Text(plannedPrint, "target_sha256"));
+            var targetFiles = files.Where(x => x.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(x => x.Key[prefix.Length..], x => x.Value, StringComparer.OrdinalIgnoreCase);
+            RequireInitial(targetFiles.Count == tm.Values.Count(x => x.kind == "file"));
+            foreach (var row in tm.Values.Where(x => x.kind == "file"))
+                RequireInitial(targetFiles.TryGetValue(row.path, out var exact) && exact.Size == row.size && exact.Sha == row.sha256);
+            var oldHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                string.Join("\n", pold.rows.Where(x => x.kind == "file").Select(x => x.path + "=" + x.sha256)))));
+            RequireInitial(oldHash == Text(ps, "before_tree_sha256"));
+            string suffix = ".__sokna-" + tx, probe = ".sokna-write-probe-" + tx;
+            foreach (var row in om.Values.Concat(tm.Values))
+                RequireInitial(!row.path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && !row.path.Equals(probe, StringComparison.OrdinalIgnoreCase) &&
+                    (!om.TryGetValue(row.path, out var o) || !tm.TryGetValue(row.path, out var n) || o.kind == n.kind));
+            var plive = ReadTree(proot, true);
+            var lm = plive.rows.ToDictionary(x => x.path, StringComparer.OrdinalIgnoreCase);
+            var metadata = pi.GetProperty("metadata").EnumerateArray().ToDictionary(x => Text(x, "path"), StringComparer.OrdinalIgnoreCase);
+            RequireInitial(metadata.Count == om.Count + 1 && metadata.ContainsKey(""));
+            bool changed = false;
+            foreach (var rel in om.Keys.Prepend(""))
+            {
+                var kind = rel == "" ? "directory" : om[rel].kind;
+                RequireInitial(metadata.ContainsKey(rel) && Text(metadata[rel], "kind") == kind &&
+                    (rel == "" || (lm.TryGetValue(rel, out var liveRow) && liveRow.kind == kind)));
+                var p = rel == "" ? proot : Leaf(proot, rel);
+                var meta = metadata[rel].GetProperty("meta");
+                const AccessControlSections sections = AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access;
+                var acl = kind == "directory" ? (FileSystemSecurity)new DirectoryInfo(p).GetAccessControl(sections) : new FileInfo(p).GetAccessControl(sections);
+                var observed = acl.GetSecurityDescriptorSddlForm(sections); var priorAcl = Text(meta, "sddl");
+                if (observed != priorAcl)
+                {
+                    RequireInitial(kind == "file");
+                    var a = new RawSecurityDescriptor(priorAcl); var b = new RawSecurityDescriptor(observed);
+                    RequireInitial((a.ControlFlags ^ b.ControlFlags) == ControlFlags.DiscretionaryAclAutoInherited &&
+                        Equals(a.Owner, b.Owner) && Equals(a.Group, b.Group) && a.SystemAcl == null && b.SystemAcl == null &&
+                        a.DiscretionaryAcl != null && b.DiscretionaryAcl != null && a.DiscretionaryAcl.BinaryLength == b.DiscretionaryAcl.BinaryLength);
+                    var aa = new byte[a.DiscretionaryAcl!.BinaryLength]; var bb = new byte[b.DiscretionaryAcl!.BinaryLength];
+                    a.DiscretionaryAcl.GetBinaryForm(aa, 0); b.DiscretionaryAcl.GetBinaryForm(bb, 0);
+                    RequireInitial(aa.SequenceEqual(bb));
+                }
+                int attrs = meta.GetProperty("attributes").GetInt32();
+                long creation = meta.GetProperty("creation_ticks").GetInt64(), write = meta.GetProperty("write_ticks").GetInt64();
+                RequireInitial(creation >= DateTime.MinValue.Ticks && creation <= DateTime.MaxValue.Ticks &&
+                    write >= DateTime.MinValue.Ticks && write <= DateTime.MaxValue.Ticks &&
+                    (kind != "directory" || attrs == (int)File.GetAttributes(p)));
+                changed |= attrs != (int)File.GetAttributes(p) || creation != File.GetCreationTimeUtc(p).Ticks || write != File.GetLastWriteTimeUtc(p).Ticks;
+            }
+            bool PrefixOf(string candidateFile, string candidateSource)
+            {
+                long left = new FileInfo(candidateFile).Length;
+                if (left > new FileInfo(candidateSource).Length) return false;
+                using var a = File.OpenRead(candidateFile); using var b = File.OpenRead(candidateSource);
+                var aa = new byte[65536]; var bb = new byte[65536];
+                while (left > 0)
+                {
+                    int n = (int)Math.Min(left, aa.Length); a.ReadExactly(aa.AsSpan(0, n)); b.ReadExactly(bb.AsSpan(0, n));
+                    if (!aa.AsSpan(0, n).SequenceEqual(bb.AsSpan(0, n))) return false;
+                    left -= n;
+                }
+                return true;
+            }
+            foreach (var row in plive.rows)
+            {
+                if (row.path == probe)
+                {
+                    RequireInitial(row.kind == "file" && row.size <= 5 && File.ReadAllBytes(Leaf(proot, row.path)).SequenceEqual(System.Text.Encoding.UTF8.GetBytes("probe").Take((int)row.size)));
+                    changed = true; continue;
+                }
+                if (row.path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    string rel = row.path[..^suffix.Length]; var p = Leaf(proot, row.path);
+                    RequireInitial(row.kind == "file" &&
+                        ((om.TryGetValue(rel, out var oldRow) && oldRow.kind == "file" && PrefixOf(p, Leaf(pbak, rel))) ||
+                         (tm.TryGetValue(rel, out var newRow) && newRow.kind == "file" && PrefixOf(p, Leaf(psource, rel)))));
+                    changed = true; continue;
+                }
+                bool isOld = om.TryGetValue(row.path, out var orow) && row == orow;
+                bool isTarget = tm.TryGetValue(row.path, out var trow) && row == trow;
+                RequireInitial(isOld || isTarget); changed |= !isOld;
+            }
+            var preg = ps.GetProperty("registration"); var fence = ps.GetProperty("print_fence");
+            string imagePath = Text(preg, "image_path");
+            int priorStart = preg.GetProperty("start").GetInt32();
+            RequireInitial((priorStart is 2 or 3 or 4) && priorStart == fence.GetProperty("Start").GetInt32() &&
+                imagePath == Text(fence, "ImagePath") && JsonElement.DeepEquals(preg.GetProperty("delayed"), fence.GetProperty("Delayed")) &&
+                Text(preg, "account").Equals("LocalSystem", StringComparison.OrdinalIgnoreCase) &&
+                RegistrationMatches("print-agent", imagePath, Leaf(proot, primary), data));
+            using var pk = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SoknaPrintWorker");
+            RequireInitial(pk != null && Convert.ToString(pk.GetValue("ImagePath")) == imagePath &&
+                string.Equals(Convert.ToString(pk.GetValue("ObjectName")), "LocalSystem", StringComparison.OrdinalIgnoreCase));
+            int pstart = Convert.ToInt32(pk!.GetValue("Start", -1));
+            RequireInitial(changed ? pstart == 4 : pstart == priorStart || pstart is 3 or 4);
+            return new(install, data, tx, corr, planPath, planSha, coreSha, RecoveryHash(corePath), RecoveryHash(wrapPath),
+                [new("print-agent", RecoveryHash(psnap), plive, true, imagePath)], [new("retained-print-cut-intent.json", RecoveryHash(pintent), plive)]);
+        }
+        RequireInitial(!Exists(Path.Combine(dir, "print-registration-intent.json")));
         var runtime = planned["runtime"]; const string source = "_payload/runtime/SoknaRuntimeService.exe";
         RequireInitial((Text(runtime, "action") is "UPDATE" or "REPAIR") &&
             Text(components["runtime"], "payload_primary") == source &&
             Text(components["runtime"], "installed_primary") == "Runtime/SoknaRuntimeService.exe");
-        var backup = Evidence("rollback");
-        RequireInitial(Directory.EnumerateFiles(backup, "*.snapshot.json").Count() == 1);
         var snap = Evidence(@"rollback\runtime.snapshot.json");
         using var sd = ReadRecoveryJson(snap); var rowSnap = sd.RootElement;
         var rootPath = Path.Combine(install, "Runtime"); var bak = Path.Combine(backup, "runtime");
@@ -1302,13 +1474,14 @@ internal static class InstallationAdmission
                 }
                 if (stateExists && paired == true && (!requireSelectedRoot || Same(install, proposed)))
                 {
-                    try { _ = ProveRetainedRuntimeCut(install, data, interrupted); }
+                    InitialCutProof retainedProof;
+                    try { retainedProof = ProveRetainedRuntimeCut(install, data, interrupted); }
                     catch (Exception ex)
                     {
                         notes.Add(Regex.IsMatch(ex.Message, "^INSTALL_INITIAL_STATE_PROOF_UNVERIFIED_[0-9]{1,5}$") ? ex.Message : "INSTALL_RETAINED_RUNTIME_PROOF_" + ex.GetType().Name);
                         throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION");
                     }
-                    throw new InvalidOperationException("INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE");
+                    throw new InvalidOperationException(retainedProof.Snapshots[0].id == "print-agent" ? "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" : "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE");
                 }
                 throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION");
             }
@@ -1357,6 +1530,7 @@ internal static class InstallationAdmission
     {
         "INSTALL_ROOT_CONFLICT" => "شواهد مسیر برنامه با یکدیگر تعارض دارند. هیچ نصب یا حذفی انجام ندهید؛ مسیرهای ثبت سرویس و نصب قبلی باید با گزارش عیب‌یابی بررسی شوند.",
         "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
+        "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" => "ارتقای عامل چاپ پیش از فعال شدن نسخه جدید قطع شده است. بازگردانی فایل‌ها و ثبت قبلی سرویس با حفظ صف چاپ امکان‌پذیر است.",
         "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" => "ارتقای Runtime پیش از جایگزینی ثبت سرویس قطع شده است. بازگردانی نسخه قبلی با حفظ اتصال و اطلاعات امکان‌پذیر است.",
         "INSTALL_INITIAL_ROLLBACK_AVAILABLE" => "نصب اولیه پیش از ثبت نهایی قطع شده است. می‌توانید اجزای همان تراکنش را به وضعیت پیش از نصب بازگردانید. اطلاعات و پوشه داده دست‌نخورده می‌مانند.",
         "INSTALL_INTERRUPTED_TRANSACTION" => "تراکنش قبلی کامل یا بازگردانده‌شده احراز نشد. نصب یا حذف مجدد مجاز نیست؛ شواهد تراکنش و داده‌ها محفوظ‌اند.",
