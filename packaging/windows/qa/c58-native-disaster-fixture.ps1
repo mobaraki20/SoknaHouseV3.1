@@ -16,17 +16,37 @@ New-Item $work,$kit,$proof -ItemType Directory -Force|Out-Null
 if(Test-Path $root){throw 'ROOT_NOT_EMPTY'}
 function Hash($p){(Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Need($ok,$code){if(!$ok){Set-Content "$proof/failure.txt" $code;throw $code}}
+$use1032=$env:SOKNA_F09_PREREQ_1032-eq'YES'
+$inputDir='exact1029-inputs'
+if($use1032){
+ $inputDir='exact1032'
+ $kitRoot=(Resolve-Path $inputDir).Path
+ $mp=Join-Path $kitRoot 'kit-manifest.json'
+ Need ((Hash $mp)-ceq'f7c743568aaa33db8002e93d2981dbdd90c820b4e70f9776ac6894a9c58f6815') 'F09_1032_MANIFEST_PIN'
+ $m=Get-Content $mp -Raw|ConvertFrom-Json
+ Need ($m.format-ceq'sokna-prerequisites-offline-kit-qa-v1' -and $m.version-ceq'1.0.32' -and $m.source_commit-ceq'd4ff47092841f3de471f1c06bbfd4ca13b55c5ef' -and $m.status-ceq'QA_ONLY_NOT_INSTALL' -and $m.production_authorized-eq$false -and @($m.files).Count-eq8) 'F09_1032_MANIFEST_IDENTITY'
+ foreach($f in $m.files){
+  Need ($f.file-ceq[IO.Path]::GetFileName($f.file)) 'F09_1032_MEMBER_NAME'
+  $fp=Join-Path $kitRoot $f.file
+  Need ((Get-Item $fp).Length-eq$f.size -and (Hash $fp)-ceq$f.sha256) ('F09_1032_MEMBER_PIN_'+$f.file)
+ }
+ $outer=Join-Path $kitRoot 'SOKNA-Prerequisites-Setup-1.0.32.exe'
+ $lockPath=Join-Path $kitRoot 'release-lock.json'
+ Need ((Hash $outer)-ceq'9441b18921355d5da3f453aa54d094c31807cbf4b4d532550092b2e21aebedb8') 'F09_1032_EXE_PIN'
+ Need ((Hash $lockPath)-ceq'59ed1ba9e83023ff0ddba0ba2cbe17dd644d91fa2f74f1927618a5d465984229') 'F09_1032_LOCK_PIN'
+}else{
 $outer=(Get-ChildItem exact1026 -Recurse -File -Filter 'SOKNA-Prerequisites-Setup-1.0.26.exe'|Select-Object -First 1).FullName
 $lockPath=(Get-ChildItem exact1026 -Recurse -File -Filter release-lock.json|Select-Object -First 1).FullName
 Need ((Hash $outer)-ceq'7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3') 'EXACT_EXE_PIN'
 Need ((Hash $lockPath)-ceq'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754') 'EXACT_LOCK_PIN'
+}
 $lock=Get-Content $lockPath -Raw|ConvertFrom-Json
 foreach($a in $lock.artifacts){
  $dst=Join-Path $kit $a.filename
  if($env:SOKNA_C82_ACTIVATION-eq'YES' -or $env:SOKNA_C58_OFFLINE_INPUTS-eq'YES'){
   # All four vendor inputs are exact locked bytes from the existing offline kit.
   # The 1.0.29 installer itself is NOT used or qualified by this fixture.
-  $input=@(Get-ChildItem exact1029-inputs -Recurse -File -Filter $a.filename)
+  $input=@(Get-ChildItem $inputDir -Recurse -File -Filter $a.filename)
   Need ($input.Count-eq1) ('C82_OFFLINE_INPUT_UNIQUE_'+$a.dependency)
   Need ((Get-Item $input[0].FullName).Length-eq$a.size -and (Hash $input[0].FullName)-ceq$a.sha256) ('C82_OFFLINE_INPUT_PIN_'+$a.dependency)
   Copy-Item $input[0].FullName $dst
@@ -73,6 +93,9 @@ Need ($afterVC.Installed-eq1 -and [version]($afterVC.Version.TrimStart('v'))-ge$
 $p=Start-Process $outer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$helper+'"'),'/TASKS=""') -Wait -PassThru
 Need ($p.ExitCode-eq0) 'ORIGINAL_INNO_SHELL_FAILED'
 $exe=Join-Path $helper 'SoknaPrerequisitesSetup.exe'
+if($use1032){
+ Need ((Hash $exe)-ceq'345df37b3d6f64dbe238342bbe5ecb3f0663fb8daf885adc0221247dc12f4809') 'F09_1032_INSTALLED_HELPER_PIN'
+}
 Need ((Hash (Join-Path $helper 'release-lock.json'))-ceq(Hash $lockPath)) 'INSTALLED_LOCK_DRIFT'
 $checks.original_shell_installed=$true
 [ordered]@{status='EXACT_INPUT_AND_SHELL_READY';checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false}|ConvertTo-Json -Depth 5|Set-Content "$proof/input-receipt.json" -Encoding utf8
@@ -321,7 +344,7 @@ try {
  Need ($logText-notmatch 'Download source failed:|Download source [0-9]') 'ONLINE_ACQUISITION_ATTEMPT'
  $checks.native_service_health=$true;$checks.native_http_php=$true;$checks.native_db_login=$true;$checks.maria_loopback_owned=$true;$checks.local_import_all_three=$true;$checks.cache_exact_three=$true
  Set-Content "$proof/ui-phase.txt" 'REPAIR_FIXTURE_READY'
- [ordered]@{status='C37_REPAIR_BASELINE_ONLY';prior_clean_acceptance_reused=$true;installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/baseline-receipt.json" -Encoding utf8
+ [ordered]@{status='C37_REPAIR_BASELINE_ONLY';prior_clean_acceptance_reused=$true;prerequisites_version=$(if($use1032){'1.0.32'}else{'1.0.26'});installed_helper_sha256=(Hash $exe);installer_sha256=(Hash $outer);lock_sha256=(Hash $lockPath);checks=$checks;vc_action=$vcAction;vc_before=$priorVersion.ToString();vc_after=$afterVC.Version;production_authorized=$false;source_commit=$env:GITHUB_SHA}|ConvertTo-Json -Depth 6|Set-Content "$proof/baseline-receipt.json" -Encoding utf8
 
 
  # Start only the new Services lifecycle test on the existing exact fixture.
