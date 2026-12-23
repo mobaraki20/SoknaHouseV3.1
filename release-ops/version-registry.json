@@ -180,6 +180,16 @@
       "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
       "evidence": "Run 51022586392 job 157526231290 artifact 17532310425; original receipt ZIP SHA256 9b4b9a18e8a1415f7fcd105ad3cc648f5f4cca10c2acbf1eb36673e0e2844416. 16/16 controls on software-only Web ZIP. Not full Clean installer or production authorization. Source tree f55f4d6677cd8f9f0c5840a70bcfdd739345f37c.",
       "web_native_receipt_sha256": "9b4b9a18e8a1415f7fcd105ad3cc648f5f4cca10c2acbf1eb36673e0e2844416"
+    },
+    {
+      "component": "local",
+      "kind": "local-clean",
+      "short_code": "232r11qa",
+      "version": "3.0.0-g6.2-workspace.232r11qa-qa",
+      "sha256": "d382f335a75afabe2528fb562a91e7c0db891011fd75971da33c59a68de52897",
+      "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
+      "evidence": "Run 51267820664 job 158365243499 artifact 17636020206; 25/25 exact Web native browser setup and authenticated menu settings save, Local publish, reload and DB-backed readback. Source tree 03d9130a99b5dc6fa8fbf1fce5eae0bcac75b69a. No full Windows installer or production authorization.",
+      "web_native_receipt_sha256": "bdf4505faba581b54771f1e3556e232d50e6e1009cb7db0d400eb9b71636d73c"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
