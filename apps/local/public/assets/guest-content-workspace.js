@@ -79,7 +79,15 @@
   function themePreviewItemOptions(){const select=$('[data-theme-preview-item]');if(!select)return;const rows=previewCatalogReady?previewGuestRows().items:[];const wanted=Number(select.value||themePreviewItemId||0);select.replaceChildren();if(!rows.length){const option=el('option','', 'نمونه نمایشی (محصولی ثبت نشده)');option.value='0';select.append(option);select.disabled=true;themePreviewItemId=0;return}select.disabled=false;for(const item of rows){const option=el('option','',String(item.name||'آیتم'));option.value=String(item.id);select.append(option)}const chosen=rows.find(x=>Number(x.id)===wanted)||rows.find(x=>(x.bundle_components||[]).some(c=>c.mode==='choice'))||rows[0];themePreviewItemId=Number(chosen.id);select.value=String(themePreviewItemId)}
   // Guest preview uses live, admin-authorized Catalog records, never fake menu tabs.
   let previewCatalog={menus:[],categories:[],items:[]},previewCatalogReady=false,themePreviewMenuId=0;
-  function visiblePreviewMenus(){return (previewCatalog.menus||[]).filter(m=>m.status==='active').sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.id)-Number(b.id))}
+  function previewMenuRows(menuId){
+    const hasMenu=r=>Array.isArray(r.menu_ids)&&r.menu_ids.some(id=>Number(id)===Number(menuId));
+    const categories=(previewCatalog.categories||[]).filter(c=>c.lifecycle_status==='active'&&c.guest_visible&&hasMenu(c));
+    const catIds=new Set(categories.map(c=>Number(c.id)));
+    const eligible=(previewCatalog.items||[]).filter(i=>i.lifecycle_status==='active'&&i.guest_visible&&i.sellable_kind==='menu_item'&&catIds.has(Number(i.category_id)));
+    const items=eligible.filter(hasMenu);
+    return {categories,items};
+  }
+  function visiblePreviewMenus(){return (previewCatalog.menus||[]).filter(m=>m.status==='active'&&previewMenuRows(m.id).items.length>0).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.id)-Number(b.id))}
   function renderPreviewMenuOptions(){const select=$('[data-theme-preview-menu]');if(!select)return;const menus=visiblePreviewMenus(),wanted=Number(select.value||themePreviewMenuId||0);select.replaceChildren();for(const m of menus){const option=el('option','',String(m.name||'منو'));option.value=String(m.id);select.append(option)}const chosen=menus.find(m=>Number(m.id)===wanted)||menus[0];themePreviewMenuId=chosen?Number(chosen.id):0;select.value=String(themePreviewMenuId);select.disabled=menus.length<2;select.closest('.sc-field').hidden=menus.length<2||$('[data-menu-groups-visible]')?.checked===false}
   const previewImages=new Map();let previewImageEpoch=0,previewImageWorkers=0,previewImagePaintQueued=false,previewImageBytes=0;
   const previewImageQueue=[];
@@ -100,10 +108,11 @@
   function previewMediaMarkup(i){const path=String(i.image_path||''),placeholder='<span class="sg-item-placeholder" data-preview-image-fallback>س</span>';if(!path.startsWith('media:'))return placeholder;const media=mediaByKey(path.slice(6));if(!media||Number(media.active)!==1)return placeholder;const key=String(media.media_key)+':'+String(media.guest_card_sha256||'');let entry=previewImages.get(key);if(!entry){entry={state:'pending'};previewImages.set(key,entry);previewImageQueue.push({key,media,epoch:previewImageEpoch});pumpPreviewImages()}return entry.state==='ready'?`<img src="${previewAttr(entry.url)}" alt="${previewAttr(i.name)}" data-preview-image-ready>`:placeholder}
   function previewGuestRows(){
     const menus=visiblePreviewMenus(),groupsOn=$('[data-menu-groups-visible]')?.checked!==false,chosen=menus.find(m=>Number(m.id)===themePreviewMenuId)||menus[0],activeIds=groupsOn?(chosen?[Number(chosen.id)]:[]):menus.map(m=>Number(m.id));
-    const allowed=new Set(activeIds),menuHas=r=>Array.isArray(r.menu_ids)&&r.menu_ids.some(id=>allowed.has(Number(id)));
-    const categories=(previewCatalog.categories||[]).filter(c=>c.lifecycle_status==='active'&&c.guest_visible&&menuHas(c)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.id)-Number(b.id));
-    const catIds=new Set(categories.map(c=>Number(c.id)));
-    const items=(previewCatalog.items||[]).filter(i=>i.lifecycle_status==='active'&&i.guest_visible&&i.sellable_kind==='menu_item'&&menuHas(i)&&catIds.has(Number(i.category_id))).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.id)-Number(b.id));
+    const categoryMap=new Map(),itemMap=new Map();
+    for(const id of activeIds){const rows=previewMenuRows(id);for(const c of rows.categories)if(!categoryMap.has(Number(c.id)))categoryMap.set(Number(c.id),c);for(const i of rows.items)if(!itemMap.has(Number(i.id)))itemMap.set(Number(i.id),i);}
+    const sortRows=(a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.id)-Number(b.id);
+    const items=[...itemMap.values()].sort(sortRows),catIds=new Set(items.map(i=>Number(i.category_id)));
+    const categories=[...categoryMap.values()].filter(c=>catIds.has(Number(c.id))).sort(sortRows);
     return {menus,groupsOn,chosen,categories,items};
   }
   function previewGuestMarkup(){

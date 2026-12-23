@@ -3694,7 +3694,9 @@ body[data-page="guest-content"] .sc-theme-history-card .sc-list-item>div:first-c
 body[data-page="guest-content"] .sc-theme-history-card .sc-list-item strong{font-size:.75rem;line-height:1.45}
 body[data-page="guest-content"] .sc-theme-history-card .sc-list-item small{font-size:.68rem}
 body[data-page="guest-content"] .sc-theme-history-card .sc-actions{flex:0 0 auto}
-body[data-page="guest-content"] .sc-guest-menu-mode__toggle>span{min-inline-size:0}
+body[data-page="guest-content"] .sc-guest-menu-mode__toggle>span{display:grid;gap:4px;line-height:1.55;min-inline-size:0;flex:1}
+body[data-page="guest-content"] .sc-guest-menu-mode__toggle{align-items:flex-start;gap:10px;padding-block:6px;min-block-size:44px}
+body[data-page="guest-content"] .sc-guest-menu-mode__toggle>span>small{display:block;overflow-wrap:anywhere}
 @media(max-width:980px){body[data-page="guest-content"] .sc-guest-theme-layout{grid-template-columns:1fr}}
 
 /* H188 WORKING — account item editor hierarchy + visual compaction.
@@ -7421,3 +7423,5 @@ dialog.sc-app-dialog > .sc-toast-region--dialog .sc-toast{min-inline-size:0;over
 body[data-page="staff-consumption"] .sc-staff-account-ledger,body[data-page="staff-consumption"] [data-account-consumption-panel]{min-inline-size:0;max-inline-size:100%}
 body[data-page="staff-consumption"] .sc-staff-account-ledger .sc-table-wrap,body[data-page="staff-consumption"] [data-account-consumption-panel] .sc-table-wrap{min-inline-size:0;max-inline-size:100%;overflow-x:auto;overscroll-behavior-inline:contain}
 @media(max-width:620px){body[data-page="staff-consumption"] .sc-staff-account-actions{grid-template-columns:minmax(0,1fr)}}
+
+body[data-page="catalog"] .sc-catalog-menu-counts{display:block;margin-block-start:4px;line-height:1.55;white-space:normal}

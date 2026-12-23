@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -247,7 +247,7 @@ jobs:
   local-c81-native-source:
     name: Registered Local C81 software-only browser and MariaDB QA (not private Clean)
     needs: select
-    if: needs.select.outputs.route == 'local-c81-native-source' || needs.select.outputs.route == 'local-c81-table-lifecycle' || needs.select.outputs.route == 'local-c81-terminal-readback' || needs.select.outputs.route == 'local-r6-terminal-reconcile' || needs.select.outputs.route == 'local-r7-relay-worker'
+    if: needs.select.outputs.route == 'local-c81-native-source' || needs.select.outputs.route == 'local-c81-table-lifecycle' || needs.select.outputs.route == 'local-c81-terminal-readback' || needs.select.outputs.route == 'local-r6-terminal-reconcile' || needs.select.outputs.route == 'local-r7-relay-worker' || needs.select.outputs.route == 'local-r11-menu-visibility'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -281,7 +281,9 @@ jobs:
           import json,pathlib
           q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
           assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
-          if q['route'] in ('local-r6-terminal-reconcile','local-r7-relay-worker'):
+          if q['route']=='local-r11-menu-visibility':
+              assert q['checkpoint']=='SCM-OPS-LOCAL-C82-R11-SOFTWARE-ONLY-20261223' and q['source_tree']=='03d9130a99b5dc6fa8fbf1fce5eae0bcac75b69a'
+          elif q['route'] in ('local-r6-terminal-reconcile','local-r7-relay-worker'):
               assert q['checkpoint']=='SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222' and q['source_tree']=='f55f4d6677cd8f9f0c5840a70bcfdd739345f37c'
           else:
               assert q['route'] in ('local-c81-native-source','local-c81-table-lifecycle','local-c81-terminal-readback') and q['checkpoint']=='SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221'
@@ -363,10 +365,31 @@ jobs:
           f=json.loads(p.read_text());f['at']=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds');p.write_text(json.dumps(f))
           PY
           php release-ops/tests/local-c81-native/relay-worker-native.php "$RUNNER_TEMP/c79-local"
+
+      - name: Actual MariaDB menu visibility save, publish, and staff ordering regression
+        if: needs.select.outputs.route == 'local-r11-menu-visibility'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,pathlib,hashlib,zipfile
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])
+          assert os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('RUNNER_ENVIRONMENT')=='github-hosted' and os.getenv('SOKNA_QA_DISPOSABLE')=='YES'
+          p=r/'c81-source/SOKNA-LOCAL-SCM-OPS-C82-R11-SOFTWARE-ONLY.zip'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='7e354c742a5aaeef52811d3e6804b550e98ae4667644f242c21ab17df90a3c65'
+          w=r/'c79-local/Web';w.mkdir(parents=True)
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              assert len(names)==len(set(names))==637 and z.testzip() is None
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and chr(92) not in n for n in names)
+              z.extractall(w)
+          PY
+          php release-ops/tests/local-c81-native/local-native.php "$RUNNER_TEMP/c79-local" install > "$RUNNER_TEMP/r11-fixture.json"
+          php release-ops/tests/local-c81-native/menu-visibility-native.php "$RUNNER_TEMP/c79-local" "$RUNNER_TEMP/c79-local-receipt/menu-visibility.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ needs.select.outputs.route == 'local-r7-relay-worker' && 'SCM-OPS-LOCAL-R7-RELAY-WORKER-RECEIPT' || (needs.select.outputs.route == 'local-r6-terminal-reconcile' && 'SCM-OPS-LOCAL-R6-TERMINAL-RECONCILE-RECEIPT' || (needs.select.outputs.route == 'local-c81-table-lifecycle' && 'SCM-OPS-LOCAL-C81-TABLE-LIFECYCLE-RECEIPT' || (needs.select.outputs.route == 'local-c81-terminal-readback' && 'SCM-OPS-LOCAL-C81-TERMINAL-READBACK-RECEIPT' || 'SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT'))) }}
+          name: ${{ needs.select.outputs.route == 'local-r11-menu-visibility' && 'SCM-OPS-LOCAL-R11-MENU-VISIBILITY-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r7-relay-worker' && 'SCM-OPS-LOCAL-R7-RELAY-WORKER-RECEIPT' || (needs.select.outputs.route == 'local-r6-terminal-reconcile' && 'SCM-OPS-LOCAL-R6-TERMINAL-RECONCILE-RECEIPT' || (needs.select.outputs.route == 'local-c81-table-lifecycle' && 'SCM-OPS-LOCAL-C81-TABLE-LIFECYCLE-RECEIPT' || (needs.select.outputs.route == 'local-c81-terminal-readback' && 'SCM-OPS-LOCAL-C81-TERMINAL-READBACK-RECEIPT' || 'SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-NATIVE-RECEIPT')))) }}
           path: ${{ runner.temp }}/c79-local-receipt/
           if-no-files-found: warn
           retention-days: 90

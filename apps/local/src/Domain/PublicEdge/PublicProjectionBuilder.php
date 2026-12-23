@@ -72,7 +72,6 @@ final class PublicProjectionBuilder
         $featuredRank=[];foreach($featuredIds as $pos=>$id)if(!isset($featuredRank[$id]))$featuredRank[$id]=$pos+1;
         foreach($menus as $m){
             $menu=['menu_key'=>(string)$m['menu_key'],'name'=>(string)$m['name'],'sort_order'=>(int)$m['sort_order']];
-            $menuList[]=$menu;
             $q=$this->pdo->prepare("SELECT DISTINCT c.id,c.name,c.image_path,c.icon_key,mc.sort_order FROM categories c JOIN menu_categories mc ON mc.category_id=c.id WHERE mc.menu_id=? AND c.lifecycle_status='active' AND c.guest_visible=1 ORDER BY mc.sort_order,c.id");
             $q->execute([(int)$m['id']]);
             $cats=[];
@@ -108,8 +107,9 @@ final class PublicProjectionBuilder
                 if(isset($seenIds[$id]))continue;
                 $seenIds[$id]=true;$itemRows[]=$memberRow;
             }
-            $items=[];
+            $items=[];$categoryIds=array_fill_keys(array_column($cats,'id'),true);
             foreach($itemRows as $r){
+                if(!isset($categoryIds[(int)$r['category_id']]))continue;
                 $source='';
                 if($this->guestContent!==null){
                     $resolved=$this->guestContent->publicMediaForSource((string)($r['image_path']??''));
@@ -127,6 +127,9 @@ final class PublicProjectionBuilder
                     'suggested_item_id'=>$r['suggested_item_id']!==null?(int)$r['suggested_item_id']:null,'image_path'=>$source,
                 ];
             }
+            // A staff-only/empty group is not a guest menu. Sold-out guest items remain visible.
+            if($items===[])continue;
+            $menuList[]=$menu;
             $visibleIds=array_fill_keys(array_map(static fn(array $i):int=>(int)$i['id'],$items),true);
             $families=[];$fq=$this->pdo->prepare("SELECT f.id,f.family_key,f.category_id,f.name,f.description,f.image_path,f.sort_order,f.featured,m.item_id,m.label,m.sort_order member_sort FROM item_variant_families f JOIN item_variant_members m ON m.family_id=f.id ORDER BY f.sort_order,f.id,m.sort_order,m.item_id");$fq->execute();foreach($fq->fetchAll(PDO::FETCH_ASSOC)?:[] as $r){$itemId=(int)$r['item_id'];if(!isset($visibleIds[$itemId]))continue;$fid=(int)$r['id'];if(!isset($families[$fid]))$families[$fid]=['id'=>$fid,'family_key'=>(string)$r['family_key'],'category_id'=>(int)$r['category_id'],'name'=>(string)$r['name'],'description'=>(string)($r['description']??''),'image_path'=>(string)($r['image_path']??''),'sort_order'=>(int)$r['sort_order'],'featured'=>(bool)$r['featured'],'members'=>[]];$families[$fid]['members'][]=['item_id'=>$itemId,'label'=>(string)$r['label'],'sort_order'=>(int)$r['member_sort']];}
             $suggestions=[];$sq=$this->pdo->query("SELECT source_item_id,suggested_item_id,sort_order FROM item_suggestions WHERE active=1 ORDER BY source_item_id,sort_order,suggested_item_id");foreach($sq->fetchAll(PDO::FETCH_ASSOC)?:[] as $r){$src=(int)$r['source_item_id'];$dst=(int)$r['suggested_item_id'];if(isset($visibleIds[$src],$visibleIds[$dst])&&count($suggestions[$src]??[])<2)$suggestions[$src][]=$dst;}
@@ -157,6 +160,7 @@ final class PublicProjectionBuilder
             $snapshot['marketing']=$marketing;
         }
         if($menuList!==[]){$first=(string)$menuList[0]['menu_key'];$snapshot['categories']=$catalogs[$first]['categories'];$snapshot['items']=$catalogs[$first]['items'];}
+        else{$snapshot['categories']=[];$snapshot['items']=[];}
         ksort($manifest,SORT_STRING);
         $hash=self::hash(['format'=>'sokna-guest-snapshot-v1','snapshot'=>$snapshot,'media_manifest'=>$manifest]);
         return ['revision_id'=>'guest-'.substr($hash,0,32),'content_hash'=>$hash,'generated_at'=>gmdate('c'),'snapshot'=>$snapshot,'media_manifest'=>$manifest];

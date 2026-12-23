@@ -68,7 +68,7 @@ final class OrderCatalogService
      *
      * @return list<array{id:int,menu_key:string,name:string,sort_order:int,categories:list<array{id:int,name:string,icon_key:string,sort_order:int,item_ids:list<int>}>>}
      */
-    public function staffCatalogGroups(): array
+    public function staffCatalogGroups(bool $showGroups = true): array
     {
         $rows=$this->pdo->query("SELECT
             m.id menu_id,m.menu_key,m.name menu_name,m.sort_order menu_sort,
@@ -105,7 +105,17 @@ final class OrderCatalogService
             $c=$categoryIndex[$menuId][$categoryId];
             $groups[$g]['categories'][$c]['item_ids'][]=(int)$row['item_id'];
         }
-        return $groups;
+        if($showGroups||$groups===[])return $groups;
+        // Hiding menu tabs must not hide orderable sellables. Keep the existing
+        // group DTO and deduplicate categories/items shared by multiple menus.
+        $combined=$groups[0];$combined['name']='همه منوها';$combined['categories']=[];
+        $index=[];$seen=[];
+        foreach($groups as $group){foreach($group['categories'] as $category){
+            $cid=$category['id'];
+            if(!isset($index[$cid])){$index[$cid]=count($combined['categories']);$categoryCopy=$category;$categoryCopy['item_ids']=[];$combined['categories'][]=$categoryCopy;$seen[$cid]=[];}
+            foreach($category['item_ids'] as $itemId){if(isset($seen[$cid][$itemId]))continue;$seen[$cid][$itemId]=true;$combined['categories'][$index[$cid]]['item_ids'][]=$itemId;}
+        }}
+        return [$combined];
     }
 
     /** @return list<array{id:int,quantity:int,expected_price:?int,note:string,fulfillment_mode:string,bundle_choice_item_id:int}> */

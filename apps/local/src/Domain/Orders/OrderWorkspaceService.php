@@ -92,13 +92,14 @@ final class OrderWorkspaceService
     public function staffWorkspace(array $user): array
     {
         $actor=$this->actorAny($user,['orders_floor']);
+        $showGroups=$this->staffMenuGroupsVisible();
         return [
             'success'=>true,
             'actor'=>['id'=>(int)$actor['id'],'display_name'=>(string)$actor['display_name']],
             'tables'=>$this->tableRows(),
             'catalog'=>$this->catalog->staffCatalogRows(),
-            'catalog_groups'=>$this->staffMenuGroupsVisible()?$this->catalog->staffCatalogGroups():[],
-            'menu_groups_visible'=>$this->staffMenuGroupsVisible(),
+            'catalog_groups'=>$this->catalog->staffCatalogGroups($showGroups),
+            'menu_groups_visible'=>$showGroups,
             'generated_at'=>date(DATE_ATOM),
         ];
     }
