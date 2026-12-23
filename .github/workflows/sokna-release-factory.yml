@@ -205,7 +205,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","litespeed"]') }}
+        runtime: >-
+          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","litespeed"]') }}
     services:
       mariadb:
         image: mariadb:10.11
