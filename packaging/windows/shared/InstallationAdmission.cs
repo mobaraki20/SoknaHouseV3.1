@@ -252,19 +252,31 @@ internal static class InstallationAdmission
             programDrive.DriveType == DriveType.Fixed && programDrive.DriveFormat == "NTFS");
         var state = Path.Combine(data, State);
         RequireInitial(Exists(state) == reconcileCommit);
+        // For a completed retained transaction, observe the exact current
+        // marker; never reconstruct it or change its pairing identity.
+        bool retainedCommit = false;
+        string retainedTx = "";
+        if (reconcileCommit)
+        {
+            AssertProofPath(state, false);
+            using var current = ReadRecoveryJson(state);
+            retainedCommit = ExactBool(current.RootElement, "paired", true);
+            RequireInitial(retainedCommit || ExactBool(current.RootElement, "paired", false));
+            if (retainedCommit) retainedTx = Text(current.RootElement, "transaction_id");
+        }
         // Only a new, protected confirmed witness can extend the exact
         // initial-install proof to a paired installation. Existing credentials
         // alone remain insufficient; pending pairing/disaster always blocks.
         WindowsOperationGate.AssertNoDisaster(data);
         WindowsOperationGate.AssertNoPairing(data);
         var witnessPath = Path.Combine(data, @"setup\pairing-resume-v1\confirmed-state.json");
-        bool pairedWitness = Exists(witnessPath);
+        bool pairedWitness = !retainedCommit && Exists(witnessPath);
         RequireInitial(!reconcileCommit || !pairedWitness);
         foreach (var root in new[] { data, DefaultData }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             foreach (var rel in new[] { @"setup\maintenance-only-component-receipt-v1.json", @"Installer\disaster-v1\current.json" })
                 RequireInitial(!Exists(Path.Combine(root, rel)));
-            if (!pairedWitness || !Same(root, data))
+            if ((!pairedWitness && !retainedCommit) || !Same(root, data))
                 foreach (var rel in new[] { @"runtime\runtime-config.json", @"runtime\runtime-token.private", @"runtime\local-token.private",
                     @"print-worker\secret.dat", @"print-worker\config.json", @"setup\pairing-resume-v1" })
                     RequireInitial(!Exists(Path.Combine(root, rel)));
@@ -275,6 +287,13 @@ internal static class InstallationAdmission
         var logs = Path.Combine(data, "Installer", "logs");
         AssertProofPath(logs, false, ancestorOnly: true);
         var candidates = new List<string>();
+        if (retainedCommit)
+        {
+            RequireInitial(Regex.IsMatch(retainedTx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$") &&
+                InterruptedLifecycle(data, install, retainedTx) == retainedTx && NeedsHostReconciliation(data, retainedTx));
+            candidates.Add(Path.Combine(logs, retainedTx));
+        }
+        else
         foreach (var dir in Directory.EnumerateDirectories(logs, "ins-*"))
         {
             RequireInitial(Regex.IsMatch(Path.GetFileName(dir), "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$"));
@@ -300,7 +319,8 @@ internal static class InstallationAdmission
         var corr = Text(plan, "correlation_id");
         var version = Text(plan, "package_version");
         RequireInitial(Text(plan, "format") == "sokna-windows-install-plan-v3" && plan.GetProperty("schema_version").GetInt32() == 3 &&
-            Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") && Text(plan, "mode") == "install" &&
+            Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
+            (Text(plan, "mode") == "install" || (retainedCommit && Text(plan, "mode") == "repair")) &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) && Regex.IsMatch(version, @"^\d+\.\d+\.\d+$"));
         var planSha = RecoveryHash(Evidence("update-plan.json"));
@@ -311,14 +331,21 @@ internal static class InstallationAdmission
         foreach (var el in new[] { core, wrapper, commit })
             RequireInitial(Text(el, "transaction_id") == tx && Text(el, "correlation_id") == corr);
         RequireInitial(Text(core, "format") == "sokna-windows-core-intent-v1" &&
-            Text(core, "plan_sha256") == planSha && Text(core, "mode") == "install" &&
+            Text(core, "plan_sha256") == planSha && Text(core, "mode") == Text(plan, "mode") &&
             Same(Canonical(Text(core, "install_root")), install) && Same(Canonical(Text(core, "data_root")), data) &&
-            ExactBool(core, "old_state_exists", false) && Text(core, "old_state_sha256") == "" && ExactBool(core, "first_recovery_provision", true));
+            ExactBool(core, "old_state_exists", retainedCommit) && ExactBool(core, "first_recovery_provision", !retainedCommit));
         RequireInitial(Text(wrapper, "format") == "sokna-windows-wrapper-intent-v1" &&
             Text(wrapper, "plan_sha256") == planSha && wrapper.GetProperty("legacy_snapshot").ValueKind == JsonValueKind.Null);
-        RequireInitial(Text(commit, "format") == "sokna-windows-state-commit-intent-v1" && Text(commit, "before_sha256") == "");
-        RequireInitial(!Exists(Path.Combine(txdir, @"rollback\windows-services-state.before.json")) &&
-            !Exists(Path.Combine(txdir, "lifecycle-child-result.json")));
+        RequireInitial(Text(commit, "format") == "sokna-windows-state-commit-intent-v1" &&
+            Text(commit, "before_sha256") == Text(core, "old_state_sha256"));
+        RequireInitial(!Exists(Path.Combine(txdir, "lifecycle-child-result.json")));
+        var beforePath = Path.Combine(txdir, @"rollback\windows-services-state.before.json");
+        if (retainedCommit)
+        {
+            AssertProofPath(beforePath, false);
+            RequireInitial(Text(commit, "before_sha256") == RecoveryHash(beforePath));
+        }
+        else RequireInitial(Text(commit, "before_sha256") == "" && !Exists(beforePath));
         var targetPath = Evidence(@"rollback\windows-services-state.target.json");
         RequireInitial(new FileInfo(targetPath).Length is > 0 and <= 1024 * 1024);
         var bytes = File.ReadAllBytes(targetPath);
@@ -332,12 +359,39 @@ internal static class InstallationAdmission
         var marker = stateDoc.RootElement;
         RequireInitial(Text(marker, "format") == "sokna-windows-services-install-state-v2" &&
             Text(marker, "package_owner") == "windows-services-packaging" && Text(marker, "package_version") == version &&
-            Text(marker, "transaction_id") == tx && ExactBool(marker, "paired", false) &&
-            Text(marker, "local_base_url") == "" && Text(marker, "paired_at_utc") == "" &&
-            Text(marker, "pairing_lifecycle") == "" && !marker.TryGetProperty("last_pairing_id", out _) &&
-            !marker.TryGetProperty("pending_pairing_id", out _) && !marker.TryGetProperty("pairing_phase", out _) &&
+            Text(marker, "transaction_id") == tx && ExactBool(marker, "paired", retainedCommit) &&
             ExactBool(marker, "external_infrastructure_mutated", false) && ExactBool(marker, "business_data_mutated", false) &&
             Same(Canonical(Text(marker, "install_root")), install) && Same(Canonical(Text(marker, "data_root")), data));
+        if (retainedCommit)
+        {
+            using var priorDoc = ReadRecoveryJson(beforePath);
+            var prior = priorDoc.RootElement;
+            RequireInitial((Text(prior, "format") is "sokna-windows-services-install-state-v1" or "sokna-windows-services-install-state-v2") &&
+                Text(prior, "package_owner") == "windows-services-packaging" && ExactBool(prior, "paired", true) &&
+                Same(Canonical(Text(prior, "install_root")), install) && Same(Canonical(Text(prior, "data_root")), data) &&
+                Text(prior, "transaction_id") != tx && Text(prior, "pending_pairing_id") == "" &&
+                (Text(prior, "pairing_phase") is "" or "confirmed") && Text(prior, "local_base_url") != "" &&
+                Text(marker, "local_base_url") == Text(prior, "local_base_url") &&
+                Text(marker, "paired_at_utc") == Text(prior, "paired_at_utc") &&
+                Text(marker, "pairing_lifecycle") == Text(prior, "pairing_lifecycle"));
+            // Core overlays only these lifecycle fields. All other existing
+            // state, including optional pairing ID/phase, must be identical.
+            var lifecycleFields = new HashSet<string>(StringComparer.Ordinal)
+            { "format", "package_owner", "package_version", "installed_at_utc", "install_root", "data_root",
+              "paired", "local_base_url", "paired_at_utc", "pairing_lifecycle", "runtime_service", "print_service",
+              "maintenance_service", "component_actions", "shutdown_proof", "external_infrastructure_mutated",
+              "business_data_mutated", "transaction_id" };
+            foreach (var property in prior.EnumerateObject())
+                if (!lifecycleFields.Contains(property.Name))
+                    RequireInitial(marker.TryGetProperty(property.Name, out var next) && JsonElement.DeepEquals(property.Value, next));
+            foreach (var property in marker.EnumerateObject())
+                RequireInitial(lifecycleFields.Contains(property.Name) || prior.TryGetProperty(property.Name, out _));
+            RequireInitial(Text(marker, "runtime_service") == "SoknaRuntime" && Text(marker, "print_service") == "SoknaPrintWorker" &&
+                Text(marker, "maintenance_service") == "SoknaMaintenanceSupervisor");
+        }
+        else RequireInitial(Text(marker, "local_base_url") == "" && Text(marker, "paired_at_utc") == "" &&
+            Text(marker, "pairing_lifecycle") == "" && !marker.TryGetProperty("last_pairing_id", out _) &&
+            !marker.TryGetProperty("pending_pairing_id", out _) && !marker.TryGetProperty("pairing_phase", out _));
         var resultPath = Evidence("install-result.json");
         var resultSha = RecoveryHash(resultPath);
         using var resultDoc = ReadRecoveryJson(resultPath);
@@ -440,35 +494,39 @@ internal static class InstallationAdmission
         foreach (var (id, relative) in ids)
         {
             var m = actual[id]; var u = planned[id]; var receipt = done[id];
-            RequireInitial(Text(m, "installed_primary").Replace('/', '\\') == relative && Text(u, "action") == "INSTALL" &&
-                Text(receipt, "action") == "INSTALL" && Text(u, "installed_sha256") == "" &&
-                Text(receipt, "before_sha256") == "" && Text(u, "target_version") == Text(m, "version") &&
-                Text(receipt, "target_version") == Text(m, "version"));
+            var plannedAction = Text(u, "action");
+            RequireInitial(Text(m, "installed_primary").Replace('/', '\\') == relative &&
+                (retainedCommit ? plannedAction is "KEEP" or "UPDATE" or "REPAIR" : plannedAction == "INSTALL") &&
+                Text(receipt, "action") == plannedAction && Text(receipt, "before_sha256") == Text(u, "installed_sha256") &&
+                (retainedCommit ? Regex.IsMatch(Text(u, "installed_sha256"), "^[a-f0-9]{64}$") : Text(u, "installed_sha256") == "") &&
+                Text(u, "target_version") == Text(m, "version") && Text(receipt, "target_version") == Text(m, "version"));
             var pin = Text(files[Text(m, "payload_primary")], "sha256");
             var exe = ProgramFile(relative);
             RequireInitial(pin == Text(u, "target_sha256") && pin == Text(receipt, "target_sha256") && pin == RecoveryHash(exe));
+            if (retainedCommit && plannedAction == "KEEP") RequireInitial(pin == Text(u, "installed_sha256"));
             if (id is "runtime" or "print-agent" or "maintenance")
             {
                 var action = stateActions[id];
-                RequireInitial(Text(action, "action") == "INSTALL" && Text(action, "version") == Text(m, "version") && Text(action, "sha256") == pin);
+                RequireInitial(Text(action, "action") == plannedAction && Text(action, "version") == Text(m, "version") && Text(action, "sha256") == pin);
                 var serviceName = Text(m, "service_name");
                 var requiredName = id == "runtime" ? "SoknaRuntime" : id == "print-agent" ? "SoknaPrintWorker" : "SoknaMaintenanceSupervisor";
                 RequireInitial(serviceName == requiredName);
                 using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + serviceName);
                 RequireInitial(k != null && RegistrationMatches(id, Convert.ToString(k.GetValue("ImagePath")) ?? "", exe, data));
                 if (id == "runtime") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 3 ||
-                    (pairedWitness && Convert.ToInt32(k.GetValue("Start", -1)) == 2));
-                if (pairedWitness && id == "print-agent") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 2);
+                    ((pairedWitness || retainedCommit) && Convert.ToInt32(k.GetValue("Start", -1)) == 2));
+                if ((pairedWitness || retainedCommit) && id == "print-agent") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 2);
+                if (retainedCommit && id == "maintenance") RequireInitial(Convert.ToInt32(k!.GetValue("Start", -1)) == 2);
             }
         }
         // Current durable Print root must match, including custom installations.
-        AssertOperationalRoots(new Result(install, data, "OK", "", true, false, version, version, []));
+        AssertOperationalRoots(new Result(install, data, "OK", "", true, retainedCommit, version, version, []));
         // Re-read the exact target after all evidence checks; do not restore a
         // file whose bytes changed during proof construction.
         RequireInitial(Exists(state) == reconcileCommit && RecoveryHash(targetPath) == Text(commit, "target_sha256") &&
             RecoveryHash(resultPath) == resultSha);
         if (reconcileCommit) RequireInitial(File.ReadAllBytes(state).SequenceEqual(bytes));
-        if (!pairedWitness) return new InitialStateProof(state, bytes, tx, data, install, false, "", corr, planSha, resultSha);
+        if (!pairedWitness) return new InitialStateProof(state, bytes, tx, data, install, retainedCommit, "", corr, planSha, resultSha);
 
         // The confirmed witness lives in the same private pairing directory.
         // It contains no token/ticket, only the exact marker and hashes.
@@ -1218,6 +1276,17 @@ internal static class InstallationAdmission
             string? interrupted;
             try { interrupted = InterruptedLifecycle(data, install, committedTransaction); }
             catch { throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION"); }
+            if (interrupted != null && stateExists && interrupted == committedTransaction && paired == true &&
+                (!requireSelectedRoot || Same(install, proposed)))
+            {
+                try { _ = ProveMissingInitialState(install, data, reconcileCommit: true); }
+                catch (Exception ex)
+                {
+                    notes.Add(Regex.IsMatch(ex.Message, "^INSTALL_INITIAL_STATE_PROOF_UNVERIFIED_[0-9]{1,5}$") ? ex.Message : "INSTALL_RETAINED_COMMIT_PROOF_" + ex.GetType().Name);
+                    throw new InvalidOperationException("INSTALL_COMMIT_UNVERIFIED");
+                }
+                throw new InvalidOperationException("INSTALL_COMMIT_RECONCILABLE");
+            }
             if (interrupted != null && (!stateExists || interrupted != committedTransaction || paired != false))
             {
                 existing = true;

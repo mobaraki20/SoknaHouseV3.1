@@ -227,7 +227,7 @@ internal static class ProgramV4
         if (!File.ReadAllBytes(receipt).SequenceEqual(bytes))
             throw new HostPlanException("INSTALL_COMMIT_RECONCILIATION_READBACK_FAILED");
         var verified = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
-        if (!verified.Allowed || !verified.Existing || verified.Paired != false ||
+        if (!verified.Allowed || !verified.Existing || verified.Paired != proof.Paired ||
             !File.ReadAllBytes(proof.Path).SequenceEqual(proof.Bytes))
             throw new HostPlanException("INSTALL_COMMIT_RECONCILIATION_READBACK_FAILED");
         return 0;

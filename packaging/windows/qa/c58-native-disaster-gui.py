@@ -427,7 +427,7 @@ def f09_cut_initial_host(logs,dash,desktop,comp,shell,sentinel):
  print('PASS_F09_PRECOMMIT_ROLLBACK_BEFORE_RETRY',json.dumps(checks),flush=True)
  return d
 
-def f09_cut_committed_host(logs,dash,desktop,comp,shell):
+def f09_cut_committed_host(logs,dash,desktop,comp,shell,retained=None):
  # Actual packed Host is suspended after it has launched its actual wrapper.
  # The actual core and wrapper complete; Host is then killed before its
  # final receipt event. No production fault-injection flag is added.
@@ -463,14 +463,14 @@ def f09_cut_committed_host(logs,dash,desktop,comp,shell):
  deadline=time.monotonic()+120
  txdir=None
  while time.monotonic()<deadline:
-  intents=list(logs.glob('ins-*/wrapper-intent.json'))
+  intents=[p for p in logs.glob('ins-*/wrapper-intent.json') if retained is None or p not in retained['old_tx']]
   if len(intents)==1:
    txdir=intents[0].parent;break
   time.sleep(.05)
  assert txdir is not None,'F09_CUT_WRAPPER_NOT_STARTED'
  rows=events(txdir)
  started=[e for e in rows if e.get('event_name')=='setup_host_started']
- assert len(started)==1 and not state.exists(),'F09_CUT_HOST_BOUNDARY_MISSED'
+ assert len(started)==1 and (not state.exists() if retained is None else state.read_bytes()==retained['state']),'F09_CUT_HOST_BOUNDARY_MISSED'
  pid=int(started[0]['data']['process_id'])
  h=process_handle(pid,host)
  suspended=False;killed=False
@@ -518,8 +518,9 @@ def f09_cut_committed_host(logs,dash,desktop,comp,shell):
  def inspect(expected):
   p=subprocess.run([str(probe/host.name),'--inspect-installation',str(WINDOWS_PROGRAM),'admit'],capture_output=True,timeout=120)
   r=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
-  print('F09_CUT_ADMISSION',r['code'],flush=True)
+  print('F09_CUT_ADMISSION',r['code'],[x for x in r['evidence'] if x.startswith('INSTALL_')],flush=True)
   assert r['code']==expected and p.returncode==(0 if expected=='OK' else 64)
+  return r
  def reconcile():
   p=subprocess.run([str(host),'--reconcile-install-commit',str(WINDOWS_PROGRAM)],capture_output=True,timeout=120)
   print('F09_CUT_RECONCILE_EXIT',p.returncode,flush=True)
@@ -578,15 +579,31 @@ def f09_cut_committed_host(logs,dash,desktop,comp,shell):
  assert scm()==before_scm and all(sha(WINDOWS_PROGRAM/n)==h for n,h in hashes.items())
  checks['original_state_result_events_and_services_unchanged']=True
  checks['idempotent_refusal_no_receipt_overwrite']=True
- # Same recovered transaction remains the exact marker recovery authority.
- state.unlink()
- inspect('INSTALL_STATE_RECOVERABLE')
- p=subprocess.run([str(host),'--restore-install-state',str(WINDOWS_PROGRAM)],capture_output=True,timeout=120)
- assert p.returncode==0 and state.read_bytes()==original_state
- inspect('OK')
- checks['subsequent_exact_marker_restore']=True
- (out/'f09-postcommit-cut-receipt.json').write_text(json.dumps({'status':'PASS_F09_ACTUAL_POSTCOMMIT_HOST_CUT','source':comp['source'],'installer_sha256':sha(shell),'custom_roots':F09_CUSTOM,'checks':checks,'precommit_partial_rollback':False,'actual_power_loss':False,'production_authorized':False},indent=2))
- print('PASS_F09_ACTUAL_POSTCOMMIT_HOST_CUT',json.dumps(checks),flush=True)
+ if retained is None:
+  # Same recovered initial transaction remains the exact marker authority.
+  state.unlink()
+  inspect('INSTALL_STATE_RECOVERABLE')
+  p=subprocess.run([str(host),'--restore-install-state',str(WINDOWS_PROGRAM)],capture_output=True,timeout=120)
+  assert p.returncode==0 and state.read_bytes()==original_state
+  inspect('OK')
+  checks['subsequent_exact_marker_restore']=True
+  status='PASS_F09_ACTUAL_POSTCOMMIT_HOST_CUT'
+ else:
+  prior=json.loads(retained['state'].decode('utf-8-sig'));now=json.loads(original_state.decode('utf-8-sig'))
+  assert now['paired'] is True and now['transaction_id']!=prior['transaction_id']
+  for key in ('local_base_url','paired_at_utc','pairing_lifecycle','pairing_phase','last_pairing_id','print_data_root'):
+   assert now.get(key)==prior.get(key),'F09_RETAINED_COMMIT_IDENTITY_CHANGED'
+  assert (txdir/'rollback/windows-services-state.before.json').read_bytes()==retained['state']
+  assert all(sha(P(p))==h for p,h in retained['credentials'].items())
+  assert retained['witness_path'].read_bytes()==retained['witness']
+  assert retained['sentinel'].read_bytes()==b'F09 synthetic retained commit data'
+  assert (retained['ticket']['exchange'],retained['ticket']['confirm'])==retained['pair_counts']
+  assert inspect('OK')['paired'] is True
+  checks['prior_pairing_and_credentials_preserved']=True
+  checks['exact_prior_and_committed_markers_preserved']=True
+  status='PASS_F09_ACTUAL_RETAINED_POSTCOMMIT_HOST_CUT'
+ (out/'f09-postcommit-cut-receipt.json').write_text(json.dumps({'status':status,'source':comp['source'],'installer_sha256':sha(shell),'custom_roots':F09_CUSTOM,'checks':checks,'retained_paired_repair':retained is not None,'actual_local_business_db':False,'precommit_partial_rollback':False,'actual_power_loss':False,'production_authorized':False},indent=2))
+ print(status,json.dumps(checks),flush=True)
 
 def f09_initial_marker_recovery(exe):
  # Exact installed package only; every mutation is confined to a fresh
@@ -1022,6 +1039,27 @@ def f09_paired_marker_recovery(exe):
   assert w['pairing_id']==t['id'] and w['transaction_id']==doc['transaction_id']
   assert 'pairing_code' not in w and 'bundle' not in w and t['confirmed']
   creds=[WINDOWS_DATA/x for x in ('runtime/runtime-config.json','runtime/runtime-token.private','runtime/local-token.private','print-worker/config.json','print-worker/secret.dat')]
+  if os.environ.get('SOKNA_F09_RETAINED_POSTCOMMIT')=='YES':
+   logs=WINDOWS_DATA/'Installer/logs'
+   sentinel=WINDOWS_DATA/'qa-retained-postcommit-preserve.bin'
+   assert not sentinel.exists();sentinel.write_bytes(b'F09 synthetic retained commit data')
+   context={'old_tx':set(logs.glob('ins-*/wrapper-intent.json')),'state':state.read_bytes(),
+    'credentials':{str(x):sha(x) for x in creds},'witness_path':witness,'witness':witness.read_bytes(),
+    'sentinel':sentinel,'ticket':t,'pair_counts':(t['exchange'],t['confirm'])}
+   shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.34.exe'));assert len(shells)==1
+   shell=shells[0];comp=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
+   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and comp['installer_sha256']==sha(shell)
+   desktop=Desktop(backend='win32')
+   proc=subprocess.Popen([str(exe)])
+   try:
+    dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid);dash.wait('exists ready',timeout=120)
+    b=dash.child_window(title='تعمیر نصب');b.wait('exists visible enabled',timeout=120);b.wrapper_object().post_message(0x00F5)
+    plan=desktop.window(title='برنامه نصب و به‌روزرسانی',process=proc.pid);plan.wait('exists ready',timeout=60)
+    b=plan.child_window(title='اجرای برنامه');b.wait('exists visible enabled',timeout=30);b.wrapper_object().post_message(0x00F5)
+    f09_cut_committed_host(logs,dash,desktop,comp,shell,context)
+   finally:
+    if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+   return
   if os.environ.get('SOKNA_F09_RETAINED_CUT')=='YES':
    f09_retained_runtime_actual_cut(exe,endpoint,t,creds,state,witness)
    return
