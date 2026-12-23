@@ -75,6 +75,8 @@ def c82_install():
    assert comp['source']=='463eeac213ba6fa7569d17befa4ae479002f8819' and sha(shell)=='69d5e7e692c56e0cbec6efa45aeafe3611be43229581deb8e5648e014c409302','MARKER_RETEST_EXACT_PACKAGE'
   if os.environ.get('SOKNA_F09_R22_RETEST')=='YES':
    assert comp['source']=='36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' and sha(shell)=='c4a23522df07eb8d99cf86f68a129bb79b8c5a5cea60904af80ca722f7ec914d','R22_RETEST_EXACT_PACKAGE'
+  if os.environ.get('SOKNA_F09_RETAINED_CUT')=='YES':
+   assert comp['source']=='7496e36017b08607c50d3a89ee2dc1644617aa59' and sha(shell)=='36a0eab9459c8c4b1d54fdb86700647705978f2215e5e3447b71a0b09154494d'
   expected_core='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'
   assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
@@ -799,6 +801,166 @@ def f09_inno_marker_recovery(exe):
  finally:
   if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
 
+def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness):
+ # Real installed package + real pairing/SCM; loopback server is synthetic.
+ # Force repair of the identical accepted runtime binary; the distinct-byte
+ # replacement/ACL behavior was separately proven by the native Core test.
+ import time,psutil,winreg
+ from pywinauto import Desktop
+ assert DURABLE_INSTALL_ONLY and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ assert exe.resolve()==(WINDOWS_PROGRAM/'SoknaSetupUi.exe').resolve()
+ host=WINDOWS_PROGRAM/'SoknaSetupHost.exe';logs=WINDOWS_DATA/'Installer/logs'
+ runtime=WINDOWS_PROGRAM/'Runtime/SoknaRuntimeService.exe'
+ original_state=state.read_bytes();original_witness=witness.read_bytes()
+ original_files={str(p):sha(p) for p in [runtime,*creds]}
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ def scm():
+  rows={}
+  for n in ('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor'):
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\CurrentControlSet\Services'+'\\'+n) as key:
+    row={}
+    for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+     try:row[field]=winreg.QueryValueEx(key,field)
+     except FileNotFoundError:row[field]=None
+    rows[n]=row
+  return rows
+ before_scm=scm()
+ old_tx=set(logs.glob('ins-*/wrapper-intent.json'))
+ old_counts=(ticket['exchange'],ticket['confirm'])
+ sentinel=WINDOWS_DATA/'qa-retained-runtime-preserve.bin'
+ assert not sentinel.exists();sentinel.write_bytes(b'F09 synthetic retained data')
+ desktop=Desktop(backend='win32')
+ proc=subprocess.Popen([str(exe)])
+ workers=[];txdir=None;cut=False
+ try:
+  dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid)
+  dash.wait('exists ready',timeout=120)
+  repair=dash.child_window(title='تعمیر نصب')
+  repair.wait('exists visible enabled',timeout=120);repair.wrapper_object().post_message(0x00F5)
+  plan=desktop.window(title='برنامه نصب و به‌روزرسانی',process=proc.pid)
+  plan.wait('exists ready',timeout=60)
+  proceed=plan.child_window(title='اجرای برنامه')
+  proceed.wait('exists visible enabled',timeout=30);proceed.wrapper_object().post_message(0x00F5)
+  deadline=time.monotonic()+120
+  core=None
+  while time.monotonic()<deadline:
+   new=set(logs.glob('ins-*/wrapper-intent.json'))-old_tx
+   if len(new)==1:
+    txdir=new.pop().parent
+    rows=[]
+    for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+     try:rows.append(json.loads(line))
+     except ValueError:pass
+    starts=[e for e in rows if e.get('event_name')=='setup_host_started']
+    if len(starts)==1:
+     h=psutil.Process(int(starts[0]['data']['process_id']))
+     assert P(h.exe()).resolve()==host.resolve()
+     for w in h.children():
+      try:
+       cmd=w.cmdline()
+       if not any(P(x).name.casefold()=='setup-windows-components-v4.ps1' for x in cmd) or str(txdir/'update-plan.json') not in cmd:continue
+       assert P(w.exe()).name.casefold()=='powershell.exe'
+       for c in w.children():
+        argv=c.cmdline()
+        if any(P(x).name.casefold()=='setup-windows-components-core-v5.ps1' for x in argv) and str(txdir/'update-plan.json') in argv:
+         assert P(c.exe()).name.casefold()=='powershell.exe'
+         core=c;workers=[h,w,c];break
+      except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+      if core is not None:break
+   if core is not None:break
+   time.sleep(.015)
+  assert core is not None and txdir is not None,'F09_RETAINED_CUT_PROCESS_IDENTITY'
+  stage=runtime.with_name(runtime.name+'.__sokna-'+txdir.name)
+  intent=txdir/'retained-runtime-cut-intent.json'
+  late=txdir/'runtime-registration-intent.json'
+  deadline=time.monotonic()+90
+  # The 68 MB stage is written with WriteThrough. Observe the actual
+  # staging file and suspend the exact writer before registration changes.
+  while time.monotonic()<deadline:
+   assert core.is_running() and not late.exists(),'F09_RETAINED_CUT_BOUNDARY_MISSED'
+   if stage.exists():
+    core.suspend()
+    break
+   time.sleep(.002)
+  else:raise RuntimeError('F09_RETAINED_CUT_STAGE_NOT_OBSERVED')
+  try:
+   workers[1].suspend();workers[0].suspend()
+   assert intent.exists() and stage.exists() and not late.exists()
+   assert not (txdir/'state-commit-intent.json').exists()
+   assert state.read_bytes()==original_state and scm()['SoknaRuntime']['Start']==4
+   size=stage.stat().st_size
+   assert 0<=size<=runtime.stat().st_size
+   print('F09_ACTUAL_RETAINED_RUNTIME_STAGE_CUT',size,flush=True)
+   for p in workers:p.kill()
+   for p in workers:p.wait(timeout=20)
+   cut=True
+  finally:
+   if not cut:
+    for p in reversed(workers):
+     try:
+      if p.is_running():p.resume()
+     except psutil.NoSuchProcess:pass
+ finally:
+  if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+ assert cut and txdir is not None
+ time.sleep(2)
+ assert not late.exists() and not (txdir/'install-result.json').exists()
+ saved={p.name:p.read_bytes() for p in (txdir/'update-plan.json',intent,txdir/'core-intent.json',txdir/'wrapper-intent.json')}
+ snap=txdir/'rollback/runtime.snapshot.json';snap_bytes=snap.read_bytes()
+ probe=tmp/'f09-retained-cut-probe';probe.mkdir();shutil.copy2(host,probe/host.name)
+ def inspect(expected):
+  p=subprocess.run([str(probe/host.name),'--inspect-installation',str(WINDOWS_PROGRAM),'admit'],capture_output=True,timeout=120)
+  r=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
+  print('F09_RETAINED_CUT_ADMISSION',r['code'],[x for x in r['evidence'] if x.startswith('INSTALL_')],flush=True)
+  assert r['code']==expected and p.returncode==(0 if expected=='OK' else 64),'F09_RETAINED_CUT_ADMISSION_UNEXPECTED'
+  return r
+ def rollback():
+  p=subprocess.run([str(host),'--rollback-interrupted-initial-install',str(WINDOWS_PROGRAM)],capture_output=True,timeout=330)
+  print('F09_RETAINED_CUT_HOST_EXIT',p.returncode,flush=True)
+  return p.returncode
+ # Verify the exact staged prefix and refusal of unrelated content without
+ # allowing the harness to modify an actual operational installation.
+ unknown=runtime.parent/'qa-unrelated-file.bin';assert not unknown.exists()
+ unknown.write_bytes(b'F09 synthetic unrelated retained file')
+ try:
+  inspect('INSTALL_INTERRUPTED_TRANSACTION')
+  assert rollback()!=0 and unknown.exists() and state.read_bytes()==original_state
+ finally:unknown.unlink()
+ inspect('INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE')
+ proc=subprocess.Popen([str(exe)])
+ try:
+  d=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid);d.wait('exists ready',timeout=120)
+  b=d.child_window(title='بازگشت نصب نیمه‌تمام');b.wait('exists visible enabled',timeout=120);b.wrapper_object().post_message(0x00F5)
+  c=desktop.window(title='بازگشت نصب نیمه‌تمام',process=proc.pid);c.wait('exists ready',timeout=30)
+  yes=c.child_window(control_id=6);yes.wait('exists enabled',timeout=30);yes.wrapper_object().post_message(0x00F5)
+  deadline=time.monotonic()+300;ack=False
+  while time.monotonic()<deadline:
+   for win in desktop.windows(process=proc.pid):
+    if not win.is_visible() or win.window_text()!='بازگشت نصب نیمه‌تمام' or win.class_name()!='#32770':continue
+    children=win.descendants()
+    if not any('Runtime قبلی و وضعیت سرویس بازگردانی شدند.' in x.window_text() for x in children):continue
+    buttons=[x for x in children if x.class_name()=='Button' and x.is_visible() and x.is_enabled()]
+    if len(buttons)!=1:continue
+    buttons[0].post_message(0x00F5);ack=True;break
+   if ack:break
+   time.sleep(.25)
+  assert ack,'F09_RETAINED_CUT_DASHBOARD_ROLLBACK'
+ finally:
+  if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+ receipt=txdir/'initial-rollback-reconciled.json'
+ r=json.loads(receipt.read_text(encoding='utf-8-sig'))
+ assert r['retained_runtime'] is True and r['rollback_complete'] is True
+ assert inspect('OK')['paired'] is True
+ assert not stage.exists() and state.read_bytes()==original_state and witness.read_bytes()==original_witness
+ assert all(sha(P(p))==h for p,h in original_files.items()) and scm()==before_scm
+ assert (ticket['exchange'],ticket['confirm'])==old_counts
+ assert sentinel.read_bytes()==b'F09 synthetic retained data'
+ assert all((txdir/n).read_bytes()==v for n,v in saved.items()) and snap.read_bytes()==snap_bytes
+ b=receipt.read_bytes();assert rollback()!=0 and receipt.read_bytes()==b
+ checks={'actual_runtime_stage_writer_cut_before_registration':True,'unknown_file_refused':True,'native_dashboard_recovered':True,'prior_pairing_credentials_and_scm_preserved':True,'data_and_original_evidence_preserved':True,'closed_rollback_refused':True}
+ (out/'f09-retained-runtime-cut-receipt.json').write_text(json.dumps({'status':'PASS_F09_ACTUAL_RETAINED_RUNTIME_REPAIR_CUT','custom_roots':F09_CUSTOM,'checks':checks,'same_runtime_bytes':True,'actual_local_business_db':False,'later_component_cut_recovery':False,'production_authorized':False},indent=2))
+ print('PASS_F09_ACTUAL_RETAINED_RUNTIME_REPAIR_CUT',json.dumps(checks),flush=True)
+
 def f09_paired_marker_recovery(exe):
  # Use the already existing loopback pairing fixture. The real shipped
  # pairing script, DPAPI, Windows SCM and installed Host are exercised.
@@ -855,6 +1017,9 @@ def f09_paired_marker_recovery(exe):
   assert w['pairing_id']==t['id'] and w['transaction_id']==doc['transaction_id']
   assert 'pairing_code' not in w and 'bundle' not in w and t['confirmed']
   creds=[WINDOWS_DATA/x for x in ('runtime/runtime-config.json','runtime/runtime-token.private','runtime/local-token.private','print-worker/config.json','print-worker/secret.dat')]
+  if os.environ.get('SOKNA_F09_RETAINED_CUT')=='YES':
+   f09_retained_runtime_actual_cut(exe,endpoint,t,creds,state,witness)
+   return
   hashes={str(x):sha(x) for x in creds}
   service_before=scm()
   exchange_before=t['exchange'];confirm_before=t['confirm']
