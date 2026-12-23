@@ -3647,7 +3647,7 @@ jobs:
   f09-durable-install:
     name: Exact packed F09 transaction evidence on fresh Windows (${{ matrix.root }})
     needs: [f09-compose]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]')) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') || contains(github.event.head_commit.message, '[f09-runtime106-cut]')) }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
@@ -3658,7 +3658,8 @@ jobs:
       SOKNA_F09_DURABLE_INSTALL_ONLY: 'YES'
       SOKNA_F09_INITIAL_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-initial-marker]') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_MARKER_RETEST: ${{ contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && 'YES' || 'NO' }}
-      SOKNA_F09_PAIRED_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-paired-marker]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') || contains(github.event.head_commit.message, '[f09-retained-postcommit]')) && 'YES' || 'NO' }}
+      SOKNA_F09_PAIRED_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-paired-marker]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') || contains(github.event.head_commit.message, '[f09-retained-postcommit]') || contains(github.event.head_commit.message, '[f09-runtime106-cut]')) && 'YES' || 'NO' }}
+      SOKNA_F09_RUNTIME106_CUT: ${{ contains(github.event.head_commit.message, '[f09-runtime106-cut]') && 'YES' || 'NO' }}
       SOKNA_F09_RETAINED_POSTCOMMIT: ${{ contains(github.event.head_commit.message, '[f09-retained-postcommit]') && 'YES' || 'NO' }}
       SOKNA_F09_RETAINED_CUT: ${{ contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_R22_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
@@ -3668,7 +3669,7 @@ jobs:
       SOKNA_F09_RECOVERY: 'YES'
       SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: 'YES'
-      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && '7496e36017b08607c50d3a89ee2dc1644617aa59' || contains(github.event.head_commit.message, '[f09-r22-regression]') && '36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && '463eeac213ba6fa7569d17befa4ae479002f8819' || github.sha }}
+      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-runtime106-cut]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && '7496e36017b08607c50d3a89ee2dc1644617aa59' || contains(github.event.head_commit.message, '[f09-r22-regression]') && '36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && '463eeac213ba6fa7569d17befa4ae479002f8819' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -3677,7 +3678,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
-        if: env.SOKNA_F09_MARKER_RETEST != 'YES' && env.SOKNA_F09_R22_RETEST != 'YES' && env.SOKNA_F09_RETAINED_CUT != 'YES'
+        if: env.SOKNA_F09_MARKER_RETEST != 'YES' && env.SOKNA_F09_R22_RETEST != 'YES' && env.SOKNA_F09_RETAINED_CUT != 'YES' && env.SOKNA_F09_RUNTIME106_CUT != 'YES'
         with:
           name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
           path: exact1133
@@ -3702,12 +3703,40 @@ jobs:
           run-id: '51266089113'
           github-token: ${{ github.token }}
           path: exact1133
+      - name: Verify the exact R26 and authenticated older runtime origin
+        if: env.SOKNA_F09_RUNTIME106_CUT == 'YES'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/51287819357' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$r.head_sha-ne'3757aada8a3254a188dba0fe55772c8a7cdcb3c5'-or$r.conclusion-ne'success'){throw 'R26_RUN_UNVERIFIED'}
+          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17643514176' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51287819357-or$a.digest-ne'sha256:fadd07e7fcd0d6ae4fca5871186b7eca86897bfe0181a8ceeefd5c83fe80b5df'){throw 'R26_ARTIFACT_UNVERIFIED'}
+          $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/51291311668' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$r.head_sha-ne'b759a5cc4aa4d539a631001ac0a21de5ecdf61c0'-or$r.conclusion-ne'success'){throw 'RUNTIME106_ORIGIN_RUN_UNVERIFIED'}
+          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17644616821' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51291311668-or$a.digest-ne'sha256:00b90a1428ecc5322c04b00b8cc6e3f78d43aa91fd14a244868db067b151282c'){throw 'RUNTIME106_ARTIFACT_UNVERIFIED'}
+      - uses: actions/download-artifact@v4
+        if: env.SOKNA_F09_RUNTIME106_CUT == 'YES'
+        with:
+          name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
+          run-id: '51287819357'
+          github-token: ${{ github.token }}
+          path: exact1133
+      - uses: actions/download-artifact@v4
+        if: env.SOKNA_F09_RUNTIME106_CUT == 'YES'
+        with:
+          name: SOKNA-F09-EXACT-RUNTIME106-ORIGIN-NOT-INSTALL
+          run-id: '51291311668'
+          github-token: ${{ github.token }}
+          path: runtime106-origin
       - name: Reuse the existing packed installer GUI sequence (no Local setup or transfer)
         shell: pwsh
         run: |
           python -m pip install pywinauto==0.6.9
           if($LASTEXITCODE-ne0){throw 'F09_NATIVE_GUI_DEPENDENCY'}
-          if($env:SOKNA_F09_CUT_PRECOMMIT-eq'YES'-or$env:SOKNA_F09_RETAINED_CUT-eq'YES'){
+          if($env:SOKNA_F09_CUT_PRECOMMIT-eq'YES'-or$env:SOKNA_F09_RETAINED_CUT-eq'YES'-or$env:SOKNA_F09_RUNTIME106_CUT-eq'YES'){
             python -m pip install psutil==6.1.1
             if($LASTEXITCODE-ne0){throw 'F09_NATIVE_CUT_DEPENDENCY'}
           }

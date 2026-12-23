@@ -77,6 +77,8 @@ def c82_install():
    assert comp['source']=='36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' and sha(shell)=='c4a23522df07eb8d99cf86f68a129bb79b8c5a5cea60904af80ca722f7ec914d','R22_RETEST_EXACT_PACKAGE'
   if os.environ.get('SOKNA_F09_RETAINED_CUT')=='YES':
    assert comp['source']=='7496e36017b08607c50d3a89ee2dc1644617aa59' and sha(shell)=='36a0eab9459c8c4b1d54fdb86700647705978f2215e5e3447b71a0b09154494d'
+  if os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
+   assert comp['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5' and sha(shell)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
   expected_core='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'
   assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
@@ -818,7 +820,7 @@ def f09_inno_marker_recovery(exe):
  finally:
   if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
 
-def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness):
+def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness, older=False):
  # Real installed package + real pairing/SCM; loopback server is synthetic.
  # Force repair of the identical accepted runtime binary; the distinct-byte
  # replacement/ACL behavior was separately proven by the native Core test.
@@ -828,6 +830,9 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
  assert exe.resolve()==(WINDOWS_PROGRAM/'SoknaSetupUi.exe').resolve()
  host=WINDOWS_PROGRAM/'SoknaSetupHost.exe';logs=WINDOWS_DATA/'Installer/logs'
  runtime=WINDOWS_PROGRAM/'Runtime/SoknaRuntimeService.exe'
+ target=WINDOWS_PROGRAM/'_payload/runtime/SoknaRuntimeService.exe'
+ if older:
+  assert sha(runtime)=='fbeccf2524c960f6c1ce36c6c41cbfcfe4a289b7066e8632f84ae27e74f9907b' and sha(target)=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
  original_state=state.read_bytes();original_witness=witness.read_bytes()
  original_files={str(p):sha(p) for p in [runtime,*creds]}
  native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -852,7 +857,7 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
  try:
   dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid)
   dash.wait('exists ready',timeout=120)
-  repair=dash.child_window(title='تعمیر نصب')
+  repair=dash.child_window(title='اجرای به‌روزرسانی' if older else 'تعمیر نصب')
   repair.wait('exists visible enabled',timeout=120);repair.wrapper_object().post_message(0x00F5)
   plan=desktop.window(title='برنامه نصب و به‌روزرسانی',process=proc.pid)
   plan.wait('exists ready',timeout=60)
@@ -887,6 +892,10 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
    if core is not None:break
    time.sleep(.015)
   assert core is not None and txdir is not None,'F09_RETAINED_CUT_PROCESS_IDENTITY'
+  if older:
+   planned=json.loads((txdir/'update-plan.json').read_text(encoding='utf-8-sig'))
+   actions={r['component_id']:r['action'] for r in planned['components']}
+   assert planned['mode']=='install' and actions=={x:('UPDATE' if x=='runtime' else 'KEEP') for x in ('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console')},'F09_106_UPDATE_PLAN_NOT_EXACT'
   stage=runtime.with_name(runtime.name+'.__sokna-'+txdir.name)
   intent=txdir/'retained-runtime-cut-intent.json'
   late=txdir/'runtime-registration-intent.json'
@@ -895,7 +904,9 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
   # staging file and suspend the exact writer before registration changes.
   while time.monotonic()<deadline:
    assert core.is_running() and not late.exists(),'F09_RETAINED_CUT_BOUNDARY_MISSED'
-   if stage.exists():
+   try:ready=stage.exists() and (not older or stage.stat().st_size>0)
+   except FileNotFoundError:ready=False
+   if ready:
     core.suspend()
     break
    time.sleep(.002)
@@ -911,7 +922,7 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
    assert old_marker and backup_marker,'F09_RETAINED_CUT_PRIOR_STATE_CHANGED'
    assert live_scm['Start']==(4,winreg.REG_DWORD),'F09_RETAINED_CUT_STARTUP_FENCE_LOST'
    size=stage.stat().st_size
-   assert 0<=size<=runtime.stat().st_size
+   assert (0<size<=target.stat().st_size if older else 0<=size<=runtime.stat().st_size)
    print('F09_ACTUAL_RETAINED_RUNTIME_STAGE_CUT',size,flush=True)
    for p in workers:p.kill()
    for p in workers:p.wait(timeout=20)
@@ -980,8 +991,47 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
  assert all((txdir/n).read_bytes()==v for n,v in saved.items()) and snap.read_bytes()==snap_bytes
  b=receipt.read_bytes();assert rollback()!=0 and receipt.read_bytes()==b
  checks={'actual_runtime_stage_writer_cut_before_registration':True,'unknown_file_refused':True,'native_dashboard_recovered':True,'prior_pairing_credentials_and_scm_preserved':True,'data_and_original_evidence_preserved':True,'closed_rollback_refused':True}
- (out/'f09-retained-runtime-cut-receipt.json').write_text(json.dumps({'status':'PASS_F09_ACTUAL_RETAINED_RUNTIME_REPAIR_CUT','custom_roots':F09_CUSTOM,'checks':checks,'same_runtime_bytes':True,'actual_local_business_db':False,'later_component_cut_recovery':False,'production_authorized':False},indent=2))
- print('PASS_F09_ACTUAL_RETAINED_RUNTIME_REPAIR_CUT',json.dumps(checks),flush=True)
+ status='PASS_F09_ACTUAL_RETAINED_RUNTIME_REPAIR_CUT'
+ if older:
+  # Resume through the normal update button. Nothing is manually replaced
+  # after the actual interruption; the genuine old bytes must be restored
+  # by the product, then the ordinary upgrade must install the target.
+  assert sha(runtime)=='fbeccf2524c960f6c1ce36c6c41cbfcfe4a289b7066e8632f84ae27e74f9907b'
+  checks['authentic_older_runtime_restored']=True
+  before=set(logs.glob('ins-*/install-result.json'))
+  proc=subprocess.Popen([str(exe)])
+  try:
+   d=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=proc.pid);d.wait('exists ready',timeout=120)
+   btn=d.child_window(title='اجرای به‌روزرسانی');btn.wait('exists visible enabled',timeout=120);btn.wrapper_object().post_message(0x00F5)
+   dlg=desktop.window(title='برنامه نصب و به‌روزرسانی',process=proc.pid);dlg.wait('exists ready',timeout=60)
+   b=dlg.child_window(title='اجرای برنامه');b.wait('exists visible enabled',timeout=30);b.wrapper_object().post_message(0x00F5)
+   result=desktop.window(title='نتیجه عملیات',process=proc.pid)
+   failure=desktop.window(title='عملیات کامل نشد',process=proc.pid)
+   deadline=time.monotonic()+360
+   while time.monotonic()<deadline:
+    if result.exists(timeout=1) and result.is_visible():break
+    if failure.exists(timeout=1) and failure.is_visible():break
+    time.sleep(.5)
+   rows=set(logs.glob('ins-*/install-result.json'))-before
+   assert len(rows)==1,'F09_106_RETRY_RECEIPT_MISSING'
+   rr=json.loads(rows.pop().read_text(encoding='utf-8-sig'))
+   print('F09_106_RETRY_RESULT',rr.get('status'),rr.get('exit_code'),rr.get('failed_component'),rr.get('failed_phase'),flush=True)
+   assert rr['status']=='completed' and rr['exit_code']==0 and result.exists(timeout=1) and result.is_visible()
+   assert {r['component_id']:r['action'] for r in rr['components']}==actions
+  finally:
+   if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
+  prior=json.loads(original_state.decode('utf-8-sig'));now=json.loads(state.read_text(encoding='utf-8-sig'))
+  assert now['paired'] is True and now['transaction_id']!=prior['transaction_id']
+  for key in ('local_base_url','paired_at_utc','pairing_lifecycle','pairing_phase','last_pairing_id','print_data_root'):
+   assert now.get(key)==prior.get(key),'F09_106_RETRY_IDENTITY_CHANGED'
+  assert sha(runtime)==sha(target)=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
+  assert all(sha(p)==original_files[str(p)] for p in creds) and sentinel.read_bytes()==b'F09 synthetic retained data'
+  assert inspect('OK')['paired'] is True and (ticket['exchange'],ticket['confirm'])==old_counts
+  checks['standard_retry_updated_only_runtime']=True
+  checks['retry_preserved_pairing_and_data']=True
+  status='PASS_F09_AUTHENTIC_RUNTIME106_TO_107_CUT_AND_RETRY'
+ (out/'f09-retained-runtime-cut-receipt.json').write_text(json.dumps({'status':status,'custom_roots':F09_CUSTOM,'checks':checks,'same_runtime_bytes':not older,'staged_bytes_at_cut':size,'historical_runtime_fixture':older,'full_historical_installer_upgrade':False,'actual_local_business_db':False,'later_component_cut_recovery':False,'production_authorized':False},indent=2))
+ print(status,json.dumps(checks),flush=True)
 
 def f09_paired_marker_recovery(exe):
  # Use the already existing loopback pairing fixture. The real shipped
@@ -1023,6 +1073,22 @@ def f09_paired_marker_recovery(exe):
   return result
  try:
   assert not witness.exists() and not checkpoint.exists()
+  if os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
+   # Mixed-version fixture only: use exact older official executable, on
+   # the newly installed, unpaired disposable runner. Pairing itself is
+   # performed by the unmodified shipped script against the real old bytes.
+   import psutil
+   assert DURABLE_INSTALL_ONLY and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+   origin=P.cwd()/'runtime106-origin'
+   receipt=json.loads((origin/'runtime-origin-receipt.json').read_text(encoding='utf-8-sig'))
+   old=origin/'SoknaRuntimeService.exe';installed=WINDOWS_PROGRAM/'Runtime/SoknaRuntimeService.exe'
+   assert receipt['status']=='EXACT_HISTORICAL_RUNTIME_106_ORIGIN_NOT_INSTALL' and receipt['source_artifact_id']==12316872552 and receipt['runtime_version']=='1.0.6' and receipt['native_services_mutated'] is False
+   assert sha(old)==receipt['runtime_sha256']=='fbeccf2524c960f6c1ce36c6c41cbfcfe4a289b7066e8632f84ae27e74f9907b'
+   assert sha(installed)=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
+   assert psutil.win_service_get('SoknaRuntime').status()=='stopped'
+   shutil.copyfile(old,installed)
+   assert sha(installed)==sha(old)
+   print('F09_AUTHENTIC_RUNTIME106_FIXTURE_READY',flush=True)
   code,t=endpoint.issue('')
   pairplan=tmp/'f09-paired-marker-plan.json'
   pairplan.write_text(json.dumps(dict(format='sokna-windows-services-pair-plan-v1',schema_version=1,install_root=str(WINDOWS_PROGRAM),data_root=str(WINDOWS_DATA),pairing_base_url=endpoint.origin,pairing_code=code,start_when_paired=False)),encoding='utf-8')
@@ -1060,8 +1126,8 @@ def f09_paired_marker_recovery(exe):
    finally:
     if proc.poll() is None:proc.terminate();proc.wait(timeout=20)
    return
-  if os.environ.get('SOKNA_F09_RETAINED_CUT')=='YES':
-   f09_retained_runtime_actual_cut(exe,endpoint,t,creds,state,witness)
+  if os.environ.get('SOKNA_F09_RETAINED_CUT')=='YES' or os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
+   f09_retained_runtime_actual_cut(exe,endpoint,t,creds,state,witness,older=os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES')
    return
   hashes={str(x):sha(x) for x in creds}
   service_before=scm()
