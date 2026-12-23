@@ -285,7 +285,7 @@ jobs:
             python3 release-ops/tests/test_public_first_hop_origin.py "$jx" apps/public > "$RUNNER_TEMP/first-hop-target-proof/origin-regression.txt"
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --product-cases "$cases" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           elif [ "${{ matrix.runtime }}" = php82_mod_php ]; then
-            sudo env SOKNA_QA_PHP82_INI_DRIFT=1 /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+            sudo env SOKNA_QA_PHP82_INI_DRIFT=1 SOKNA_QA_LOCAL_SUCCESSOR=${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '1' || '0' }} /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           else
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           fi

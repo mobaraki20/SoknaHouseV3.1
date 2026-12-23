@@ -7,6 +7,7 @@ import argparse
 import base64
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import pathlib
@@ -57,6 +58,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
     user = pwd.getpwnam('www-data')
     results = []
     php82_ini_drift=os.environ.get('SOKNA_QA_PHP82_INI_DRIFT')=='1'
+    local_successor=os.environ.get('SOKNA_QA_LOCAL_SUCCESSOR')=='1'
+    if local_successor: assert php82_ini_drift and not foundation_transition and not operator_hash_transition
     if php82_ini_drift: assert database_preflight and file_apply and handoff and runtime_proof and not fpm
     with tempfile.TemporaryDirectory(prefix='sokna-first-hop-') as td:
         t = pathlib.Path(td); t.chmod(0o755)
@@ -429,12 +432,44 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                             # No first-hop route or special owner is used by this
                             # real subsequent update. Upload the ordinary full ZIP.
                             successor=exp['successor'];sp=target_cases/'qa-successor.zip';assert hashlib.sha256(sp.read_bytes()).hexdigest()==successor['package_sha256']
-                            page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
-                            with sp.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':csrf},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
+                            if local_successor:
+                                # Exact existing signed Local wire protocol and
+                                # encrypted fixture pairing, through real HTTPS.
+                                lc=client()
+                                def local(action,body,valid=True):
+                                    path='/api/v1/local/update/'+action
+                                    raw=json.dumps(body|{'authority_epoch':1},separators=(',',':')).encode()
+                                    timestamp=str(int(time.time()));nonce=os.urandom(16).hex()
+                                    signed='\n'.join(('sokna-relay-v1','POST',path,timestamp,nonce,hashlib.sha256(raw).hexdigest())).encode()
+                                    signature=hmac.new(b'P'*48,signed,hashlib.sha256).hexdigest() if valid else '0'*64
+                                    return lc.post(url.rsplit('/',1)[0]+path,data=raw,headers={'Content-Type':'application/json','X-Sokna-Installation':'fixture-installation','X-Sokna-Timestamp':timestamp,'X-Sokna-Nonce':nonce,'X-Sokna-Signature':signature},timeout=120)
+                                frozen=state.read_bytes()
+                                q=local('v3/upload/start',{'sha256':successor['package_sha256'],'size_bytes':sp.stat().st_size},False)
+                                check('Local wrong pairing signature denied without updater mutation',q.status_code==401 and state.read_bytes()==frozen)
+                                q=local('status',{});assert q.status_code==200,(q.status_code,q.text[-1000:])
+                                check('Local discovers guarded v3 and exact committed target',q.json()['protocols']['public_multi_baseline_exact_v1'] and q.json()['routine_update']['active_version']==target)
+                                q=local('v3/upload/start',{'sha256':successor['package_sha256'],'size_bytes':sp.stat().st_size});assert q.status_code==200,(q.status_code,q.text[-1000:]);upload=q.json()['upload'];uid=upload['upload_id'];offset=upload['received_bytes'];assert offset==0
+                                with sp.open('rb') as f:
+                                    while chunk:=f.read(262144):
+                                        q=local('v3/upload/chunk',{'upload_id':uid,'offset':offset,'chunk_base64':base64.b64encode(chunk).decode(),'chunk_sha256':hashlib.sha256(chunk).hexdigest()})
+                                        assert q.status_code==200,(q.status_code,q.text[-1000:]);offset+=len(chunk);assert q.json()['upload']['received_bytes']==offset
+                                check('Local signed chunk transport transfers exact successor',offset==sp.stat().st_size and q.json()['upload']['complete'])
+                                page=local('v3/upload/finish',{'upload_id':uid});assert page.status_code==200,(page.status_code,page.text[-1000:])
+                            else:
+                                page=normal.get(console,timeout=30);csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                                with sp.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':csrf},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
                             staged=json.loads(state.read_text()).get('staged');assert isinstance(staged,dict),(page.status_code,page.text[-2000:]);check('ordinary successor ZIP stage binds exact committed source',staged['version']==successor['version'] and staged['package_sha256']==successor['package_sha256'] and staged['base_version']==target and staged['base_tree_sha256']==target_tree and 'first_hop_v1' not in staged)
-                            csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=activate',data={'csrf':csrf,'confirmation':'activate'},timeout=120)
+                            if local_successor:
+                                page=local('v3/activate',{});assert page.status_code==200,(page.status_code,page.text[-1000:])
+                            else:
+                                csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=activate',data={'csrf':csrf,'confirmation':'activate'},timeout=120)
                             next_state=json.loads(state.read_text());assert isinstance(next_state.get('pending_verification'),dict),(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor activates with shared journal and DB backup',next_state['pending_verification']['version']==successor['version'] and next_state['activation_journal']['lab_db_backup_verified'] and marker.exists() and 'first_hop_v1' not in next_state['activation_journal'])
-                            csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
+                            if local_successor:
+                                q=lc.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json()
+                                check('Local verifies actual target health before signed Commit',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['routine_update']['pending_verification'])
+                                page=local('v3/commit',{});assert page.status_code==200,(page.status_code,page.text[-1000:])
+                            else:
+                                csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
                             next_state=json.loads(state.read_text());assert next_state.get('active_version')==successor['version'],(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor commits exact new raw tree',next_state['previous_version']==target and next_state['active_product_tree_sha256']==successor['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'] and next_state['pending_verification'] is None and next_state['activation_journal'] is None and next_state['staged'] is None and not marker.exists())
                             q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json();check('ordinary successor fresh health and original installation identity',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['pending_migrations']==0 and all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
                             check('successor has actual additive schema and applied exact catalog',h['applied_migrations']==14 and h['catalog_migrations']==14 and next_state['last_db_forward_commit']['version']==successor['version'])
@@ -735,7 +770,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                 fpm_server.terminate()
                 try:fpm_server.wait(timeout=5)
                 except subprocess.TimeoutExpired:fpm_server.kill();fpm_server.wait()
-    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'operator_hash_transition_fixture':operator_hash_transition,'entry_sha256':actual_entry_sha,'php82_ini_drift_fixture':php82_ini_drift,'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'operator_hash_transition_fixture':operator_hash_transition,'entry_sha256':actual_entry_sha,'php82_ini_drift_fixture':php82_ini_drift,'local_signed_successor_fixture':local_successor,'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':
