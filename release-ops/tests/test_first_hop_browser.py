@@ -56,6 +56,8 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
     if fpm or cleanup_cut: assert runtime_proof and handoff and file_apply and database_preflight
     user = pwd.getpwnam('www-data')
     results = []
+    php82_ini_drift=os.environ.get('SOKNA_QA_PHP82_INI_DRIFT')=='1'
+    if php82_ini_drift: assert database_preflight and file_apply and handoff and runtime_proof and not fpm
     with tempfile.TemporaryDirectory(prefix='sokna-first-hop-') as td:
         t = pathlib.Path(td); t.chmod(0o755)
         if foundation_transition:
@@ -94,6 +96,10 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
             jsonwrite(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-'+('child' if base else 'root')})
             state=storage/'routine-update-v2/state.json'
             jsonwrite(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':VERSION,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':CANON,'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
+            if php82_ini_drift and base:
+                # A recognized host logging INI appeared after the historical
+                # no-INI ledger commit; no real host path or data is used.
+                (root/'.user.ini').write_text('; synthetic host logging only\nlog_errors=On\nerror_log=/tmp/scm-fixture-only.log\n')
             h=subprocess.check_output(['php','-r','echo password_hash($argv[1],PASSWORD_DEFAULT);',PASS],text=True)
             jsonwrite(storage/'emergency/access.json',{'format':'sokna-public-emergency-access-v1','password_hash':h})
             shutil.copyfile(launcher,root/'sokna-first-hop.php')
@@ -107,6 +113,7 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
         conf=t/'httpd.conf';log=t/'error.log';fpm_server=None;cache_server=None
         text='ServerRoot /etc/apache2\nServerName localhost\n'+''.join(f'LoadModule {mod} /usr/lib/apache2/modules/mod_{name}.so\n' for name,mod in modules.items())
         php_version=subprocess.check_output(['php','-r','echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;'],text=True).strip()
+        if php82_ini_drift: assert php_version=='8.2',php_version
         if not fpm:text+=f'LoadModule php_module /usr/lib/apache2/modules/libphp{php_version}.so\n'
         text+=f'PidFile {t}/httpd.pid\nErrorLog {log}\nLogLevel warn\nUser www-data\nGroup www-data\nTypesConfig /etc/mime.types\nServerTokens Prod\n'
         separate_cache=runtime_proof and not fpm
@@ -226,6 +233,7 @@ php_admin_value[openssl.cafile] = {cert}
                     check('authenticated browser inspection exposes clear next step without mutation',reply.status_code==200 and 'value="prepare"' in reply.text and 'بررسی نصب، بسته و پیش‌نیازها موفق بود' in reply.text and before==tree(root) and statebytes==state.read_bytes())
                     r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
                     check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
+                    if php82_ini_drift: check('actual web PHP 8.2 runtime',str(rt.get('php_version','')).startswith('8.2.'))
                     if active_cache:
                         # Real warmed opcodes, actual production atomic replace
                         # helpers, and a request that ends just after rename.
@@ -313,6 +321,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     check('HTTPS real journal-bound backup and restore verified',result['backup_verified'] is True and result['restore_verified'] is True and journal['lab_db_backup_verified'] is True and journal['phase']=='db_backup_prepare')
                     recovery=storage/'routine-update-v2/recovery-points'/rid
                     check('exact JX ledger and protected recovery entry preimages retained', (recovery/'origin-state.json').read_bytes()==statebytes and hashlib.sha256((recovery/'manifest.json').read_bytes()).hexdigest()==journal['recovery_owner_manifest_sha256'] and all((recovery/'payload'/p).read_bytes()==(root/p).read_bytes() for p in ('.htaccess','recovery.php','src/Recovery/StableRecoveryService.php')))
+                    if php82_ini_drift: check('logging INI preimage retained in independent recovery', (recovery/'payload/.user.ini').read_bytes()==(root/'.user.ini').read_bytes())
                     check('real backup receipt and owned marker retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file() and json.loads(marker.read_text())['transaction_id']==tx)
                     check('preapply product untouched and original identity retained',before==tree(root) and all(json.loads(opened)[k]==json.loads(statebytes)[k] for k in ('active_version','active_product_tree_sha256','active_managed_tree_sha256')))
                     if handoff:
@@ -327,6 +336,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         q=s.get(url.rsplit('/',1)[0]+'/recovery.php',timeout=10);check('independent recovery does not select historical owner during first-hop handoff',q.status_code==503 and hs==json.loads(state.read_text()) and marker.exists())
                         r,j=post(s,url,action='rollback');assert r.status_code==200,(r.status_code,j)
                         check('authenticated handoff rollback restores original bytes',before==tree(root) and statebytes==state.read_bytes() and not marker.exists())
+                        if php82_ini_drift: check('host INI exact after rollback',tree(root)['.user.ini']==before['.user.ini'])
                         r,j=post(s,url,action='backup');assert r.status_code==200,(r.status_code,j)
                         r,j=post(s,url,action='apply');assert r.status_code==200,(r.status_code,j)
                         r,j=post(s,url,action='handoff');assert r.status_code==200,(r.status_code,j)
@@ -716,7 +726,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                 fpm_server.terminate()
                 try:fpm_server.wait(timeout=5)
                 except subprocess.TimeoutExpired:fpm_server.kill();fpm_server.wait()
-    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'operator_hash_transition_fixture':operator_hash_transition,'entry_sha256':actual_entry_sha,'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'operator_hash_transition_fixture':operator_hash_transition,'entry_sha256':actual_entry_sha,'php82_ini_drift_fixture':php82_ini_drift,'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':

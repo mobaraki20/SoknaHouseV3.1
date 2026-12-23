@@ -205,7 +205,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [mod_php, php_fpm, mod_php_active_cache, litespeed]
+        runtime: ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","litespeed"]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -234,7 +234,20 @@ jobs:
           name: SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/jx-origin
+      - name: Native PHP 8.2 dependencies for targeted receipt-only proof
+        if: ${{ matrix.runtime == 'php82_mod_php' }}
+        run: |
+          sudo apt-get update -qq
+          if ! apt-cache show php8.2-cli >/dev/null 2>&1; then
+            sudo add-apt-repository --yes ppa:ondrej/php
+            sudo apt-get update -qq
+          fi
+          sudo apt-get install -y apache2 libapache2-mod-php8.2 php8.2-cli php8.2-zip php8.2-mysql php8.2-curl php8.2-mbstring php8.2-xml python3-requests gcc
+          sudo update-alternatives --set php /usr/bin/php8.2
+          php -r 'if (PHP_VERSION_ID < 80200 || PHP_VERSION_ID >= 80300 || !class_exists(ZipArchive::class) || !extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, PHP_EOL;'
+          find apps/public -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
       - name: Only missing native runtime dependencies
+        if: ${{ matrix.runtime != 'php82_mod_php' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-fpm php8.3-cli php8.3-zip php8.3-mysql python3-requests gcc
@@ -253,12 +266,17 @@ jobs:
           php release-ops/tests/test_first_hop_fence_policy.php apps/public/src
           php release-ops/tests/test_foundation_authority.php "$RUNNER_TEMP/first-hop-target-proof/foundation-authority-receipt.json"
           php -l release-ops/first-hop/browser-entry.php
-          python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA"
+          if [ "${{ matrix.runtime }}" = php82_mod_php ]; then
+            # Existing fixture-only builder. Never reserve or reissue 37M.
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
+          else
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA"
+            sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
+            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
+          fi
           php -l "$cases/valid/sokna-first-hop.php"
-          sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
-          python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
           runtime_flags=(--runtime-proof)
-          if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
+          if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); elif [ "${{ matrix.runtime }}" != php82_mod_php ]; then runtime_flags+=(--cleanup-cut); fi
           if [ "${{ matrix.runtime }}" = mod_php_active_cache ]; then runtime_flags+=(--active-cache --operator-hash-transition); fi
           if [ "${{ matrix.runtime }}" = litespeed ]; then
             # Cheap origin regression: same cPanel suffix with both historic ledger pins.
@@ -266,6 +284,8 @@ jobs:
             python3 -m zipfile -e "$origin" "$jx"
             python3 release-ops/tests/test_public_first_hop_origin.py "$jx" apps/public > "$RUNNER_TEMP/first-hop-target-proof/origin-regression.txt"
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --product-cases "$cases" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+          elif [ "${{ matrix.runtime }}" = php82_mod_php ]; then
+            sudo env SOKNA_QA_PHP82_INI_DRIFT=1 /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           else
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           fi
@@ -300,7 +320,7 @@ jobs:
           retention-days: 30
   registered-candidate-gate:
     needs: [public-first-hop-target-admission]
-    if: ${{ always() && ((github.event_name == 'push' && needs.public-first-hop-target-admission.result == 'success') || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && needs.public-first-hop-target-admission.result == 'success') || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
@@ -312,7 +332,7 @@ jobs:
       producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37M-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04

@@ -309,7 +309,7 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($zipPath,$actor,$requireStrictMultiBaseline) {
         $this->requireNewActivationAllowed($this->state());
-        if(PHP_VERSION_ID<80300||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
+        if(PHP_VERSION_ID<80200||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
         $meta=$this->verifyZip($zipPath);$m=(array)$meta['manifest'];$version=(string)$m['version'];
         $isStrict=(bool)(($m['provenance']??[])['strict_multibaseline_v1']??false);
         // An authenticated old v2 transport is still not the universal-v3 protocol.
@@ -987,15 +987,46 @@ final class RoutinePublicUpdateService
         if($this->treeDigest($actual)!==$canonical)$reject('Canonical JX tree mismatch.');
         $pin=$state['active_product_tree_sha256']??null;
         if($pin!==$raw&&$pin!==$canonical)$reject('Existing ledger does not identify this origin.');
-        // The legacy recovery digest additionally covers host ini files. Never
-        // accept a random legacy digest or silently discard runtime drift.
+        // Product identity and legacy recovery identity are separate. A JX
+        // commit with no ini files necessarily stored the exact product pin as
+        // its legacy pin. Permit only that proven historical origin when a
+        // host adds recognized logging-only ini files after the commit. Never
+        // adopt a random/stale digest for an unknown former ini file.
         $legacy=$expected;$legacy['.htaccess']=$pin===$canonical?$baselineSha:$host['actual_sha256'];
+        $runtime=[];
         foreach(new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $entry){
             $rel=$entry->getFilename();if(!in_array(strtolower($rel),['php.ini','.user.ini'],true))continue;
-            $regular($entry->getPathname());$legacy[$rel]=hash_file('sha256',$entry->getPathname());
+            if(!in_array($rel,['php.ini','.user.ini'],true))$reject('Unqualified host ini filename.');
+            $bytes=$read($entry->getPathname(),1048576);$runtime[$rel]=$bytes;$legacy[$rel]=hash('sha256',$bytes);
         }
-        if(($state['active_managed_tree_sha256']??null)!==$this->treeDigest($legacy))$reject('Existing recovery ledger differs from origin/runtime evidence.');
-        return ['origin_qualified'=>true,'mutation_authorized'=>false,'version'=>$version,'canonical_tree_sha256'=>$canonical,'raw_tree_sha256'=>$raw,'ledger_matches_raw'=>$pin===$raw,'host_handler_classification'=>$host['classification'],'managed_count'=>count($expected),'protected_count'=>count($protected)];
+        $legacyPin=$state['active_managed_tree_sha256']??null;
+        $legacyMatches=$legacyPin===$this->treeDigest($legacy);
+        if(!$legacyMatches){
+            if($legacyPin!==$pin||$runtime===[])$reject('Existing recovery ledger differs from origin/runtime evidence.');
+            foreach($runtime as $bytes)if(!self::firstHopLoggingOnlyIni($bytes))$reject('Unqualified host ini drift.');
+        }
+        // Bind the live raw legacy preimage to the same existing transaction;
+        // never modify the original ledger during admission or preparation.
+        $rawLegacy=$expected;foreach($runtime as $rel=>$bytes)$rawLegacy[$rel]=hash('sha256',$bytes);
+        return ['origin_qualified'=>true,'mutation_authorized'=>false,'version'=>$version,'canonical_tree_sha256'=>$canonical,'raw_tree_sha256'=>$raw,'raw_legacy_tree_sha256'=>$this->treeDigest($rawLegacy),'legacy_ini_added_after_commit'=>!$legacyMatches,'ledger_matches_raw'=>$pin===$raw,'host_handler_classification'=>$host['classification'],'managed_count'=>count($expected),'protected_count'=>count($protected)];
+    }
+
+    /** The exception is intentionally limited to the observed class of host
+     * change: logging directives, not arbitrary ini or executable PHP hooks. */
+    private static function firstHopLoggingOnlyIni(string $bytes):bool
+    {
+        $seen=[];
+        foreach(preg_split('/\r\n|\n|\r/',$bytes) as $line){
+            $line=trim($line);if($line===''||str_starts_with($line,';'))continue;
+            if(!preg_match('/\A(error_log|log_errors)\s*=\s*(.+)\z/iD',$line,$m))return false;
+            $key=strtolower($m[1]);if(isset($seen[$key]))return false;$seen[$key]=true;
+            $value=trim($m[2]);
+            if($key==='log_errors'){if(!in_array(strtolower($value),['on','off','1','0','true','false','yes','no'],true))return false;continue;}
+            if(strlen($value)>=2&&$value[0]==='"'&&str_ends_with($value,'"'))$value=substr($value,1,-1);
+            // No wrappers, variables, executable extension or traversal.
+            if(!preg_match('~\A/[A-Za-z0-9_./-]+\.log\z~D',$value)||preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$value))return false;
+        }
+        return $seen!==[];
     }
 
     /** Inspect a byte-pinned, private full target package under the existing
@@ -1406,7 +1437,7 @@ final class RoutinePublicUpdateService
         if($targetOnly){ksort($actual,SORT_STRING);ksort($target,SORT_STRING);if($foundTemps!==[]||$actual!==$target||($genesis!==null&&!$genesisPresent))$reject();}
         // Runtime INI bytes still participate in the original recovery digest.
         $legacy=$origin;foreach(['php.ini','.user.ini'] as $rel){$p=$this->componentRoot.'/'.$rel;if(file_exists($p)||is_link($p))$legacy[$rel]=hash('sha256',$this->firstHopExactBytes($p,1048576));}
-        if($this->treeDigest($legacy)!==$recovery['managed_tree_sha256'])$reject();
+        if($this->treeDigest($legacy)!==$recovery['managed_tree_sha256']||($binding['origin']['raw_legacy_tree_sha256']??null)!==$recovery['managed_tree_sha256'])$reject();
         return ['actual'=>$actual,'origin'=>$origin,'target'=>$target,'fence_sha256'=>$fence,'temporaries'=>$foundTemps,'genesis_present'=>$genesisPresent];
     }
 
@@ -2742,7 +2773,7 @@ final class RoutinePublicUpdateService
                 if(($map['sokna-first-hop.php']??null)!==$firstHop['launcher_sha256']||($legacy['sokna-first-hop.php']??null)!==$firstHop['launcher_sha256']||!is_string($originState)||!hash_equals($firstHop['source_state_sha256'],hash('sha256',$originState)))throw new PublicUpdateException('first_hop_recovery_origin','First-hop recovery source changed.',409);
                 unset($map['sokna-first-hop.php'],$legacy['sokna-first-hop.php']);
                 $m['product_tree_sha256']=$this->treeDigest($map);$m['managed_tree_sha256']=$this->treeDigest($legacy);
-                if(!hash_equals($firstHop['origin']['raw_tree_sha256'],$m['product_tree_sha256']))throw new PublicUpdateException('first_hop_recovery_origin','First-hop recovery source changed.',409);
+                if(!hash_equals($firstHop['origin']['raw_tree_sha256'],$m['product_tree_sha256'])||!hash_equals($firstHop['origin']['raw_legacy_tree_sha256'],$m['managed_tree_sha256']))throw new PublicUpdateException('first_hop_recovery_origin','First-hop recovery source changed.',409);
                 $m['first_hop_v1']=$firstHop;
                 $this->firstHopWriteDurable($dir.'/origin-state.json',$originState);
             }

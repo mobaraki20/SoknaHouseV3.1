@@ -75,7 +75,45 @@ final class BrowserEntry
     private static function diagnosticReason(\Throwable $e):string
     {
         $safe=['unsafe_evidence','unreadable_evidence','config_override_unqualified','config_cache_unqualified','config_output_unqualified','config_unqualified','installation_binding_unqualified','storage_unqualified','lock_unqualified','public_lifecycle_storage_unavailable','public_lifecycle_scope_mismatch','public_lifecycle_lock_unavailable','public_update_maintenance','first_hop_lifecycle_busy','first_hop_other_lifecycle','first_hop_existing_maintenance','credential_unqualified','throttle_unqualified','throttle_write_unproven','session_rotation_failed','package_binding_unqualified','package_scratch_unqualified','package_scratch_cleanup_failed','host_handler_baseline_invalid','host_handler_product_rules_changed','host_handler_unrecognized','host_handler_php_slot_below_minimum'];
-        $m=$e->getMessage();return in_array($m,$safe,true)?$m:'unexpected_at_'.self::$checkpoint;
+        $m=$e->getMessage();if(in_array($m,$safe,true))return $m;
+        if(self::$authenticated&&$e instanceof PublicUpdateException){
+            if($e->errorCode==='first_hop_origin_unqualified'){
+                if(str_starts_with($m,'Installed reference file mismatch: '))return 'origin_reference_file_mismatch';
+                return match($m){
+                    'Trusted JX reference mismatch.'=>'origin_reference_mismatch',
+                    'Invalid installation or storage path.'=>'origin_path_invalid',
+                    'Unsafe or missing regular file.'=>'origin_file_unqualified',
+                    'Invalid temporary inspection entry.'=>'origin_entry_invalid',
+                    'Temporary inspection entry changed.'=>'origin_entry_changed',
+                    'Evidence exceeds size limit.'=>'origin_evidence_too_large',
+                    'Evidence changed or is unreadable.'=>'origin_evidence_unreadable',
+                    'Invalid existing installation evidence.'=>'origin_evidence_invalid',
+                    'Existing installation identity missing.'=>'origin_install_identity_missing',
+                    'Existing JX ledger or version mismatch.'=>'origin_ledger_version_mismatch',
+                    'Existing lifecycle work must be resolved first.'=>'origin_lifecycle_busy',
+                    'Existing maintenance fence must be resolved first.'=>'origin_maintenance_pending',
+                    'Open first-hop transaction is not qualified.'=>'origin_transaction_unqualified',
+                    'Open first-hop maintenance fence changed.'=>'origin_maintenance_changed',
+                    'Emergency lifecycle must be resolved first.'=>'origin_emergency_pending',
+                    'Unqualified host handler or changed product rules.'=>'origin_host_rules_unqualified',
+                    'Host rules changed during inspection.'=>'origin_host_rules_changed',
+                    'Aliased product path.'=>'origin_path_alias',
+                    'Unreadable product path.'=>'origin_product_unreadable',
+                    'Unexpected or changed product paths.'=>'origin_inventory_mismatch',
+                    'Canonical JX tree mismatch.'=>'origin_canonical_tree_mismatch',
+                    'Existing ledger does not identify this origin.'=>'origin_product_pin_mismatch',
+                    'Unqualified host ini filename.'=>'origin_ini_filename_unqualified',
+                    'Unqualified host ini drift.'=>'origin_ini_drift_unqualified',
+                    'Existing recovery ledger differs from origin/runtime evidence.'=>'origin_recovery_pin_mismatch',
+                    'Source changed before apply.'=>'origin_changed_before_apply',
+                    default=>'origin_unclassified',
+                };
+            }
+            // Product exceptions use stable internal codes; never return a raw
+            // exception message, path, context or stack to the browser.
+            if(preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$e->errorCode))return $e->errorCode;
+        }
+        return 'unexpected_at_'.self::$checkpoint;
     }
     private static function safeErrorDetails(\Throwable $e):array
     {
@@ -191,15 +229,15 @@ async function run(password){
         }
         throw failure('transition_step_limit');
     }catch(e){
-        let recovered=false;
+        let recovered=false,idle=false;
         // Never roll back past the installed-owner Commit boundary. The
         // recover action itself refuses every unrelated or unproven journal.
         if(!committing&&!['access_denied','access_locked','csrf_invalid','first_hop_lifecycle_busy','first_hop_other_lifecycle','first_hop_existing_maintenance','recovered_previous_version'].some(c=>c===e.message||c===e.reason)){
-            try{say('بررسی بازگشت امن همین تراکنش…');const j=await hop('recover',password);recovered=['first_hop_files_rolled_back','first_hop_preparation_aborted','first_hop_idle'].includes(j.code);}catch(_){}
+            try{say('بررسی بازگشت امن همین تراکنش…');const j=await hop('recover',password);recovered=['first_hop_files_rolled_back','first_hop_preparation_aborted'].includes(j.code);idle=j.code==='first_hop_idle';}catch(_){}
         }
         const reason=e.reason?(' / '+e.reason):'';
         const explanation={first_hop_lifecycle_busy:'درخواست‌های جاری هنوز پایان نیافته‌اند؛ هیچ قفلی شکسته نشده است.',first_hop_other_lifecycle:'تراکنش دیگری یا وضعیت تأییدنشده وجود دارد؛ تغییری در آن انجام نشد.',access_denied:'رمز اضطراری تأیید نشد.',access_locked:'ورود موقتاً محدود شده است.',commit_not_verified:'ثبت نهایی هنوز تأیید نشده است.'}[e.message]||'';
-        say((recovered?'ارتقا کامل نشد؛ وضعیت قبلی بازیابی یا بدون تغییر تأیید شد.':'ارتقا متوقف شد. فایل‌ها یا قفل‌ها را دستی تغییر ندهید.')+'\n'+(explanation?explanation+'\n':'')+e.message+reason);return false;
+        say((recovered?'ارتقا کامل نشد؛ بازگشت همین تراکنش تأیید شد.':(idle?'ارتقا انجام نشد؛ تراکنش فعال این بسته یافت نشد. سلامت نصب قبلی هنوز تأیید نشده است.':'ارتقا متوقف شد. فایل‌ها یا قفل‌ها را دستی تغییر ندهید.'))+'\n'+(explanation?explanation+'\n':'')+e.message+reason);return false;
     }
 }
 form.addEventListener('submit',async e=>{
@@ -302,7 +340,7 @@ JS;
         header("Content-Security-Policy: default-src 'none'; script-src 'nonce-".self::$scriptNonce."'; style-src 'nonce-".self::$scriptNonce."'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
         // Forwarded headers and HTTP_HOST never establish TLS or filesystem authority.
         if(!in_array(strtolower((string)($_SERVER['HTTPS']??'')),['on','1','true'],true))self::finish(403,'https_required');
-        if(PHP_VERSION_ID<80300||!in_array(PHP_SAPI,['apache2handler','fpm-fcgi','litespeed'],true))self::finish(503,'web_runtime_unqualified');
+        if(PHP_VERSION_ID<80200||!in_array(PHP_SAPI,['apache2handler','fpm-fcgi','litespeed'],true))self::finish(503,'web_runtime_unqualified');
         $uri=self::requestPath();$root=__DIR__;$entry=$root.'/'.self::NAME;
         $doc=realpath((string)($_SERVER['DOCUMENT_ROOT']??''));
         if(realpath($root)!==$root||!is_string($doc)||($root!==$doc&&!str_starts_with($root,$doc.'/'))||($_SERVER['SCRIPT_FILENAME']??null)!==$entry)self::finish(404,'route_not_qualified');
