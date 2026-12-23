@@ -308,10 +308,56 @@ jobs:
           sudo install -m 0644 "$RUNNER_TEMP/qa-ca.crt" /usr/local/share/ca-certificates/sokna-native-qa.crt
           sudo update-ca-certificates
           printf '127.0.0.1 native.sokna.test\n' | sudo tee -a /etc/hosts >/dev/null
-          printf 'Listen 127.0.0.1:18443\n<VirtualHost 127.0.0.1:18443>\nServerName native.sokna.test\nDocumentRoot %s/public/webroot\nSSLEngine on\nSSLCertificateFile /etc/apache2/sokna-native-qa-tls/server.crt\nSSLCertificateKeyFile /etc/apache2/sokna-native-qa-tls/server.key\n<Directory %s/public/webroot>\nOptions FollowSymLinks\nAllowOverride All\nRequire local\n</Directory>\nphp_admin_value opcache.enable 0\nphp_admin_value upload_max_filesize 16M\nphp_admin_value post_max_size 24M\n</VirtualHost>\n' "$ROOT" "$ROOT" | sudo tee /etc/apache2/conf-enabled/sokna-native-qa.conf >/dev/null
-          sudo apache2ctl configtest
-          sudo service apache2 restart
-          curl --noproxy '*' -fsS https://native.sokna.test:18443/setup/api.php?action=status > "$RUNNER_TEMP/proof/setup-status.json"
+          sudo install -d -o www-data -g www-data -m 0700 "$ROOT/sessions"
+          conf="$RUNNER_TEMP/continuity-httpd.conf"
+          cat > "$conf" <<EOF
+          ServerRoot /etc/apache2
+          ServerName native.sokna.test
+          LoadModule mpm_prefork_module /usr/lib/apache2/modules/mod_mpm_prefork.so
+          LoadModule authz_core_module /usr/lib/apache2/modules/mod_authz_core.so
+          LoadModule dir_module /usr/lib/apache2/modules/mod_dir.so
+          LoadModule rewrite_module /usr/lib/apache2/modules/mod_rewrite.so
+          LoadModule headers_module /usr/lib/apache2/modules/mod_headers.so
+          LoadModule ssl_module /usr/lib/apache2/modules/mod_ssl.so
+          LoadModule socache_shmcb_module /usr/lib/apache2/modules/mod_socache_shmcb.so
+          LoadModule mime_module /usr/lib/apache2/modules/mod_mime.so
+          LoadModule env_module /usr/lib/apache2/modules/mod_env.so
+          LoadModule php_module /usr/lib/apache2/modules/libphp8.3.so
+          PidFile $RUNNER_TEMP/continuity-httpd.pid
+          ErrorLog $RUNNER_TEMP/continuity-httpd.log
+          User www-data
+          Group www-data
+          TypesConfig /etc/mime.types
+          ServerTokens Prod
+          Listen 127.0.0.1:18443
+          <VirtualHost 127.0.0.1:18443>
+          ServerName native.sokna.test
+          DocumentRoot "$ROOT/public/webroot"
+          SSLEngine on
+          SSLCertificateFile /etc/apache2/sokna-native-qa-tls/server.crt
+          SSLCertificateKeyFile /etc/apache2/sokna-native-qa-tls/server.key
+          <Directory "$ROOT/public/webroot">
+          Options FollowSymLinks
+          AllowOverride All
+          Require all granted
+          </Directory>
+          <FilesMatch "\.php$">
+          SetHandler application/x-httpd-php
+          </FilesMatch>
+          php_admin_value opcache.enable 0
+          php_admin_value session.save_path "$ROOT/sessions"
+          php_admin_value openssl.cafile /etc/ssl/certs/ca-certificates.crt
+          php_admin_value upload_max_filesize 16M
+          php_admin_value post_max_size 24M
+          </VirtualHost>
+          EOF
+          sudo apache2 -f "$conf" -t
+          sudo apache2 -f "$conf" -k start
+          for i in $(seq 1 30); do
+            if curl --noproxy '*' -fsS https://native.sokna.test:18443/setup/api.php?action=status > "$RUNNER_TEMP/proof/setup-status.json"; then break; fi
+            sleep 1
+          done
+          test -s "$RUNNER_TEMP/proof/setup-status.json" || { sudo tail -n 40 "$RUNNER_TEMP/continuity-httpd.log"; exit 1; }
       - uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT
