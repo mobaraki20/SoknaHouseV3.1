@@ -58,9 +58,9 @@ def c82_install():
  assert comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
  if os.environ.get('SOKNA_F09_PREREQ_1032')=='YES':
   assert F09_CUSTOM and f09 and not DURABLE_INSTALL_ONLY
-  assert comp['source']=='383425ff6e9335cc7f4805fa1a9f564ed0fbc5cd'
-  assert sha(shell)=='d6206e213e1b1afc9d045a404a7bccd2592961a0f272a274eb50f5affeda875d'
-  assert comp['core_sha256']=='5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40'
+  assert comp['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5'
+  assert sha(shell)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
+  assert comp['core_sha256']=='72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
   assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
@@ -68,7 +68,7 @@ def c82_install():
   assert baseline['prerequisites_version']=='1.0.32'
   assert baseline['installer_sha256']=='9441b18921355d5da3f453aa54d094c31807cbf4b4d532550092b2e21aebedb8'
   assert baseline['installed_helper_sha256']=='345df37b3d6f64dbe238342bbe5ecb3f0663fb8daf885adc0221247dc12f4809'
-  (out/'f09-integrated-input-receipt.json').write_text(json.dumps({'status':'EXACT_R24_AND_1032_INPUTS_VERIFIED','services_installer_sha256':sha(shell),'services_source':comp['source'],'prerequisites':baseline,'production_authorized':False},indent=2))
+  (out/'f09-integrated-input-receipt.json').write_text(json.dumps({'status':'EXACT_R26_AND_1032_INPUTS_VERIFIED','services_installer_sha256':sha(shell),'services_source':comp['source'],'prerequisites':baseline,'production_authorized':False},indent=2))
  if DURABLE_INSTALL_ONLY:
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and comp['durable_evidence_qa'] is True
   if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES':
