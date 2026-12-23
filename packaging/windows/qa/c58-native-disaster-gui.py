@@ -892,7 +892,7 @@ def f09_retained_runtime_actual_cut(exe, endpoint, ticket, creds, state, witness
    backup_marker=(txdir/'rollback/windows-services-state.before.json').read_bytes()==original_state
    print('F09_RETAINED_CUT_FENCE_DIAGNOSTIC',json.dumps({'marker_exact':old_marker,'backup_marker_exact':backup_marker,'startup_before':before_scm['SoknaRuntime']['Start'],'startup_now':live_scm['Start'],'image_exact':live_scm['ImagePath']==before_scm['SoknaRuntime']['ImagePath']}),flush=True)
    assert old_marker and backup_marker,'F09_RETAINED_CUT_PRIOR_STATE_CHANGED'
-   assert live_scm['Start']==4,'F09_RETAINED_CUT_STARTUP_FENCE_LOST'
+   assert live_scm['Start']==(4,winreg.REG_DWORD),'F09_RETAINED_CUT_STARTUP_FENCE_LOST'
    size=stage.stat().st_size
    assert 0<=size<=runtime.stat().st_size
    print('F09_ACTUAL_RETAINED_RUNTIME_STAGE_CUT',size,flush=True)
