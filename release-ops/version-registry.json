@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-23",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -186,8 +186,8 @@
       "short_code": "37m",
       "version": "3.0.0-g3.6-workspace.37m",
       "sha256": "7da7f49ea7b012eb9fa39c6aa0a17903d33f7540526ff02f5d56d6fe82d0754e",
-      "status": "EXACT_FACTORY_NATIVE_AND_SINGLE_CLICK_BROWSER_PASS_FIELD_SOURCE_APPROVAL_PENDING",
-      "evidence": "Original producer and final gate 51088790827; wrapper d6996148c75bc54f5b113d89464f74cb9d457746f4418280e45257d8e75958be; source eb2c75a54a9e1361fcc04112ecb15e5a00f485d0; 211/211 native controls, including actual shared writer wait and foreign-marker protection. Real single-click browser harness 51100175140 stopped by CSP-prohibited test evaluation; locator-only harness fix b81ddfa3730c83d97056859596916af845cf01c7, targeted exact-byte rerun 51100952030. No source/field/production authorization.; locator-only native browser rerun 51100952030 completed success, artifact 17564168417 SHA256 4e366c08dd4bf6a621336261a9fbdaeaf2af5a0831e456a2b51beba31cb828d5; nine controls, exact same package and launcher, one gesture with real LSAPI/MariaDB, exact original host htaccess; no JS errors; source and field approval pending; not production authorized."
+      "status": "EXACT_FACTORY_NATIVE_AND_SINGLE_CLICK_BROWSER_PASS_FIELD_REJECTED_ORIGIN_UNQUALIFIED",
+      "evidence": "Original producer and final gate 51088790827; wrapper d6996148c75bc54f5b113d89464f74cb9d457746f4418280e45257d8e75958be; source eb2c75a54a9e1361fcc04112ecb15e5a00f485d0; 211/211 native controls, including actual shared writer wait and foreign-marker protection. Real single-click browser harness 51100175140 stopped by CSP-prohibited test evaluation; locator-only harness fix b81ddfa3730c83d97056859596916af845cf01c7, targeted exact-byte rerun 51100952030. No source/field/production authorization.; locator-only native browser rerun 51100952030 completed success, artifact 17564168417 SHA256 4e366c08dd4bf6a621336261a9fbdaeaf2af5a0831e456a2b51beba31cb828d5; nine controls, exact same package and launcher, one gesture with real LSAPI/MariaDB, exact original host htaccess; no JS errors; source and field approval pending; not production authorized.; subsequent owner field report first_hop_origin_unqualified / unexpected_at_package; root cause not yet established, no field acceptance, not installable for delivery. Native exact-byte receipts preserved. Re-evaluate original independent Emergency goal and real installed lineage before another candidate."
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
