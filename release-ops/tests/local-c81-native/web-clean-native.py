@@ -169,16 +169,23 @@ try:
                     response=ev.value
                     check(response.ok and response.json().get('result',{}).get('atomic') is True,'actual_admin_save_'+str(len(receipt['checks'])))
                     expect(form).not_to_be_visible(timeout=60000)
-                    return response.request.post_data_json['item']
+                    sent=response.request.post_data_json['item']
+                    receipt.setdefault('schedule_sent_values',[]).append({k:sent.get(k) for k in ('daily_start','daily_end','schedule_start','schedule_end')})
+                    save()
+                    return sent
+                def hhmm(value):
+                    # HTML time controls may serialize zero seconds explicitly.
+                    s=str(value)
+                    return s[:5] if len(s)==5 or (len(s)==8 and s[5:]==':00') else s
                 form=open_editor()
                 dates=form.locator('[data-item-date-range]')
                 check(dates.get_attribute('open') is None and not form.locator('[name=schedule_start]').input_value() and not form.locator('[name=schedule_end]').input_value(),'optional_dates_initially_empty_and_collapsed')
                 form.locator('[name=daily_start]').fill('07:00')
                 form.locator('[name=daily_end]').fill('12:00')
                 sent=save_item(form)
-                check(sent['daily_start']=='07:00' and sent['daily_end']=='12:00' and sent['schedule_start']==sent['schedule_end']=='','actual_daily_save_without_dates')
+                check(hhmm(sent['daily_start'])=='07:00' and hhmm(sent['daily_end'])=='12:00' and sent['schedule_start']==sent['schedule_end']=='','actual_daily_save_without_dates')
                 form=open_editor()
-                check(form.locator('[name=daily_start]').input_value()=='07:00' and form.locator('[name=daily_end]').input_value()=='12:00' and not form.locator('[name=schedule_start]').input_value(),'actual_daily_persisted_after_reload')
+                check(hhmm(form.locator('[name=daily_start]').input_value())=='07:00' and hhmm(form.locator('[name=daily_end]').input_value())=='12:00' and not form.locator('[name=schedule_start]').input_value(),'actual_daily_persisted_after_reload')
                 dates=form.locator('[data-item-date-range]')
                 if dates.get_attribute('open') is None:
                     dates.locator(':scope > summary').click()
@@ -191,9 +198,9 @@ try:
                 form.locator('[name=schedule_date_start]').fill('')
                 form.locator('[name=schedule_date_end]').fill('')
                 sent=save_item(form)
-                check(sent['schedule_start']==sent['schedule_end']=='' and sent['daily_start']=='07:00' and sent['daily_end']=='12:00','actual_clear_dates_preserves_daily')
+                check(sent['schedule_start']==sent['schedule_end']=='' and hhmm(sent['daily_start'])=='07:00' and hhmm(sent['daily_end'])=='12:00','actual_clear_dates_preserves_daily')
                 form=open_editor()
-                check(not form.locator('[name=schedule_start]').input_value() and not form.locator('[name=schedule_end]').input_value() and form.locator('[name=daily_start]').input_value()=='07:00','actual_cleared_dates_readback')
+                check(not form.locator('[name=schedule_start]').input_value() and not form.locator('[name=schedule_end]').input_value() and hhmm(form.locator('[name=daily_start]').input_value())=='07:00','actual_cleared_dates_readback')
                 page.screenshot(path=str(out/'schedule-editor.png'))
                 receipt['http_schedule_editor_tested']=True
                 save()

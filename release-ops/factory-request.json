@@ -3,5 +3,6 @@
   "production_authorized": false,
   "route": "local-r13-web-clean",
   "checkpoint": "SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223",
-  "source_tree": "369c438e9c124a3459e921bf1bc19e0be53212cc"
+  "source_tree": "369c438e9c124a3459e921bf1bc19e0be53212cc",
+  "qa_retry_reason": "Capture exact HTML time serialization and compare only zero-second equivalent forms, preserve actual date and readback assertions"
 }
