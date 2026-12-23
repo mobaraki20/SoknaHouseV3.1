@@ -341,19 +341,29 @@ patched=os.environ.get('SOKNA_C83_PATCHED_CORE')=='YES'
 idx=json.loads((shell1130.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
 assert idx['source_git_sha']==composition['source'] and idx['distributable_sha256']==sha(shell1130)
 metadata_test=os.environ.get('SOKNA_F09_METADATA')=='YES'
-if f09:
+r26=os.environ.get('SOKNA_F09_R26_PAIRED')=='YES'
+if r26:
+ assert f09 and not metadata_test and composition['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5'
+ assert sha(shell1130)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
+ assert composition['version']=='1.1.34' and set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1'}
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')=='e7dc5ac82432509fd94e8c70d2d686719fecf45baa7fd9eba182931d66236300'
+ native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
+ assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
+elif f09:
  assert sha(shell1130)==('2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989' if metadata_test else 'b8c906f840df9b227f45236518f42bc8c564e81866e249495824658dc6345014')
  assert composition['version']=='1.1.34' and set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1'}
  assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='985e1fc022a679ccea602b1b2f735baa9034f1ed0545e266bb8db6d8003caa49'
- state_path=data/'setup/windows-services-state.json'
- before_state=json.loads(state_path.read_text(encoding='utf-8-sig'))
- assert before_state.get('paired') is True
- protected_state_keys=('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','paired_at_utc')
- old_pairing_fields={k:before_state[k] for k in protected_state_keys if k in before_state}
 elif patched:
  assert composition['changed_files']==['setup-windows-components-core-v5.ps1'] and composition['core_unchanged'] is False and composition['all_component_binaries_exact'] is True and composition['core_sha256']=='d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'
 else:
  assert sha(shell1130)=='80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'
+if f09:
+ state_path=data/'setup/windows-services-state.json'
+ before_state=json.loads(state_path.read_text(encoding='utf-8-sig'))
+ assert before_state.get('paired') is True
+ protected_state_keys=('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','last_pairing_id','local_base_url','pairing_lifecycle','paired_at_utc','print_data_root') if r26 else ('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','paired_at_utc')
+ old_pairing_fields={k:before_state[k] for k in protected_state_keys if k in before_state}
 printconfig=data/'print-worker/config.json';printsecret=data/'print-worker/secret.dat';queue=data/'print-worker/queue.db'
 assert printconfig.is_file() and printsecret.is_file() and queue.is_file()
 preserved[str(printconfig)]=sha(printconfig);preserved[str(printsecret)]=sha(printsecret)
@@ -508,6 +518,19 @@ if f09:
  assert after_state['package_version']=='1.1.34' and after_state.get('paired') is True,'F09_STATE_COMMIT'
  assert all(after_state.get(k)==v for k,v in old_pairing_fields.items()),'F09_PAIRING_STATE_DRIFT'
  assert Path(after_state['install_root']).resolve()==installroot.resolve() and Path(after_state['data_root']).resolve()==data.resolve(),'F09_ROOTS_DRIFT'
+ if r26:
+  txdir=latest.parent
+  prior=txdir/'rollback/windows-services-state.before.json';target=txdir/'rollback/windows-services-state.target.json'
+  assert json.loads(prior.read_text(encoding='utf-8-sig'))==before_state
+  assert target.read_bytes()==state_path.read_bytes()
+  plan_sha=sha(txdir/'update-plan.json');commit=json.loads((txdir/'state-commit-intent.json').read_text(encoding='utf-8-sig'))
+  core=json.loads((txdir/'core-intent.json').read_text(encoding='utf-8-sig'));wrapper=json.loads((txdir/'wrapper-intent.json').read_text(encoding='utf-8-sig'))
+  assert commit['before_sha256']==sha(prior)==core['old_state_sha256'] and commit['target_sha256']==sha(target)
+  assert wrapper['core_sha256']==composition['core_sha256'] and wrapper['plan_sha256']==core['plan_sha256']==plan_sha
+  assert all(x['transaction_id']==txdir.name for x in (commit,core,wrapper))
+  assert json.loads((txdir/'wrapper-core-exited.json').read_text(encoding='utf-8-sig'))['exit_code']==0
+  assert json.loads((txdir/'legacy-retirement-completed.json').read_text(encoding='utf-8-sig'))['completed'] is True
+  (evidence/'r26-exact-paired-upgrade.json').write_text(json.dumps({'status':'PASS_R26_FULL_PAIRED_1129_TO_1134','source_shell_sha256':sha(shell),'target_shell_sha256':sha(shell1130),'actions':actions,'actual_local_public':True,'prior_state_and_exact_commit_verified':True,'runtime_process_preserved':True,'pairing_keys_queue_media_preserved':True,'production_authorized':False},indent=2))
  (evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F09_EXACT_PAIRED_1129_TO_1134',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
 else:
  (evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
