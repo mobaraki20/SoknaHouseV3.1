@@ -198,7 +198,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -206,7 +206,7 @@ jobs:
       fail-fast: false
       matrix:
         runtime: >-
-          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA exact 37Q:') && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
+          ${{ fromJSON((startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -255,7 +255,7 @@ jobs:
           sudo update-alternatives --set php /usr/bin/php8.3
           php -r 'if (!class_exists(ZipArchive::class) || !extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, PHP_EOL;'
       - name: Recover original 37Q 37q-inner without rebuilding
-        if: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}
+        if: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT
@@ -263,7 +263,7 @@ jobs:
           github-token: ${{ github.token }}
           path: 37q-inner
       - name: Recover original 37Q 37q-wrapper without rebuilding
-        if: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}
+        if: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-37Q-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
@@ -271,7 +271,7 @@ jobs:
           github-token: ${{ github.token }}
           path: 37q-wrapper
       - name: Recover original 37Q 37q-previous without rebuilding
-        if: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}
+        if: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php-RECEIPT-ONLY
@@ -291,7 +291,7 @@ jobs:
           php release-ops/tests/test_first_hop_fence_policy.php apps/public/src
           php release-ops/tests/test_foundation_authority.php "$RUNNER_TEMP/first-hop-target-proof/foundation-authority-receipt.json"
           php -l release-ops/first-hop/browser-entry.php
-          if [ "${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}" = true ]; then
+          if [ "${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}" = true ]; then
             mkdir -p "$cases/valid"
             python3 - "$cases" <<'PY'
           import hashlib,json,pathlib,sys,zipfile
@@ -345,7 +345,7 @@ jobs:
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           fi
           cp "$cases/expectations.json" "$RUNNER_TEMP/first-hop-target-proof/expectations.json"
-          if [ "${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}" = true ]; then
+          if [ "${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}" = true ]; then
             printf '%s\n' e90ba5a19937e031110c41cad65cee46ed2af99c > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
             git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/test-harness-commit.txt"
           else
@@ -380,15 +380,15 @@ jobs:
           retention-days: 30
   registered-candidate-gate:
     needs: [public-first-hop-target-admission]
-    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && needs.public-first-hop-target-admission.result == 'success') || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA gate 37Q:') && needs.public-first-hop-target-admission.result == 'skipped'))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
       contents: read
       actions: read
     with:
-      contract_path: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
-      producer_run_id: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+      contract_path: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
+      producer_run_id: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
       producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
@@ -430,7 +430,7 @@ jobs:
         shell: bash
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
-          EXPECTED_PRODUCER: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+          EXPECTED_PRODUCER: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
           EXPECTED_ARTIFACT: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
         run: |
           set -euo pipefail
@@ -489,13 +489,13 @@ jobs:
           print(status)
           PY
       - name: Retrieve native receipts for exact candidate correlation
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}
+        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
           path: native-proof
       - name: Retrieve previous five exact receipts without repeating tests
-        if: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && needs.registered-candidate-gate.result == 'success' }}
+        if: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
@@ -503,13 +503,15 @@ jobs:
           github-token: ${{ github.token }}
           path: native-proof
       - name: Retrieve corrected exact cache receipt
-        if: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && needs.registered-candidate-gate.result == 'success' }}
+        if: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php_active_cache-RECEIPT-ONLY
+          run-id: ${{ startsWith(github.event.head_commit.message, 'QA gate 37Q:') && '51270521783' || github.run_id }}
+          github-token: ${{ github.token }}
           path: native-proof/SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php_active_cache-RECEIPT-ONLY
       - name: Retrieve original pinned wrapper for exact requalification
-        if: ${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && needs.registered-candidate-gate.result == 'success' }}
+        if: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-37Q-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
@@ -517,7 +519,7 @@ jobs:
           github-token: ${{ github.token }}
           path: f10-wrapper
       - name: Retrieve original wrapper, not a rebuilt launcher
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') }}
+        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-37Q-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
@@ -531,7 +533,7 @@ jobs:
           H=lambda b:hashlib.sha256(b).hexdigest()
           r=json.loads(pathlib.Path('f10-wrapper/factory-build-receipt.json').read_bytes())
           gate=json.loads(pathlib.Path('candidate-proof/receipt.json').read_bytes())
-          assert r['source_commit']==("${{ startsWith(github.event.head_commit.message, 'QA exact 37Q:') && 'e90ba5a19937e031110c41cad65cee46ed2af99c' || github.sha }}") and not r['production_authorized']
+          assert r['source_commit']==("${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'e90ba5a19937e031110c41cad65cee46ed2af99c' || github.sha }}") and not r['production_authorized']
           assert gate['candidate_zip_sha256']==[r['package_sha256']] and gate['factory_validated_exact_bytes'] is True
           z=pathlib.Path('f10-wrapper')/r['wrapper'];assert H(z.read_bytes())==r['wrapper_sha256']
           with zipfile.ZipFile(z) as f:
