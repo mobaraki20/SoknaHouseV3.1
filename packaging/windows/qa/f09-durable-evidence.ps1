@@ -198,7 +198,22 @@ try{
   $checks.retained_runtime_durable_fence_before_copy=$true
   $stage=$file+'.__sokna-'+$Tx
   RuntimeCutReplace $target $file $stage $newSha
-  Need ((DurableSha $file)-ceq$newSha-and(RuntimeCutMeta $file).sddl-ceq$priorMeta.sddl-and-not(Test-Path -LiteralPath $stage)-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'runtime-registration-intent.json'))) 'F09_RETAINED_RUNTIME_ATOMIC_REPLACEMENT'
+  $afterMeta=RuntimeCutMeta $file
+  $diag=[ordered]@{new_hash=((DurableSha $file)-ceq$newSha);acl_exact=($afterMeta.sddl-ceq$priorMeta.sddl);stage_absent=(-not(Test-Path -LiteralPath $stage));registration_intent_absent=(-not(Test-Path -LiteralPath (Join-Path $TxDir 'runtime-registration-intent.json')))}
+  # SDDL is from an ephemeral synthetic runner, not operator data. Emit
+  # only structural comparison of security descriptor sections.
+  $oldAcl=[Security.AccessControl.RawSecurityDescriptor]::new([string]$priorMeta.sddl)
+  $newAcl=[Security.AccessControl.RawSecurityDescriptor]::new([string]$afterMeta.sddl)
+  $diag.owner_equal=($oldAcl.Owner-eq$newAcl.Owner);$diag.group_equal=($oldAcl.Group-eq$newAcl.Group)
+  $diag.flags_before=[int]$oldAcl.ControlFlags;$diag.flags_after=[int]$newAcl.ControlFlags
+  $diag.dacl_before_count=$oldAcl.DiscretionaryAcl.Count;$diag.dacl_after_count=$newAcl.DiscretionaryAcl.Count
+  $diag.dacl_before_flags=@($oldAcl.DiscretionaryAcl|ForEach-Object{[int]$_.AceFlags})
+  $diag.dacl_after_flags=@($newAcl.DiscretionaryAcl|ForEach-Object{[int]$_.AceFlags})
+  Write-Host ('F09_RETAINED_RUNTIME_ATOMIC_DIAGNOSTIC '+($diag|ConvertTo-Json -Compress))
+  Need $diag.new_hash 'F09_RETAINED_RUNTIME_ATOMIC_HASH'
+  Need $diag.acl_exact 'F09_RETAINED_RUNTIME_ATOMIC_ACL'
+  Need $diag.stage_absent 'F09_RETAINED_RUNTIME_ATOMIC_STAGE'
+  Need $diag.registration_intent_absent 'F09_RETAINED_RUNTIME_ATOMIC_REGISTRATION'
   $checks.retained_runtime_atomic_replacement_distinct_bytes_acl_preserved=$true
   $request=Join-Path $TxDir ('initial-rollback-request-'+[guid]::NewGuid().ToString('N')+'.json')
   DurableJson $request ([ordered]@{format='sokna-windows-initial-cut-request-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);core_sha256=(DurableSha $CorePath);core_intent_sha256=(DurableSha $coreIntent);wrapper_intent_sha256=(DurableSha $wrapIntent);retained_runtime=$true;snapshots=@(@{id='runtime';snapshot_sha256=(DurableSha $snap)});stages=@(@{intent_name='retained-runtime-cut-intent.json';intent_sha256=(DurableSha $intent)})})
