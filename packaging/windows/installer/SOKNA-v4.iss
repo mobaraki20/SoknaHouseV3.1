@@ -196,8 +196,11 @@ begin
   AdmittedDataRoot := '';
   Result := InspectInstallation(WizardDirValue, 'admit-shell');
   AdmissionCode := ReadAdmissionFile('sokna-admission.code');
-  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE') or (AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE')) and not WizardSilent then begin
-    if AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE' then begin
+  if (Result <> '') and ((AdmissionCode = 'INSTALL_STATE_RECOVERABLE') or (AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE') or (AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE') or (AdmissionCode = 'INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE')) and not WizardSilent then begin
+    if AdmissionCode = 'INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE' then begin
+      RepairCommand := '--rollback-interrupted-initial-install';
+      RepairMessage := 'نسخه قبلی Runtime و وضعیت سرویس از شواهد همین تراکنش بازیابی می‌شوند. داده‌ها و اتصال قبلی حفظ می‌شوند. ادامه می‌دهید؟';
+    end else if AdmissionCode = 'INSTALL_INITIAL_ROLLBACK_AVAILABLE' then begin
       RepairCommand := '--rollback-interrupted-initial-install';
       RepairMessage := 'فقط اجزای ایجادشده در نصب اولیه نیمه‌تمام پس از احراز دقیق بازگردانده می‌شوند. پوشه داده و اطلاعات قبلی حذف نمی‌شوند. ادامه می‌دهید؟';
     end else if AdmissionCode = 'INSTALL_COMMIT_RECONCILABLE' then begin

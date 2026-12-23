@@ -152,18 +152,19 @@ internal static class ProgramV4
         using var operation = WindowsOperationGate.Acquire();
         VerifyNoLifecycleOrphan();
         var admission = InstallationAdmission.Inspect(selected, true, false);
-        if (admission.Code != "INSTALL_INITIAL_ROLLBACK_AVAILABLE" ||
+        bool retained = admission.Code == "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE";
+        if ((!retained && admission.Code != "INSTALL_INITIAL_ROLLBACK_AVAILABLE") ||
             !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
         // Re-prove all absence, payload, tree and SCM evidence under the gate.
-        var proof = InstallationAdmission.ProveInitialCut(admission.InstallRoot, admission.DataRoot);
+        var proof = retained ? InstallationAdmission.ProveRetainedRuntimeCut(admission.InstallRoot, admission.DataRoot) : InstallationAdmission.ProveInitialCut(admission.InstallRoot, admission.DataRoot);
         var txdir = Path.GetDirectoryName(proof.PlanPath)!;
         var request = Path.Combine(txdir, "initial-rollback-request-" + Guid.NewGuid().ToString("N") + ".json");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             format = "sokna-windows-initial-cut-request-v1", transaction_id = proof.Transaction, correlation_id = proof.Correlation,
             plan_sha256 = proof.PlanSha, core_sha256 = proof.CoreSha, core_intent_sha256 = proof.CoreIntentSha,
-            wrapper_intent_sha256 = proof.WrapperIntentSha, snapshots = proof.Snapshots, stages = proof.Stages
+            wrapper_intent_sha256 = proof.WrapperIntentSha, snapshots = proof.Snapshots, stages = proof.Stages, retained_runtime = retained
         }, Json);
         var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
         WriteResultAtomically(request, bytes, mustBeNew: true);
@@ -189,11 +190,11 @@ internal static class ProgramV4
         Task.WaitAll(output, error);
         if (process.ExitCode != 0 || !output.Result.Split('\n').Any(x => x.Trim() == "INITIAL_CUT_ROLLBACK_VERIFIED"))
         {
-            var code = Regex.Match(error.Result, @"\bINITIAL_CUT_[A-Z_]{1,60}\b").Value;
+            var code = Regex.Match(error.Result, @"\b(?:INITIAL_CUT|RETAINED_RUNTIME)_[A-Z_]{1,60}\b").Value;
             throw new HostPlanException(code.Length > 0 ? code : "INITIAL_CUT_ROLLBACK_UNVERIFIED");
         }
         var result = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
-        if (!result.Allowed || result.Existing || result.Paired != false ||
+        if (!result.Allowed || result.Existing != retained || result.Paired != retained ||
             !string.Equals(result.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(Path.Combine(txdir, "initial-rollback-reconciled.json")))
             throw new HostPlanException("INITIAL_CUT_ROLLBACK_READBACK_FAILED");

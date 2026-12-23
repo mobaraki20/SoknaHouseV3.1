@@ -326,8 +326,23 @@ def retained_startup_extension(raw):
     rep("'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' $s.ServiceImage 'SOKNA Maintenance Supervisor' $true;if($s.WasRunning){Start-Svc 'SoknaMaintenanceSupervisor'}}", "'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' $s.ServiceImage 'SOKNA Maintenance Supervisor' $false;Restore-OwnedStartup $s}")
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 
+def retained_runtime_extension(raw,fragment):
+    if hashlib.sha256(raw).hexdigest()!='5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40': raise ValueError('F09_RETAINED_RUNTIME_BASE_PIN')
+    s=raw.decode('utf-8-sig');bom=raw.startswith(b'\xef\xbb\xbf')
+    def rep(a,b):
+        nonlocal s
+        if s.count(a)!=1: raise ValueError('F09_RETAINED_RUNTIME_ANCHOR '+a[:90])
+        s=s.replace(a,b)
+    rep('function Restore([string]$id){if(-not$Snapshots.ContainsKey($id)){return};$s=$Snapshots[$id];',fragment+'function Restore([string]$id){if(-not$Snapshots.ContainsKey($id)){return};$s=$Snapshots[$id];if($id-eq\'runtime\'-and(Prop $s \'RuntimeCut\' \'\')-and-not(Test-Path -LiteralPath (Join-Path $TxDir \'runtime-registration-intent.json\'))){Restore-RetainedRuntime $s ([IO.File]::ReadAllText($s.RuntimeCut)|ConvertFrom-Json);return};')
+    rep('if($RecoveryRequest){Recover-InterruptedInitialInstall;exit 0}',"if($RecoveryRequest){$requestKind=[IO.File]::ReadAllText((Full $RecoveryRequest 'RecoveryRequest'))|ConvertFrom-Json;if((Prop $requestKind 'retained_runtime' $false)-eq$true){Recover-InterruptedRetainedRuntime}else{Recover-InterruptedInitialInstall};exit 0}")
+    rep("SaveSnap 'runtime' $runtimeRoot 'SoknaRuntime';$Applied.Add('runtime');", "SaveSnap 'runtime' $runtimeRoot 'SoknaRuntime';$Applied.Add('runtime');Save-RetainedRuntimeCut $r;")
+    rep('Copy-Item $r.TargetPath $runtimeExe -Force;',"if(Prop $Snapshots['runtime'] 'RuntimeCut' ''){Copy-RetainedRuntimeTarget $Snapshots['runtime'] $r}else{Copy-Item $r.TargetPath $runtimeExe -Force};")
+    return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
+
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1]=='--retained-startup-core':
+    if len(sys.argv)==3 and sys.argv[1]=='--retained-runtime-core':
+        path=Path(sys.argv[2]); fragment=Path(__file__).with_name('retained-runtime-cut.ps1').read_bytes().decode('utf-8').replace('\r\n','\n'); result=retained_runtime_extension(path.read_bytes(),fragment); label='F09_RETAINED_RUNTIME_CORE_SHA256='
+    elif len(sys.argv)==3 and sys.argv[1]=='--retained-startup-core':
         path=Path(sys.argv[2]); result=retained_startup_extension(path.read_bytes()); label='F09_RETAINED_STARTUP_CORE_SHA256='
     elif len(sys.argv)==3 and sys.argv[1]=='--initial-cut-core':
         path=Path(sys.argv[2]); result=initial_cut_extension(path.read_bytes()); label='F09_INITIAL_CUT_CORE_SHA256='

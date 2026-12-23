@@ -156,6 +156,86 @@ try{
  }
  $checks.retained_startup_invalid_witness_refused=$true
 
+ # Native retained-runtime recovery consumer with different synthetic old
+ # and new bytes, exact shipped Core and real (stopped) SCM registration.
+ # This test does not execute the synthetic executable or simulate a real
+ # process cut; the separate packed GUI test covers the actual cut.
+ foreach($name in @('Registration-Matches','RuntimeCutMeta','Save-RetainedRuntimeCut','RuntimeCutPrefix','RuntimeCutReplace','Copy-RetainedRuntimeTarget','Assert-RetainedRuntimeBoundary','Restore-RetainedRuntime')){
+  Need ($core.ContainsKey($name)) 'F09_RETAINED_RUNTIME_FUNCTION_MISSING'
+  Invoke-Expression $core[$name]
+ }
+ $InstallRoot=Join-Path $lab 'retained-program';$ShellRoot=$InstallRoot;$DataRoot=Join-Path $lab 'retained-data'
+ $Tx='ins-20261223T000000Z-1234567890';$Corr='corr-1234567890abcdef1234567890abcdef';$Session='qa-retained-runtime'
+ $TxDir=Join-Path $DataRoot ('Installer\logs\'+$Tx);$Backup=Join-Path $TxDir 'rollback';$Events=Join-Path $TxDir 'system-events.jsonl';$PlanFile=Join-Path $TxDir 'update-plan.json'
+ $program=Join-Path $InstallRoot 'Runtime';$payload=Join-Path $ShellRoot '_payload\runtime'
+ foreach($d in @($program,$payload,$Backup,(Join-Path $DataRoot 'setup'))){[void][IO.Directory]::CreateDirectory($d)}
+ $file=Join-Path $program 'SoknaRuntimeService.exe';$target=Join-Path $payload 'SoknaRuntimeService.exe'
+ [IO.File]::WriteAllText($file,'SYNTHETIC_OLD_RUNTIME_NOT_EXECUTABLE')
+ [IO.File]::WriteAllText($target,'SYNTHETIC_NEW_RUNTIME_NOT_EXECUTABLE_AND_DIFFERENT')
+ $image='"'+$file+'" --config "'+(Join-Path $DataRoot 'runtime\runtime-config.json')+'"'
+ $oldSha=DurableSha $file;$newSha=DurableSha $target
+ $statePath=Join-Path $DataRoot 'setup\windows-services-state.json'
+ DurableJson $statePath ([ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version='1.1.34';install_root=$InstallRoot;data_root=$DataRoot;paired=$true})
+ $oldStateSha=DurableSha $statePath
+ [IO.File]::Copy($statePath,(Join-Path $Backup 'windows-services-state.before.json'))
+ $plan=[ordered]@{format='sokna-windows-install-plan-v3';schema_version=3;mode='repair';package_version='1.1.34';transaction_id=$Tx;correlation_id=$Corr;setup_session_id=$Session;install_root=$InstallRoot;shell_root=$ShellRoot;data_root=$DataRoot}
+ DurableJson $PlanFile $plan
+ $coreIntent=Join-Path $TxDir 'core-intent.json';$wrapIntent=Join-Path $TxDir 'wrapper-intent.json'
+ DurableJson $coreIntent ([ordered]@{format='sokna-windows-core-intent-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);old_state_exists=$true;old_state_sha256=$oldStateSha;first_recovery_provision=$false})
+ DurableJson $wrapIntent ([ordered]@{format='sokna-windows-wrapper-intent-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);core_sha256=(DurableSha $CorePath);legacy_snapshot=$null})
+ $Snapshots=@{};$Applied=[Collections.Generic.List[string]]::new()
+ $name='SoknaRuntime';$reg='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaRuntime'
+ Need (!(Service-Info $name).Installed) 'F09_RETAINED_RUNTIME_QA_PREEXISTING_SERVICE'
+ try{
+  Create-Svc $name $image 'SOKNA synthetic retained runtime QA' $true
+  # The SCM registration is real but never start this synthetic executable.
+  $priorMeta=RuntimeCutMeta $file;$priorRoot=RuntimeCutMeta $program
+  SaveSnap 'runtime' $program $name;$Applied.Add('runtime')
+  $r=[pscustomobject]@{TargetPath=$target;TargetHash=$newSha;InstalledHash=$oldSha}
+  Save-RetainedRuntimeCut $r
+  $intent=Join-Path $TxDir 'retained-runtime-cut-intent.json';$snap=Join-Path $Backup 'runtime.snapshot.json'
+  Need ((Test-Path -LiteralPath $intent)-and[int](Get-ItemProperty -LiteralPath $reg).Start-eq4-and(Service-Info $name).State-eq'Stopped') 'F09_RETAINED_RUNTIME_FENCE'
+  $checks.retained_runtime_durable_fence_before_copy=$true
+  $stage=$file+'.__sokna-'+$Tx
+  RuntimeCutReplace $target $file $stage $newSha
+  Need ((DurableSha $file)-ceq$newSha-and(RuntimeCutMeta $file).sddl-ceq$priorMeta.sddl-and-not(Test-Path -LiteralPath $stage)-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'runtime-registration-intent.json'))) 'F09_RETAINED_RUNTIME_ATOMIC_REPLACEMENT'
+  $checks.retained_runtime_atomic_replacement_distinct_bytes_acl_preserved=$true
+  $request=Join-Path $TxDir ('initial-rollback-request-'+[guid]::NewGuid().ToString('N')+'.json')
+  DurableJson $request ([ordered]@{format='sokna-windows-initial-cut-request-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);core_sha256=(DurableSha $CorePath);core_intent_sha256=(DurableSha $coreIntent);wrapper_intent_sha256=(DurableSha $wrapIntent);retained_runtime=$true;snapshots=@(@{id='runtime';snapshot_sha256=(DurableSha $snap)});stages=@(@{intent_name='retained-runtime-cut-intent.json';intent_sha256=(DurableSha $intent)})})
+  $requestSha=DurableSha $request
+  function Invoke-RetainedRuntimeCore {
+   $output=& $native -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $CorePath -PlanFile $PlanFile -RecoveryRequest $request -RecoveryRequestSha $requestSha 2>&1
+   $code=$LASTEXITCODE
+   # Only bounded synthetic error codes are logged, no raw request.
+   $codes=@([regex]::Matches(($output|Out-String),'(?:RETAINED_RUNTIME|INITIAL_CUT|ROLLBACK)_[A-Z_]{1,60}')|ForEach-Object Value|Sort-Object -Unique)
+   Write-Host ('F09_RETAINED_RUNTIME_QA_CORE_EXIT '+$code+' '+($codes -join ','))
+   return $code
+  }
+  $receipt=Join-Path $TxDir 'initial-rollback-reconciled.json'
+  $snapSha=DurableSha $snap;$intentSha=DurableSha $intent
+  [IO.File]::WriteAllText($stage,'unrelated fixture content')
+  Need ((Invoke-RetainedRuntimeCore)-ne0-and[IO.File]::ReadAllText($stage)-ceq'unrelated fixture content'-and(DurableSha $file)-ceq$newSha-and-not(Test-Path -LiteralPath $receipt)) 'F09_RETAINED_RUNTIME_UNKNOWN_STAGE_REFUSAL'
+  $checks.retained_runtime_unknown_stage_refused=$true
+  Remove-Item -LiteralPath $stage -Force
+  # A prefix left by another interrupted replacement is distinguishable from
+  # unrelated data. The real consumer may clear only this known stage.
+  [IO.File]::WriteAllText($stage,'SYNTHETIC_OLD_RUNTIME')
+  Need ((Invoke-RetainedRuntimeCore)-eq0-and(Test-Path -LiteralPath $receipt)-and(DurableSha $file)-ceq$oldSha-and-not(Test-Path -LiteralPath $stage)) 'F09_RETAINED_RUNTIME_CONSUMER'
+  $receiptDoc=[IO.File]::ReadAllText($receipt)|ConvertFrom-Json
+  Need ($receiptDoc.retained_runtime-and$receiptDoc.rollback_complete-and$receiptDoc.original_host_exit_unknown-and$receiptDoc.request_sha256-ceq$requestSha) 'F09_RETAINED_RUNTIME_RECEIPT'
+  Need (((RuntimeCutMeta $file)|ConvertTo-Json -Compress)-ceq($priorMeta|ConvertTo-Json -Compress)-and((RuntimeCutMeta $program)|ConvertTo-Json -Compress)-ceq($priorRoot|ConvertTo-Json -Compress)) 'F09_RETAINED_RUNTIME_EXACT_METADATA'
+  Need ((DurableSha $statePath)-ceq$oldStateSha-and(DurableSha $snap)-ceq$snapSha-and(DurableSha $intent)-ceq$intentSha-and(Service-Info $name).ImagePath-ceq$image-and(Service-Info $name).State-eq'Stopped'-and[int](Get-ItemProperty -LiteralPath $reg).Start-eq2-and[int](Get-ItemProperty -LiteralPath $reg).DelayedAutoStart-eq1) 'F09_RETAINED_RUNTIME_EXACT_PRIOR_STATE'
+  $checks.retained_runtime_original_file_metadata_scm_state_recovered=$true
+  $receiptSha=DurableSha $receipt
+  Need ((Invoke-RetainedRuntimeCore)-ne0-and(DurableSha $receipt)-ceq$receiptSha) 'F09_RETAINED_RUNTIME_REPEAT_REFUSAL'
+  $checks.retained_runtime_closed_request_refused=$true
+ }finally{
+  if((Service-Info $name).Installed){
+   Need ((Service-Info $name).ImagePath-ceq$image) 'F09_RETAINED_RUNTIME_QA_CLEANUP_IDENTITY'
+   Delete-Svc $name $program
+  }
+ }
+
  [ordered]@{status='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY';checks=$checks;core_sha256=(DurableSha $CorePath);wrapper_sha256=(DurableSha $WrapperPath);actual_lifecycle_cut_recovery=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $ReceiptPath -Encoding UTF8
  Write-Host ('PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY '+$checks.Count)
 }finally{if([IO.Directory]::Exists($lab)){Remove-Item -LiteralPath $lab -Recurse -Force}}
