@@ -2155,16 +2155,17 @@ jobs:
   c53-services-1132-paired:
     name: Exact HN3 and Linux KD paired native Windows Services 1.1.29 to pinned target Windows Services
     needs: [c81-compose, f09-compose, c52-linux-public-fixture]
-    if: always() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[c83-print-stop]') && needs.c81-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || (contains(github.event.head_commit.message, '[f09-r27-print-cut]') && needs.f09-compose.result == 'success') || (contains(github.event.head_commit.message, '[f09-r27-print-retry]') && needs.c52-linux-public-fixture.result == 'success') || ((contains(github.event.head_commit.message, '[c83-paired-native]') || contains(github.event.head_commit.message, '[c83-rollback]')) && !contains(github.event.head_commit.message, '[c83-print-stop]')))
+    if: always() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[c83-print-stop]') && needs.c81-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || (contains(github.event.head_commit.message, '[f09-r27-print-cut]') && needs.f09-compose.result == 'success') || (contains(github.event.head_commit.message, '[f09-r27-print-retry]') && needs.c52-linux-public-fixture.result == 'success') || contains(github.event.head_commit.message, '[f09-r28-print-queue]') || ((contains(github.event.head_commit.message, '[c83-paired-native]') || contains(github.event.head_commit.message, '[c83-rollback]')) && !contains(github.event.head_commit.message, '[c83-print-stop]')))
     env:
       SOKNA_C83_PATCHED_CORE: 'YES'
-      SOKNA_F09_PAIRED: ${{ (contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]')) && 'YES' || 'NO' }}
-      SOKNA_F09_R27_PRINT_CUT: ${{ (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]')) && 'YES' || 'NO' }}
+      SOKNA_F09_PAIRED: ${{ (contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'YES' || 'NO' }}
+      SOKNA_F09_R27_PRINT_CUT: ${{ (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'YES' || 'NO' }}
+      SOKNA_F09_R28_NONEMPTY_QUEUE: ${{ contains(github.event.head_commit.message, '[f09-r28-print-queue]') && 'YES' || 'NO' }}
       SOKNA_F09_R27_PRINT_RETRY: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && 'YES' || 'NO' }}
       SOKNA_F09_R26_PAIRED: ${{ contains(github.event.head_commit.message, '[f09-r26-paired]') && 'YES' || 'NO' }}
       SOKNA_F09_METADATA: ${{ contains(github.event.head_commit.message, '[f09-metadata]') && 'YES' || 'NO' }}
       SOKNA_C83_ROLLBACK_ONLY: ${{ contains(github.event.head_commit.message, '[c83-rollback]') && 'YES' || 'NO' }}
-      SOKNA_C83_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && 'fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && github.sha || contains(github.event.head_commit.message, '[f09-r26-paired]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || contains(github.event.head_commit.message, '[c83-print-stop]') && github.sha || (contains(github.event.head_commit.message, '[f09-metadata]') && '9b3bd9968bdb0b1b8da5f751d75c5026c615adce' || (contains(github.event.head_commit.message, '[f09-paired]') && 'c900aff84af2ca0520d1e00975221dc2ffb2f332' || '0ec2187df9f69772d5029898afac9df3d4e1e3e4')) }}
+      SOKNA_C83_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-r28-print-queue]') && '34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' || contains(github.event.head_commit.message, '[f09-r27-print-retry]') && 'fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && github.sha || contains(github.event.head_commit.message, '[f09-r26-paired]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || contains(github.event.head_commit.message, '[c83-print-stop]') && github.sha || (contains(github.event.head_commit.message, '[f09-metadata]') && '9b3bd9968bdb0b1b8da5f751d75c5026c615adce' || (contains(github.event.head_commit.message, '[f09-paired]') && 'c900aff84af2ca0520d1e00975221dc2ffb2f332' || '0ec2187df9f69772d5029898afac9df3d4e1e3e4')) }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -2214,9 +2215,9 @@ jobs:
           path: ${{ runner.temp }}/recovery-017
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && '51306671308' || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && github.run_id || contains(github.event.head_commit.message, '[f09-r26-paired]') && '51287819357' || contains(github.event.head_commit.message, '[c83-print-stop]') && github.run_id || (contains(github.event.head_commit.message, '[f09-metadata]') && '50787330631' || (contains(github.event.head_commit.message, '[f09-paired]') && '50779643009' || '50761845732')) }}
+          run-id: ${{ contains(github.event.head_commit.message, '[f09-r28-print-queue]') && '51330836274' || contains(github.event.head_commit.message, '[f09-r27-print-retry]') && '51306671308' || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && github.run_id || contains(github.event.head_commit.message, '[f09-r26-paired]') && '51287819357' || contains(github.event.head_commit.message, '[c83-print-stop]') && github.run_id || (contains(github.event.head_commit.message, '[f09-metadata]') && '50787330631' || (contains(github.event.head_commit.message, '[f09-paired]') && '50779643009' || '50761845732')) }}
           github-token: ${{ github.token }}
-          name: ${{ (contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]')) && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
+          name: ${{ (contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           path: ${{ runner.temp }}/services-1132
       - uses: actions/download-artifact@v4
         with:
@@ -2233,7 +2234,7 @@ jobs:
           path: ${{ runner.temp }}/exact-kd
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && github.run_id || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && '51309133390' || '49770462586' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && github.run_id || (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && '51309133390' || '49770462586' }}
           name: SOKNA-C52-LINUX-PUBLIC-FIXTURE
           github-token: ${{ github.token }}
           path: linux-fixture
@@ -2246,7 +2247,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]')) && 'SOKNA-F09-R27-PRINT-CUT-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-r26-paired]') && 'SOKNA-F09-R26-FULL-PAIRED-UPGRADE-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-metadata]') && 'SOKNA-F09-WINDOWS-1134-METADATA-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-paired]') && 'SOKNA-F09-WINDOWS-1134-PAIRED-RECEIPT-ONLY' || 'SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY') }}
+          name: ${{ contains(github.event.head_commit.message, '[f09-r28-print-queue]') && 'SOKNA-F09-R28-NONEMPTY-PRINT-CUT-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'SOKNA-F09-R27-PRINT-CUT-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-r26-paired]') && 'SOKNA-F09-R26-FULL-PAIRED-UPGRADE-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-metadata]') && 'SOKNA-F09-WINDOWS-1134-METADATA-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-paired]') && 'SOKNA-F09-WINDOWS-1134-PAIRED-RECEIPT-ONLY' || 'SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY') }}
           path: |
             ${{ runner.temp }}/clean-integration/*.json
             ${{ runner.temp }}/c36-proof/*.json

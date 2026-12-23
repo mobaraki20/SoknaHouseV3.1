@@ -279,8 +279,8 @@ pr=public_api('install',setup)
 assert pr['success'] and pr['installed'] and not pr['paired']
 def public_query(sql):
  return wsl('mariadb','--socket=/run/mysqld/mysqld.sock','-N','-B',stdin=(sql+';\n').encode('utf-8'))
-def local_call(mode,stdin=None):
- cp=subprocess.run([str(php),'-c',str(php.parent/'php.ini'),'-d','display_errors=stderr',str(helper),str(root),mode],input=stdin,capture_output=True,text=True,timeout=120)
+def local_call(mode,stdin=None,helper_path=None):
+ cp=subprocess.run([str(php),'-c',str(php.parent/'php.ini'),'-d','display_errors=stderr',str(helper_path or helper),str(root),mode],input=stdin,capture_output=True,text=True,timeout=120)
  if cp.returncode:
   for line in cp.stderr.splitlines():
    try: d=json.loads(line)
@@ -343,8 +343,11 @@ assert idx['source_git_sha']==composition['source'] and idx['distributable_sha25
 metadata_test=os.environ.get('SOKNA_F09_METADATA')=='YES'
 r26=os.environ.get('SOKNA_F09_R26_PAIRED')=='YES'
 r27print=os.environ.get('SOKNA_F09_R27_PRINT_CUT')=='YES'
+r28queue=os.environ.get('SOKNA_F09_R28_NONEMPTY_QUEUE')=='YES'
 if r27print:
  assert f09 and not metadata_test and composition['version']=='1.1.34'
+ if r28queue:
+  assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
  if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
   assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
  assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
@@ -377,10 +380,70 @@ printconfig=data/'print-worker/config.json';printsecret=data/'print-worker/secre
 assert printconfig.is_file() and printsecret.is_file() and queue.is_file()
 preserved[str(printconfig)]=sha(printconfig);preserved[str(printsecret)]=sha(printsecret)
 import sqlite3
+if r28queue:
+ # Reuse the C54 real Local-domain queue helper on the already-paired
+ # predecessor. No schema migration, plaintext credential export or spooler call.
+ import base64,datetime
+ assert r27print and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+ assert ps("@(Get-CimInstance Win32_Printer | Where-Object Name -eq 'C54-DISPOSABLE-NO-SPOOL').Count")=='0'
+ assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_attempts')=='0'
+ def dpapi(mode,value):
+  command="$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $v=[Console]::In.ReadToEnd().Trim(); $e=[Text.Encoding]::UTF8.GetBytes('Sokna.PrintAgent.v6.DPAPI'); "
+  if mode=='protect':command+="[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($v),$e,[Security.Cryptography.DataProtectionScope]::LocalMachine))"
+  elif mode=='unprotect':command+="[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($v),$e,[Security.Cryptography.DataProtectionScope]::LocalMachine))"
+  else:raise RuntimeError('R28_QUEUE_DPAPI_MODE')
+  result_dp=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],input=value,text=True,capture_output=True,timeout=60)
+  assert result_dp.returncode==0,'R28_QUEUE_DPAPI_FAILED'
+  return result_dp.stdout.strip()
+ assert ps("(Get-Service SoknaPrintWorker).Status.ToString()")=='Running'
+ ps("$ErrorActionPreference='Stop'; Stop-Service SoknaPrintWorker; (Get-Service SoknaPrintWorker).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))")
+ try:
+  with sqlite3.connect(queue) as conn:
+   assert conn.execute('SELECT COUNT(*) FROM local_jobs').fetchone()[0]==0
+   fields={x[1] for x in conn.execute('PRAGMA table_info(local_jobs)')}
+   base_fields=('attempt_id','server_job_id','attempt_no','destination_key','queue_name','paper_width_mm','printable_width_mm','copies','layout_mode','payload_json','content_sha256','local_receipt_id','protected_lease_token','lease_expires_at','state','created_at','updated_at')
+   assert set(base_fields)<=fields,'R28_PREDECESSOR_QUEUE_SCHEMA_UNSUPPORTED'
+   scope=None
+   if 'server_scope' in fields:
+    scope=conn.execute("SELECT value FROM agent_meta WHERE key='server_scope_binding_v1'").fetchone()
+    if not scope:
+     candidates=[r[0] for r in conn.execute('SELECT value FROM agent_meta') if isinstance(r[0],str) and (r[0].startswith('url:') or r[0].startswith('instance:'))]
+     assert len(set(candidates))==1,'R28_PREDECESSOR_SCOPE_UNPROVEN'
+     scope=(candidates[0],)
+   token=dpapi('unprotect',base64.b64encode(printsecret.read_bytes()).decode())
+   jobs=local_call('seed-queue',token,Path.cwd()/'packaging/windows/qa/c54-fresh-restore.php')
+   del token
+   assert len(jobs)==2
+   now=datetime.datetime.now(datetime.timezone.utc).isoformat()
+   cols=base_fields+(('server_scope',) if scope is not None else ())
+   sql='INSERT INTO local_jobs('+','.join(cols)+') VALUES('+','.join('?' for _ in cols)+')'
+   for item in jobs:
+    j=item['job'];a=item['attempt'];d=item['destination']
+    assert d['windows_queue_name']=='C54-DISPOSABLE-NO-SPOOL' and hashlib.sha256(j['payload_json'].encode()).hexdigest()==j['content_sha256']
+    vals=(a['id'],j['id'],a['attempt_no'],d['destination_key'],d['windows_queue_name'],d['paper_width_mm'],d['printable_width_mm'],d['copies'],d['layout_mode'],j['payload_json'],j['content_sha256'],item['receipt'],dpapi('protect',a['lease_token']),a['lease_expires_at'],item['local_state'],now,now)
+    conn.execute(sql,vals+((scope[0],) if scope is not None else ()))
+   del jobs,item,j,a,d,vals
+   conn.commit()
+   conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+   assert {x[0] for x in conn.execute('SELECT state FROM local_jobs')}=={'Reserved','Unknown'}
+   seeded_content=conn.execute('SELECT attempt_id,server_job_id,local_receipt_id,content_sha256 FROM local_jobs ORDER BY attempt_id').fetchall()
+  assert query("SELECT GROUP_CONCAT(state ORDER BY state) FROM sokna_ci_integrated_windows.print_attempts")=='reserved,unknown'
+ finally:
+  ps("$ErrorActionPreference='Stop'; Start-Service SoknaPrintWorker; (Get-Service SoknaPrintWorker).WaitForStatus('Running',[TimeSpan]::FromSeconds(60))")
+ assert len(seeded_content)==2
+ print('R28_REAL_NONEMPTY_PREDECESSOR_QUEUE_READY',flush=True)
+ def verify_nonempty_queue():
+  with sqlite3.connect(queue) as c:
+   assert c.execute('PRAGMA quick_check').fetchone()==('ok',)
+   actual=c.execute('SELECT attempt_id,server_job_id,local_receipt_id,content_sha256 FROM local_jobs ORDER BY attempt_id').fetchall()
+   assert actual==seeded_content,'R28_REAL_QUEUE_CONTENT_OR_IDENTITY_DRIFT'
+  assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.print_attempts')=='2','R28_DUPLICATE_OR_MISSING_SERVER_ATTEMPT'
+ verify_nonempty_queue()
 with sqlite3.connect(queue) as conn:
  assert conn.execute('PRAGMA quick_check').fetchone()==('ok',)
  before_queue_count=conn.execute('SELECT COUNT(*) FROM local_jobs').fetchone()[0]
  before_queue_keys=conn.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall()
+if r28queue:assert before_queue_count==2
 old_identity=json.loads(identity.read_text(encoding='utf-8-sig')) if identity.exists() else None
 runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
 kept={str(p):sha(p) for p in (runtime,recovery)}
@@ -582,6 +645,7 @@ if r27print:
   keys=conn.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall()
   assert all(row in keys for row in before_queue_keys)
  assert local_call('status')==paired_before
+ if r28queue:verify_nonempty_queue()
  rb=cut_receipt.read_bytes();assert rollback_print()!=0 and cut_receipt.read_bytes()==rb
  (evidence/'r27-print-cut-receipt.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',staged_bytes_at_cut=size,actual_local_public=True,unknown_file_refused=True,original_tree_state_scm_queue_preserved=True,runtime_pid_preserved=True,original_evidence_preserved=True,closed_rollback_refused=True,production_authorized=False),indent=2))
  print('PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',flush=True)
@@ -701,6 +765,10 @@ if f09:
   if r27print:
    assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in safe_events)
    assert print_scm()==old_print_scm
+   if r28queue:
+    verify_nonempty_queue()
+    (evidence/'r28-nonempty-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R28_REAL_NONEMPTY_PRINT_QUEUE_CUT_AND_RETRY',original_attempts=2,local_content_identity_preserved=True,server_attempts_exactly_two=True,no_physical_printer=True,actual_local_public=True,installer_sha256=sha(shell1130),production_authorized=False),indent=2))
+    print('PASS_R28_REAL_NONEMPTY_PRINT_QUEUE_CUT_AND_RETRY',flush=True)
    (evidence/'r27-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',actual_local_public=True,actions=actions,prior_state_and_exact_commit_verified=True,print_registration_preserved=True,queue_pairing_keys_media_preserved=True,runtime_process_preserved=True,fresh_transaction_and_prior_evidence_verified=True,production_authorized=False),indent=2))
    print('PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',flush=True)
   else:
