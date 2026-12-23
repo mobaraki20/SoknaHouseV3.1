@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Disposable MariaDB fixture only, no network/operational system/real customer data.
 if(PHP_SAPI!=='cli'||getenv('GITHUB_ACTIONS')!=='true'||getenv('RUNNER_ENVIRONMENT')!=='github-hosted'||getenv('SOKNA_QA_DISPOSABLE')!=='YES')exit(2);
 $root=realpath($argv[1]);$tmp=realpath((string)getenv('RUNNER_TEMP'));if($root===false||$tmp===false||!str_starts_with($root,$tmp.DIRECTORY_SEPARATOR))exit(2);
-require $root.'/Web/bootstrap.php';$cfg=require $root.'/config.php';$core=sokna_local_bootstrap($cfg);$p=$core->database();
+require $root.'/Web/bootstrap.php';require_once $root.'/Web/src/Domain/GuestLan/GuestLanRuntimeService.php';require_once $root.'/Web/src/Domain/GuestLan/GuestLanPageRenderer.php';$cfg=require $root.'/config.php';$core=sokna_local_bootstrap($cfg);$p=$core->database();
 $actor=$p->query("SELECT id,role FROM users WHERE username='c79-owner'")->fetch(PDO::FETCH_ASSOC);if(!$actor)throw new RuntimeException('fixture admin missing');
 $admin=$core->catalogAdmin();$order=$core->orderCatalog();$builder=$core->publicProjectionBuilder();$guest=$core->guestContent();$checks=[];
 function verify(string $n,bool $v):void{global $checks;$checks[$n]=$v;if(!$v)throw new RuntimeException($n);}
