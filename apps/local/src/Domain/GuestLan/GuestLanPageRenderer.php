@@ -83,8 +83,10 @@ final class GuestLanPageRenderer
 
         $actionState = $this->runtime->actionState($bundle);
         $availability = is_array($bundle['availability'] ?? null) ? $bundle['availability'] : [];
+        $snapshot = $this->scheduleMenuSnapshot($snapshot,$availability);
         $catalog = $this->catalog($snapshot, trim((string)($query['menu'] ?? '')));
-        $categories = $this->categoriesWithItems($catalog, $availability);
+        $scheduleVisibleIds=$this->scheduleVisibleIds($catalog,$snapshot,$availability);
+        $categories = $this->categoriesWithItems($catalog, $availability, $scheduleVisibleIds);
 $featuredItems = [];
 foreach ($categories as $category) {
     foreach ((array)($category['items'] ?? []) as $item) {
@@ -170,11 +172,12 @@ $featuredItems=array_slice($featuredItems,0,5);
             }
             $effectivePrice=max(0,(int)($item['price']??0)+$fixedDelta);$available=$available&&$bundleAvailable;
             $scheduleOpen=!isset($scheduleClosed[$id]);
+            $scheduleVisible=$scheduleVisibleIds===null||isset($scheduleVisibleIds[$id]);
             $orderAvailable=$scheduleOpen&&$available&&$cafeOpen&&($bundle!==null?$bundleOrderAvailable:$scopeOpen);$blockedScope=!$cafeOpen?'cafe':(!$scopeOpen&&$bundle===null?$scope:($bundle!==null&&!$bundleOrderAvailable?$componentBlockedScope:''));
             $clientItems[(string)$id]=[
                 'id'=>$id,'name'=>(string)($item['name']??''),'description'=>(string)($item['description']??''),'category'=>(string)($item['category_name']??''),
                 'comparison_price'=>is_int($item['price']??null)&&$item['price']>=0?$item['price']:null,'discount_reference_price'=>is_int($item['discount_reference_price']??null)&&is_int($item['price']??null)&&$item['discount_reference_price']>$item['price']?$item['discount_reference_price']:null,'bundle_comparison_valid'=>$bundleComparisonValid,
-                'price'=>$effectivePrice,'base_price'=>max(0,(int)($item['price']??0)),'available'=>$available,'order_available'=>$orderAvailable,'schedule_open'=>$scheduleOpen,'blocked_scope'=>$blockedScope,
+                'price'=>$effectivePrice,'base_price'=>max(0,(int)($item['price']??0)),'available'=>$available,'order_available'=>$orderAvailable,'schedule_open'=>$scheduleOpen,'schedule_visible'=>$scheduleVisible,'blocked_scope'=>$blockedScope,
                 'unavailable_message'=>($available&&!$scheduleOpen)?'این آیتم در زمان سرو فعلی قابل سفارش نیست.':($blockedScope!==''?(string)($acceptanceMessages[$blockedScope]??'این بخش فعلاً سفارش تازه نمی‌پذیرد.'):(!$available?'این ترکیب یا یکی از اجزای آن فعلاً قابل سفارش نیست.':'')),
                 'takeaway_allowed'=>!array_key_exists('takeaway_allowed',$item)||(bool)$item['takeaway_allowed'],'preparation_station'=>$station,
                 'suggested_item_id'=>isset($item['suggested_item_id'])&&$item['suggested_item_id']!==null?(int)$item['suggested_item_id']:null,'suggested_item_ids'=>array_values(array_map('intval',(array)($item['suggested_item_ids']??[]))),
@@ -223,6 +226,9 @@ $featuredItems=array_slice($featuredItems,0,5);
             . ' data-bundle-savings-display="' . self::e(is_string($settings['bundle_savings_display']??null)&&in_array($settings['bundle_savings_display'],['price','percent','amount','none'],true)?$settings['bundle_savings_display']:'price') . '"'
             . ' data-installation-id="' . self::e($installationId) . '"'
             . ' data-transport-mode="' . self::e($transportMode) . '"'
+            . ' data-schedule-view-version="' . self::e((string)($availability['guest_schedule_view_version']??'')) . '"'
+            . ' data-schedule-menu-key="' . self::e($selectedMenuKey) . '"'
+            . ' data-schedule-merged="' . ((($presentation['menu_groups_visible']??true)===false||empty($snapshot['catalogs']))?'1':'0') . '"'
             . ' data-table-token="' . self::e($tableToken) . '"'
             . ' data-session-token="' . self::e((string)($session['token'] ?? '')) . '"'
             . ' data-requires-operator-confirmation="' . ($requiresOperatorConfirmation ? '1' : '0') . '"'
@@ -296,7 +302,7 @@ $featuredItems=array_slice($featuredItems,0,5);
                     $params=['menu'=>$key];if($tableToken!=='')$params['table']=$tableToken;
                     $href='?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
                     $selected=hash_equals($selectedMenuKey,$key);
-                    $html.='<a class="sg-menu-picker__option'.($selected?' is-active':'').'" href="'.self::e($href).'"'
+                    $html.='<a class="sg-menu-picker__option'.($selected?' is-active':'').'" data-schedule-menu-key="'.self::e($key).'" href="'.self::e($href).'"'
                         .($selected?' aria-current="page"':'').'>'.self::e(self::faDigits((string)($menu['name']??'منو'))).'</a>';
                 }
                 $html.='</nav></details></div>'; 
@@ -612,7 +618,38 @@ $featuredItems=array_slice($featuredItems,0,5);
         ];
     }
 
-    private function categoriesWithItems(array $catalog, array $availability): array
+    /** Older projections have no per-menu schedule map: retain their previous rendering.
+     * New projections filter only customer-visible roots, never erase bundle definitions.
+     */
+    private function scheduleVisibleIds(array $catalog,array $snapshot,array $availability): ?array
+    {
+        $map=$availability['guest_schedule_menu_item_ids']??null;
+        if(!is_array($map)||!is_string($availability['guest_schedule_view_version']??null))return null;
+        $merged=($snapshot['presentation']['menu_groups_visible']??true)===false||empty($snapshot['catalogs']);
+        $key=(string)($catalog['menu_key']??$catalog['menu']['menu_key']??'');
+        $lists=$merged?array_values($map):[$map[$key]??[]];$ids=[];
+        foreach($lists as $list)if(is_array($list))foreach($list as $id)$ids[(int)$id]=true;
+        return $ids;
+    }
+
+    private function scheduleMenuSnapshot(array $snapshot,array $availability): array
+    {
+        if(!is_array($availability['guest_schedule_menu_item_ids']??null)||!is_string($availability['guest_schedule_view_version']??null))return $snapshot;
+        $catalogs=is_array($snapshot['catalogs']??null)?$snapshot['catalogs']:[];
+        // Explicit root-only legacy snapshot: apply the same global restrictions without inventing menus.
+        if($catalogs===[])return $snapshot;
+        foreach($catalogs as $key=>$catalog){
+            $ids=$this->scheduleVisibleIds($catalog+['menu_key'=>(string)$key],$snapshot,$availability);
+            $hasRoot=false;foreach((array)($catalog['items']??[]) as $item)if(is_array($item)&&isset($ids[(int)($item['id']??0)])){$hasRoot=true;break;}
+            if(!$hasRoot)unset($catalogs[$key]);
+        }
+        $snapshot['catalogs']=$catalogs;
+        $snapshot['menus']=array_values(array_filter((array)($snapshot['menus']??[]),static fn($m):bool=>is_array($m)&&isset($catalogs[(string)($m['menu_key']??'')])));
+        if($catalogs===[]){$snapshot['categories']=[];$snapshot['items']=[];}
+        return $snapshot;
+    }
+
+    private function categoriesWithItems(array $catalog, array $availability, ?array $scheduleVisibleIds=null): array
     {
         $availabilityItems = is_array($availability['items'] ?? null) ? $availability['items'] : [];
         $categories = [];
@@ -628,11 +665,11 @@ $featuredItems=array_slice($featuredItems,0,5);
         };
         $seenFamilies=[];
         foreach($all as $raw){
-            $id=(int)($raw['id']??0);$categoryId=(int)($raw['category_id']??0);$raw['available']=$itemAvailable($raw);$raw['id']=$id;$raw['category_id']=$categoryId;
+            $id=(int)($raw['id']??0);if($scheduleVisibleIds!==null&&!isset($scheduleVisibleIds[$id]))continue;$categoryId=(int)($raw['category_id']??0);$raw['available']=$itemAvailable($raw);$raw['id']=$id;$raw['category_id']=$categoryId;
             $familyId=(int)($raw['variant_family_id']??0);
             if($familyId>0){
                 if(isset($seenFamilies[$familyId]))continue;$seenFamilies[$familyId]=true;$members=[];$prices=[];$familyAvailable=false;$labels=[];
-                foreach((array)($raw['variant_members']??[]) as $m){if(!is_array($m))continue;$mid=(int)($m['item_id']??0);$member=is_array($byId[$mid]??null)?$byId[$mid]:[];if($member===[])continue;$ma=$itemAvailable($member);$members[]=['item_id'=>$mid,'label'=>(string)($m['label']??$member['variant_label']??''),'available'=>$ma,'price'=>(int)($member['price']??0)];$labels[]=(string)($m['label']??'');$prices[]=(int)($member['price']??0);if($ma)$familyAvailable=true;}
+                foreach((array)($raw['variant_members']??[]) as $m){if(!is_array($m))continue;$mid=(int)($m['item_id']??0);if($scheduleVisibleIds!==null&&!isset($scheduleVisibleIds[$mid]))continue;$member=is_array($byId[$mid]??null)?$byId[$mid]:[];if($member===[])continue;$ma=$itemAvailable($member);$members[]=['item_id'=>$mid,'label'=>(string)($m['label']??$member['variant_label']??''),'available'=>$ma,'price'=>(int)($member['price']??0)];$labels[]=(string)($m['label']??'');$prices[]=(int)($member['price']??0);if($ma)$familyAvailable=true;}
                 if($members===[])continue;$raw['name']=(string)($raw['variant_family_name']??$raw['name']??'');$fd=trim((string)($raw['variant_family_description']??''));if($fd!=='')$raw['description']=$fd;$raw['price']=$prices===[]?(int)($raw['price']??0):min($prices);$raw['available']=$familyAvailable;$raw['display_family']=true;$raw['family_members']=$members;$raw['family_labels']=array_values(array_filter($labels,static fn(string $v):bool=>$v!==''));$raw['featured']=!empty($raw['variant_family_featured'])||!empty($raw['featured']);
             }
             if(!isset($categories[$categoryId]))$categories[$categoryId]=['id'=>$categoryId,'name'=>(string)($raw['category_name']??'سایر'),'items'=>[]];$categories[$categoryId]['items'][]=$raw;

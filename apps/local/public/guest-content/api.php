@@ -18,6 +18,7 @@ try{
                 'menus'=>$catalog['menus']??[],
                 'categories'=>$catalog['categories']??[],
                 'items'=>$catalog['items']??[],
+                'guest_schedule_view'=>$core->orderCatalog()->guestScheduleView(),
             ]]);
         }
         $snapshot=$service->snapshot($user);$snapshot['public_sync']=$publisher->guestPublicationState();

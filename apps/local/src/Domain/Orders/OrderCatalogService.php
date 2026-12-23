@@ -330,6 +330,33 @@ final class OrderCatalogService
         return array_map('intval',$rows);
     }
 
+    /** Live display-only state, based on the same Iran-time SQL as guest order validation.
+     * Keep stock and staff eligibility independent. IDs/keys are stable across reads until
+     * a real visibility boundary or catalog change; no wall-clock timestamp in the digest.
+     */
+    public function guestScheduleView(): array
+    {
+        $itemSchedule=self::itemScheduleSql('i');
+        $menuSchedule=self::menuScheduleSql('m');
+        $rows=$this->pdo->query("SELECT DISTINCT m.menu_key,i.id item_id FROM menus m
+            JOIN menu_categories mc ON mc.menu_id=m.id
+            JOIN categories c ON c.id=mc.category_id
+            JOIN menu_items mi ON mi.menu_id=m.id
+            JOIN items i ON i.id=mi.item_id AND i.category_id=c.id
+            WHERE m.status='active' AND c.lifecycle_status='active' AND c.guest_visible=1
+              AND i.lifecycle_status='active' AND i.guest_visible=1 AND i.sellable_kind='menu_item'
+              AND ($menuSchedule) AND ($itemSchedule) ORDER BY m.menu_key,i.id")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $open=[];$ids=[];
+        foreach($rows as $row){$key=(string)$row['menu_key'];$id=(int)$row['item_id'];$open[$key][]=$id;$ids[$id]=true;}
+        // A shared item is closed globally only when none of its memberships are open.
+        $all=$this->pdo->query("SELECT i.id FROM items i JOIN categories c ON c.id=i.category_id
+            WHERE i.lifecycle_status='active' AND i.guest_visible=1 AND i.sellable_kind='menu_item'
+              AND c.lifecycle_status='active' AND c.guest_visible=1 ORDER BY i.id")->fetchAll(PDO::FETCH_COLUMN)?:[];
+        $closed=[];foreach($all as $id)if(!isset($ids[(int)$id]))$closed[]=(int)$id;
+        $state=['guest_schedule_closed_ids'=>$closed,'guest_schedule_open_menu_keys'=>array_keys($open),'guest_schedule_menu_item_ids'=>$open];
+        return $state+['guest_schedule_view_version'=>hash('sha256',json_encode($state,JSON_THROW_ON_ERROR))];
+    }
+
     private static function scheduledMenuMembershipSql(): string
     {
         $menuSchedule=self::menuScheduleSql('mcat');
@@ -348,12 +375,12 @@ final class OrderCatalogService
                     AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(DAYOFWEEK(NOW()),$a.schedule_days))) OR
                 ($a.daily_start<=$a.daily_end
                     AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(DAYOFWEEK(NOW()),$a.schedule_days))
-                    AND TIME(NOW()) BETWEEN $a.daily_start AND $a.daily_end)
+                    AND TIME(NOW()) >= $a.daily_start AND TIME(NOW()) < $a.daily_end)
                 OR
                 ($a.daily_start>$a.daily_end AND (
                     (TIME(NOW())>=$a.daily_start AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(DAYOFWEEK(NOW()),$a.schedule_days)))
                     OR
-                    (TIME(NOW())<=$a.daily_end AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(IF(DAYOFWEEK(NOW())=1,7,DAYOFWEEK(NOW())-1),$a.schedule_days)))
+                    (TIME(NOW())<$a.daily_end AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(IF(DAYOFWEEK(NOW())=1,7,DAYOFWEEK(NOW())-1),$a.schedule_days)))
                 )))";
     }
 
@@ -364,12 +391,12 @@ final class OrderCatalogService
                     AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(DAYOFWEEK(NOW()),$a.schedule_days))) OR
             ($a.daily_start<=$a.daily_end
                 AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(DAYOFWEEK(NOW()),$a.schedule_days))
-                AND TIME(NOW()) BETWEEN $a.daily_start AND $a.daily_end)
+                AND TIME(NOW()) >= $a.daily_start AND TIME(NOW()) < $a.daily_end)
             OR
             ($a.daily_start>$a.daily_end AND (
                 (TIME(NOW())>=$a.daily_start AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(DAYOFWEEK(NOW()),$a.schedule_days)))
                 OR
-                (TIME(NOW())<=$a.daily_end AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(IF(DAYOFWEEK(NOW())=1,7,DAYOFWEEK(NOW())-1),$a.schedule_days)))
+                (TIME(NOW())<$a.daily_end AND ($a.schedule_days IS NULL OR $a.schedule_days='' OR FIND_IN_SET(IF(DAYOFWEEK(NOW())=1,7,DAYOFWEEK(NOW())-1),$a.schedule_days)))
             )))";
     }
 

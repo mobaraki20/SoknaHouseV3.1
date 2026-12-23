@@ -364,3 +364,6 @@ body.sg-body:not(.sg-v-featured-spotlight):not(.sg-v-featured-grid) .sg-featured
 .sg-category-rail .sg-category-scroll:focus-visible{outline:2px solid var(--sg-primary);outline-offset:1px}
 /* Retain the full touch rail on touch-only devices; desktop controls remain on hybrids with a mouse. */
 @media (any-hover:none) and (any-pointer:coarse){.sg-category-rail .sg-category-scroll{display:none}}
+
+/* A timed menu option must not override its hidden state with the picker layout. */
+.sg-body a[data-schedule-menu-key][hidden]{display:none}

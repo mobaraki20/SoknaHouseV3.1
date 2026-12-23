@@ -84,7 +84,9 @@
     const categories=(previewCatalog.categories||[]).filter(c=>c.lifecycle_status==='active'&&c.guest_visible&&hasMenu(c));
     const catIds=new Set(categories.map(c=>Number(c.id)));
     const eligible=(previewCatalog.items||[]).filter(i=>i.lifecycle_status==='active'&&i.guest_visible&&i.sellable_kind==='menu_item'&&catIds.has(Number(i.category_id)));
-    const items=eligible.filter(hasMenu);
+    const menu=(previewCatalog.menus||[]).find(m=>Number(m.id)===Number(menuId));const schedule=previewCatalog.guest_schedule_view;
+    const ids=schedule&&typeof schedule.guest_schedule_view_version==='string'?new Set((schedule.guest_schedule_menu_item_ids?.[String(menu?.menu_key||'')]||[]).map(Number)):null;
+    const items=eligible.filter(i=>hasMenu(i)&&(!ids||ids.has(Number(i.id))));
     return {categories,items};
   }
   function visiblePreviewMenus(){return (previewCatalog.menus||[]).filter(m=>m.status==='active'&&previewMenuRows(m.id).items.length>0).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.id)-Number(b.id))}

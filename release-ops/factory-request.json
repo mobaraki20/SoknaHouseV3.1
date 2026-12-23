@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r11-web-clean",
-  "checkpoint": "SCM-OPS-LOCAL-C82-R11-SOFTWARE-ONLY-20261223",
-  "source_tree": "03d9130a99b5dc6fa8fbf1fce5eae0bcac75b69a"
+  "route": "local-r13-schedule",
+  "checkpoint": "SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223",
+  "source_tree": "369c438e9c124a3459e921bf1bc19e0be53212cc"
 }

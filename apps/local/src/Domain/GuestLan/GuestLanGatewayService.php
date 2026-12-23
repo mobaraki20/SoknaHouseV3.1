@@ -93,7 +93,8 @@ final class GuestLanGatewayService
         $cursor=trim((string)($data['cursor']??''));if(strlen($cursor)>128)$cursor='';$waitMs=max(0,min(10000,(int)($data['wait_ms']??9000)));$deadline=microtime(true)+$waitMs/1000;
         do{$next=$this->changeCursor();if($cursor===''||!hash_equals($cursor,$next)||microtime(true)>=$deadline)break;usleep(750000);}while(true);
         $changed=$cursor===''||!hash_equals($cursor,$next);
-        return $this->response(200,['success'=>true,'ok'=>true,'changed'=>$changed,'cursor'=>$next,'last_sync_at'=>gmdate('c'),'stale'=>false,'connectivity'=>['local_fresh'=>true,'mode'=>'local_lan'],'watch'=>['retry_after_ms'=>$changed?0:350]]);
+        $schedule=(new \Sokna\Local\Domain\Orders\OrderCatalogService($this->pdo))->guestScheduleView();
+        return $this->response(200,$schedule+['success'=>true,'ok'=>true,'changed'=>$changed,'cursor'=>$next,'last_sync_at'=>gmdate('c'),'stale'=>false,'connectivity'=>['local_fresh'=>true,'mode'=>'local_lan'],'watch'=>['retry_after_ms'=>$changed?0:350]]);
     }
 
     public function metric(array $data=[]): array{return $this->response(200,['success'=>true]);}
