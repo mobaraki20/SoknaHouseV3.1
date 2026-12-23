@@ -149,7 +149,8 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
     PASS='fixture-owner-only-strong-password'
     suffix=('\n# php -- BEGIN cPanel-generated handler, do not edit\n# Set the “ea-php82” package as the default “PHP” programming language.\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php82 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n').encode()
     name='scm-f10-lsapi-product';results=[];runtime=None
-    result={'scope':'exact native LiteSpeed product transaction, internal QA only','runtime_fixture':'litespeed-lsapi','entry_sha256':H(launcher.read_bytes()),'package_sha256':H(package.read_bytes()),'source_commit':exp['source_commit'],'native_product_transaction_run':True,'passed':0,'checks':results,'operator_hash_transition_fixture':False,'release_ready':False,'mutation_authorized':False,'errors':[]}
+    ini_drift=os.environ.get('SOKNA_QA_LSAPI_INI_DRIFT')=='1'
+    result={'scope':'exact native LiteSpeed product transaction, internal QA only','runtime_fixture':'litespeed-lsapi','entry_sha256':H(launcher.read_bytes()),'package_sha256':H(package.read_bytes()),'source_commit':exp['source_commit'],'native_product_transaction_run':True,'ini_added_after_commit_fixture':ini_drift,'passed':0,'checks':results,'operator_hash_transition_fixture':False,'release_ready':False,'mutation_authorized':False,'errors':[]}
     out.parent.mkdir(parents=True,exist_ok=True)
     def check(n,c):
         if not c:raise AssertionError(n)
@@ -181,7 +182,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         (root/'config.php').write_text('<?php return '+subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',json.dumps(cfg)],text=True)+';')
         js(root/'install.lock',{'format':'sokna-public-install-lock-v1','public_instance_id':'fixture-lsapi-root'})
         state=storage/'routine-update-v2/state.json';marker=storage/'routine-update-v2/activation.lock'
-        js(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':V,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':producer.tree(old|{'.user.ini':runtime_ini}),'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
+        js(state,{'format':'sokna-public-routine-update-state-v2','managed_tree_policy':'sokna-public-runtime-excluded-v1','active_version':V,'active_product_tree_sha256':CANON,'active_managed_tree_sha256':CANON if ini_drift else producer.tree(old|{'.user.ini':runtime_ini}),'db_forward_fence':None,'pending_verification':None,'activation_journal':None,'staged':None})
         h=subprocess.check_output(['php','-r','echo password_hash($argv[1],PASSWORD_DEFAULT);',PASS],text=True);js(storage/'emergency/access.json',{'format':'sokna-public-emergency-access-v1','password_hash':h})
         bootstrap=r'''$root=$argv[1];require $root.'/src/Core/Config.php';require $root.'/src/Core/Database.php';require $root.'/src/Core/Migrations.php';$c=\Sokna\PublicEdge\Core\Config::fromArray(require $root.'/config.php');$db=\Sokna\PublicEdge\Core\Database::connect($c);$m=new \Sokna\PublicEdge\Core\Migrations($db,$root.'/database/migrations');$m->migrate();if(count($m->verifiedAppliedVersions())!==13)throw new RuntimeException('fixture schema');$db->exec("INSERT INTO installations(installation_id,display_name) VALUES('fixture-installation','fixture sentinel')");require $root.'/src/Emergency/PublicUpdateException.php';require $root.'/src/Emergency/PairingSecretStore.php';$pair=new \Sokna\PublicEdge\Emergency\PairingSecretStore($db,$c->string('relay.secret_encryption_key_base64'));$pair->put('fixture-installation',str_repeat('P',48));echo hash('sha256',(string)$db->query("SELECT secret_ciphertext FROM installation_pairing_secrets WHERE installation_id='fixture-installation'")->fetchColumn());'''
         pairing_sha=subprocess.check_output(['php','-r',bootstrap,str(root)],text=True,timeout=60).strip();assert re.fullmatch('[a-f0-9]{64}',pairing_sha)
@@ -248,6 +249,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         # Only configure this disposable container to the observed owner cache
         # contract. Restart it before any actual product transaction.
         ini='\nopcache.enable=0\nopcache.preload=\nopenssl.cafile=/scm-ca.crt\nsession.save_path=/scm-private/sessions\nerror_log=/scm-private/php-test.log\nlog_errors=On\nallow_url_fopen=On\nmemory_limit=256M\nmax_execution_time=120\npost_max_size=16M\nupload_max_filesize=16M\n'
+        if ini_drift: ini=ini.replace('memory_limit=256M','memory_limit=128M')
         scanned=[p.strip() for p in (rt['scan'] or '').split(',') if p.strip()];target_ini=(str(pathlib.PurePosixPath(scanned[-1]).parent/'zzzz-scm-fixture.ini') if scanned else rt['ini']);assert target_ini.startswith('/usr/local/lsws/') and '..' not in target_ini
         subprocess.run(['docker','exec','-i',name,'sh','-c','cat >> "$1"','sh',target_ini],input=ini.encode(),check=True,timeout=30)
         subprocess.run(['docker','restart',name],check=True,timeout=45)
