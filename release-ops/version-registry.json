@@ -199,6 +199,16 @@
       "sha256": "9ecf34c327f6b3f80c74495130e017610fd87c29935840853befbab7bfd0034f",
       "status": "QA_WEB_SETUP_PASS_SCHEDULE_EDITOR_FAILED_NOT_INSTALLER",
       "evidence": "Runs 51463623743 and 51464212935: exact Web built, initial UI setup passed; schedule form check failed, not qualified for composition. Corrected fixture and isolated date fields in R14."
+    },
+    {
+      "component": "local",
+      "kind": "local-clean",
+      "short_code": "232r14qa",
+      "version": "3.0.0-g6.2-workspace.232r14qa-qa",
+      "sha256": "58ff375d66eb911776aa1c164995a6c536194bc66819e3dc1ddbbf6f6eef2a44",
+      "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
+      "evidence": "Run 51465074862 job 159039960501 artifact 17718682798; 32/32 exact Web browser setup and authenticated catalog Persian time picker, optional date-only and legacy second-precision persisted save/readback. Local tree 55dad757bbef8a4aecccc2f627a5a77b5eb221ed. No full Windows installer, paired or production authority.",
+      "web_native_receipt_sha256": "c0bf9714f49e49159e16bf61d49498e9414c9a351cfe9652ca400438c12cea1d"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
