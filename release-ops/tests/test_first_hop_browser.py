@@ -321,7 +321,16 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     check('HTTPS real journal-bound backup and restore verified',result['backup_verified'] is True and result['restore_verified'] is True and journal['lab_db_backup_verified'] is True and journal['phase']=='db_backup_prepare')
                     recovery=storage/'routine-update-v2/recovery-points'/rid
                     check('exact JX ledger and protected recovery entry preimages retained', (recovery/'origin-state.json').read_bytes()==statebytes and hashlib.sha256((recovery/'manifest.json').read_bytes()).hexdigest()==journal['recovery_owner_manifest_sha256'] and all((recovery/'payload'/p).read_bytes()==(root/p).read_bytes() for p in ('.htaccess','recovery.php','src/Recovery/StableRecoveryService.php')))
-                    if php82_ini_drift: check('logging INI preimage retained in independent recovery', (recovery/'payload/.user.ini').read_bytes()==(root/'.user.ini').read_bytes())
+                    if php82_ini_drift:
+                        # Runtime INI is excluded from differential writes; the
+                        # preimage digest, not a mutable backup entry, binds it.
+                        manifest=json.loads((recovery/'manifest.json').read_bytes())
+                        with zipfile.ZipFile(origin) as z: origin_reference=json.loads(z.read('tools/clean-install-identity-v1.json'))
+                        legacy={row['path']:before[row['path']] for row in origin_reference['files']}
+                        legacy['.user.ini']=before['.user.ini']
+                        digest=hashlib.sha256(b''.join(k.encode()+b'\0'+v.encode()+b'\n' for k,v in sorted(legacy.items()))).hexdigest()
+                        proof=manifest['first_hop_v1']['origin']
+                        check('raw legacy recovery identity binds unchanged host INI',proof['legacy_ini_added_after_commit'] is True and proof['raw_legacy_tree_sha256']==digest==manifest['managed_tree_sha256'] and not (recovery/'payload/.user.ini').exists() and tree(root)['.user.ini']==before['.user.ini'])
                     check('real backup receipt and owned marker retained', (storage/'maintenance-v4/public-db-recovery-v1'/f'{tx}.receipt').is_file() and json.loads(marker.read_text())['transaction_id']==tx)
                     check('preapply product untouched and original identity retained',before==tree(root) and all(json.loads(opened)[k]==json.loads(statebytes)[k] for k in ('active_version','active_product_tree_sha256','active_managed_tree_sha256')))
                     if handoff:
