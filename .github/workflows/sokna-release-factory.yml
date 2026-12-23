@@ -82,6 +82,86 @@ permissions:
 # A ref-wide lock would create avoidable blockage/cancellation between them.
 
 jobs:
+  public-guest-schedule-parity:
+    name: Exact R13 Local projection to Public guest service and real browser - disposable QA
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA public schedule:') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+      SOKNA_SCHEDULE_PUBLIC_ROOT: ${{ runner.temp }}/schedule-public
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 90f450b074760ba61bf14702f79b550c1b5e3292
+          path: local-r13
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, gd, curl, zip, sodium
+          coverage: none
+      - name: Admit exact software-only R13 source and changed Public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C local-r13 rev-parse HEAD:apps/local)" = 369c438e9c124a3459e921bf1bc19e0be53212cc
+          (cd local-r13 && python release-ops/export_source.py --repo . --component local --out "$RUNNER_TEMP/r13-source")
+          python - <<'PY'
+          import hashlib,os,pathlib,zipfile
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])
+          assert os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('RUNNER_ENVIRONMENT')=='github-hosted'
+          p=r/'r13-source/SOKNA-LOCAL-SCM-OPS-C82-R13-SOFTWARE-ONLY.zip'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='7e55fe7da9d4bc65dc1e45cf8c47ae468818450235dabe95d251f8861f17fb7c'
+          w=r/'c79-local/Web';w.mkdir(parents=True)
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              assert len(names)==len(set(names))==637 and z.testzip() is None
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and chr(92) not in n for n in names)
+              assert 'resources/H297_MENU_PRODUCT_MODEL_V2.json' not in names
+              z.extractall(w)
+          PY
+          mkdir -p "$RUNNER_TEMP/schedule-proof" "$SOKNA_SCHEDULE_PUBLIC_ROOT"
+          cp -a apps/public/. "$SOKNA_SCHEDULE_PUBLIC_ROOT/"
+          test ! -e "$SOKNA_SCHEDULE_PUBLIC_ROOT/config.php"
+          test ! -e "$SOKNA_SCHEDULE_PUBLIC_ROOT/install.lock"
+          php release-ops/tests/test_public_schedule_component.php "$SOKNA_SCHEDULE_PUBLIC_ROOT" > "$RUNNER_TEMP/schedule-proof/component.json"
+          node --check "$SOKNA_SCHEDULE_PUBLIC_ROOT/assets/scds/guest.js"
+          php local-r13/release-ops/tests/local-c81-native/local-native.php "$RUNNER_TEMP/c79-local" install > "$RUNNER_TEMP/schedule-setup.json"
+          php release-ops/tests/public-schedule-local-fixture.php "$RUNNER_TEMP/c79-local" "$RUNNER_TEMP/schedule-input.json"
+      - name: Actual R13 availability and publish through native Public services
+        shell: bash
+        run: |
+          set -euo pipefail
+          php release-ops/tests/public-schedule-native.php init
+      - name: Real browser watch and schedule boundary, no intercepted responses
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.51.0
+          python release-ops/tests/public-schedule-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SOKNA-PUBLIC-R13-SCHEDULE-PARITY-RECEIPT-ONLY
+          path: ${{ runner.temp }}/schedule-proof/
+          if-no-files-found: warn
+          retention-days: 90
+
   exact-hh-37q-continuity:
     if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA continuity 37Q:') }}
     name: Historical HH sender, exact 37Q and corrected Local Routine successor - QA ONLY
@@ -721,7 +801,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -915,7 +995,7 @@ jobs:
       producer_artifact: ${{ github.event_name == 'push' && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04

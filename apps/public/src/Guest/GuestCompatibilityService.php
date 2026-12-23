@@ -256,6 +256,11 @@ final class GuestCompatibilityService
             $body['order_acceptance_fresh']=!$body['model_stale'];
             $body['order_policy_ready']=$body['order_intake_enabled']&&($body['model_stale']||!empty($acceptance['cafe']));
             $body['guest_schedule_closed_ids']=$this->freshScheduleIds($bundle,$state);
+            // Do not reopen a known restriction on a stale or legacy projection.
+            if(($state['availability_fresh']??false)===true){
+                $schedule=GuestRuntimeService::scheduleView((array)($bundle['availability']??[]));
+                if($schedule!==null)$body=array_replace($body,$schedule);
+            }
             $result['body']=$body;
         }
         return $result;

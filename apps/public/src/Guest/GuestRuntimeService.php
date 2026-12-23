@@ -81,6 +81,22 @@ final class GuestRuntimeService
         ];
     }
 
+    /** Display contract from authenticated Local availability. Empty maps are valid;
+     * missing or internally inconsistent maps retain legacy behaviour. */
+    public static function scheduleView(array $availability): ?array
+    {
+        $version=$availability['guest_schedule_view_version']??null;
+        $closed=$availability['guest_schedule_closed_ids']??null;
+        $keys=$availability['guest_schedule_open_menu_keys']??null;
+        $map=$availability['guest_schedule_menu_item_ids']??null;
+        if(!is_string($version)||preg_match('/\A[a-f0-9]{64}\z/D',$version)!==1||!is_array($closed)||!array_is_list($closed)||!is_array($keys)||!array_is_list($keys)||!is_array($map))return null;
+        $blocked=[];foreach($closed as $id){if(!is_int($id)||$id<1||isset($blocked[$id]))return null;$blocked[$id]=true;}
+        $open=[];foreach($keys as $key){if(!is_string($key)||$key===''||isset($open[$key]))return null;$open[$key]=true;}
+        if(count($open)!==count($map))return null;
+        foreach($map as $key=>$ids){if(!isset($open[$key])||!is_array($ids)||!array_is_list($ids)||$ids===[])return null;$seen=[];foreach($ids as $id){if(!is_int($id)||$id<1||isset($blocked[$id])||isset($seen[$id]))return null;$seen[$id]=true;}}
+        return ['guest_schedule_closed_ids'=>$closed,'guest_schedule_open_menu_keys'=>$keys,'guest_schedule_menu_item_ids'=>$map,'guest_schedule_view_version'=>$version];
+    }
+
     public function relayReady(array $bundle, bool $requireOrderIntake): bool
     {
         $state = $this->actionState($bundle);
