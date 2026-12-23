@@ -36,6 +36,7 @@ request = json.loads((P(__file__).resolve().parents[2] / 'factory-request.json')
 profiles = {
     'local-c81-web-clean': ('SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221', '3.0.0-g6.2-workspace.232cqa-qa', 'LOCAL-232CQA-CLEAN-WEB-QA-NOT-INSTALL.zip', 'a67d18e28c9b3d2ded9936b17abbe2c3a035ef1c4ba10a5f3bfde65e668e1e44', '0eccbf16fb64a2d98ab54b5aa44e7e2835117f72bafc642d1d809aba43ba1789', 'PASS_EXACT_C81_WEB_QA_BROWSER_SETUP_SCOPE'),
     'local-r6-web-clean': ('SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222', '3.0.0-g6.2-workspace.232r6qa-qa', 'LOCAL-232R6QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '93c35e32123214b3dd1d352ea5be81c01f3302bd4ac7c8caa1ee084457e2fef4', 'fa395922b01bee8fbbe6c731caa90e65b8233edbb9441a363c9efca8201d9f62', 'PASS_EXACT_R6_WEB_QA_BROWSER_SETUP_SCOPE'),
+    'local-r11-web-clean': ('SCM-OPS-LOCAL-C82-R11-SOFTWARE-ONLY-20261223', '3.0.0-g6.2-workspace.232r11qa-qa', 'LOCAL-232R11QA-CLEAN-WEB-QA-NOT-INSTALL.zip', 'd382f335a75afabe2528fb562a91e7c0db891011fd75971da33c59a68de52897', '7e354c742a5aaeef52811d3e6804b550e98ae4667644f242c21ab17df90a3c65', 'PASS_EXACT_R11_WEB_QA_BROWSER_SETUP_SCOPE'),
 }
 checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
 assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
@@ -115,6 +116,35 @@ try:
             expect(page.locator('[data-table-id]').first).to_be_visible()
             check(page.locator('[data-table-id]').count() >= 2, 'installed_owner_login_and_hall')
             page.screenshot(path=str(out/'installed-hall.png'))
+            if request['route'] == 'local-r11-web-clean':
+                # Real authenticated form, actual HTTP POST and fresh DB-backed readback.
+                # No intercepted requests, forced checkbox state or simulated publication.
+                page.goto(base+'/guest-content/')
+                ready=page.locator('[data-guest-content]')
+                expect(ready).to_have_attribute('data-content-ready','true',timeout=60000)
+                form=page.locator('[data-theme-form]')
+                guest=form.locator('[data-menu-groups-visible]')
+                staff=form.locator('[data-staff-menu-groups-visible]')
+                expect(guest).to_be_checked()
+                expect(staff).to_be_checked()
+                check(guest.is_enabled() and staff.is_enabled(), 'actual_admin_both_flags_initially_editable')
+                for g,s,name in ((True,False,'staff_off'),(False,False,'both_off'),(False,True,'guest_off'),(True,True,'both_on')):
+                    for control,wanted in ((guest,g),(staff,s)):
+                        if control.is_checked()!=wanted:
+                            control.locator('..').locator('strong').click()
+                        assert control.is_checked()==wanted, name+'_label_click'
+                    with page.expect_response(lambda res: '/guest-content/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='theme_save', timeout=90000) as ev:
+                        form.locator('button[type=submit]').click()
+                    response=ev.value
+                    sent=response.request.post_data_json['settings']
+                    published=response.json()
+                    check(response.ok and sent['menu_groups_visible'] is g and sent['staff_menu_groups_visible'] is s and published.get('success') is True and published['publication']['local_saved'] is True and published['publication']['published'] is True,'actual_admin_'+name+'_save_publish')
+                    page.reload()
+                    expect(ready).to_have_attribute('data-content-ready','true',timeout=60000)
+                    snap=page.request.get(base+'/guest-content/api.php?action=snapshot').json()['snapshot']
+                    check(guest.is_checked()==g and staff.is_checked()==s and snap['draft_theme']['menu_groups_visible'] is g and snap['published_theme']['menu_groups_visible'] is g and snap['staff_menu_groups_visible'] is s,'actual_admin_'+name+'_fresh_readback')
+                receipt['http_admin_form_tested']=True
+                save()
             browser.close()
         # Read only the disposable database ledger through the real PDO connection.
         php = "require $argv[1].'/Web/bootstrap.php'; $c=require $argv[1].'/config.php'; $p=sokna_local_bootstrap($c)->database(); echo json_encode($p->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));"
