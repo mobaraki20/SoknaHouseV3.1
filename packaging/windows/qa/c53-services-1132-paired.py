@@ -345,6 +345,8 @@ r26=os.environ.get('SOKNA_F09_R26_PAIRED')=='YES'
 r27print=os.environ.get('SOKNA_F09_R27_PRINT_CUT')=='YES'
 if r27print:
  assert f09 and not metadata_test and composition['version']=='1.1.34'
+ if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
+  assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
  assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
