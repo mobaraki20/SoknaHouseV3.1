@@ -1,7 +1,8 @@
-param([Parameter(Mandatory)][string]$ExactDir,[switch]$ExportPrintOrigin,[switch]$Candidate1131,[switch]$Runtime106Origin)
-$Version=if($Runtime106Origin){'1.1.19'}elseif($Candidate1131){'1.1.31'}else{'1.1.30'}
-$ExpectedExe=if($Runtime106Origin){'b16920b8d37261266db9f55e36cf45cafcd77be63b34945d95a6a3d3cfe35442'}elseif($Candidate1131){'334bca1098c542cf364883afb35c3da84d3ee7b849e76a41846b770109c3bd9d'}else{'1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da'}
-$ExpectedCore=if($Candidate1131){'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}else{'f8d6cbe1c5a72a0eaffa6a31a69d690c0bdbb8d74382fac57280bd4a2e04db2e'}
+param([Parameter(Mandatory)][string]$ExactDir,[switch]$ExportPrintOrigin,[switch]$Candidate1131,[switch]$Runtime106Origin,[switch]$R26CoreOrigin)
+$Version=if($R26CoreOrigin){'1.1.34'}elseif($Runtime106Origin){'1.1.19'}elseif($Candidate1131){'1.1.31'}else{'1.1.30'}
+$ExpectedExe=if($R26CoreOrigin){'8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'}elseif($Runtime106Origin){'b16920b8d37261266db9f55e36cf45cafcd77be63b34945d95a6a3d3cfe35442'}elseif($Candidate1131){'334bca1098c542cf364883afb35c3da84d3ee7b849e76a41846b770109c3bd9d'}else{'1ee2e8aa52cb42dc7f2e5c0976c74e67f63e7ed7758a85ba91d2cd0d149fe8da'}
+$ExpectedCore=if($R26CoreOrigin){'72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'}elseif($Candidate1131){'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}else{'f8d6cbe1c5a72a0eaffa6a31a69d690c0bdbb8d74382fac57280bd4a2e04db2e'}
+if($R26CoreOrigin-and($Runtime106Origin-or$Candidate1131-or$ExportPrintOrigin)){throw 'R26_ORIGIN_MODE_CONFLICT'}
 if($Candidate1131-and$ExportPrintOrigin){throw 'ORIGIN_EXPORT_1130_ONLY'}
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir $(if($Runtime106Origin){'artifact-index.json'}else{'INSTALLER_BUILD.json'})
@@ -76,6 +77,7 @@ if($Runtime106Origin){
 $m=Get-Content $mp -Raw|ConvertFrom-Json
 $c=Get-Content $cp -Raw|ConvertFrom-Json
 Need ($m.format-eq'sokna-windows-services-shell-v3' -and $m.package_version-eq$Version -and $c.package_version-eq$Version) 'PUBLISHED_SHELL_CONTRACT'
+if($R26CoreOrigin){Need ((Get-ExactSha $mp)-ceq'e7dc5ac82432509fd94e8c70d2d686719fecf45baa7fd9eba182931d66236300' -and $idx.source_git_sha-ceq'3757aada8a3254a188dba0fe55772c8a7cdcb3c5') 'R26_EXACT_CORE_SOURCE'}
 
 $out=Join-Path $env:RUNNER_TEMP 'c51-exact-core-audit';New-Item $out -ItemType Directory|Out-Null
 if($Runtime106Origin){

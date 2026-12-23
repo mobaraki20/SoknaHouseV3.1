@@ -1618,7 +1618,7 @@ jobs:
 
   c51-exact-core-audit:
     name: Audit exact shipped package without component mutation
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[c51-core-audit]') || contains(github.event.head_commit.message, '[f09-runtime106-origin]'))
+    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && (contains(github.event.head_commit.message, '[c51-core-audit]') || contains(github.event.head_commit.message, '[f09-runtime106-origin]') || contains(github.event.head_commit.message, '[f09-r26-core-origin]'))
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
@@ -1626,7 +1626,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
-        if: '!contains(github.event.head_commit.message, ''[f09-runtime106-origin]'')'
+        if: ${{ !contains(github.event.head_commit.message, '[f09-runtime106-origin]') && !contains(github.event.head_commit.message, '[f09-r26-core-origin]') }}
         with:
           run-id: 48799014523
           name: SOKNA-WINDOWS-SERVICES-1130-COMPOSITION-QA-NOT-INSTALL
@@ -1644,13 +1644,24 @@ jobs:
         if: contains(github.event.head_commit.message, '[f09-runtime106-origin]')
         shell: pwsh
         run: ./packaging/windows/qa/c51-audit-exact-core.ps1 -ExactDir (Resolve-Path exact1119).Path -Runtime106Origin
+      - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[f09-r26-core-origin]')
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51287819357
+          name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
+          path: exactR26
+      - name: Acquire exact R26 packed privileged core for local development
+        if: contains(github.event.head_commit.message, '[f09-r26-core-origin]')
+        shell: pwsh
+        run: ./packaging/windows/qa/c51-audit-exact-core.ps1 -ExactDir (Resolve-Path exactR26).Path -R26CoreOrigin
       - name: Acquire immutable elevated core for inspection only
-        if: '!contains(github.event.head_commit.message, ''[f09-runtime106-origin]'')'
+        if: ${{ !contains(github.event.head_commit.message, '[f09-runtime106-origin]') && !contains(github.event.head_commit.message, '[f09-r26-core-origin]') }}
         shell: pwsh
         run: ./packaging/windows/qa/c51-audit-exact-core.ps1 -ExactDir (Resolve-Path exact1130).Path
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ contains(github.event.head_commit.message, '[f09-runtime106-origin]') && 'SOKNA-F09-EXACT-RUNTIME106-ORIGIN-NOT-INSTALL' || 'SOKNA-C51-EXACT-1130-CORE-AUDIT' }}
+          name: ${{ contains(github.event.head_commit.message, '[f09-r26-core-origin]') && 'SOKNA-F09-R26-EXACT-CORE-ORIGIN-NOT-INSTALL' || contains(github.event.head_commit.message, '[f09-runtime106-origin]') && 'SOKNA-F09-EXACT-RUNTIME106-ORIGIN-NOT-INSTALL' || 'SOKNA-C51-EXACT-1130-CORE-AUDIT' }}
           path: ${{ runner.temp }}/c51-exact-core-audit/
           if-no-files-found: error
 
