@@ -87,11 +87,16 @@ if($Runtime106Origin){
   $sha=Get-ExactSha $src
   Need ($sha-ceq$row[0].sha256 -and (Get-Item $src).Length-eq[long]$row[0].size -and ((Get-Item $src -Force).Attributes-band[IO.FileAttributes]::ReparsePoint)-eq0) 'RUNTIME106_PRIMARY_HASH'
   $accepted=@('26deed62524278fa93a9a576d958f9177fe97c878b75829a8dc93a1440955afd','8e05a5deee806bc89cf8f1e8ec1b642d1acf6fae37da12ab0ecb78467132d1f3','7b071b71bcd38c2abcb26bceaf0a3593f2acb1dfbebf2599117aca6d9ce7e456')
-  Need ($sha-in$accepted -and $sha-cne'514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca') 'RUNTIME106_TARGET_COMPATIBILITY'
+  # The target accepted_installed_sha256 list authorizes KEEP, not UPDATE.
+  # An exact older released payload is independently pinned by its source
+  # manifest and must actually report the older PE version.
+  $fileVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($src).FileVersion
+  Need ($fileVersion-match'^1\.0\.6(?:\.0)?$' -and $sha-cne'514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca') 'RUNTIME106_DISTINCT_OLDER_VERSION'
+  Write-Host ('RUNTIME106_ORIGIN_VERIFIED '+$sha+' fileVersion='+$fileVersion+' keepFingerprint='+($sha-in$accepted))
   CheckServicesAbsent
   Copy-Item $src (Join-Path $out 'SoknaRuntimeService.exe')
   Copy-Item $mp,$cp,$ExactIndex $out
-  [ordered]@{status='EXACT_HISTORICAL_RUNTIME_106_ORIGIN_NOT_INSTALL';source_repo='mobaraki20/SoknaCafeV3';source_commit=$idx.source_commit;source_run_id=39534074096;source_artifact_id=12316872552;installer_sha256=$ExpectedExe;runtime_version='1.0.6';runtime_sha256=$sha;runtime_size=(Get-Item $src).Length;shell_manifest_sha256=(Get-ExactSha $mp);component_manifest_sha256=(Get-ExactSha $cp);target_accepted_fingerprint=$true;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/runtime-origin-receipt.json" -Encoding utf8NoBOM
+  [ordered]@{status='EXACT_HISTORICAL_RUNTIME_106_ORIGIN_NOT_INSTALL';source_repo='mobaraki20/SoknaCafeV3';source_commit=$idx.source_commit;source_run_id=39534074096;source_artifact_id=12316872552;installer_sha256=$ExpectedExe;runtime_version='1.0.6';runtime_sha256=$sha;runtime_size=(Get-Item $src).Length;shell_manifest_sha256=(Get-ExactSha $mp);component_manifest_sha256=(Get-ExactSha $cp);target_accepted_keep_fingerprint=($sha-in$accepted);file_version=$fileVersion;native_services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/runtime-origin-receipt.json" -Encoding utf8NoBOM
   Write-Host ('PASS_F09_EXACT_HISTORICAL_RUNTIME_106 '+$sha)
   exit 0
 }
