@@ -89,7 +89,6 @@ jobs:
     timeout-minutes: 15
     env:
       SOKNA_QA_DISPOSABLE: 'YES'
-      SOKNA_SCHEDULE_PUBLIC_ROOT: ${{ runner.temp }}/schedule-public
     services:
       mariadb:
         image: mariadb:11.4
@@ -135,6 +134,8 @@ jobs:
               assert 'resources/H297_MENU_PRODUCT_MODEL_V2.json' not in names
               z.extractall(w)
           PY
+          export SOKNA_SCHEDULE_PUBLIC_ROOT="$RUNNER_TEMP/schedule-public"
+          printf 'SOKNA_SCHEDULE_PUBLIC_ROOT=%s\n' "$SOKNA_SCHEDULE_PUBLIC_ROOT" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/schedule-proof" "$SOKNA_SCHEDULE_PUBLIC_ROOT"
           cp -a apps/public/. "$SOKNA_SCHEDULE_PUBLIC_ROOT/"
           test ! -e "$SOKNA_SCHEDULE_PUBLIC_ROOT/config.php"
