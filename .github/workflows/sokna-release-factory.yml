@@ -542,6 +542,32 @@ jobs:
           $z=new ZipArchive();ck($z->open($nextFile)===true,'open exact successor for read-only diagnosis');$manifest=json_decode($z->getFromName('manifest.json'),true,64,JSON_THROW_ON_ERROR);$z->close();
           file_put_contents(getenv('RUNNER_TEMP').'/proof/sender-diagnostic.json',json_encode(['status'=>$safeStatus,'diagnostics'=>$safeDiag,'manifest'=>$manifest],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
           $proof['read_only_sender_diagnostic_captured']=true;$persist();
+          // A normal Local upgrade crosses a process boundary. Model that in the disposable
+          // fixture instead of making claims from a live process whose files were replaced.
+          proc_terminate($proc);proc_close($proc);
+          $proc=proc_open([PHP_BINARY,'-d','opcache.enable_cli=0','-d','opcache.enable=0','-d','upload_max_filesize=16M','-d','post_max_size=24M','-d','curl.cainfo=/etc/ssl/certs/ca-certificates.crt','-d','openssl.cafile=/etc/ssl/certs/ca-certificates.crt','-S','127.0.0.1:18080','-t',$localWeb.'/public'],[0=>['pipe','r'],1=>['file',$log,'a'],2=>['file',$log,'a']],$pipes,$localWeb);
+          ck(is_resource($proc),'fresh Local web process after controlled source fixture update');
+          $ready=false;for($i=0;$i<30;$i++){try{$p0=req($loc,'/login.php',null,$lc);if(in_array($p0['status'],[200,302,303],true)){$ready=true;break;}}catch(Throwable){}usleep(250000);}
+          ck($ready,'fresh Local web process responds');
+          $probePath=$localWeb.'/public/system/qa-sender-check.php';
+          $probeSource=<<<'PROBE'
+          <?php
+          declare(strict_types=1);
+          use Sokna\Local\UI\LocalPage;
+          use Sokna\Local\Domain\PublicEdge\PublicUpdatePackagePreflight;
+          use Sokna\Local\Domain\PublicEdge\PublicEdgePublisherService;
+          use Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException;
+          $core=require dirname(__DIR__).'/_app.php';LocalPage::requireAdmin($core);
+          header('Content-Type: application/json');$got=(string)($_POST['csrf_token']??'');$want=(string)($_SESSION['sokna_csrf_token']??'');
+          if($want===''||!hash_equals($want,$got)){http_response_code(419);echo '{}';exit;}
+          $pre=new ReflectionMethod(PublicUpdatePackagePreflight::class,'inspect');$pub=new ReflectionMethod(PublicEdgePublisherService::class,'stageUpdate');
+          $out=['preflight_parameters'=>$pre->getNumberOfParameters(),'preflight_hash'=>hash_file('sha256',$pre->getFileName()),'publisher_hash'=>hash_file('sha256',$pub->getFileName()),'cli_opcache'=>ini_get('opcache.enable_cli'),'preflight_accepted'=>false];
+          try{$service=$core->publicEdgePublisher();$s=$service->updateStatus(20);$p=PublicUpdatePackagePreflight::inspect(getenv('RUNNER_TEMP').'/ui-qa/fixture/qa-successor.zip',$s,fn()=> $service->supportDiagnostics(20));$out['preflight_accepted']=true;$out['identity']=$p;}catch(PublicEdgeSyncException $e){$out['code']=$e->errorCode;}
+          echo json_encode($out,JSON_THROW_ON_ERROR);
+          PROBE;
+          ck(file_put_contents($probePath,$probeSource)!==false,'disposable authenticated read-only sender runtime probe');
+          try{$rt=req($loc,'/system/qa-sender-check.php',['csrf_token'=>$csrf],$lc,'form');$proof['corrected_http_runtime_probe']=$rt['body']??[];$persist();}finally{unlink($probePath);}
+          ck($rt['status']===200&&($rt['body']['preflight_parameters']??0)===3&&($rt['body']['preflight_hash']??null)===$mods['PublicUpdatePackagePreflight.php']&&($rt['body']['publisher_hash']??null)===$mods['PublicEdgePublisherService.php']&&($rt['body']['preflight_accepted']??null)===true,'fresh actual HTTP runtime executes pinned corrected preflight and admits original successor');
           $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'corrected HH fixture stage from 37Q');
           $api('public_update_activate');
           $st=$state();ck(($st['active_version']??'')===$next['version']&&($st['managed_tree_sha256']??'')===$next['target_raw_handler_tree']&&($st['pending_verification']??null)===null&&($st['activation_journal']??null)===null,'corrected HH fixture activate/commit successor');
