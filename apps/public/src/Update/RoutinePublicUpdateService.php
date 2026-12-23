@@ -931,7 +931,7 @@ final class RoutinePublicUpdateService
         }
         $read=static function(string $p,int $max)use($regular,$reject): string {
             $st=$regular($p);if($st['size']>$max)$reject('Evidence exceeds size limit.');
-            $raw=@file_get_contents($p,false,null,0,$max+1);
+            $raw=@file_get_contents($p,false,null,0,$st['size']+1);
             if(!is_string($raw)||strlen($raw)!==$st['size'])$reject('Evidence changed or is unreadable.');return $raw;
         };
         $decode=static function(string $p)use($read,$reject): array {
@@ -1300,7 +1300,7 @@ final class RoutinePublicUpdateService
         if(!hash_equals((string)($j['first_hop_stage_manifest_sha256']??''),hash('sha256',$stageRaw))||!hash_equals((string)($j['recovery_owner_manifest_sha256']??''),hash('sha256',$recoveryRaw))||!hash_equals($b['source_state_sha256'],hash('sha256',$raw))||($recovery['first_hop_v1']??null)!==$b||($recovery['id']??null)!==$rid||($recovery['transaction_id']??null)!==$tx||($recovery['product_tree_sha256']??null)!==$b['origin']['raw_tree_sha256']||($manifest['target']['managed_tree_sha256']??null)!==$b['target_raw_tree_sha256']||($j['target_tree_sha256']??null)!==$b['target_raw_tree_sha256']||($st['target_tree_sha256']??null)!==$b['target_raw_tree_sha256']||($j['previous_version']??null)!==$b['origin']['version']||($recovery['version']??null)!==$b['origin']['version'])$reject();
         $current=$s;$current['staged']=null;$current['activation_journal']=null;$current['pending_verification']=null;if($current!==$original||($original['staged']??null)!==null||($original['activation_journal']??null)!==null)$reject();
         foreach(['config.php'=>'config_sha256','install.lock'=>'install_lock_sha256'] as $path=>$key)if(!hash_equals($b[$key],hash('sha256',$this->firstHopExactBytes($this->componentRoot.'/'.$path,1048576))))$reject();
-        if(!hash_equals($trustedSha,hash('sha256',$this->firstHopExactBytes($dir.'/package.zip',self::MAX_PACKAGE)))||$this->readJson($dir.'/package.json')!==$b)$reject();
+        if(!hash_equals($trustedSha,$this->firstHopExactHash($dir.'/package.zip',self::MAX_PACKAGE))||$this->readJson($dir.'/package.json')!==$b)$reject();
         $fenced=($j['phase']??null)!=='db_backup_prepare';
         if(!$fenced&&$this->inspectFirstHopOriginState($reference,$baselineHtaccess,$entrySha,$s)!==$b['origin'])$reject();
         if($fenced){
@@ -1314,11 +1314,11 @@ final class RoutinePublicUpdateService
         }
         $existing=[];foreach($recovery['entries'] as $e){
             $rel=$this->safeRelative($e['path']);$path=$this->componentRoot.'/'.$rel;
-            if($e['existed']===true){$existing[]=$e;if(!hash_equals($e['sha256'],hash('sha256',$this->firstHopExactBytes($rd.'/payload/'.$rel,self::MAX_EXPANDED)))||(!$fenced&&!hash_equals($e['sha256'],hash('sha256',$this->firstHopExactBytes($path,self::MAX_EXPANDED)))))$reject();}
+            if($e['existed']===true){$existing[]=$e;if(!hash_equals($e['sha256'],$this->firstHopExactHash($rd.'/payload/'.$rel,self::MAX_EXPANDED))||(!$fenced&&!hash_equals($e['sha256'],$this->firstHopExactHash($path,self::MAX_EXPANDED))))$reject();}
             elseif(($e['absent_before']??null)!==true||(!$fenced&&(file_exists($path)||is_link($path))))$reject();
         }
         $this->verifyDirectory($rd.'/payload',$existing);$this->verifyDirectory($dir.'/payload',(array)$manifest['files']);
-        foreach($manifest['files'] as $e)if(!hash_equals($e['sha256'],hash('sha256',$this->firstHopExactBytes($dir.'/payload/'.$e['path'],self::MAX_EXPANDED))))$reject();
+        foreach($manifest['files'] as $e)if(!hash_equals($e['sha256'],$this->firstHopExactHash($dir.'/payload/'.$e['path'],self::MAX_EXPANDED)))$reject();
         return [$s,$j,$b,$recovery,$raw];
     }
 
@@ -1421,7 +1421,7 @@ final class RoutinePublicUpdateService
                 if($rel==='storage'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||$rel==='tools')continue;
                 if($entry->isLink())$reject();
                 if($entry->isDir()){$walk($path,$rel.'/');continue;}
-                $hash=hash('sha256',$this->firstHopExactBytes($path,self::MAX_EXPANDED));
+                $hash=$this->firstHopExactHash($path,self::MAX_EXPANDED);
                 if($rel==='sokna-first-hop.php'){if($hash!==$entrySha)$reject();continue;}
                 if(isset($temps[$rel])){$foundTemps[]=$rel;continue;}
                 if($rel==='resources/update-trust-v1.json'&&$genesis!==null){if($hash!==$genesis['sha256'])$reject();$genesisPresent=true;continue;}
@@ -1614,10 +1614,30 @@ final class RoutinePublicUpdateService
     }
 
     private function firstHopExactBytes(string $path,int $limit):string
+    {return $this->firstHopReadEvidence($path,$limit,false);}
+    private function firstHopExactHash(string $path,int $limit):string
+    {return $this->firstHopReadEvidence($path,$limit,true);}
+
+    /** PHP 8.2 allocates the requested read length, even for small files.
+     * Read only the verified size; stream large hash-only evidence instead. */
+    private function firstHopReadEvidence(string $path,int $limit,bool $hashOnly):string
     {
+        $reject=static function():never{throw new PublicUpdateException('first_hop_evidence_path','First-hop evidence path or bytes are not qualified.',409);};
         clearstatcache(true,$path);$st=@lstat($path);
-        if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($path)!==$path||$st['size']<0||$st['size']>$limit)throw new PublicUpdateException('first_hop_evidence_path','First-hop evidence path is not qualified.',409);
-        $raw=@file_get_contents($path,false,null,0,$limit+1);if(!is_string($raw)||strlen($raw)!==$st['size'])throw new PublicUpdateException('first_hop_evidence_path','First-hop evidence is unreadable.',409);return $raw;
+        if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($path)!==$path||$st['size']<0||$st['size']>$limit)$reject();
+        $same=static function($other)use($st):bool{
+            if(!is_array($other))return false;
+            foreach(['dev','ino','mode','nlink','size','mtime','ctime'] as $k)if($other[$k]!==$st[$k])return false;
+            return true;
+        };
+        $f=@fopen($path,'rb');if(!is_resource($f))$reject();
+        try{
+            if(!$same(fstat($f)))$reject();
+            if($hashOnly){$ctx=hash_init('sha256');$count=hash_update_stream($ctx,$f,$st['size']+1);if($count!==$st['size'])$reject();$result=hash_final($ctx);}
+            else{$result=stream_get_contents($f,$st['size']+1);if(!is_string($result)||strlen($result)!==$st['size'])$reject();}
+            clearstatcache(true,$path);if(!$same(fstat($f))||!$same(@lstat($path))||realpath($path)!==$path)$reject();
+            return $result;
+        }finally{fclose($f);}
     }
     private function firstHopSyncFile(string $path):void
     {
@@ -2271,7 +2291,7 @@ final class RoutinePublicUpdateService
             // Check ZIP identity again below; the original ZIP admission has
             // already verified the full archive membership and byte content.
             $this->verifyDirectory($dir.'/payload',$m['files']);
-            foreach($m['files'] as $e)if(hash('sha256',$this->firstHopExactBytes($dir.'/payload/'.$e['path'],self::MAX_EXPANDED))!==$e['sha256'])$reject();
+            foreach($m['files'] as $e)if($this->firstHopExactHash($dir.'/payload/'.$e['path'],self::MAX_EXPANDED)!==$e['sha256'])$reject();
         }finally{$z->close();}
         $expected=[];foreach($plan['files'] as $row)$expected[$row['path']]=true;foreach($plan['deletes'] as $rel)$expected[$rel]=true;if(isset($source['.htaccess']))$expected['.htaccess']=true;
         $reserved=[];foreach(array_keys($expected) as $rel)$reserved[$rel]=$this->transactionTemporaryPath($rel,$tx);
@@ -2279,7 +2299,7 @@ final class RoutinePublicUpdateService
         $absent=array_fill_keys(array_values($reserved),true);$wanted=$expected+$absent;$seen=[];$existing=[];
         foreach($r['entries']??[] as $e){$rel=$e['path']??null;if(!is_string($rel)||!isset($wanted[$rel])||isset($seen[$rel]))$reject();$seen[$rel]=true;
             if(isset($expected[$rel])&&isset($source[$rel])){
-                if(($e['existed']??null)!==true||($e['sha256']??null)!==$source[$rel]||!is_int($e['size']??null)||!in_array($e['mode']??null,[420,493],true)||hash('sha256',$this->firstHopExactBytes($rd.'/payload/'.$rel,self::MAX_EXPANDED))!==$source[$rel])$reject();$existing[]=$e;
+                if(($e['existed']??null)!==true||($e['sha256']??null)!==$source[$rel]||!is_int($e['size']??null)||!in_array($e['mode']??null,[420,493],true)||$this->firstHopExactHash($rd.'/payload/'.$rel,self::MAX_EXPANDED)!==$source[$rel])$reject();$existing[]=$e;
             }elseif(($e['existed']??null)!==false||($e['absent_before']??null)!==true)$reject();
         }
         if(count($seen)!==count($wanted))$reject();$this->verifyDirectory($rd.'/payload',$existing);
@@ -2328,9 +2348,9 @@ final class RoutinePublicUpdateService
             }else $this->assertMutable($rel);
             $tmp=$this->transactionTemporaryPath($rel,$tx);if(($r['temporary_paths'][$rel]??null)!==$tmp)$reject();
             $src=$dir.'/payload/'.$rel;$dst=$this->componentRoot.'/'.$rel;
-            if(hash('sha256',$this->firstHopExactBytes($src,self::MAX_EXPANDED))!==$e['sha256'])$reject();
+            if($this->firstHopExactHash($src,self::MAX_EXPANDED)!==$e['sha256'])$reject();
             $this->replaceFileWithRetry($src,$dst,(int)$e['mode'],$phase,$rel,$tx,$tmp);
-            if(hash('sha256',$this->firstHopExactBytes($dst,self::MAX_EXPANDED))!==$e['sha256'])$reject();
+            if($this->firstHopExactHash($dst,self::MAX_EXPANDED)!==$e['sha256'])$reject();
             $this->firstHopSyncFile($dst);$this->firstHopSyncDirectory(dirname($dst));
         };
         $remove=function(string $rel)use($p,$tx,$reject):void{
@@ -2755,7 +2775,7 @@ final class RoutinePublicUpdateService
                 $src=$this->componentRoot.'/'.$rel;
                 if(isset($protectedScope[$rel])){
                     $before=$protectedScope[$rel]['before'];clearstatcache(true,$src);
-                    if($before===null?@lstat($src)!==false:!hash_equals($before,hash('sha256',$this->firstHopExactBytes($src,self::MAX_EXPANDED))))throw new PublicUpdateException('foundation_recovery_unqualified','Protected source changed before recovery copy.',409);
+                    if($before===null?@lstat($src)!==false:!hash_equals($before,$this->firstHopExactHash($src,self::MAX_EXPANDED)))throw new PublicUpdateException('foundation_recovery_unqualified','Protected source changed before recovery copy.',409);
                 }elseif($rel===self::RECOVERY_SERVICE||($firstHop!==null&&$rel==='recovery.php')){$st=@lstat($src);if($st===false||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($src)!==realpath($this->componentRoot).'/'.$rel)throw new PublicUpdateException('recovery_owner_upgrade_contract','Recovery implementation pre-image must be a single existing regular file.',409);}
                 else $this->assertMutable($rel);
                 if(is_file($src)){

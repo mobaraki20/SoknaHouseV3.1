@@ -314,7 +314,7 @@ JS;
     {
         clearstatcache(true,$p);$st=@lstat($p);
         if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p||$st['size']<1||$st['size']>$limit)throw new \RuntimeException('unsafe_evidence');
-        $raw=@file_get_contents($p,false,null,0,$limit+1);
+        $raw=@file_get_contents($p,false,null,0,$st['size']+1);
         if(!is_string($raw)||strlen($raw)!==$st['size'])throw new \RuntimeException('unreadable_evidence');
         return $raw;
     }
