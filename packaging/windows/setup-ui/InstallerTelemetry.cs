@@ -23,7 +23,7 @@ internal sealed class InstallerTelemetry
     {
         lock (ambientGate)
         {
-            if (ambient is not null && !File.Exists(Path.Combine(ambient.DirectoryPath, "ui-result.json")))
+            if (ambient is not null && IsUnused(ambient.DirectoryPath))
             {
                 ambient.Event(eventName, "started", new { process_id = Environment.ProcessId, resumed = true });
                 return ambient;
@@ -33,6 +33,12 @@ internal sealed class InstallerTelemetry
             return ambient;
         }
     }
+
+    // A bootstrap context is reusable only before a plan has been emitted.
+    // After a cut, the protected Host transaction remains immutable; the next
+    // standard operation must receive a fresh transaction/correlation pair.
+    private static bool IsUnused(string dir) =>
+        !File.Exists(Path.Combine(dir, "update-plan.json")) && !File.Exists(Path.Combine(dir, "ui-result.json"));
 
     private static InstallerTelemetry CreateNew()
     {
@@ -56,6 +62,7 @@ internal sealed class InstallerTelemetry
             if (!Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$") || !Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") || !Regex.IsMatch(session, "^ui-[a-f0-9]{32}$")) return null;
             var expected = Path.Combine(installerRoot, "logs", tx); var logged = Path.GetFullPath(r.GetProperty("log_directory").GetString() ?? "");
             if (!string.Equals(Path.GetFullPath(expected).TrimEnd(Path.DirectorySeparatorChar), logged.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return null;
+            if (!IsUnused(expected)) return null;
             Directory.CreateDirectory(expected); return new InstallerTelemetry(tx, corr, session, expected);
         }
         catch { return null; }
@@ -84,7 +91,12 @@ internal sealed class InstallerTelemetry
             created_at_utc = DateTimeOffset.UtcNow, mode, shell_root = Path.GetFullPath(shellRoot), install_root = Path.GetFullPath(installRoot), data_root = Path.GetFullPath(dataRoot), package_version = plan.PackageVersion,
             components = plan.Rows.Select(r => new { component_id = r.ComponentId, primary = r.Primary, current_version = r.CurrentVersion, target_version = r.TargetVersion, health = r.Health.ToString().ToLowerInvariant(), update_state = r.UpdateState, action = ActionToken(r.Action), reason = r.Reason, installed_sha256 = r.InstalledSha256, target_sha256 = r.TargetSha256, service_name = r.ServiceName, transaction_group = r.TransactionGroup })
         };
-        File.WriteAllText(path, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+        // Never overwrite the user-side source plan of a prior attempt either.
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(stream, payload, new JsonSerializerOptions { WriteIndented = true });
+            stream.Flush(true);
+        }
         Event("update_plan_computed", plan.IsBlocked ? "blocked" : "completed", new { mode, package_version = plan.PackageVersion, actions = plan.Rows.Select(r => new { r.ComponentId, action = ActionToken(r.Action) }).ToArray() }); return path;
     }
 

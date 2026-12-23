@@ -532,6 +532,10 @@ if r27print:
  assert not late.exists() and not (txdir/'install-result.json').exists()
  with source.open('rb') as f:assert f.read(stage.stat().st_size)==stage.read_bytes()
  saved={p:p.read_bytes() for p in (txdir/'update-plan.json',intent,txdir/'core-intent.json',txdir/'wrapper-intent.json',txdir/'rollback/print-agent.snapshot.json')}
+ prior_cut_tx=txdir.name;prior_cut_corr=planned['correlation_id']
+ source_plan=Path(os.environ['LOCALAPPDATA'])/'SOKNA/Installer/logs'/prior_cut_tx/'update-plan.json'
+ assert source_plan.is_file() and source_plan.read_bytes()==saved[txdir/'update-plan.json'],'R28_OLD_SOURCE_PLAN_NOT_BOUND'
+ source_plan_bytes=source_plan.read_bytes()
  probe=evidence.parent/'r27-print-cut-probe';probe.mkdir();shutil.copy2(host,probe/host.name)
  def inspect_print(expected):
   p=subprocess.run([str(probe/host.name),'--inspect-installation',str(installroot),'admit'],capture_output=True,timeout=120)
@@ -591,6 +595,11 @@ while time.monotonic()<deadline:
  if failure.exists(timeout=1) and failure.is_visible():break
  time.sleep(1)
 rows=set(logs.glob('*/install-result.json'))-before
+if r27print:
+ assert source_plan.read_bytes()==source_plan_bytes,'R28_OLD_SOURCE_PLAN_OVERWRITTEN'
+ assert all(p.read_bytes()==v for p,v in saved.items()) and cut_receipt.read_bytes()==rb,'R28_OLD_PRIVILEGED_EVIDENCE_CHANGED'
+ if not rows:
+  print('R28_RETRY_RECEIPT_MISSING',json.dumps({'new_plans':len(set(logs.glob('ins-*/wrapper-intent.json'))-old_intents),'old_source_plan_intact':True}),flush=True)
 assert rows,'1130_EXISTING_RECEIPT_MISSING'
 receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
 if lock_handle is not None:
@@ -607,6 +616,10 @@ def safe_codes(v):
  if not isinstance(v,str):return []
  return sorted(set(re.findall(r'(?<![A-Z0-9_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){1,12}(?![A-Z0-9_])',v)))[:30]
 latest=max(rows,key=lambda x:x.stat().st_mtime)
+if r27print:
+ retry_plan=json.loads((latest.parent/'update-plan.json').read_text(encoding='utf-8-sig'))
+ assert latest.parent.name!=prior_cut_tx and retry_plan['transaction_id']==latest.parent.name and retry_plan['correlation_id']!=prior_cut_corr,'R28_REUSED_TRANSACTION'
+ print('R28_FRESH_TRANSACTION_AND_PRIOR_EVIDENCE_VERIFIED',flush=True)
 safe_events=[]
 for line in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
  if not line.strip():continue
@@ -688,7 +701,7 @@ if f09:
   if r27print:
    assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in safe_events)
    assert print_scm()==old_print_scm
-   (evidence/'r27-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',actual_local_public=True,actions=actions,prior_state_and_exact_commit_verified=True,print_registration_preserved=True,queue_pairing_keys_media_preserved=True,runtime_process_preserved=True,production_authorized=False),indent=2))
+   (evidence/'r27-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',actual_local_public=True,actions=actions,prior_state_and_exact_commit_verified=True,print_registration_preserved=True,queue_pairing_keys_media_preserved=True,runtime_process_preserved=True,fresh_transaction_and_prior_evidence_verified=True,production_authorized=False),indent=2))
    print('PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',flush=True)
   else:
    (evidence/'r26-exact-paired-upgrade.json').write_text(json.dumps({'status':'PASS_R26_FULL_PAIRED_1129_TO_1134','source_shell_sha256':sha(shell),'target_shell_sha256':sha(shell1130),'actions':actions,'actual_local_public':True,'prior_state_and_exact_commit_verified':True,'runtime_process_preserved':True,'pairing_keys_queue_media_preserved':True,'production_authorized':False},indent=2))

@@ -2233,7 +2233,7 @@ jobs:
           path: ${{ runner.temp }}/exact-kd
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && github.run_id || '49770462586' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && github.run_id || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && '51309133390' || '49770462586' }}
           name: SOKNA-C52-LINUX-PUBLIC-FIXTURE
           github-token: ${{ github.token }}
           path: linux-fixture
