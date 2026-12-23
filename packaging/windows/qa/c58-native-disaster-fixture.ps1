@@ -298,7 +298,7 @@ try {
   else{$e.SetFocus();[System.Windows.Forms.SendKeys]::SendWait($password)}
  }
  Click 'شروع'
- Click 'اجرای عملیات'
+ if($use1032){Click 'شروع نصب'}else{Click 'اجرای عملیات'}
  $checks.confirmed_real_ui_install=$true
  Set-Content "$proof/ui-phase.txt" 'INSTALL_CLICKED'
  $statePath=Join-Path $root 'Infrastructure/infrastructure-state.json'
