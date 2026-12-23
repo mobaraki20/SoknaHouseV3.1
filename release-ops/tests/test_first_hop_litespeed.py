@@ -277,9 +277,10 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
                 assert chrome, 'native Chromium unavailable'
                 browser=pw.chromium.launch(executable_path=chrome,args=['--no-sandbox','--ignore-certificate-errors-spki-list='+spki])
                 try:
-                    page=browser.new_page();errors=[];requests_seen=[]
+                    page=browser.new_page();errors=[];requests_seen=[];responses_seen=[]
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.on('request',lambda r:requests_seen.append([r.method,r.url.split('?')[0]]))
+                    page.on('response',lambda r:responses_seen.append([r.request.method,r.url.split('?')[0],r.status]))
                     page.goto(entry,wait_until='domcontentloaded',timeout=45000)
                     check('exact browser UI shows one enabled action',page.locator('button').count()==1 and page.locator('#start').is_enabled())
                     page.locator('input[name=password]').fill(PASS)
@@ -291,7 +292,9 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
                     # Native locator polling only: CSP stays intact. The browser
                     # forbids string evaluation by design; do not inject JS.
                     page.locator('#start:enabled, #status:has-text("ارتقا با موفقیت انجام شد")').first.wait_for(state='visible',timeout=240000)
-                    status=page.locator('#status').inner_text();result['browser_status']=status;result['browser_errors']=errors;result['browser_requests']=requests_seen
+                    status=page.locator('#status').inner_text();result['browser_status']=status;result['browser_errors']=errors;result['browser_requests']=requests_seen;result['browser_responses']=responses_seen
+                    st=json.loads(state.read_text());result['browser_end_state']={'phase':(st.get('activation_journal') or {}).get('phase'),'active_version':st.get('active_version'),'pending':st.get('pending_verification') is not None,'marker':marker.exists(),'live_rules_sha256':H((root/'.htaccess').read_bytes())}
+                    with zipfile.ZipFile(package) as z:result['browser_end_state']['expected_rules_sha256']=H(z.read('payload/.htaccess')+suffix)
                     page.screenshot(path=str(out.parent/'single-click-final.png'))
                     check('one actual browser click completes native database and file transition','ارتقا با موفقیت انجام شد' in status and not errors)
                     check('password removed from form and no second owner gesture',page.locator('input[name=password]').input_value()=='' and page.locator('#start').is_disabled())

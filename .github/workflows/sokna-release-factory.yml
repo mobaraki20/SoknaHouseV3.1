@@ -206,7 +206,7 @@ jobs:
       fail-fast: false
       matrix:
         runtime: >-
-          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","litespeed"]') }}
+          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","litespeed"]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -285,7 +285,7 @@ jobs:
             jx="$RUNNER_TEMP/jx-unpacked"
             python3 -m zipfile -e "$origin" "$jx"
             python3 release-ops/tests/test_public_first_hop_origin.py "$jx" apps/public > "$RUNNER_TEMP/first-hop-target-proof/origin-regression.txt"
-            if [ "${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') }}" = true ]; then
+            if [ "${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') }}" = true ]; then
               sudo apt-get install -y python3-venv
               /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/browser-venv"
               "$RUNNER_TEMP/browser-venv/bin/pip" install 'playwright==1.51.0'

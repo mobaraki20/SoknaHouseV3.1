@@ -174,37 +174,43 @@ async function hop(action,password){
     }
     throw failure('first_hop_lifecycle_busy');
 }
-async function consoleRequest(action='',fields={}){
+async function consoleRequest(action='',fields={},deadline=Date.now()+45000){
     const u=new URL(consoleUrl);if(action)u.searchParams.set('action',action);
-    for(let i=0;i<7;i++){
+    // Native web servers can retain the old maintenance rule briefly after
+    // exact handoff. Poll only read-only GETs. Never replay an ambiguous POST.
+    for(;;){
         const r=await request(u,{headers:{Accept:media},...(action?{method:'POST',body:new URLSearchParams(fields)}:{})});
-        let j;try{j=await r.json();}catch(e){throw failure('installed_owner_unavailable','',[502,503,504].includes(r.status));}
-        if(r.status===503&&j.error==='public_update_maintenance'){
-            if(i===6)throw failure('first_hop_lifecycle_busy');say('در انتظار کنسول تأیید نهایی…');await sleep(1500);continue;
+        if([502,503,504].includes(r.status)){
+            if(action)throw failure('installed_owner_unavailable','',true);
+            if(Date.now()>=deadline)throw failure('installed_owner_unavailable');
+            say('در انتظار کنسول تأیید نهایی…');await sleep(1500);continue;
         }
+        let j;try{j=await r.json();}catch(e){throw failure('installed_owner_unavailable');}
         if(!r.ok||j.ok!==true)throw failure(j.error||'installed_owner_unavailable');return j;
     }
-    throw failure('first_hop_lifecycle_busy');
 }
 async function complete(password,expected){
     // This is a new request to the actual installed owner, not a bypass of Commit.
+    // One finite readiness budget across attempts; a lost POST is reconciled
+    // by a new authenticated view, never repeated based on a transport error.
+    const deadline=Date.now()+45000;
     for(let attempt=0;attempt<4;attempt++){
         try{
-            let view=await consoleRequest();
-            if(view.authenticated!==true){await consoleRequest('login',{csrf:view.csrf,emergency_password:password});view=await consoleRequest();}
+            let view=await consoleRequest('',{},deadline);
+            if(view.authenticated!==true){await consoleRequest('login',{csrf:view.csrf,emergency_password:password},deadline);view=await consoleRequest('',{},deadline);}
             if(view.authenticated!==true)throw failure('access_denied');
             if(!(view.committed===true&&view.active_version===expected.target_version)){
                 if(view.commit_required!==true||view.target_version!==expected.target_version||view.package_sha256!==expected.package_sha256)throw failure('first_hop_other_lifecycle');
                 say('تأیید نهایی نسخه و سلامت پایگاه داده…');
-                await consoleRequest('commit',{csrf:view.csrf,confirmation:'commit',transition_package_sha256:expected.package_sha256,transition_target_version:expected.target_version});
-                view=await consoleRequest();
+                await consoleRequest('commit',{csrf:view.csrf,confirmation:'commit',transition_package_sha256:expected.package_sha256,transition_target_version:expected.target_version},deadline);
+                view=await consoleRequest('',{},deadline);
             }
             if(view.committed!==true||view.active_version!==expected.target_version)throw failure('commit_not_verified');
-            const r=await request(health,{headers:{Accept:'application/json'}});const h=await r.json();
-            if(r.status===503)throw failure('connection_interrupted','',true);
+            let r;for(;;){r=await request(health,{headers:{Accept:'application/json'}});if(![502,503,504].includes(r.status))break;if(Date.now()>=deadline)throw failure('commit_health_unverified');await sleep(1500);}
+            const h=await r.json();
             if(!r.ok||h.ok!==true||h.version!==expected.target_version||h.database!=='ready'||h.pending_migrations!==0||h.routine_update?.active_version!==expected.target_version||h.routine_update?.pending_verification!==false||h.routine_update?.maintenance_release_pending!==false)throw failure('commit_health_unverified');
             say('ارتقا با موفقیت انجام شد.\nنسخه: '+expected.target_version);return;
-        }catch(e){if(!e.transient||attempt===3)throw e;await sleep(1500);}
+        }catch(e){if(!e.transient||attempt===3||Date.now()>=deadline)throw e;await sleep(1500);}
     }
 }
 async function run(password){
