@@ -224,8 +224,17 @@ try{
   DurableJson $request ([ordered]@{format='sokna-windows-initial-cut-request-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);core_sha256=(DurableSha $CorePath);core_intent_sha256=(DurableSha $coreIntent);wrapper_intent_sha256=(DurableSha $wrapIntent);retained_runtime=$true;snapshots=@(@{id='runtime';snapshot_sha256=(DurableSha $snap)});stages=@(@{intent_name='retained-runtime-cut-intent.json';intent_sha256=(DurableSha $intent)})})
   $requestSha=DurableSha $request
   function Invoke-RetainedRuntimeCore {
-   $output=& $native -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $CorePath -PlanFile $PlanFile -RecoveryRequest $request -RecoveryRequestSha $requestSha 2>&1
-   $code=$LASTEXITCODE
+   # Windows PowerShell turns native stderr into a terminating ErrorRecord
+   # under Stop; expected negative cases must capture exit status first.
+   $priorPreference=$ErrorActionPreference
+   try{
+    $ErrorActionPreference='Continue'
+    $output=& $native -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $CorePath -PlanFile $PlanFile -RecoveryRequest $request -RecoveryRequestSha $requestSha 2>&1
+    $code=$LASTEXITCODE
+   }finally{$ErrorActionPreference=$priorPreference}
+   $eventsText=if(Test-Path -LiteralPath $Events){[IO.File]::ReadAllText($Events)}else{''}
+   $eventCodes=@([regex]::Matches($eventsText,'(?:RETAINED_RUNTIME|INITIAL_CUT|ROLLBACK)_[A-Z_]{1,60}')|ForEach-Object Value|Sort-Object -Unique)
+   Write-Host ('F09_RETAINED_RUNTIME_QA_EVENT_CODES '+($eventCodes -join ','))
    # Only bounded synthetic error codes are logged, no raw request.
    $codes=@([regex]::Matches(($output|Out-String),'(?:RETAINED_RUNTIME|INITIAL_CUT|ROLLBACK)_[A-Z_]{1,60}')|ForEach-Object Value|Sort-Object -Unique)
    Write-Host ('F09_RETAINED_RUNTIME_QA_CORE_EXIT '+$code+' '+($codes -join ','))
