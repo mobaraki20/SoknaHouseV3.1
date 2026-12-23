@@ -206,6 +206,14 @@ internal static class ProgramV4
     {
         using var operation = WindowsOperationGate.Acquire();
         var admission = InstallationAdmission.Inspect(selected, true, false);
+        if (admission.Code == "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE")
+        {
+            if (!string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
+                throw new HostPlanException("INSTALL_RETAINED_PREFIX_ROOT_MISMATCH");
+            VerifyNoLifecycleOrphan();
+            var prefix = InstallationAdmission.ProveRetainedRuntimeCut(admission.InstallRoot, admission.DataRoot, forwardPrint: true);
+            return ReconcileRetainedPrintPrefix(prefix);
+        }
         if (admission.Code != "INSTALL_COMMIT_RECONCILABLE" ||
             !string.Equals(InstallationAdmission.Canonical(selected), admission.InstallRoot, StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException(InstallationAdmission.Explain(admission.Code));
@@ -231,6 +239,65 @@ internal static class ProgramV4
         if (!verified.Allowed || !verified.Existing || verified.Paired != proof.Paired ||
             !File.ReadAllBytes(proof.Path).SequenceEqual(proof.Bytes))
             throw new HostPlanException("INSTALL_COMMIT_RECONCILIATION_READBACK_FAILED");
+        return 0;
+    }
+
+    private static int ReconcileRetainedPrintPrefix(InstallationAdmission.InitialCutProof proof)
+    {
+        // Use the existing operation gate and exact read-only proof. The
+        // new Print binary may already have processed queue records, so
+        // neither rollback nor reactivation is performed here.
+        var dir = Path.GetDirectoryName(proof.PlanPath)!;
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var psi = new ProcessStartInfo(powershell) { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.Environment["PSModulePath"] = Path.Combine(Path.GetDirectoryName(powershell)!, "Modules");
+        const string verify = """
+$ErrorActionPreference='Stop'
+$s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
+if($null-eq$s-or$s.State-ne'Running'-or[int]$s.ProcessId-le0){throw 'RETAINED_PRINT_NOT_RUNNING'}
+$p=Get-Process -Id ([int]$s.ProcessId) -ErrorAction Stop
+$expected=[IO.Path]::Combine($env:SOKNA_PREFIX_INSTALL,'PrintAgent\Service\Sokna.PrintAgent.Service.exe')
+if(-not[string]::Equals([IO.Path]::GetFullPath($p.Path),[IO.Path]::GetFullPath($expected),[StringComparison]::OrdinalIgnoreCase)){throw 'RETAINED_PRINT_PROCESS_IDENTITY'}
+'PRINT_PREFIX_VERIFIED'
+""";
+        psi.Environment["SOKNA_PREFIX_INSTALL"] = proof.InstallRoot;
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", verify }) psi.ArgumentList.Add(a);
+        using var process = Process.Start(psi) ?? throw new HostPlanException("INSTALL_RETAINED_PREFIX_PROCESS_UNVERIFIED");
+        var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(30000))
+        {
+            try { process.Kill(true); process.WaitForExit(5000); } catch { }
+            throw new HostPlanException("INSTALL_RETAINED_PREFIX_PROCESS_UNVERIFIED");
+        }
+        Task.WaitAll(output, error);
+        if (process.ExitCode != 0 || output.Result.Trim() != "PRINT_PREFIX_VERIFIED")
+            throw new HostPlanException("INSTALL_RETAINED_PREFIX_PROCESS_UNVERIFIED");
+        string Hash(string rel) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(dir, rel))));
+        var previous = Hash(@"rollback\windows-services-state.before.json");
+        var statePath = Path.Combine(proof.DataRoot, "setup", "windows-services-state.json");
+        if (Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(statePath))) != previous)
+            throw new HostPlanException("INSTALL_RETAINED_PREFIX_STATE_CHANGED");
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            format = "sokna-windows-retained-prefix-reconciled-v1",
+            transaction_id = proof.Transaction, correlation_id = proof.Correlation, plan_sha256 = proof.PlanSha,
+            core_intent_sha256 = proof.CoreIntentSha, wrapper_intent_sha256 = proof.WrapperIntentSha,
+            prior_state_sha256 = previous, snapshot_sha256 = proof.Snapshots.Single().snapshot_sha256,
+            intent_sha256 = proof.Stages.Single(x => x.intent_name == "retained-print-cut-intent.json").intent_sha256,
+            activation_sha256 = proof.Stages.Single(x => x.intent_name == "print-registration-intent.json").intent_sha256,
+            events_sha256 = Hash("system-events.jsonl"),
+            retained_component = "print-agent", remaining_upgrade_required = true,
+            original_host_exit_unknown = true, reconciled_at_utc = DateTimeOffset.UtcNow.ToString("O")
+        }, Json);
+        var receipt = Path.Combine(dir, "retained-prefix-reconciled.json");
+        WriteResultAtomically(receipt, bytes, mustBeNew: true);
+        if (!File.ReadAllBytes(receipt).SequenceEqual(bytes))
+            throw new HostPlanException("INSTALL_RETAINED_PREFIX_READBACK_FAILED");
+        var result = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
+        if (!result.Allowed || !result.Existing || result.Paired != true ||
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(statePath))) != previous)
+            throw new HostPlanException("INSTALL_RETAINED_PREFIX_READBACK_FAILED");
         return 0;
     }
 

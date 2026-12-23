@@ -2160,7 +2160,8 @@ jobs:
       SOKNA_C83_PATCHED_CORE: 'YES'
       SOKNA_F09_PAIRED: ${{ (contains(github.event.head_commit.message, '[f09-paired]') || contains(github.event.head_commit.message, '[f09-metadata]') || contains(github.event.head_commit.message, '[f09-r26-paired]') || contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'YES' || 'NO' }}
       SOKNA_F09_R27_PRINT_CUT: ${{ (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'YES' || 'NO' }}
-      SOKNA_F09_R28_NONEMPTY_QUEUE: ${{ contains(github.event.head_commit.message, '[f09-r28-print-queue]') && 'YES' || 'NO' }}
+      SOKNA_F09_R28_NONEMPTY_QUEUE: ${{ (contains(github.event.head_commit.message, '[f09-r28-print-queue]') || contains(github.event.head_commit.message, '[f09-r29-forward]')) && 'YES' || 'NO' }}
+      SOKNA_F09_R29_FORWARD: ${{ contains(github.event.head_commit.message, '[f09-r29-forward]') && 'YES' || 'NO' }}
       SOKNA_F09_R27_PRINT_RETRY: ${{ contains(github.event.head_commit.message, '[f09-r27-print-retry]') && 'YES' || 'NO' }}
       SOKNA_F09_R26_PAIRED: ${{ contains(github.event.head_commit.message, '[f09-r26-paired]') && 'YES' || 'NO' }}
       SOKNA_F09_METADATA: ${{ contains(github.event.head_commit.message, '[f09-metadata]') && 'YES' || 'NO' }}

@@ -344,9 +344,11 @@ metadata_test=os.environ.get('SOKNA_F09_METADATA')=='YES'
 r26=os.environ.get('SOKNA_F09_R26_PAIRED')=='YES'
 r27print=os.environ.get('SOKNA_F09_R27_PRINT_CUT')=='YES'
 r28queue=os.environ.get('SOKNA_F09_R28_NONEMPTY_QUEUE')=='YES'
+r29forward=os.environ.get('SOKNA_F09_R29_FORWARD')=='YES'
+if r29forward:assert r27print and r28queue
 if r27print:
  assert f09 and not metadata_test and composition['version']=='1.1.34'
- if r28queue:
+ if r28queue and not r29forward:
   assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
  if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
   assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
@@ -558,46 +560,87 @@ if r27print:
  assert {r['component_id']:r['action'] for r in planned['components']}=={'runtime':'KEEP','print-agent':'UPDATE','maintenance':'UPDATE','maintenance-update-engine':'UPDATE','maintenance-recovery-console':'KEEP'}
  intent=txdir/'retained-print-cut-intent.json';late=txdir/'print-registration-intent.json'
  deadline=time.monotonic()+120
- stage=None
- while time.monotonic()<deadline:
-  assert core.is_running() and not late.exists(),'R27_PRINT_CUT_BOUNDARY_MISSED'
-  for p in print_root.rglob('*.__sokna-'+txdir.name):
-   try:
-    if p.is_file() and p.stat().st_size>0:stage=p;break
-   except FileNotFoundError:pass
-  if stage is not None:
-   core.suspend()
-   break
-  time.sleep(.002)
- else:raise RuntimeError('R27_PRINT_CUT_STAGE_NOT_OBSERVED')
- try:
-  workers[1].suspend();workers[0].suspend()
-  assert intent.exists() and stage.exists() and not late.exists() and not (txdir/'state-commit-intent.json').exists()
-  assert state_path.read_bytes()==original_marker and (txdir/'rollback/windows-services-state.before.json').read_bytes()==original_marker
-  assert print_scm()['Start']==(4,winreg.REG_DWORD) and print_scm()['ImagePath']==old_print_scm['ImagePath']
-  assert psutil.win_service_get('SoknaPrintWorker').status()=='stopped'
-  assert list((txdir/'rollback').glob('*.snapshot.json'))==[txdir/'rollback/print-agent.snapshot.json']
-  size=stage.stat().st_size
-  assert size>0
-  rel=stage.relative_to(print_root).as_posix().rsplit('.__sokna-',1)[0]
-  source=installroot/'_payload/print-worker'/rel
-  # The writer holds the stage with FileShare.None. Verify its prefix after termination.
-  print('R27_ACTUAL_PRINT_STAGE_CUT',size,flush=True)
-  for p in workers:p.kill()
-  for p in workers:p.wait(timeout=20)
-  cut=True
- finally:
-  if not cut:
-   for p in reversed(workers):
+ if r29forward:
+  # No artificial delay or edited product. Suspend the actual Core after
+  # its Print completion event, before a later component snapshot.
+  while time.monotonic()<deadline:
+   assert core.is_running() and not (txdir/'rollback/maintenance.snapshot.json').exists(),'R29_LATER_SNAPSHOT_STARTED'
+   events=[]
+   for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+    try:events.append(json.loads(line))
+    except ValueError:pass
+   if any(e.get('event_name')=='component_action_completed' and e.get('component')=='print-agent' and e.get('result')=='completed' for e in events):
+    core.suspend()
+    break
+   time.sleep(.002)
+  else:raise RuntimeError('R29_PRINT_COMPLETION_NOT_OBSERVED')
+  try:
+   workers[1].suspend();workers[0].suspend()
+   assert intent.exists() and late.exists() and not (txdir/'state-commit-intent.json').exists()
+   assert state_path.read_bytes()==original_marker and (txdir/'rollback/windows-services-state.before.json').read_bytes()==original_marker
+   assert list((txdir/'rollback').glob('*.snapshot.json'))==[txdir/'rollback/print-agent.snapshot.json']
+   assert print_scm()==old_print_scm and psutil.win_service_get('SoknaPrintWorker').status()=='running'
+   assert sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995'
+   assert not list(print_root.rglob('*.__sokna-'+txdir.name))
+   print_pid_after_activation=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")
+   assert int(print_pid_after_activation)>0
+   print('R29_ACTUAL_PRINT_COMPLETED_CUT',flush=True)
+   for p in workers:p.kill()
+   for p in workers:p.wait(timeout=20)
+   cut=True
+  finally:
+   if not cut:
+    for p in reversed(workers):
+     try:
+      if p.is_running():p.resume()
+     except psutil.NoSuchProcess:pass
+  assert cut
+  old_ui.kill();old_ui.wait(timeout=20)
+  time.sleep(2)
+  assert not (txdir/'install-result.json').exists()
+  activated_print_tree={str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}
+  saved={p:p.read_bytes() for p in (txdir/'update-plan.json',intent,late,txdir/'core-intent.json',txdir/'wrapper-intent.json',txdir/'system-events.jsonl',txdir/'rollback/print-agent.snapshot.json')}
+ else:
+  stage=None
+  while time.monotonic()<deadline:
+   assert core.is_running() and not late.exists(),'R27_PRINT_CUT_BOUNDARY_MISSED'
+   for p in print_root.rglob('*.__sokna-'+txdir.name):
     try:
-     if p.is_running():p.resume()
-    except psutil.NoSuchProcess:pass
- assert cut
- old_ui.kill();old_ui.wait(timeout=20)
- time.sleep(2)
- assert not late.exists() and not (txdir/'install-result.json').exists()
- with source.open('rb') as f:assert f.read(stage.stat().st_size)==stage.read_bytes()
- saved={p:p.read_bytes() for p in (txdir/'update-plan.json',intent,txdir/'core-intent.json',txdir/'wrapper-intent.json',txdir/'rollback/print-agent.snapshot.json')}
+     if p.is_file() and p.stat().st_size>0:stage=p;break
+    except FileNotFoundError:pass
+   if stage is not None:
+    core.suspend()
+    break
+   time.sleep(.002)
+  else:raise RuntimeError('R27_PRINT_CUT_STAGE_NOT_OBSERVED')
+  try:
+   workers[1].suspend();workers[0].suspend()
+   assert intent.exists() and stage.exists() and not late.exists() and not (txdir/'state-commit-intent.json').exists()
+   assert state_path.read_bytes()==original_marker and (txdir/'rollback/windows-services-state.before.json').read_bytes()==original_marker
+   assert print_scm()['Start']==(4,winreg.REG_DWORD) and print_scm()['ImagePath']==old_print_scm['ImagePath']
+   assert psutil.win_service_get('SoknaPrintWorker').status()=='stopped'
+   assert list((txdir/'rollback').glob('*.snapshot.json'))==[txdir/'rollback/print-agent.snapshot.json']
+   size=stage.stat().st_size
+   assert size>0
+   rel=stage.relative_to(print_root).as_posix().rsplit('.__sokna-',1)[0]
+   source=installroot/'_payload/print-worker'/rel
+   # The writer holds the stage with FileShare.None. Verify its prefix after termination.
+   print('R27_ACTUAL_PRINT_STAGE_CUT',size,flush=True)
+   for p in workers:p.kill()
+   for p in workers:p.wait(timeout=20)
+   cut=True
+  finally:
+   if not cut:
+    for p in reversed(workers):
+     try:
+      if p.is_running():p.resume()
+     except psutil.NoSuchProcess:pass
+  assert cut
+  old_ui.kill();old_ui.wait(timeout=20)
+  time.sleep(2)
+  assert not late.exists() and not (txdir/'install-result.json').exists()
+  with source.open('rb') as f:assert f.read(stage.stat().st_size)==stage.read_bytes()
+  saved={p:p.read_bytes() for p in (txdir/'update-plan.json',intent,txdir/'core-intent.json',txdir/'wrapper-intent.json',txdir/'rollback/print-agent.snapshot.json')}
  prior_cut_tx=txdir.name;prior_cut_corr=planned['correlation_id']
  source_plan=Path(os.environ['LOCALAPPDATA'])/'SOKNA/Installer/logs'/prior_cut_tx/'update-plan.json'
  assert source_plan.is_file() and source_plan.read_bytes()==saved[txdir/'update-plan.json'],'R28_OLD_SOURCE_PLAN_NOT_BOUND'
@@ -611,35 +654,46 @@ if r27print:
   return r
  def rollback_print():
   return subprocess.run([str(host),'--rollback-interrupted-initial-install',str(installroot)],capture_output=True,timeout=330).returncode
+ def reconcile_print():
+  return subprocess.run([str(host),'--reconcile-install-commit',str(installroot)],capture_output=True,timeout=120).returncode
  unknown=print_root/'qa-unrelated-file.bin';assert not unknown.exists()
  unknown.write_bytes(b'R27 synthetic unrelated retained file')
  try:
   inspect_print('INSTALL_INTERRUPTED_TRANSACTION')
   assert rollback_print()!=0 and unknown.exists() and state_path.read_bytes()==original_marker
+  if r29forward:assert reconcile_print()!=0 and unknown.exists()
  finally:unknown.unlink()
- inspect_print('INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE')
+ inspect_print('INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE' if r29forward else 'INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE')
+ if r29forward:assert rollback_print()!=0
  recovery_ui=subprocess.Popen([str(exe)])
  dash=desktop.window(title='سکنا | مدیریت سرویس‌های ویندوز',process=recovery_ui.pid);dash.wait('exists ready',timeout=120)
- b=dash.child_window(title='بازگشت نصب نیمه‌تمام');b.wait('exists visible enabled',timeout=120);b.wrapper_object().post_message(0x00F5)
- c=desktop.window(title='بازگشت نصب نیمه‌تمام',process=recovery_ui.pid);c.wait('exists ready',timeout=30)
+ caption='ادامه ارتقای نیمه‌تمام' if r29forward else 'بازگشت نصب نیمه‌تمام'
+ b=dash.child_window(title=caption);b.wait('exists visible enabled',timeout=120);b.wrapper_object().post_message(0x00F5)
+ c=desktop.window(title=caption,process=recovery_ui.pid);c.wait('exists ready',timeout=30)
  yes=c.child_window(control_id=6);yes.wait('exists enabled',timeout=30);yes.wrapper_object().post_message(0x00F5)
  deadline=time.monotonic()+300;ack=False
  while time.monotonic()<deadline:
   for win in desktop.windows(process=recovery_ui.pid):
-   if not win.is_visible() or win.window_text()!='بازگشت نصب نیمه‌تمام' or win.class_name()!='#32770':continue
+   if not win.is_visible() or win.window_text()!=caption or win.class_name()!='#32770':continue
    children=win.descendants()
-   if not any('عامل چاپ قبلی و وضعیت سرویس بازگردانی شدند.' in x.window_text() for x in children):continue
+   expected_ack='مرحله تکمیل‌شده عامل چاپ تأیید شد.' if r29forward else 'عامل چاپ قبلی و وضعیت سرویس بازگردانی شدند.'
+   if not any(expected_ack in x.window_text() for x in children):continue
    buttons=[x for x in children if x.class_name()=='Button' and x.is_visible() and x.is_enabled()]
    if len(buttons)!=1:continue
    buttons[0].post_message(0x00F5);ack=True;break
   if ack:break
   time.sleep(.25)
  assert ack,'R27_PRINT_CUT_DASHBOARD_ROLLBACK'
- cut_receipt=txdir/'initial-rollback-reconciled.json'
+ cut_receipt=txdir/('retained-prefix-reconciled.json' if r29forward else 'initial-rollback-reconciled.json')
  rr=json.loads(cut_receipt.read_text(encoding='utf-8-sig'))
- assert rr['retained_print'] is True and rr['rollback_complete'] is True
+ if r29forward:
+  assert rr['retained_component']=='print-agent' and rr['remaining_upgrade_required'] is True and rr['original_host_exit_unknown'] is True
+  assert not (txdir/'initial-rollback-reconciled.json').exists() and not (txdir/'install-result.json').exists()
+  assert sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995'
+  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
+ else:assert rr['retained_print'] is True and rr['rollback_complete'] is True
  assert inspect_print('OK')['paired'] is True
- assert {str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}==original_print_tree
+ assert {str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}==(activated_print_tree if r29forward else original_print_tree)
  assert state_path.read_bytes()==original_marker and print_scm()==old_print_scm and psutil.win_service_get('SoknaPrintWorker').status()=='running'
  assert all(sha(Path(x))==h for x,h in preserved.items()) and all(p.read_bytes()==v for p,v in saved.items())
  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before
@@ -650,8 +704,12 @@ if r27print:
  assert local_call('status')==paired_before
  if r28queue:verify_nonempty_queue()
  rb=cut_receipt.read_bytes();assert rollback_print()!=0 and cut_receipt.read_bytes()==rb
- (evidence/'r27-print-cut-receipt.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',staged_bytes_at_cut=size,actual_local_public=True,unknown_file_refused=True,original_tree_state_scm_queue_preserved=True,runtime_pid_preserved=True,original_evidence_preserved=True,closed_rollback_refused=True,production_authorized=False),indent=2))
- print('PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',flush=True)
+ if r29forward:
+  assert reconcile_print()!=0 and cut_receipt.read_bytes()==rb
+  print('R29_FORWARD_PREFIX_VERIFIED',flush=True)
+ else:
+  (evidence/'r27-print-cut-receipt.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',staged_bytes_at_cut=size,actual_local_public=True,unknown_file_refused=True,original_tree_state_scm_queue_preserved=True,runtime_pid_preserved=True,original_evidence_preserved=True,closed_rollback_refused=True,production_authorized=False),indent=2))
+  print('PASS_R27_ACTUAL_PRINT_CUT_BEFORE_RETRY',flush=True)
  button=dash.child_window(title='اجرای به‌روزرسانی');button.wait('exists visible enabled',timeout=120);button.wrapper_object().post_message(0x00F5)
  plan=desktop.window(title='برنامه نصب و به‌روزرسانی',process=recovery_ui.pid);plan.wait('exists ready',timeout=60)
  proceed=plan.child_window(title='اجرای برنامه');proceed.wait('exists visible enabled',timeout=30);proceed.wrapper_object().post_message(0x00F5)
@@ -719,11 +777,11 @@ if rollback_only:
  sys.exit(0)
 assert receipt['status']=='completed' and receipt['exit_code']==0,'1133_EXISTING_LIFECYCLE_FAILED'
 if patched:
- assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['data'].get('startup_disabled') is True for e in [json.loads(l) for l in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if l.strip()])
+ if not r29forward:assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['data'].get('startup_disabled') is True for e in [json.loads(l) for l in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if l.strip()])
  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before,'RUNTIME_RESTARTED'
  assert ps("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker').Start")=='2','PRINT_STARTUP_NOT_RESTORED'
 assert all(actions.get(x)=='KEEP' for x in ('runtime','maintenance-recovery-console')),'KEPT_COMPONENT_CHANGED'
-assert actions.get('print-agent')=='UPDATE' and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
+assert actions.get('print-agent')==('KEEP' if r29forward else 'UPDATE') and sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995','PRINT_6213_UPDATE'
 assert actions.get('maintenance')=='UPDATE' and actions.get('maintenance-update-engine')=='UPDATE','PAIR_NOT_UPDATED'
 assert all(sha(Path(p))==h for p,h in kept.items()),'KEPT_BINARY_DRIFT'
 assert sha(sup)=='357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SUPERVISOR_PIN'
@@ -765,7 +823,15 @@ if f09:
   assert all(x['transaction_id']==txdir.name for x in (commit,core,wrapper))
   assert json.loads((txdir/'wrapper-core-exited.json').read_text(encoding='utf-8-sig'))['exit_code']==0
   assert json.loads((txdir/'legacy-retirement-completed.json').read_text(encoding='utf-8-sig'))['completed'] is True
-  if r27print:
+  if r29forward:
+   assert actions['print-agent']=='KEEP' and not any(e['event_name'] in ('component_action_started','print_registration_preserved') and e['component']=='print-agent' for e in safe_events)
+   assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
+   assert print_scm()==old_print_scm
+   verify_nonempty_queue()
+   assert all(p.read_bytes()==v for p,v in saved.items()) and cut_receipt.read_bytes()==rb
+   (evidence/'r29-print-forward-and-retry.json').write_text(json.dumps(dict(status='PASS_R29_ACTIVATED_PRINT_FORWARD_AND_RETRY',actual_local_public=True,print_target_retained=True,print_pid_preserved=True,nonempty_queue_preserved=True,prior_transaction_evidence_preserved=True,remaining_components_completed=True,actions=actions,production_authorized=False),indent=2))
+   print('PASS_R29_ACTIVATED_PRINT_FORWARD_AND_RETRY',flush=True)
+  elif r27print:
    assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in safe_events)
    assert print_scm()==old_print_scm
    if r28queue:

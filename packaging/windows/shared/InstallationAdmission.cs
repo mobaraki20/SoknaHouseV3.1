@@ -671,6 +671,33 @@ internal static class InstallationAdmission
         return true;
     }
 
+    static bool RetainedPrefixClosed(string dir)
+    {
+        var path = Path.Combine(dir, "retained-prefix-reconciled.json");
+        if (!Exists(path)) return false;
+        AssertProofPath(dir, true); AssertProofPath(path, false);
+        using var d = ReadRecoveryJson(path); var row = d.RootElement;
+        using var p = ReadRecoveryJson(Path.Combine(dir, "update-plan.json")); var plan = p.RootElement;
+        var tx = Path.GetFileName(dir);
+        RequireInitial(Text(row, "format") == "sokna-windows-retained-prefix-reconciled-v1" &&
+            Text(row, "transaction_id") == tx && Text(plan, "transaction_id") == tx &&
+            Text(row, "correlation_id") == Text(plan, "correlation_id") &&
+            Text(row, "retained_component") == "print-agent" &&
+            ExactBool(row, "remaining_upgrade_required", true) && ExactBool(row, "original_host_exit_unknown", true));
+        foreach (var (rel, field) in new (string, string)[] {
+            ("update-plan.json","plan_sha256"),("core-intent.json","core_intent_sha256"),("wrapper-intent.json","wrapper_intent_sha256"),
+            (@"rollback\windows-services-state.before.json","prior_state_sha256"), (@"rollback\print-agent.snapshot.json","snapshot_sha256"),
+            ("retained-print-cut-intent.json","intent_sha256"),("print-registration-intent.json","activation_sha256"),("system-events.jsonl","events_sha256") })
+        {
+            var evidence = Path.Combine(dir, rel); AssertProofPath(evidence, false);
+            RequireInitial(Text(row, field) == RecoveryHash(evidence));
+        }
+        RequireInitial(!Exists(Path.Combine(dir, "install-result.json")) &&
+            !Exists(Path.Combine(dir, "state-commit-intent.json")) &&
+            !Exists(Path.Combine(dir, "initial-rollback-reconciled.json")));
+        return true;
+    }
+
     static string? InterruptedLifecycle(string data, string install, string committedTx)
     {
         var logs = Path.Combine(data, "Installer", "logs");
@@ -685,7 +712,7 @@ internal static class InstallationAdmission
             var tx = Path.GetFileName(dir);
             RequireInitial(Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$"));
             AssertProofPath(dir, true);
-            if (InitialRollbackClosed(dir)) continue;
+            if (InitialRollbackClosed(dir) || RetainedPrefixClosed(dir)) continue;
             var planPath = Path.Combine(dir, "update-plan.json");
             AssertProofPath(planPath, false);
             using var pd = ReadRecoveryJson(planPath);
@@ -966,7 +993,7 @@ internal static class InstallationAdmission
     // The first retained Runtime replacement is reversible before registration
     // replacement. Its original service, prior state and ACL must still exist.
     // No claim is made for a later component or an already-started new binary.
-    internal static InitialCutProof ProveRetainedRuntimeCut(string install, string data, string? pending = null)
+    internal static InitialCutProof ProveRetainedRuntimeCut(string install, string data, string? pending = null, bool forwardPrint = false)
     {
         install = Canonical(install); data = Canonical(data);
         RequireInitial(!Same(install, data) && !install.StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase) &&
@@ -988,7 +1015,9 @@ internal static class InstallationAdmission
         RequireInitial(Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$") && tx != Text(state, "transaction_id"));
         var dir = Path.Combine(data, "Installer", "logs", tx);
         AssertProofPath(dir, true);
-        foreach (var rel in new[] { "runtime-registration-intent.json", "print-registration-intent.json", "state-commit-intent.json", "legacy-retirement-intent.json",
+        RequireInitial(Exists(Path.Combine(dir, "print-registration-intent.json")) == forwardPrint &&
+            !Exists(Path.Combine(dir, "retained-prefix-reconciled.json")));
+        foreach (var rel in new[] { "runtime-registration-intent.json", "state-commit-intent.json", "legacy-retirement-intent.json",
             "wrapper-core-exited.json", "initial-rollback-reconciled.json", "install-result.json", "maintenance-copy-intent.json",
             "recovery-initial-intent.json", @"rollback\windows-services-state.target.json" })
             RequireInitial(!Exists(Path.Combine(dir, rel)));
@@ -1215,11 +1244,61 @@ internal static class InstallationAdmission
             RequireInitial(pk != null && Convert.ToString(pk.GetValue("ImagePath")) == imagePath &&
                 string.Equals(Convert.ToString(pk.GetValue("ObjectName")), "LocalSystem", StringComparison.OrdinalIgnoreCase));
             int pstart = Convert.ToInt32(pk!.GetValue("Start", -1));
+            if (forwardPrint)
+            {
+                RequireInitial(pstart == 2 && Convert.ToInt32(pk.GetValue("DelayedAutoStart", -1)) == 1 &&
+                    !lm.Keys.Any(x => x == probe || x.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
+                foreach (var row in tm.Values) RequireInitial(lm.TryGetValue(row.path, out var actual) && actual == row);
+                string activation = Evidence("print-registration-intent.json");
+                using var ad = ReadRecoveryJson(activation); var act = ad.RootElement;
+                var liveTreeHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                    string.Join("\n", plive.rows.Where(x => x.kind == "file").Select(x => x.path + "=" + x.sha256)))));
+                RequireInitial(Text(act, "format") == "sokna-windows-print-activation-intent-v1" &&
+                    Text(act, "transaction_id") == tx && Text(act, "correlation_id") == corr &&
+                    Text(act, "target_tree_sha256") == liveTreeHash);
+                var eventPath = Evidence("system-events.jsonl");
+                RequireInitial(new FileInfo(eventPath).Length is > 0 and <= 4 * 1024 * 1024);
+                int printStarted = 0, printRegistered = 0, printCompleted = 0, runtimeKept = 0;
+                foreach (var line in File.ReadLines(eventPath))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    using var ed = JsonDocument.Parse(line); var e = ed.RootElement;
+                    RequireInitial(Text(e, "transaction_id") == tx && Text(e, "correlation_id") == corr);
+                    string name = Text(e, "event_name"), id = Text(e, "component"), result = Text(e, "result");
+                    RequireInitial(!name.StartsWith("rollback_", StringComparison.Ordinal) &&
+                        name is not ("component_action_failed" or "powershell_lifecycle_completed"));
+                    if (name == "component_action_started") { RequireInitial(id == "print-agent" && result == "started"); printStarted++; }
+                    if (name == "print_registration_preserved") { RequireInitial(id == "print-agent" && result == "completed" && printStarted == 1); printRegistered++; }
+                    if (name == "component_action_completed")
+                    {
+                        if (id == "runtime") { RequireInitial(result == "kept" && printStarted == 0); runtimeKept++; }
+                        else
+                        {
+                            RequireInitial(id == "print-agent" && result == "completed" && printRegistered == 1 &&
+                                Text(e.GetProperty("data"), "action") == Text(plannedPrint, "action") &&
+                                Text(e.GetProperty("data"), "after_sha256") == tm[primary].sha256);
+                            printCompleted++;
+                        }
+                    }
+                }
+                RequireInitial(runtimeKept == 1 && printStarted == 1 && printRegistered == 1 && printCompleted == 1);
+                foreach (var id in ids.Where(x => x != "print-agent"))
+                {
+                    var previous = Text(planned[id], "installed_sha256");
+                    RequireInitial(Regex.IsMatch(previous, "^[a-f0-9]{64}$") &&
+                        RecoveryHash(ProgramFile(Text(components[id], "installed_primary"))) == previous &&
+                        Text(planned[id], "action") != "INSTALL");
+                }
+                RequireInitial(!Exists(Path.Combine(backup, "maintenance.snapshot.json")));
+                return new(install, data, tx, corr, planPath, planSha, coreSha, RecoveryHash(corePath), RecoveryHash(wrapPath),
+                    [new("print-agent", RecoveryHash(psnap), plive, true, imagePath)],
+                    [new("retained-print-cut-intent.json", RecoveryHash(pintent), plive), new("print-registration-intent.json", RecoveryHash(activation), plive)]);
+            }
             RequireInitial(changed ? pstart == 4 : pstart == priorStart || pstart is 3 or 4);
             return new(install, data, tx, corr, planPath, planSha, coreSha, RecoveryHash(corePath), RecoveryHash(wrapPath),
                 [new("print-agent", RecoveryHash(psnap), plive, true, imagePath)], [new("retained-print-cut-intent.json", RecoveryHash(pintent), plive)]);
         }
-        RequireInitial(!Exists(Path.Combine(dir, "print-registration-intent.json")));
+        RequireInitial(!forwardPrint && !Exists(Path.Combine(dir, "print-registration-intent.json")));
         var runtime = planned["runtime"]; const string source = "_payload/runtime/SoknaRuntimeService.exe";
         RequireInitial((Text(runtime, "action") is "UPDATE" or "REPAIR") &&
             Text(components["runtime"], "payload_primary") == source &&
@@ -1475,12 +1554,14 @@ internal static class InstallationAdmission
                 if (stateExists && paired == true && (!requireSelectedRoot || Same(install, proposed)))
                 {
                     InitialCutProof retainedProof;
-                    try { retainedProof = ProveRetainedRuntimeCut(install, data, interrupted); }
+                    bool forwardPrint = Exists(Path.Combine(data, "Installer", "logs", interrupted, "print-registration-intent.json"));
+                    try { retainedProof = ProveRetainedRuntimeCut(install, data, interrupted, forwardPrint); }
                     catch (Exception ex)
                     {
                         notes.Add(Regex.IsMatch(ex.Message, "^INSTALL_INITIAL_STATE_PROOF_UNVERIFIED_[0-9]{1,5}$") ? ex.Message : "INSTALL_RETAINED_RUNTIME_PROOF_" + ex.GetType().Name);
                         throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION");
                     }
+                    if (forwardPrint) throw new InvalidOperationException("INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE");
                     throw new InvalidOperationException(retainedProof.Snapshots[0].id == "print-agent" ? "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" : "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE");
                 }
                 throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION");
@@ -1530,6 +1611,7 @@ internal static class InstallationAdmission
     {
         "INSTALL_ROOT_CONFLICT" => "شواهد مسیر برنامه با یکدیگر تعارض دارند. هیچ نصب یا حذفی انجام ندهید؛ مسیرهای ثبت سرویس و نصب قبلی باید با گزارش عیب‌یابی بررسی شوند.",
         "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
+        "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" => "عامل چاپ جدید فعال و احراز شده است. نسخه قبلی بازگردانده نمی‌شود؛ تأیید مرحله تکمیل‌شده و ادامه ارتقای اجزای باقی‌مانده امکان‌پذیر است.",
         "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" => "ارتقای عامل چاپ پیش از فعال شدن نسخه جدید قطع شده است. بازگردانی فایل‌ها و ثبت قبلی سرویس با حفظ صف چاپ امکان‌پذیر است.",
         "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" => "ارتقای Runtime پیش از جایگزینی ثبت سرویس قطع شده است. بازگردانی نسخه قبلی با حفظ اتصال و اطلاعات امکان‌پذیر است.",
         "INSTALL_INITIAL_ROLLBACK_AVAILABLE" => "نصب اولیه پیش از ثبت نهایی قطع شده است. می‌توانید اجزای همان تراکنش را به وضعیت پیش از نصب بازگردانید. اطلاعات و پوشه داده دست‌نخورده می‌مانند.",
