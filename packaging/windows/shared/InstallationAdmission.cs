@@ -1772,6 +1772,9 @@ internal static class InstallationAdmission
             }
             data = Choose(dataRoots, DefaultData, "INSTALL_DATA_ROOT_CONFLICT");
             printData = Choose(printRoots, Path.Combine(DefaultData, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
+            if (Same(printData, install) || printData.StartsWith(install + "\\", StringComparison.OrdinalIgnoreCase) ||
+                install.StartsWith(printData + "\\", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
             _ = Exists(printData);
             _ = Exists(data);
             string? recordedInstall = null;
