@@ -162,7 +162,15 @@ internal static class InstallationAdmission
                         throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
                 }
         if (!Same(expected, defaultRoot) && !witnessed64)
-            throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
+        {
+            // A truly fresh install may select a separate program-data root.
+            // The elevated component transaction will persist this exact
+            // binding before starting PrintWorker; existing services never
+            // receive this exception.
+            var plannedFreshRoot = !r.Existing && r.Paired is null &&
+                Same(expected, Path.Combine(r.DataRoot, "print-worker"));
+            if (!plannedFreshRoot) throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
+        }
     }
 
     private static void ValidateLegacyPrintState(string printDataRoot, string installRoot, string activeDataRoot,
@@ -1729,8 +1737,8 @@ internal static class InstallationAdmission
                 foreach (var key in new[] { @"SOFTWARE\Sokna\Local\PrintWorker", @"SOFTWARE\Sokna\PrintAgent" })
                 {
                     using var print = hive.OpenSubKey(key);
-                    var printData = Convert.ToString(print?.GetValue("DataRoot"));
-                    if (!string.IsNullOrWhiteSpace(printData)) printRoots.Add(PrintDataPath(printData));
+                    var configuredPrintData = Convert.ToString(print?.GetValue("DataRoot"));
+                    if (!string.IsNullOrWhiteSpace(configuredPrintData)) printRoots.Add(PrintDataPath(configuredPrintData));
                 }
             }
             foreach (var name in new[] { "SOKNA_PRINT_WORKER_DATA_ROOT", "SOKNA_PRINT_AGENT_DATA_ROOT" })
@@ -1936,7 +1944,6 @@ internal static class InstallationAdmission
         "INSTALL_STATE_UNVERIFIED" or "WINDOWS_PAIRING_STATE_UNVERIFIED" => "اطلاعات نصب یا اتصال قبلی خوانا یا معتبر نیست؛ قبل از تغییر باید هویت آن از شواهد معتبر بازیابی شود. اطلاعات را حذف نکنید.",
         "INSTALL_COPY_MANIFEST_INVALID" => "مسیر یکی از فایل‌های بسته یا مانیفست کپی قابل تأیید نیست؛ پیش از هر جایگزینی متوقف شد. بسته معتبر و مسیر نصب را بررسی کنید.",
         "INSTALL_SELECTED_DATA_UNVERIFIED" => "پوشه انتخاب‌شده نشانگر معتبر نصب قبلی ندارد؛ پوشه واقعی داده را انتخاب کنید. هیچ داده‌ای ساخته یا جایگزین نمی‌شود.",
-        "INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN" => "مسیر سفارشی داده شناسایی شد اما مسیر پایدار عامل چاپ در رجیستری معتبر نیست؛ قبل از تغییر سرویس باید همین مسیر احراز و بازیابی شود. از نصب تازه یا انتقال دستی صف چاپ خودداری کنید.",
         "INSTALL_MAINTENANCE_CONFIG_UNRECOGNIZED" => "مسیر داده سرویس Maintenance قابل احراز نیست؛ گزارش مسیر سرویس را بررسی کنید. هیچ سرویس جایگزین نمی‌شود.",
         "INSTALL_FOUNDATION_NEWER" => "نسخه قطعی نصب یا رابط فعلی از این نصاب جدیدتر است؛ برای حفظ نصب موجود بسته هم‌نسخه یا جدیدتر را به کار ببرید.",
         "INSTALL_SHELL_VERSION_UNVERIFIED" => "نسخه رابط موجود و هویت نسخه قبلی قابل تأیید نیست؛ برای جلوگیری از جایگزینی نادرست، گزارش را بررسی کنید.",
