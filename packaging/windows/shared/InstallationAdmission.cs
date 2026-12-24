@@ -162,15 +162,7 @@ internal static class InstallationAdmission
                         throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
                 }
         if (!Same(expected, defaultRoot) && !witnessed64)
-        {
-            // A truly fresh install may select a separate program-data root.
-            // The elevated component transaction will persist this exact
-            // binding before starting PrintWorker; existing services never
-            // receive this exception.
-            var plannedFreshRoot = !r.Existing && r.Paired is null &&
-                Same(expected, Path.Combine(r.DataRoot, "print-worker"));
-            if (!plannedFreshRoot) throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
-        }
+            throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
     }
 
     private static void ValidateLegacyPrintState(string printDataRoot, string installRoot, string activeDataRoot,
