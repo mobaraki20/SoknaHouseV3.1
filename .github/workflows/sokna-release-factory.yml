@@ -5,6 +5,7 @@ on:
     branches:
       - migration/scm-mig-20261209
       - fix/windows-infrastructure-final-20261211
+      - fix/windows-dual-root-admission-20261224
     paths:
       - release-ops/factory-request.json
       - '.github/workflows/sokna-release-factory.yml'
@@ -246,6 +247,63 @@ jobs:
           persist-credentials: false
       - name: Run isolated BCL-only discovery method tests
         run: python3 release-ops/tests/test_local_health_discovery.py
+
+  windows-dual-root-admission:
+    name: Native Windows dual-root admission and build QA (not installation)
+    if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build exact Setup Host and Setup UI sources
+        shell: pwsh
+        run: |
+          $hostPath = Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe'
+          $uiPath = Join-Path $env:RUNNER_TEMP 'SoknaSetupUi.exe'
+          & packaging/windows/scripts/build-setup-host.ps1 -OutputPath $hostPath
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $hostPath)) { throw 'SETUP_HOST_BUILD_FAILED' }
+          & packaging/windows/scripts/build-setup-ui.ps1 -OutputPath $uiPath
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $uiPath)) { throw 'SETUP_UI_BUILD_FAILED' }
+      - name: Parse all changed PowerShell entrypoints
+        shell: pwsh
+        run: |
+          $files = @(
+            'packaging/windows/scripts/setup-windows-components-v5.ps1',
+            'packaging/windows/scripts/pair-windows-services.ps1',
+            'packaging/windows/scripts/collect-support-v2.ps1',
+            'packaging/windows/scripts/collect-support-v3.ps1',
+            'packaging/windows/qa/f09-native-installation-admission.ps1',
+            'packaging/windows/qa/f10-dual-root-admission.ps1'
+          )
+          foreach ($file in $files) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | ForEach-Object { Write-Error $_.Message }; throw "POWERSHELL_PARSE_FAILED: $file" }
+          }
+          Write-Host 'PASS changed PowerShell syntax'
+      - name: Run pure admission self-test
+        shell: pwsh
+        run: |
+          & (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe') --admission-self-test
+          if ($LASTEXITCODE -ne 0) { throw 'ADMISSION_SELF_TEST_FAILED' }
+      - name: Run native C-root and D-root legacy PrintWorker fixture
+        shell: pwsh
+        run: |
+          & packaging/windows/qa/f10-dual-root-admission.ps1 -HostPath (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe')
+      - name: Preserve QA-only receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-DUAL-ROOT-ADMISSION-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/f10-dual-root-admission-receipt.json
+            ${{ runner.temp }}/sokna-admission.json
+          if-no-files-found: warn
 
   windows-infrastructure-composition:
     name: Windows Services 1.1.30 exact component composition candidate (not install)
