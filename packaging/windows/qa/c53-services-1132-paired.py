@@ -496,9 +496,11 @@ if f10:
  target_print=legacy_root/'print-worker'
  stop_service_settled('SoknaPrintWorker')
  for marker in ('config.json','secret.dat','queue.db'):assert (print_data/marker).is_file()
- with sqlite3.connect(print_data/'queue.db') as c:
+ c=sqlite3.connect(print_data/'queue.db')
+ try:
   assert c.execute('PRAGMA quick_check').fetchone()==('ok',)
-  c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+  assert c.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]==0,'F10_FIXTURE_QUEUE_CHECKPOINT_BUSY'
+ finally:c.close()
  source_files={str(x.relative_to(print_data)):sha(x) for x in print_data.rglob('*') if x.is_file()}
  copied=subprocess.run(['robocopy',str(print_data),str(target_print),'/E','/COPYALL','/DCOPY:DAT','/R:1','/W:1','/XJ','/NFL','/NDL','/NJH','/NJS','/NP'],capture_output=True,timeout=120)
  assert copied.returncode<8,'F10_FIXTURE_PRINT_COPY_FAILED'
@@ -709,6 +711,7 @@ with sqlite3.connect(queue) as conn:
  assert conn.execute('PRAGMA quick_check').fetchone()==('ok',)
  before_queue_count=conn.execute('SELECT COUNT(*) FROM local_jobs').fetchone()[0]
  before_queue_keys=conn.execute('SELECT attempt_id,local_receipt_id FROM local_jobs ORDER BY attempt_id').fetchall()
+conn.close()
 if r28queue:assert before_queue_count==2
 old_identity=json.loads(identity.read_text(encoding='utf-8-sig')) if identity.exists() else None
 runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
@@ -800,6 +803,7 @@ plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
 plan.wait('exists ready',timeout=60)
 proceed=plan.child_window(title='اجرای برنامه')
 proceed.wait('exists visible enabled',timeout=30)
+if f10:target_health_start_ns=time.time_ns()
 proceed.wrapper_object().post_message(0x00F5)
 if r27print:
  host=installroot/'SoknaSetupHost.exe';exe=installroot/'SoknaSetupUi.exe'
@@ -1304,7 +1308,11 @@ if f09:
    assert sha(legacy_state)==legacy_hash and core['legacy_print_state_sha256']==legacy_hash,'F10_LEGACY_STATE_DRIFT'
    assert all(Path(x['print_data_root']).resolve()==print_data.resolve() for x in (core,commit)),'F10_TRANSACTION_ROOT_DRIFT'
    assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in safe_events),'F10_PRINT_REGISTRATION_PROOF'
-   assert health_path.is_file() and health_path.stat().st_mtime_ns>health_before,'F10_PRINT_HEALTH_NOT_AT_CUSTOM_ROOT'
+   deadline=time.monotonic()+60
+   while time.monotonic()<deadline:
+    if health_path.is_file() and health_path.stat().st_mtime_ns>target_health_start_ns:break
+    time.sleep(1)
+   else:raise RuntimeError('F10_TARGET_PRINT_HEALTH_NOT_AT_CUSTOM_ROOT')
    (evidence/'f10-actual-split-root-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1135_SPLIT_ROOT',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),core_sha256=composition['core_sha256'],source_component_hashes=source_component_hashes,actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,distinct_volumes=True,legacy_state_preserved=True,actual_print_root_preserved=True,pairing_keys_queue_media_preserved=True,prior_state_and_exact_commit_verified=True,runtime_pid_preserved=True,db_marker_preserved=True,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
    print('PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1135_SPLIT_ROOT',flush=True)
   else:
