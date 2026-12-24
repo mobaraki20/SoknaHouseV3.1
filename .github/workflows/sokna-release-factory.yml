@@ -3195,7 +3195,7 @@ jobs:
       SOKNA_F09_PREREQ_1032: ${{ (contains(github.event.head_commit.message, '[f09-integrated-1032]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_R32_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r32-c70-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_ACL_ONLY: ${{ contains(github.event.head_commit.message, '[f09-acl-negative]') && 'YES' || 'NO' }}
-      SOKNA_F09_CUSTOM_RECOVERY: ${{ contains(github.event.head_commit.message, '[f09-custom-recovery]') && 'YES' || 'NO' }}
+      SOKNA_F09_CUSTOM_RECOVERY: ${{ (contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_RECOVERY: ${{ (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
       SOKNA_C58_FIXTURE: fresh
       SOKNA_C65_HN5: 'YES'
