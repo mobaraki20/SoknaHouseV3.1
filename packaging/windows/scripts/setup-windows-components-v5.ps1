@@ -239,9 +239,50 @@ foreach($view in @(64,32)){
     try{$v=[string](Get-ItemProperty -LiteralPath $key -Name DataRoot -ErrorAction Stop).DataRoot;if($v){$printRegistry+=([IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($v)))}}catch{}
   }
 }
-if($printRegistry.Count-eq0-and-not$PrintDataRoot.Equals((Join-Path $DataRoot 'print-worker'),[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN'}
 foreach($v in $printRegistry){if(-not$v.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}}
 if([string]$oldState.print_data_root-and-not([IO.Path]::GetFullPath([string]$oldState.print_data_root).Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase))){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
+$defaultPrintRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'
+$script:printRegistryKey='HKLM:\SOFTWARE\Sokna\Local\PrintWorker'
+$script:printRegistryKeyExisted=Test-Path -LiteralPath $script:printRegistryKey
+$script:printRegistryValueExisted=$false;$script:printRegistryOldValue=$null;$script:printBindingChanged=$false;$script:printBindingNeeded=$false
+if($script:printRegistryKeyExisted){
+  try{$key=Get-Item -LiteralPath $script:printRegistryKey;if($key.GetValueNames()-contains'DataRoot'){$script:printRegistryValueExisted=$true;$script:printRegistryOldValue=[string]$key.GetValue('DataRoot')}}catch{throw 'INSTALL_PRINT_REGISTRY_UNREADABLE'}
+}
+if($printRegistry.Count-eq0-and-not$PrintDataRoot.Equals($defaultPrintRoot,[StringComparison]::OrdinalIgnoreCase)){
+  if($paired-or(Service-Info 'SoknaPrintWorker').Installed){throw 'INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN'}
+  $script:printBindingNeeded=$true
+}
+function Ensure-PrintRegistryBinding(){
+  if(-not$script:printBindingNeeded){return}
+  $script:printBindingChanged=$true
+  New-Item -Path $script:printRegistryKey -Force|Out-Null
+  New-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -PropertyType String -Value $PrintDataRoot -Force|Out-Null
+  $readback=[string](Get-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -ErrorAction Stop).DataRoot
+  if(-not$readback.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_REGISTRY_READBACK_FAILED'}
+  Event 'print_data_root_binding_created' 'completed' @{binding='machine_registry_64';readback=$true}
+}
+function Restore-PrintRegistryBinding(){
+  if(-not$script:printBindingChanged){return}
+  if($script:printRegistryValueExisted){
+    if(-not(Test-Path -LiteralPath $script:printRegistryKey)){New-Item -Path $script:printRegistryKey -Force|Out-Null}
+    Set-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -Value $script:printRegistryOldValue -Force
+  }else{
+    if(Test-Path -LiteralPath $script:printRegistryKey){
+      Remove-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -ErrorAction SilentlyContinue
+      $key=Get-Item -LiteralPath $script:printRegistryKey
+      if($key.GetValueNames().Count-eq0-and$key.GetSubKeyNames().Count-eq0){Remove-Item -LiteralPath $script:printRegistryKey -Force}
+    }
+  }
+  if($script:printRegistryValueExisted){
+    $readback=[string](Get-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -ErrorAction Stop).DataRoot
+    if(-not$readback.Equals([string]$script:printRegistryOldValue,[StringComparison]::OrdinalIgnoreCase)){throw 'ROLLBACK_PRINT_ROOT_BINDING_FAILED'}
+  }elseif(Test-Path -LiteralPath $script:printRegistryKey){
+    $key=Get-Item -LiteralPath $script:printRegistryKey
+    if($key.GetValueNames()-contains'DataRoot'){throw 'ROLLBACK_PRINT_ROOT_BINDING_FAILED'}
+  }
+  $script:printBindingChanged=$false
+  Event 'print_data_root_binding_rolled_back' 'completed' @{readback=$true}
+}
 
 function Resolve-One($m){
   $id=[string]$m.component_id;$target=Join-Path $ShellRoot (([string]$m.payload_primary).Replace('/','\'));$installed=Join-Path $InstallRoot (([string]$m.installed_primary).Replace('/','\'));$svcName=[string](Prop $m 'service_name' '');$svc=$(if($svcName){Service-Info $svcName}else{[pscustomobject]@{Installed=(Test-Path $installed);State='n/a';ImagePath='';WasRunning=$false;ProcessId=[uint32]0}});$targetHash=Sha $target;if(-not$targetHash){throw "Target payload missing: $id"};$ih=Sha $installed;$current=VersionOf $installed;$exists=(Test-Path $installed -PathType Leaf)-and($(if($svcName){[bool]$svc.Installed}else{$true}));$action='KEEP';$reason='verified'
@@ -271,9 +312,9 @@ Event 'installed_component_inventory_built' 'completed' @{components=@($script:R
 $runtimeRoot=Join-Path $InstallRoot 'Runtime';$runtimeExe=Join-Path $runtimeRoot 'SoknaRuntimeService.exe';$runtimeCfg=Join-Path $DataRoot 'runtime\runtime-config.json';$printRoot=Join-Path $InstallRoot 'PrintAgent';$printExe=Join-Path $printRoot 'Service\Sokna.PrintAgent.Service.exe';$maintRoot=Join-Path $InstallRoot 'Maintenance';$maintApp=Join-Path $maintRoot 'App';$maintRecovery=Join-Path $maintRoot 'Recovery';$maintExe=Join-Path $maintApp 'SoknaMaintenanceSupervisor.exe'
 function SaveSnap([string]$id,[string]$root,[string]$svcName){$dst=Join-Path $Backup $id;$before=Owned-TreeHash $root;$ex=Snapshot $root $dst;if($ex-and(Owned-TreeHash $dst)-ne$before){throw "SNAPSHOT_HASH_MISMATCH: $id"};$svc=$(if($svcName){Service-Info $svcName}else{$null});$Snapshots[$id]=[pscustomobject]@{Root=$root;Backup=$dst;Existed=$ex;BeforeHash=$before;Service=$svcName;WasInstalled=$(if($svc){[bool]$svc.Installed}else{$false});WasRunning=$(if($svc){[bool]$svc.WasRunning}else{$false})}}
 function Restore([string]$id){if(-not$Snapshots.ContainsKey($id)){return};$s=$Snapshots[$id];if($s.Service){Delete-Svc $s.Service $s.Root};if($id-eq'print-agent'){Restore-PrintTree $s.Backup $s.Root $s.Existed $s.BeforeHash}else{if(Test-Path $s.Root){Remove-Item $s.Root -Recurse -Force};if($s.Existed){Copy-Item $s.Backup $s.Root -Recurse -Force}};if((Owned-TreeHash $s.Root)-ne$s.BeforeHash){throw "ROLLBACK_FILE_READBACK_FAILED: $id"};if($s.WasInstalled-and$s.Existed){switch($id){'runtime'{Create-Svc 'SoknaRuntime' (Runtime-Cmd $runtimeExe $runtimeCfg) 'SOKNA Runtime' $s.WasRunning;if($s.WasRunning){Start-Svc 'SoknaRuntime'}};'print-agent'{Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;if($s.WasRunning){Start-Svc 'SoknaPrintWorker'}};'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' (Simple-Cmd $maintExe) 'SOKNA Maintenance Supervisor' $true;if($s.WasRunning){Start-Svc 'SoknaMaintenanceSupervisor'}}}};$after=$(if($s.Service){Service-Info $s.Service}else{$null});if($s.WasInstalled-and(-not$after.Installed-or([bool]$after.WasRunning-ne[bool]$s.WasRunning))){throw "ROLLBACK_SERVICE_READBACK_FAILED: $id"};if(-not$s.WasInstalled-and$after-and$after.Installed){throw "ROLLBACK_UNEXPECTED_SERVICE: $id"}}
-function Rollback(){Event 'rollback_started' 'started';$ok=$true;for($i=$Applied.Count-1;$i-ge0;$i--){$id=$Applied[$i];try{$script:CurrentComponent=$id;$script:CurrentPhase='Rollback';Restore $id;Event 'rollback_step' 'completed'}catch{$ok=$false;Event 'rollback_step' 'failed' @{error=(Safe $_.Exception.Message)}}};Event 'rollback_completed' $(if($ok){'completed'}else{'failed'});$ok}
+function Rollback(){Event 'rollback_started' 'started';$ok=$true;for($i=$Applied.Count-1;$i-ge0;$i--){$id=$Applied[$i];try{$script:CurrentComponent=$id;$script:CurrentPhase='Rollback';Restore $id;Event 'rollback_step' 'completed'}catch{$ok=$false;Event 'rollback_step' 'failed' @{error=(Safe $_.Exception.Message)}}};try{Restore-PrintRegistryBinding}catch{$ok=$false;Event 'rollback_print_root_binding' 'failed' @{error=(Safe $_.Exception.Message)}};Event 'rollback_completed' $(if($ok){'completed'}else{'failed'});$ok}
 function ApplyRuntime($r){$script:CurrentComponent='runtime';SaveSnap 'runtime' $runtimeRoot 'SoknaRuntime';$Applied.Add('runtime');$script:CurrentPhase='Service stop';Event 'component_action_started' 'started' @{action=$r.Action};if((Service-Info 'SoknaRuntime').Installed){Stop-Svc 'SoknaRuntime' $runtimeRoot};$script:CurrentPhase='Files';New-Item -ItemType Directory -Path $runtimeRoot -Force|Out-Null;Copy-Item $r.TargetPath $runtimeExe -Force;if((Sha $runtimeExe)-ne$r.TargetHash){throw 'Runtime hash verification failed.'};$script:CurrentPhase='Service registration';Delete-Svc 'SoknaRuntime' $runtimeRoot;Create-Svc 'SoknaRuntime' (Runtime-Cmd $runtimeExe $runtimeCfg) 'SOKNA Runtime' $paired;if($paired){$script:CurrentPhase='Health verification';Start-Svc 'SoknaRuntime'};Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $runtimeExe);shutdown_proof='service-status+process-exit+owned-process-exit'}}
-function ApplyPrint($r){$script:CurrentComponent='print-agent';SaveSnap 'print-agent' $printRoot 'SoknaPrintWorker';$Applied.Add('print-agent');$script:CurrentPhase='Service stop';Event 'component_action_started' 'started' @{action=$r.Action};if((Service-Info 'SoknaPrintWorker').Installed){Stop-Svc 'SoknaPrintWorker' $printRoot};$script:CurrentPhase='Files';$source=(Split-Path (Split-Path $r.TargetPath -Parent) -Parent);Copy-PrintTreeInPlace $source $printRoot;if((Sha $printExe)-ne$r.TargetHash){throw 'Print Agent hash verification failed.'};$script:CurrentPhase='Service registration';Delete-Svc 'SoknaPrintWorker' $printRoot;Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;$script:CurrentPhase='Health verification';Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}}
+function ApplyPrint($r){$script:CurrentComponent='print-agent';SaveSnap 'print-agent' $printRoot 'SoknaPrintWorker';$Applied.Add('print-agent');Ensure-PrintRegistryBinding;$script:CurrentPhase='Service stop';Event 'component_action_started' 'started' @{action=$r.Action};if((Service-Info 'SoknaPrintWorker').Installed){Stop-Svc 'SoknaPrintWorker' $printRoot};$script:CurrentPhase='Files';$source=(Split-Path (Split-Path $r.TargetPath -Parent) -Parent);Copy-PrintTreeInPlace $source $printRoot;if((Sha $printExe)-ne$r.TargetHash){throw 'Print Agent hash verification failed.'};$script:CurrentPhase='Service registration';Delete-Svc 'SoknaPrintWorker' $printRoot;Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;$script:CurrentPhase='Health verification';Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}}
 function ApplyMaintenance($r){$script:CurrentComponent='maintenance';SaveSnap 'maintenance' $maintApp 'SoknaMaintenanceSupervisor';$Applied.Add('maintenance');$script:CurrentPhase='Service stop';Event 'component_action_started' 'started' @{action=$r.Action};if((Service-Info 'SoknaMaintenanceSupervisor').Installed){Stop-Svc 'SoknaMaintenanceSupervisor' $maintApp};$script:CurrentPhase='Files';$source=(Split-Path $r.TargetPath -Parent);Copy-TreeAtomic $source $maintApp;if((Sha $maintExe)-ne$r.TargetHash){throw 'Maintenance hash verification failed.'};$script:CurrentPhase='Service registration';Delete-Svc 'SoknaMaintenanceSupervisor' $maintApp;Create-Svc 'SoknaMaintenanceSupervisor' (Simple-Cmd $maintExe) 'SOKNA Maintenance Supervisor' $true;$script:CurrentPhase='Health verification';Start-Svc 'SoknaMaintenanceSupervisor';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $maintExe);shutdown_proof='service-status+process-exit+owned-process-exit'}}
 
 try{
