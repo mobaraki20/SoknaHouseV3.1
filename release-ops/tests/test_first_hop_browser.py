@@ -237,7 +237,16 @@ php_admin_value[openssl.cafile] = {cert}
                     check('human response rejects CSRF without changing product',reply.status_code==403 and 'عملیات متوقف شد' in reply.text and before==tree(root) and statebytes==state.read_bytes())
                     token,_=get(hs,url)
                     reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':token,'password':PASS,'action':'readiness'},timeout=30)
-                    check('authenticated browser inspection exposes clear next step without mutation',reply.status_code==200 and 'value="prepare"' in reply.text and 'بررسی نصب، بسته و پیش‌نیازها موفق بود' in reply.text and before==tree(root) and statebytes==state.read_bytes())
+                    readiness_ok=reply.status_code==200 and 'value="prepare"' in reply.text and 'بررسی نصب، بسته و پیش‌نیازها موفق بود' in reply.text and before==tree(root) and statebytes==state.read_bytes()
+                    if not readiness_ok:
+                        safe_body=re.sub(r'(value=")[^"]+',r'\\1[redacted]',reply.text[:5000])
+                        print('FIRST_HOP_READINESS_DIAGNOSTIC',reply.status_code,reply.headers.get('Content-Type'),safe_body,flush=True)
+                        try:
+                            rr,rj=post(s,url,action='runtime')
+                            print('FIRST_HOP_RUNTIME_DIAGNOSTIC',rr.status_code,rj.get('runtime'),rj.get('code'),flush=True)
+                        except Exception as diagnostic_error:
+                            print('FIRST_HOP_RUNTIME_DIAGNOSTIC_ERROR',type(diagnostic_error).__name__,flush=True)
+                    check('authenticated browser inspection exposes clear next step without mutation',readiness_ok)
                     r,j=post(s,url,action='runtime');rt=j.get('runtime',{});runtime_report=rt
                     phpv=tuple(map(int,str(rt.get('php_version','0.0')).split('.')[:2]))
                     check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and phpv>=(8,2) and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
