@@ -313,7 +313,7 @@ jobs:
           path: |
             ${{ runner.temp }}/f10-dual-root-admission-receipt.json
             ${{ runner.temp }}/sokna-admission.json
-             ${{ runner.temp }}/f10-core-dual-root-noop-receipt.json
+            ${{ runner.temp }}/f10-core-dual-root-noop-receipt.json
           if-no-files-found: warn
 
   windows-infrastructure-composition:
