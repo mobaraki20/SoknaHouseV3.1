@@ -595,12 +595,20 @@ if r30maintenance:
   assert path.is_file()
   preserved[str(path)]=sha(path)
 if r27print:
- assert f09 and not metadata_test and composition['version']=='1.1.34'
- if r28queue and not r29forward and not r30maintenance:
-  assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
- if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
-  assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
- assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert f09 and not metadata_test and (composition['version']=='1.1.35' if f10 else composition['version']=='1.1.34')
+ if f10:
+  assert origin1127 and r29forward and r28queue
+  assert composition['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0' and sha(shell1130)=='db1ec5e34114e9e640b75f4d833018bed33507b568baa8e9099aaed0b9fd2a1c'
+  assert composition['f10_tested_core_reused'] is True and composition['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f'
+  assert set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1','collect-support-v2-core.ps1','collect-support-v2.ps1'}
+  assert target_manifest['package_version']=='1.1.35'
+ else:
+  if r28queue and not r29forward and not r30maintenance:
+   assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
+  if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
+   assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
+ expected_core='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' if f10 else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e')
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==expected_core and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
@@ -1293,6 +1301,20 @@ if f09:
    assert all(p.read_bytes()==v for p,v in saved.items()) and cut_receipt.read_bytes()==rb
    (evidence/'r29-print-forward-and-retry.json').write_text(json.dumps(dict(status='PASS_R29_ACTIVATED_PRINT_FORWARD_AND_RETRY',actual_local_public=True,print_target_retained=True,print_pid_preserved=True,nonempty_queue_preserved=True,prior_transaction_evidence_preserved=True,remaining_components_completed=True,actions=actions,production_authorized=False),indent=2))
    print('PASS_R29_ACTIVATED_PRINT_FORWARD_AND_RETRY',flush=True)
+   if f10:
+    assert Path(after_state['print_data_root']).resolve()==print_data.resolve(),'F10_R29_STATE_PRINT_ROOT'
+    assert read_print_root()==reg_before and not default_print.exists(),'F10_R29_PRINT_BINDING_OR_DEFAULT_ROOT_DRIFT'
+    assert sha(legacy_state)==legacy_hash and core['legacy_print_state_sha256']==legacy_hash,'F10_R29_LEGACY_STATE_DRIFT'
+    assert all(Path(x['print_data_root']).resolve()==print_data.resolve() for x in (core,commit)),'F10_R29_TRANSACTION_ROOT_DRIFT'
+    first_events=[json.loads(line) for line in (logs/prior_cut_tx/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+    assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in first_events),'F10_R29_PRINT_REGISTRATION_PROOF'
+    deadline=time.monotonic()+60
+    while time.monotonic()<deadline:
+     if health_path.is_file() and health_path.stat().st_mtime_ns>target_health_start_ns:break
+     time.sleep(1)
+    else:raise RuntimeError('F10_R29_TARGET_PRINT_HEALTH_NOT_AT_CUSTOM_ROOT')
+    (evidence/'f10-r29-forward-split-root.json').write_text(json.dumps(dict(status='PASS_F10_R29_FORWARD_RECOVERY_SPLIT_ROOT',target_shell_sha256=sha(shell1130),core_sha256=composition['core_sha256'],actual_paired_upgrade=True,actual_cut_after_print_activation=True,forward_recovery_same_transaction=True,remaining_components_completed=True,print_pid_preserved=True,nonempty_queue_preserved=True,legacy_state_preserved=True,independent_print_root_preserved=True,registry_binding_preserved=True,default_print_root_absent=True,target_print_health_updated=True,prior_transaction_evidence_preserved=True,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
+    print('PASS_F10_R29_FORWARD_RECOVERY_SPLIT_ROOT',flush=True)
   elif r27print:
    assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in safe_events)
    assert print_scm()==old_print_scm
