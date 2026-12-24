@@ -224,6 +224,20 @@ function WriteJson([string]$p,$o){$o|ConvertTo-Json -Depth 12|Set-Content $p -En
 $PlanFile=Full $PlanFile 'PlanFile';$plan=Get-Content $PlanFile -Raw|ConvertFrom-Json
 if([string]$plan.format-ne'sokna-windows-install-plan-v3'-or[int]$plan.schema_version-ne3){throw 'Unsupported install plan.'}
 $ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$printRootValue=[string]$plan.print_data_root
+$serviceEnvironment=@()
+try{$serviceEnvironment=@((Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\SoknaPrintWorker' -Name Environment -ErrorAction Stop).Environment)}catch{}
+$printEnvRoots=@()
+foreach($item in $serviceEnvironment){
+  $eq=([string]$item).IndexOf('=')
+  if($eq-gt0-and([string]$item).Substring(0,$eq)-in@('SOKNA_PRINT_WORKER_DATA_ROOT','SOKNA_PRINT_AGENT_DATA_ROOT')){
+    $v=([string]$item).Substring($eq+1)
+    if($v){$printEnvRoots+=([IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($v)));if([string]::IsNullOrWhiteSpace($printRootValue)){$printRootValue=$v}}
+  }
+}
+foreach($name in @('SOKNA_PRINT_WORKER_DATA_ROOT','SOKNA_PRINT_AGENT_DATA_ROOT')){
+  $v=[Environment]::GetEnvironmentVariable($name,'Machine')
+  if($v){$printEnvRoots+=([IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($v)));if([string]::IsNullOrWhiteSpace($printRootValue)){$printRootValue=$v}}
+}
 if([string]::IsNullOrWhiteSpace($printRootValue)){
   foreach($key in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){
     try{$v=[string](Get-ItemProperty -Path $key -Name DataRoot -ErrorAction Stop).DataRoot;if($v){$printRootValue=$v;break}}catch{}
@@ -256,6 +270,7 @@ foreach($view in @(64,32)){
   }
 }
 foreach($v in $printRegistry){if(-not$v.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}}
+foreach($v in $printEnvRoots){if(-not$v.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}}
 $defaultPrintRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'
 if(-not$PrintDataRoot.Equals([IO.Path]::GetFullPath($defaultPrintRoot),[StringComparison]::OrdinalIgnoreCase)-and-not(@($printRegistry64|Where-Object{$_.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)}).Count-gt0)){throw 'INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN'}
 if([string]$oldState.print_data_root-and-not([IO.Path]::GetFullPath([string]$oldState.print_data_root).Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase))){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
