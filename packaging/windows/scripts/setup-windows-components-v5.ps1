@@ -222,7 +222,14 @@ function WriteJson([string]$p,$o){$o|ConvertTo-Json -Depth 12|Set-Content $p -En
 
 $PlanFile=Full $PlanFile 'PlanFile';$plan=Get-Content $PlanFile -Raw|ConvertFrom-Json
 if([string]$plan.format-ne'sokna-windows-install-plan-v3'-or[int]$plan.schema_version-ne3){throw 'Unsupported install plan.'}
-$ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$PrintDataRoot=Full ([string]$plan.print_data_root) 'PrintDataRoot';$Tx=[string]$plan.transaction_id;$Corr=[string]$plan.correlation_id;$Session=[string]$plan.setup_session_id
+$ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$printRootValue=[string]$plan.print_data_root
+if([string]::IsNullOrWhiteSpace($printRootValue)){
+  foreach($key in @('HKLM:\SOFTWARE\Sokna\Local\PrintWorker','HKLM:\SOFTWARE\Sokna\PrintAgent')){
+    try{$v=[string](Get-ItemProperty -Path $key -Name DataRoot -ErrorAction Stop).DataRoot;if($v){$printRootValue=$v;break}}catch{}
+  }
+  if([string]::IsNullOrWhiteSpace($printRootValue)){$printRootValue=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'}
+}
+$PrintDataRoot=Full $printRootValue 'PrintDataRoot';$Tx=[string]$plan.transaction_id;$Corr=[string]$plan.correlation_id;$Session=[string]$plan.setup_session_id
 $TxDir=[IO.Path]::GetDirectoryName($PlanFile);$Events=Join-Path $TxDir 'system-events.jsonl';$Result=Join-Path $TxDir 'install-result.json';$Backup=Join-Path $TxDir 'rollback';New-Item -ItemType Directory -Path $Backup -Force|Out-Null
 $CurrentComponent='—';$CurrentPhase='Preflight';$Applied=New-Object Collections.Generic.List[string];$Snapshots=@{}
 function Event([string]$name,[string]$result,$data=$null){$row=[ordered]@{format='sokna-installer-event-v1';at_utc=[DateTime]::UtcNow.ToString('o');transaction_id=$Tx;correlation_id=$Corr;setup_session_id=$Session;event_name=$name;result=$result;component=$CurrentComponent;phase=$CurrentPhase;data=$data};Add-Content $Events ($row|ConvertTo-Json -Compress -Depth 8) -Encoding UTF8}
