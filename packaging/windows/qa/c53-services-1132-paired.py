@@ -594,6 +594,7 @@ if r30maintenance:
  for path in (recovery,backup,proof):
   assert path.is_file()
   preserved[str(path)]=sha(path)
+# F10 R29 reruns the real print-activation cut and same-transaction forward recovery on the exact 1.1.35 C/D split-root package.
 if r27print:
  assert f09 and not metadata_test and (composition['version']=='1.1.35' if f10 else composition['version']=='1.1.34')
  if f10:
