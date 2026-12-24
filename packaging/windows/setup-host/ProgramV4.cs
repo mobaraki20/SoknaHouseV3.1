@@ -19,6 +19,7 @@ internal sealed class SetupPlanV3
     public string shell_root { get; set; } = "";
     public string install_root { get; set; } = "";
     public string data_root { get; set; } = "";
+    public string print_data_root { get; set; } = "";
     public string package_version { get; set; } = "";
     public List<ComponentPlanV3> components { get; set; } = [];
 }
@@ -87,6 +88,8 @@ internal static class ProgramV4
             catch (InvalidOperationException e) { throw new HostPlanException(InstallationAdmission.Explain(e.Message)); }
             if (!string.Equals(InstallationAdmission.Canonical(plan.data_root), admission.DataRoot, StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException(InstallationAdmission.Explain("INSTALL_DATA_ROOT_CONFLICT"));
+            if (!string.Equals(InstallationAdmission.Canonical(plan.print_data_root), admission.PrintDataRoot, StringComparison.OrdinalIgnoreCase))
+                throw new HostPlanException(InstallationAdmission.Explain("INSTALL_PRINT_DATA_ROOT_CONFLICT"));
             if (!string.Equals(InstallationAdmission.Canonical(plan.shell_root), InstallationAdmission.Canonical(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException("مسیر بسته با Host اجراشده یکسان نیست.");
             var transactionDirectory = Path.Combine(plan.data_root, "Installer", "logs", plan.transaction_id);
@@ -141,7 +144,8 @@ internal static class ProgramV4
             throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
         var verified = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
         if (!verified.Allowed || !verified.Existing || verified.Paired != proof.Paired ||
-            !string.Equals(verified.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(verified.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(verified.PrintDataRoot, InstallationAdmission.ResolvePrintDataRoot(proof.DataRoot), StringComparison.OrdinalIgnoreCase))
             throw new HostPlanException("INSTALL_INITIAL_STATE_READBACK_FAILED");
         InstallationAdmission.AssertOperationalRoots(verified);
         return 0;
@@ -166,6 +170,7 @@ internal static class ProgramV4
         var result = InstallationAdmission.Inspect(proof.InstallRoot, true, true);
         if (!result.Allowed || result.Existing != retained || result.Paired != retained ||
             !string.Equals(result.DataRoot, proof.DataRoot, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(result.PrintDataRoot, InstallationAdmission.ResolvePrintDataRoot(proof.DataRoot), StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(Path.Combine(txdir, "initial-rollback-reconciled.json")))
             throw new HostPlanException("INITIAL_CUT_ROLLBACK_READBACK_FAILED");
         return 0;
@@ -391,6 +396,7 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
             RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = proof.InstallRoot };
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
             "-VerifyConfirmedState", "-VerifyInstallRoot", proof.InstallRoot, "-VerifyDataRoot", proof.DataRoot,
+            "-VerifyPrintDataRoot", InstallationAdmission.ResolvePrintDataRoot(proof.DataRoot),
             "-VerifyWitnessSha", proof.WitnessSha }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new HostPlanException("PAIRING_CONFIRMED_WITNESS_PROBE_REFUSED");
         var output = p.StandardOutput.ReadToEndAsync();
@@ -423,9 +429,10 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
         Save("sokna-admission.txt", r.Message);
         Save("sokna-admission.code", r.Code);
         Save("sokna-admission.version", r.Allowed && r.Version != "نامشخص" ? r.Version : "");
-        Save("sokna-admission.json", JsonSerializer.Serialize(new { allowed = r.Allowed, code = r.Code, install_root = r.InstallRoot, data_root = r.DataRoot, existing = r.Existing, paired = r.Paired, version = r.Version, shell_version = r.ShellVersion, evidence = r.Evidence }, Json));
+        Save("sokna-admission.json", JsonSerializer.Serialize(new { allowed = r.Allowed, code = r.Code, install_root = r.InstallRoot, data_root = r.DataRoot, print_data_root = r.PrintDataRoot, existing = r.Existing, paired = r.Paired, version = r.Version, shell_version = r.ShellVersion, evidence = r.Evidence }, Json));
         Save("sokna-admission.root", r.Allowed ? r.InstallRoot : "");
         Save("sokna-admission.data", r.Allowed ? r.DataRoot : "");
+        Save("sokna-admission.print-data", r.Allowed ? r.PrintDataRoot : "");
         return r.Allowed ? 0 : 64;
     }
 
@@ -447,6 +454,8 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
         if (!Regex.IsMatch(p.correlation_id, "^corr-[a-f0-9]{32}$") || !Regex.IsMatch(p.setup_session_id, "^ui-[a-f0-9]{32}$")) throw new HostPlanException("شناسه correlation/session معتبر نیست.");
         p.mode = p.mode.Trim().ToLowerInvariant(); if (p.mode is not ("install" or "repair" or "uninstall" or "rebind")) throw new HostPlanException("حالت lifecycle معتبر نیست.");
         p.shell_root = Absolute(p.shell_root, "ShellRoot"); p.install_root = Absolute(p.install_root, "InstallRoot"); p.data_root = Absolute(p.data_root, "DataRoot");
+        p.print_data_root = string.IsNullOrWhiteSpace(p.print_data_root)
+            ? Path.Combine(p.data_root, "print-worker") : Absolute(p.print_data_root, "PrintDataRoot");
         if (!Regex.IsMatch(p.package_version, "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")) throw new HostPlanException("نسخه package معتبر نیست.");
         if (p.components.Count is < 3 or > 12) throw new HostPlanException("فهرست componentهای برنامه نصب معتبر نیست.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
