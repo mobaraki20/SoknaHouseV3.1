@@ -273,7 +273,8 @@ foreach($v in $printRegistry){if(-not$v.Equals($PrintDataRoot,[StringComparison]
 foreach($v in $printEnvRoots){if(-not$v.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}}
 $defaultPrintRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'
 if(-not$PrintDataRoot.Equals([IO.Path]::GetFullPath($defaultPrintRoot),[StringComparison]::OrdinalIgnoreCase)-and-not(@($printRegistry64|Where-Object{$_.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)}).Count-gt0)){throw 'INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN'}
-if([string]$oldState.print_data_root-and-not([IO.Path]::GetFullPath([string]$oldState.print_data_root).Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase))){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
+$recordedPrintRoot=[string](Prop $oldState 'print_data_root' '')
+if($recordedPrintRoot-and-not([IO.Path]::GetFullPath($recordedPrintRoot).Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase))){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
 if(-not$PrintDataRoot.Equals([IO.Path]::GetFullPath($defaultPrintRoot),[StringComparison]::OrdinalIgnoreCase)){
   $legacyRoot=Split-Path $PrintDataRoot -Parent
   $legacyStatePath=Join-Path $legacyRoot 'setup\windows-services-state.json'
