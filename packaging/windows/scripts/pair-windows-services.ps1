@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true,ParameterSetName='Verify')][switch]$VerifyConfirmedState,
     [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyInstallRoot,
     [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyDataRoot,
+    [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyPrintDataRoot,
     [Parameter(Mandatory=$true,ParameterSetName='Verify')][string]$VerifyWitnessSha
 )
 $ErrorActionPreference='Stop'
@@ -162,7 +163,7 @@ function Restore-Startup([string]$name,$snapshot){
 # Reconcile persisted local state before the irreversible server exchange.
 # A prior in-flight pairing needs the original durable recovery path, not a new
 # ticket. Refusal here preserves the original state, tokens and SCM policy.
-function Read-PairingAdmission([string]$path,[string]$install,[string]$data,[switch]$AllowCheckpoint){
+function Read-PairingAdmission([string]$path,[string]$install,[string]$data,[string]$printDataRoot,[switch]$AllowCheckpoint){
     $state=[ordered]@{}
     if(-not(Test-Path -LiteralPath $path)){return ,$state}
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw 'PAIRING_STATE_INVALID'}
@@ -179,6 +180,7 @@ function Read-PairingAdmission([string]$path,[string]$install,[string]$data,[swi
         if([string]::IsNullOrWhiteSpace($recorded)){throw 'PAIRING_STATE_ROOT_MISMATCH'}
         if(-not([IO.Path]::GetFullPath($recorded).Equals([IO.Path]::GetFullPath([string]$check[1]),[StringComparison]::OrdinalIgnoreCase))){throw 'PAIRING_STATE_ROOT_MISMATCH'}
     }
+    if([string]$state['print_data_root'] -and -not([IO.Path]::GetFullPath([string]$state['print_data_root']).Equals([IO.Path]::GetFullPath($printDataRoot),[StringComparison]::OrdinalIgnoreCase))){throw 'PAIRING_STATE_PRINT_ROOT_MISMATCH'}
     $phase=[string]$state['pairing_phase']
     $pending=[string]$state['pending_pairing_id']
     if($pending -or $phase -in @('credentials_pending','confirm_pending','confirm_unknown','confirmed_start_pending')){
@@ -214,13 +216,14 @@ function Exit-PairingGate($gate){
 }
 # On a fresh install the first durable credentials_pending marker must
 # already satisfy the same format/owner/root checks as any other marker.
-function Initialize-PairingIdentity($state,[string]$install,[string]$data){
+function Initialize-PairingIdentity($state,[string]$install,[string]$data,[string]$printDataRoot){
     # The existing lifecycle installer writes v2 with component and transaction
     # receipts; pairing must preserve that format and all unrelated fields.
     if(-not$state['format']){$state['format']='sokna-windows-services-install-state-v1'}
     $state['package_owner']='windows-services-packaging'
     $state['install_root']=$install
     $state['data_root']=$data
+    $state['print_data_root']=$printDataRoot
 }
 
 # Same-machine protected transaction, from before Exchange through Confirm.
@@ -360,7 +363,7 @@ function Assert-RecoveryCustomPath([string]$path){
 }
 # Privileged offline recovery uses the same Local pairing/printing service
 # methods through the exact HN5 CLI bridge; Apache remains fenced throughout.
-function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data){
+function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data,[string]$printDataRoot){
     $ownedInstall=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SOKNA Windows Services'
     $ownedData=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
     if($tx-notmatch'^[a-f0-9]{32}$'-or-not$install.Equals([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
@@ -369,7 +372,7 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data)
         if($install.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$install.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
         if(-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)-and(Test-Path -LiteralPath (Join-Path $ownedData 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_ROOT_CONFLICT'}
         foreach($path in @($install,$data,(Join-Path $install 'pair-windows-services.ps1'),(Join-Path $install 'recovery-pairing-bridge.php'),(Join-Path $data 'setup\windows-services-state.json'))){Assert-RecoveryCustomPath $path}
-        $null=Read-PairingAdmission (Join-Path $data 'setup\windows-services-state.json') $install $data -AllowCheckpoint:(Test-Path -LiteralPath (Join-Path $data 'setup\pairing-resume-v1\checkpoint.dpapi'))
+        $null=Read-PairingAdmission (Join-Path $data 'setup\windows-services-state.json') $install $data $printDataRoot -AllowCheckpoint:(Test-Path -LiteralPath (Join-Path $data 'setup\pairing-resume-v1\checkpoint.dpapi'))
     }
     $dir=Join-Path $data 'Installer\disaster-v1'
     $journal=Join-Path $dir 'current.json'
@@ -492,11 +495,11 @@ function Read-PairingCheckpoint([string]$path){
         return ([Text.Encoding]::UTF8.GetString($plain)|ConvertFrom-Json -ErrorAction Stop)
     }catch{throw 'PAIRING_CHECKPOINT_INVALID'}finally{if($null-ne$plain){[Array]::Clear($plain,0,$plain.Length)}}
 }
-function Assert-PairingCheckpointIdentity($j,$state,[string]$install,[string]$data,[string]$inputCode,[string]$inputOrigin,[string]$stateHash=''){
+function Assert-PairingCheckpointIdentity($j,$state,[string]$install,[string]$data,[string]$printDataRoot,[string]$inputCode,[string]$inputOrigin,[string]$stateHash=''){
     if([string]$j.format-cne'sokna-pairing-resume-v1'-or[string]$j.code-notmatch'^ws1_[a-f0-9]{24}_[a-f0-9]{48}$'){throw 'PAIRING_CHECKPOINT_INVALID'}
     $id='wsp-'+([string]$j.code).Substring(4,24)
     if([string]$j.pairing_id-cne$id){throw 'PAIRING_CHECKPOINT_IDENTITY_MISMATCH'}
-    if(-not([string]$j.install_root).Equals($install,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$j.data_root).Equals($data,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_CHECKPOINT_ROOT_MISMATCH'}
+    if(-not([string]$j.install_root).Equals($install,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$j.data_root).Equals($data,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$j.print_data_root).Equals($printDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_CHECKPOINT_ROOT_MISMATCH'}
     if($inputCode-and$inputCode-cne[string]$j.code){throw 'PAIRING_CHECKPOINT_TICKET_MISMATCH'}
     if(-not(Is-LoopbackOrigin ([string]$j.origin))){throw 'PAIRING_CHECKPOINT_ORIGIN_INVALID'}
     if($inputOrigin-and([Uri]$inputOrigin).GetLeftPart([UriPartial]::Authority)-cne([Uri][string]$j.origin).GetLeftPart([UriPartial]::Authority)){throw 'PAIRING_CHECKPOINT_ORIGIN_MISMATCH'}
@@ -590,7 +593,7 @@ function Assert-PairingPrintProbe([Uri]$origin,[string]$token){
 # A confirmed witness is a copy of the exact state bytes plus fingerprints,
 # not a second credential store. Only a protected R19+ completed initial
 # transaction may seed one. Older/multiple-transaction histories are not guessed.
-function Save-ConfirmedStateWitness($state,[string]$id,$paths){
+function Save-ConfirmedStateWitness($state,[string]$id,$paths,[string]$printDataRoot){
     $tx=[string]$state['transaction_id']
     if($tx-notmatch'^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$'){return}
     $txdir=Join-Path $DataRoot ('Installer\logs\'+$tx)
@@ -609,16 +612,16 @@ function Save-ConfirmedStateWitness($state,[string]$id,$paths){
     if(@($state.Keys|Where-Object{$_-notin$allowed}).Count){return}
     $bytes=[IO.File]::ReadAllBytes($statePath)
     if($bytes.Length-gt65536){throw 'PAIRING_CONFIRMED_WITNESS_SIZE'}
-    $record=[ordered]@{format='sokna-pairing-confirmed-state-v1';transaction_id=$tx;pairing_id=$id;origin=[string]$state['local_base_url'];install_root=$InstallRoot;data_root=$DataRoot;manifest_sha256=(Pairing-Digest $manifestPath);initial_state_sha256=[string]$commit.target_sha256;state_sha256=(Pairing-Digest $statePath);state_base64=[Convert]::ToBase64String($bytes);hashes=(Get-PairingCredentialProof $paths)}
+    $record=[ordered]@{format='sokna-pairing-confirmed-state-v1';transaction_id=$tx;pairing_id=$id;origin=[string]$state['local_base_url'];install_root=$InstallRoot;data_root=$DataRoot;print_data_root=$printDataRoot;manifest_sha256=(Pairing-Digest $manifestPath);initial_state_sha256=[string]$commit.target_sha256;state_sha256=(Pairing-Digest $statePath);state_base64=[Convert]::ToBase64String($bytes);hashes=(Get-PairingCredentialProof $paths)}
     $path=Join-Path $checkpointDir 'confirmed-state.json'
     $json=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Depth 10 -Compress))
     Write-PairingPrivateBytes $path $json -Replace:(Test-Path -LiteralPath $path)
 }
-function Verify-ConfirmedStateReadOnly([string]$install,[string]$data,[string]$sha){
+function Verify-ConfirmedStateReadOnly([string]$install,[string]$data,[string]$printDataRoot,[string]$sha){
     # Called only by elevated Setup Host while it owns the existing mutex.
     # This command performs no write, SCM change, exchange, confirm or start.
     if($sha-notmatch'^[a-f0-9]{64}$'){throw 'PAIRING_CONFIRMED_WITNESS_HASH_INVALID'}
-    $InstallRoot=Full $install 'InstallRoot';$DataRoot=Full $data 'DataRoot'
+    $InstallRoot=Full $install 'InstallRoot';$DataRoot=Full $data 'DataRoot';$PrintDataRoot=Full $printDataRoot 'PrintDataRoot'
     $path=Join-Path $DataRoot 'setup\pairing-resume-v1\confirmed-state.json'
     Assert-PairingPrivateAcl ([IO.Path]::GetDirectoryName($path)) $true
     Assert-PairingPrivateAcl $path $false
@@ -626,10 +629,10 @@ function Verify-ConfirmedStateReadOnly([string]$install,[string]$data,[string]$s
     if(Test-Path -LiteralPath (Join-Path $DataRoot 'setup\pairing-resume-v1\checkpoint.dpapi')){throw 'PAIRING_RECOVERY_REQUIRED_BEFORE_EXCHANGE'}
     $w=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     if([string]$w.format-cne'sokna-pairing-confirmed-state-v1'-or[string]$w.pairing_id-notmatch'^wsp-[a-f0-9]{24}$'-or-not(Is-LoopbackOrigin ([string]$w.origin))){throw 'PAIRING_CONFIRMED_WITNESS_UNVERIFIED'}
-    if(-not([string]$w.install_root).Equals($InstallRoot,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$w.data_root).Equals($DataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_CONFIRMED_WITNESS_ROOTS'}
+    if(-not([string]$w.install_root).Equals($InstallRoot,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$w.data_root).Equals($DataRoot,[StringComparison]::OrdinalIgnoreCase)-or-not([string]$w.print_data_root).Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_CONFIRMED_WITNESS_ROOTS'}
     $runtimeExe=Join-Path $InstallRoot 'Runtime\SoknaRuntimeService.exe'
     $printExe=Join-Path $InstallRoot 'PrintAgent\Service\Sokna.PrintAgent.Service.exe'
-    $runtimeDir=Join-Path $DataRoot 'runtime';$printRoot=Join-Path $DataRoot 'print-worker'
+    $runtimeDir=Join-Path $DataRoot 'runtime';$printRoot=$PrintDataRoot
     $runtimeConfig=Join-Path $runtimeDir 'runtime-config.json'
     $runtimeToken=Join-Path $runtimeDir 'runtime-token.private';$localToken=Join-Path $runtimeDir 'local-token.private'
     $printSecret=Join-Path $printRoot 'secret.dat'
@@ -679,7 +682,7 @@ function Set-DelayedAuto([string]$name){
 if($env:OS-ne'Windows_NT'){throw 'Windows Services pairing runs on Windows only.'}
 Assert-Admin
 if($VerifyConfirmedState){
-    try{Verify-ConfirmedStateReadOnly $VerifyInstallRoot $VerifyDataRoot $VerifyWitnessSha;exit 0}
+    try{Verify-ConfirmedStateReadOnly $VerifyInstallRoot $VerifyDataRoot $VerifyPrintDataRoot $VerifyWitnessSha;exit 0}
     catch{[Console]::Error.WriteLine('PAIRING_CONFIRMED_WITNESS_PROBE_REFUSED');exit 64}
 }
 $PlanFile=Full $PlanFile 'PlanFile'
@@ -688,6 +691,8 @@ $plan=Get-Content -LiteralPath $PlanFile -Raw|ConvertFrom-Json
 if([string]$plan.format-ne'sokna-windows-services-pair-plan-v1'-or[int]$plan.schema_version-ne1){throw 'Pairing plan format is unsupported.'}
 $InstallRoot=Full ([string]$plan.install_root) 'InstallRoot'
 $DataRoot=Full ([string]$plan.data_root) 'DataRoot'
+$PrintDataRoot=if([string]$plan.print_data_root){Full ([string]$plan.print_data_root) 'PrintDataRoot'}else{Join-Path $DataRoot 'print-worker'}
+if(-not$PrintDataRoot.EndsWith('\print-worker',[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_PRINT_DATA_ROOT_INVALID'}
 $baseUrl=([string]$plan.pairing_base_url).Trim()
 $code=([string]$plan.pairing_code).Trim()
 $startWhenPaired=[bool]$plan.start_when_paired
@@ -707,7 +712,7 @@ $runtimeDir=Join-Path $DataRoot 'runtime'
 $runtimeConfig=Join-Path $runtimeDir 'runtime-config.json'
 $runtimeToken=Join-Path $runtimeDir 'runtime-token.private'
 $localToken=Join-Path $runtimeDir 'local-token.private'
-$printDataRoot=Join-Path $DataRoot 'print-worker'
+$printDataRoot=$PrintDataRoot
 $statePath=Join-Path $DataRoot 'setup\windows-services-state.json'
 $checkpointDir=Join-Path $DataRoot 'setup\pairing-resume-v1'
 $checkpointPath=Join-Path $checkpointDir 'checkpoint.dpapi'
@@ -727,7 +732,7 @@ $gate=$null
 try{
     $gate=Enter-PairingGate
     if($plan.PSObject.Properties.Name-contains'recovery_transaction'){
-        $script:recovery=Read-RecoveryPairingContext ([string]$plan.recovery_transaction) $InstallRoot $DataRoot
+        $script:recovery=Read-RecoveryPairingContext ([string]$plan.recovery_transaction) $InstallRoot $DataRoot $PrintDataRoot
         if($code-or$baseUrl){throw 'RECOVERY_PAIRING_PLAN_SECRET_REFUSED'}
         $code=Read-RecoveryPairingCode $script:recovery
         $baseUrl=[string]$script:recovery.ActivationOrigin
@@ -740,8 +745,8 @@ try{
     Assert-PairingServiceBindings $runtimeExe $runtimeConfig $printExe $printDataRoot
     $resume=Test-Path -LiteralPath $checkpointPath
     if(-not(Test-Path -LiteralPath $statePath -PathType Leaf)){throw "INSTALL_STATE_MISSING_WITH_EVIDENCE"}
-    $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot -AllowCheckpoint:$resume
-    Initialize-PairingIdentity $state $InstallRoot $DataRoot
+    $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot $PrintDataRoot -AllowCheckpoint:$resume
+    Initialize-PairingIdentity $state $InstallRoot $DataRoot $PrintDataRoot $PrintDataRoot
     $stateHash=Get-PairingStateHash $statePath
     if($null-ne$script:recovery-and-not$resume-and$state['paired']-eq$true-and[string]$state['pairing_phase']-ceq'confirmed'-and[string]$state['last_pairing_id']-ceq[string]$script:recovery.ActivationPairingId){
         # A parent can die after pairing committed but before its own receipt.
@@ -762,7 +767,7 @@ try{
     }
     if($resume){
         $journal=Read-PairingCheckpoint $checkpointPath
-        Assert-PairingCheckpointIdentity $journal $state $InstallRoot $DataRoot $code $baseUrl $stateHash
+        Assert-PairingCheckpointIdentity $journal $state $InstallRoot $DataRoot $PrintDataRoot $code $baseUrl $stateHash
         $code=[string]$journal.code
         $baseUrl=[string]$journal.origin
         $pairingId=[string]$journal.pairing_id
@@ -787,7 +792,7 @@ try{
         }
         $journal=[pscustomobject][ordered]@{
             format='sokna-pairing-resume-v1';stage='exchange_pending';pairing_id=$pairingId;code=$code
-            origin=$baseUrl;install_root=$InstallRoot;data_root=$DataRoot;start_runtime=$startWhenPaired
+            origin=$baseUrl;install_root=$InstallRoot;data_root=$DataRoot;print_data_root=$PrintDataRoot;start_runtime=$startWhenPaired
             runtime_startup=$runtimeStartup;previous_state_sha=$stateHash;runtime_instance=$instanceId;runtime_health_port=$healthPort
             runtime_exe_sha=(Pairing-Digest $runtimeExe);print_exe_sha=(Pairing-Digest $printExe);bundle=$null;hashes=$null
         }
@@ -921,7 +926,7 @@ try{
     $state.Remove('pending_pairing_id')
     $state['last_pairing_id']=$pairingId
     Save-PairingState $state
-    Save-ConfirmedStateWitness $state $pairingId $proofPaths
+    Save-ConfirmedStateWitness $state $pairingId $proofPaths $PrintDataRoot
     Remove-Item -LiteralPath $checkpointPath -Force -ErrorAction Stop
 
     [ordered]@{success=$true;mode='pair';paired=$true;pairing_lifecycle='independent-v1';service_reinstall=$false;payload_replacement=$false;runtime_started=$startWhenPaired;print_agent_started=$true}|ConvertTo-Json -Compress
