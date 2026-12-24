@@ -1,4 +1,4 @@
-param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission)
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$F10CoreSnapshot)
 $Version=if($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
 $ExpectedExe=if($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore=if($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
@@ -129,6 +129,16 @@ if($UniversalAdmission){
     & $nativePS -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./packaging/windows/qa/f09-durable-evidence.ps1 -CorePath $coreDst -WrapperPath $wrapperDst -ReceiptPath $durableQa
     Need ($LASTEXITCODE-eq0-and[IO.File]::Exists($durableQa)) 'F09_NATIVE_DURABLE_EVIDENCE_QA'
   }finally{$env:PSModulePath=$previousModules}
+
+  if($F10CoreSnapshot){
+    CheckServicesAbsent
+    $snapshot=Join-Path $env:RUNNER_TEMP 'f10-core-snapshot';New-Item -ItemType Directory -Force $snapshot|Out-Null
+    Copy-Item -LiteralPath $coreDst -Destination (Join-Path $snapshot 'setup-windows-components-core-v5.ps1')
+    Copy-Item -LiteralPath $wrapperDst -Destination (Join-Path $snapshot 'setup-windows-components-v4.ps1')
+    Copy-Item -LiteralPath $durableQa -Destination $snapshot
+    [ordered]@{status='PASS_F09_CORE_SNAPSHOT_ONLY';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
+    return
+  }
 
   $c.package_version=$nextVersion
   $c|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'windows-services-component-manifest-v2.json') -Encoding UTF8
