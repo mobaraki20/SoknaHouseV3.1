@@ -112,8 +112,8 @@ internal static class DisasterRecoveryWorkflow
         if(CustomRoots)
         {
             foreach(var path in new[]{ServicesRoot,DataRoot,PrintDataRoot,Path.Combine(PrintDataRoot,"config.json"),Path.Combine(PrintDataRoot,"secret.dat"),Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
-            var printParent=Path.GetDirectoryName(PrintDataRoot)!;
-            var legacyPrintState=Path.Combine(printParent,"setup","windows-services-state.json");
+            var legacyPrintParent=Path.GetDirectoryName(PrintDataRoot)!;
+            var legacyPrintState=Path.Combine(legacyPrintParent,"setup","windows-services-state.json");
             if(WindowsOperationGate.MarkerExists(legacyPrintState))ProtectedCustomPath(legacyPrintState);
             foreach(var rel in new[]{"setup","runtime","Installer","Installer\\disaster-v1","Maintenance"})
             {
