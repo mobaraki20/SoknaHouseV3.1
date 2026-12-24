@@ -1497,7 +1497,8 @@ def c82_child_failure_diagnostic(exe):
  # Diagnostic only, after the exact shipped GUI has refused. No acceptance
  # is granted by a retry; retain the original failure and never copy secrets.
  import ctypes,ctypes.wintypes as wt,uuid
- data=WINDOWS_DATA
+ assert ACTUAL_DATA_ROOT is not None,'C82_DIAGNOSTIC_DATA_ROOT_UNVERIFIED'
+ data=ACTUAL_DATA_ROOT
  d=data/'Installer/disaster-v1'
  j=json.loads((d/'current.json').read_text(encoding='utf-8-sig'))
  assert j['Phase']=='activation_pairing'
@@ -1572,6 +1573,8 @@ def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False,backu
    failed=[s for s in labels if s.startswith('عملیات تأیید نشد:')]
    if failed:
     if refusal and expected in failed[0]:return
+    codes=sorted(set(re.findall(r'\\bRECOVERY_[A-Z_]{2,85}\\b',failed[0])))
+    print('C82_ACTIVATION_FAILURE_CODES',json.dumps(codes),flush=True)
     raise RuntimeError('C82_ACTIVATION_FAILED: '+failed[0].splitlines()[0])
    if not refusal and any(s.startswith(expected) for s in labels):return
    if refusal and any(s.startswith('عامل بازیابی‌شده و سرویس‌ها احراز شدند.') for s in labels):raise RuntimeError('C82_WRONG_PASSWORD_ACCEPTED')
@@ -1788,7 +1791,7 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
    c82_click(installed_ui,manifest,'pair','ci-c58-admin','C82-synthetic-admin-'+source_run,'عامل بازیابی‌شده و سرویس‌ها احراز شدند.')
   except RuntimeError as err:
    c82_report_delta(db_before,db_wrong,c82_database_diagnostic(audit_hi,projection_hi))
-   if 'RECOVERY_PAIRING_CHILD_REFUSED' in str(err):
+   if 'RECOVERY_PAIRING_CHILD_REFUSED' in str(err) or 'RECOVERY_REFUSED_OR_FAILED' in str(err):
     try:c82_child_failure_diagnostic(installed_ui)
     except Exception as diagnostic:
      (out/'c82-pairing-child-diagnostic-failure.json').write_text(json.dumps({'type':type(diagnostic).__name__,'acceptance':False}))
