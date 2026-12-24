@@ -239,15 +239,31 @@ $manifest=Get-Content (Join-Path $ShellRoot 'windows-services-component-manifest
 if([string]$manifest.format-ne'sokna-windows-component-manifest-v2'-or[int]$manifest.schema_version-ne2-or[string]$manifest.package_version-ne[string]$plan.package_version){throw 'Component manifest mismatch.'}
 $statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;if(Test-Path $statePath){try{$oldState=Get-Content $statePath -Raw|ConvertFrom-Json}catch{}};$paired=[bool](Prop $oldState 'paired' $false)
 if(-not$PrintDataRoot.EndsWith('\print-worker',[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
-$printRegistry=@()
+$printRegistry=@();$printRegistry64=@()
 foreach($view in @(64,32)){
   $base=if($view-eq64){'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Sokna\Local\PrintWorker'}else{'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Sokna\Local\PrintWorker'}
   foreach($key in @($base,($base.Replace('Local\PrintWorker','PrintAgent')))){
-    try{$v=[string](Get-ItemProperty -LiteralPath $key -Name DataRoot -ErrorAction Stop).DataRoot;if($v){$printRegistry+=([IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($v)))}}catch{}
+    try{$v=[string](Get-ItemProperty -LiteralPath $key -Name DataRoot -ErrorAction Stop).DataRoot;if($v){$resolved=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($v));$printRegistry+=$resolved;if($view-eq64){$printRegistry64+=$resolved}}}catch{}
   }
 }
 foreach($v in $printRegistry){if(-not$v.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}}
+$defaultPrintRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'
+if(-not$PrintDataRoot.Equals([IO.Path]::GetFullPath($defaultPrintRoot),[StringComparison]::OrdinalIgnoreCase)-and-not(@($printRegistry64|Where-Object{$_.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)}).Count-gt0)){throw 'INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN'}
 if([string]$oldState.print_data_root-and-not([IO.Path]::GetFullPath([string]$oldState.print_data_root).Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase))){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
+if(-not$PrintDataRoot.Equals([IO.Path]::GetFullPath($defaultPrintRoot),[StringComparison]::OrdinalIgnoreCase)){
+  $legacyRoot=Split-Path $PrintDataRoot -Parent
+  $legacyStatePath=Join-Path $legacyRoot 'setup\windows-services-state.json'
+  if(-not(Test-Path -LiteralPath $legacyStatePath -PathType Leaf)){throw 'INSTALL_PRINT_LEGACY_STATE_UNVERIFIED'}
+  try{$legacyState=Get-Content -LiteralPath $legacyStatePath -Raw|ConvertFrom-Json}catch{throw 'INSTALL_PRINT_LEGACY_STATE_UNVERIFIED'}
+  $legacyVersion=$null;$activeVersion=$null
+  try{$legacyVersion=[version][string]$legacyState.package_version;$activeVersion=[version][string]$oldState.package_version}catch{throw 'INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS'}
+  $legacyFormat=[string]$legacyState.format
+  $legacyPhase=[string](Prop $legacyState 'pairing_phase' '')
+  $legacyPending=[string](Prop $legacyState 'pending_pairing_id' '')
+  if($legacyFormat-notin@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2')-or[string]$legacyState.package_owner-ne'windows-services-packaging'-or-not([string]$legacyState.paired-eq'true')-or-not([IO.Path]::GetFullPath([string]$legacyState.install_root).Equals($InstallRoot,[StringComparison]::OrdinalIgnoreCase))-or-not([IO.Path]::GetFullPath([string]$legacyState.data_root).Equals([IO.Path]::GetFullPath($legacyRoot),[StringComparison]::OrdinalIgnoreCase))-or$legacyVersion-ge$activeVersion-or$legacyPhase-notin@('','confirmed')-or$legacyPending){throw 'INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS'}
+  if((Test-Path -LiteralPath (Join-Path $legacyRoot 'setup\pairing-resume-v1\checkpoint.dpapi'))-or(Test-Path -LiteralPath (Join-Path $legacyRoot 'Installer\disaster-v1\current.json'))-or(Test-Path -LiteralPath (Join-Path $legacyRoot 'setup\maintenance-only-component-receipt-v1.json'))){throw 'INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS'}
+  if(-not(Test-Path -LiteralPath (Join-Path $PrintDataRoot 'config.json') -PathType Leaf)-or-not(Test-Path -LiteralPath (Join-Path $PrintDataRoot 'secret.dat') -PathType Leaf)){throw 'INSTALL_PRINT_DATA_ROOT_UNVERIFIED'}
+}
 function Resolve-One($m){
   $id=[string]$m.component_id;$target=Join-Path $ShellRoot (([string]$m.payload_primary).Replace('/','\'));$installed=Join-Path $InstallRoot (([string]$m.installed_primary).Replace('/','\'));$svcName=[string](Prop $m 'service_name' '');$svc=$(if($svcName){Service-Info $svcName}else{[pscustomobject]@{Installed=(Test-Path $installed);State='n/a';ImagePath='';WasRunning=$false;ProcessId=[uint32]0}});$targetHash=Sha $target;if(-not$targetHash){throw "Target payload missing: $id"};$ih=Sha $installed;$current=VersionOf $installed;$exists=(Test-Path $installed -PathType Leaf)-and($(if($svcName){[bool]$svc.Installed}else{$true}));$action='KEEP';$reason='verified'
   if($svcName-and[bool]$svc.Installed-and-not(Owned ([string]$svc.ImagePath) $InstallRoot)){$action='BLOCKED';$reason='service_image_outside_owned_root'}
