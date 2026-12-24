@@ -23,6 +23,9 @@ def safe_visible_windows(process_id=None):
    continue
  return windows
 F09_CUSTOM=os.environ.get('SOKNA_F09_CUSTOM_RECOVERY')=='YES'
+F10_DUAL_ROOT=os.environ.get('SOKNA_F10_DUAL_ROOT')=='YES'
+F09_RECOVERY=os.environ.get('SOKNA_F09_RECOVERY')=='YES'
+TARGET_VERSION='1.1.35' if F10_DUAL_ROOT else ('1.1.34' if F09_RECOVERY else '1.1.33')
 WINDOWS_DATA=P(os.environ['ProgramData'])/('SOKNA F09 Disaster Data' if F09_CUSTOM else 'SOKNA')
 WINDOWS_PROGRAM=P(os.environ['ProgramFiles'])/('SOKNA F09 Disaster Program' if F09_CUSTOM else 'SOKNA Windows Services')
 out=tmp/'c58-native-receipt';out.mkdir()
@@ -54,7 +57,7 @@ def c82_install():
  from pywinauto import Desktop
  Path=P
  f09=os.environ.get('SOKNA_F09_RECOVERY')=='YES'
- version='1.1.34' if f09 else '1.1.33'
+ version=TARGET_VERSION
  shells=list((P.cwd()/'exact1133').rglob(f'SOKNA-Windows-Services-Setup-{version}.exe'))
  assert len(shells)==1
  shell=shells[0]
@@ -63,6 +66,11 @@ def c82_install():
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
+  if F10_DUAL_ROOT:
+   assert f09 and F09_CUSTOM and comp['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0'
+   assert version=='1.1.35' and sha(shell)=='db1ec5e34114e9e640b75f4d833018bed33507b568baa8e9099aaed0b9fd2a1c'
+   assert comp['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+   assert comp['f10_tested_core_reused'] is True and comp['all_component_binaries_exact'] is True
   if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:
    expected_shell='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else '2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
    assert sha(shell)==expected_shell
@@ -75,7 +83,10 @@ def c82_install():
  assert comp['installer_sha256']==sha(shell) and comp['status']=='QA_CANDIDATE_NOT_INSTALL'
  if os.environ.get('SOKNA_F09_PREREQ_1032')=='YES':
   assert F09_CUSTOM and f09 and not DURABLE_INSTALL_ONLY
-  if os.environ.get('SOKNA_F09_R32_RETEST')=='YES':
+  if F10_DUAL_ROOT:
+   assert comp['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0' and sha(shell)=='db1ec5e34114e9e640b75f4d833018bed33507b568baa8e9099aaed0b9fd2a1c'
+   assert comp['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+  elif os.environ.get('SOKNA_F09_R32_RETEST')=='YES':
    assert comp['source']=='f30596dc50743002021800f24ada74e46a632788'
    assert sha(shell)=='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e'
    assert comp['core_sha256']=='5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463'
@@ -90,7 +101,7 @@ def c82_install():
   assert baseline['prerequisites_version']=='1.0.32'
   assert baseline['installer_sha256']=='9441b18921355d5da3f453aa54d094c31807cbf4b4d532550092b2e21aebedb8'
   assert baseline['installed_helper_sha256']=='345df37b3d6f64dbe238342bbe5ecb3f0663fb8daf885adc0221247dc12f4809'
-  (out/'f09-integrated-input-receipt.json').write_text(json.dumps({'status':'EXACT_R32_AND_1032_INPUTS_VERIFIED' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else 'EXACT_R26_AND_1032_INPUTS_VERIFIED','services_installer_sha256':sha(shell),'services_source':comp['source'],'prerequisites':baseline,'production_authorized':False},indent=2))
+  (out/'f09-integrated-input-receipt.json').write_text(json.dumps({'status':'EXACT_F10_AND_1032_INPUTS_VERIFIED' if F10_DUAL_ROOT else ('EXACT_R32_AND_1032_INPUTS_VERIFIED' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else 'EXACT_R26_AND_1032_INPUTS_VERIFIED'),'services_installer_sha256':sha(shell),'services_source':comp['source'],'prerequisites':baseline,'production_authorized':False},indent=2))
  if DURABLE_INSTALL_ONLY:
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and comp['durable_evidence_qa'] is True
   if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES':
@@ -101,7 +112,7 @@ def c82_install():
    assert comp['source']=='7496e36017b08607c50d3a89ee2dc1644617aa59' and sha(shell)=='36a0eab9459c8c4b1d54fdb86700647705978f2215e5e3447b71a0b09154494d'
   if os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
    assert comp['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5' and sha(shell)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
-  expected_core='5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e')
+  expected_core='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' if F10_DUAL_ROOT else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'))
   assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
@@ -776,7 +787,7 @@ def f09_inno_marker_recovery(exe):
  pins={r['path']:r['sha256'] for r in payload['files']}
  components=json.loads((WINDOWS_PROGRAM/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
  installed={r['installed_primary']:sha(WINDOWS_PROGRAM/r['installed_primary']) for r in components['components']}
- shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.34.exe'));assert len(shells)==1
+ shells=list((P.cwd()/'exact1133').rglob(f'SOKNA-Windows-Services-Setup-{TARGET_VERSION}.exe'));assert len(shells)==1
  shell=shells[0];composition=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'));assert composition['installer_sha256']==sha(shell)
  userlogs=P(os.environ['LOCALAPPDATA'])/'SOKNA/Installer/logs'
  before_logs=set(userlogs.glob('*/inno-elevated.log'))
@@ -1158,7 +1169,7 @@ def f09_paired_marker_recovery(exe):
    context={'old_tx':set(logs.glob('ins-*/wrapper-intent.json')),'state':state.read_bytes(),
     'credentials':{str(x):sha(x) for x in creds},'witness_path':witness,'witness':witness.read_bytes(),
     'sentinel':sentinel,'ticket':t,'pair_counts':(t['exchange'],t['confirm'])}
-   shells=list((P.cwd()/'exact1133').rglob('SOKNA-Windows-Services-Setup-1.1.34.exe'));assert len(shells)==1
+   shells=list((P.cwd()/'exact1133').rglob(f'SOKNA-Windows-Services-Setup-{TARGET_VERSION}.exe'));assert len(shells)==1
    shell=shells[0];comp=json.loads((shell.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
    assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and comp['installer_sha256']==sha(shell)
    desktop=Desktop(backend='win32')
