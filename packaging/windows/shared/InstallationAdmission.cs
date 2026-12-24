@@ -1700,7 +1700,7 @@ internal static class InstallationAdmission
         bool existing = false; bool? paired = null; string version = "نامشخص", shellVersion = "نامشخص";
         var installs = new List<string>(); var dataRoots = new List<string>();
         var registryInstalls = new List<string>(); var registryData = new List<string>(); var notes = new List<string>();
-        bool printService = false; var printRoots = new List<string>();
+        var printRoots = new List<string>();
         string[] Evidence() => installs.Select(x => "Program (SCM/state): " + x).Concat(dataRoots.Select(x => "Data: " + x))
             .Concat(registryInstalls.Select(x => "Program (registry): " + x)).Concat(registryData.Select(x => "Data (registry hint): " + x))
             .Concat(notes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -1966,7 +1966,7 @@ internal static class InstallationAdmission
         static void Need(bool b) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed"); }
         Need(Same(ParentOfKnown(@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"D:\Cafe Programs"));
         Need(Same(PrintDataPath(@"D:\SOKNA\Data\print-worker"), @"D:\SOKNA\Data\print-worker"));
-        Need(Same(PrintDataPath(@"%SOKNA_DATA%\print-worker"), Canonical(Environment.ExpandEnvironmentVariables(@"%SOKNA_DATA%\print-worker"))));
+        Need(Same(PrintDataPath(@"%ProgramData%\SOKNA\print-worker"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "print-worker")));
         Need(Same(ParentOfKnown(@"D:\SOKNA\Data\print-worker", "print-worker"), @"D:\SOKNA\Data"));
         Need(Same(MaintenanceData("--data-root \"E:\\Cafe Data\\Maintenance\""), @"E:\Cafe Data"));
         Need(RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\" --data-root \"E:\\Cafe Data\\Maintenance\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
