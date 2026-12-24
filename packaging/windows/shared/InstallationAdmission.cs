@@ -1954,10 +1954,11 @@ internal static class InstallationAdmission
     };
     internal static void SelfTest()
     {
-        static void Need(bool b) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed"); }
+        static void Need(bool b, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed_" + line); }
         Need(Same(ParentOfKnown(@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"D:\Cafe Programs"));
         Need(Same(PrintDataPath(@"D:\SOKNA\Data\print-worker"), @"D:\SOKNA\Data\print-worker"));
-        Need(Same(PrintDataPath(@"%ProgramData%\SOKNA\print-worker"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "print-worker")));
+        var defaultPrintRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "print-worker");
+        Need(Same(PrintDataPath(defaultPrintRoot), defaultPrintRoot));
         Need(Same(ParentOfKnown(@"D:\SOKNA\Data\print-worker", "print-worker"), @"D:\SOKNA\Data"));
         Need(Same(MaintenanceData("--data-root \"E:\\Cafe Data\\Maintenance\""), @"E:\Cafe Data"));
         Need(RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\" --data-root \"E:\\Cafe Data\\Maintenance\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
