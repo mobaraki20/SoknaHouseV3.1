@@ -13,11 +13,11 @@ namespace Sokna.WindowsServices;
 // inspection runs again in the elevated Host before any lifecycle writes.
 internal static class InstallationAdmission
 {
-    internal sealed record Result(string InstallRoot, string DataRoot, string Code, string Detail,
+    internal sealed record Result(string InstallRoot, string DataRoot, string PrintDataRoot, string Code, string Detail,
         bool Existing, bool? Paired, string Version, string ShellVersion, string[] Evidence)
     {
         internal bool Allowed => Code == "OK";
-        internal string Message => $"{Detail}\r\nمسیر برنامه: {InstallRoot}\r\nمسیر داده: {DataRoot}\r\nنسخه قطعی: {Version}؛ نسخه رابط: {ShellVersion}\r\nکد بررسی: {Code}\r\nشواهد مسیر:\r\n{string.Join("\r\n", Evidence)}";
+        internal string Message => $"{Detail}\r\nمسیر برنامه: {InstallRoot}\r\nمسیر داده اصلی: {DataRoot}\r\nمسیر داده PrintWorker: {PrintDataRoot}\r\nنسخه قطعی: {Version}؛ نسخه رابط: {ShellVersion}\r\nکد بررسی: {Code}\r\nشواهد مسیر:\r\n{string.Join("\r\n", Evidence)}";
     }
 
     private static readonly (string Name, string Relative)[] Services =
@@ -84,24 +84,116 @@ internal static class InstallationAdmission
         }
         catch { return false; }
     }
-    // Print Agent uses its own process environment/registry. A non-default
-    // lifecycle root must have a durable, 64-bit machine registry override
-    // (not a caller's process-only environment) before services can be recreated.
+    private static string PrintDataPath(string path)
+    {
+        var full = Canonical(path);
+        _ = ParentOfKnown(full, "print-worker");
+        return full;
+    }
+
+    // Resolve only durable machine/service bindings. Process-only environment
+    // inherited by the UI is not authority for a Windows service root.
+    internal static string ResolvePrintDataRoot(string dataRoot)
+    {
+        dataRoot = Canonical(dataRoot);
+        var roots = new List<string>();
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            foreach (var key in new[] { @"SOFTWARE\Sokna\Local\PrintWorker", @"SOFTWARE\Sokna\PrintAgent" })
+            {
+                using var k = hive.OpenSubKey(key, false);
+                var value = Convert.ToString(k?.GetValue("DataRoot"));
+                if (!string.IsNullOrWhiteSpace(value)) roots.Add(PrintDataPath(value));
+            }
+        }
+        foreach (var name in new[] { "SOKNA_PRINT_WORKER_DATA_ROOT", "SOKNA_PRINT_AGENT_DATA_ROOT" })
+        {
+            var value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
+            if (!string.IsNullOrWhiteSpace(value)) roots.Add(PrintDataPath(value));
+        }
+        using (var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SoknaPrintWorker", false))
+            if (service?.GetValue("Environment") is string[] environment)
+                foreach (var item in environment)
+                {
+                    var eq = item.IndexOf('=');
+                    if (eq > 0 && (item[..eq].Equals("SOKNA_PRINT_WORKER_DATA_ROOT", StringComparison.OrdinalIgnoreCase) ||
+                        item[..eq].Equals("SOKNA_PRINT_AGENT_DATA_ROOT", StringComparison.OrdinalIgnoreCase)))
+                        roots.Add(PrintDataPath(item[(eq + 1)..]));
+                }
+        return Choose(roots, Path.Combine(dataRoot, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
+    }
+
+    // Print Agent owns an independent data directory. A custom root must be
+    // persisted in the 64-bit machine registry used by the service process;
+    // all other durable hints must agree with that exact print-worker path.
     internal static void AssertOperationalRoots(Result r)
     {
         if (!r.Allowed) throw new InvalidOperationException(r.Code);
-        if (Same(Canonical(DefaultData), r.DataRoot)) return;
-        using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        var witnessed = false;
-        foreach (var key in new[] { @"SOFTWARE\Sokna\Local\PrintWorker", @"SOFTWARE\Sokna\PrintAgent" })
+        var expected = PrintDataPath(r.PrintDataRoot);
+        var defaultRoot = Canonical(Path.Combine(DefaultData, "print-worker"));
+        var witnessed64 = false;
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
-            using var k = hive.OpenSubKey(key);
-            var value = Convert.ToString(k?.GetValue("DataRoot"));
-            if (string.IsNullOrWhiteSpace(value)) continue;
-            if (!Same(ParentOfKnown(value, "print-worker"), r.DataRoot)) throw new InvalidOperationException("INSTALL_DATA_ROOT_CONFLICT");
-            witnessed = true;
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            foreach (var key in new[] { @"SOFTWARE\Sokna\Local\PrintWorker", @"SOFTWARE\Sokna\PrintAgent" })
+            {
+                using var k = hive.OpenSubKey(key, false);
+                var value = Convert.ToString(k?.GetValue("DataRoot"));
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                if (!Same(PrintDataPath(value), expected)) throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
+                if (view == RegistryView.Registry64) witnessed64 = true;
+            }
         }
-        if (!witnessed) throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
+        foreach (var name in new[] { "SOKNA_PRINT_WORKER_DATA_ROOT", "SOKNA_PRINT_AGENT_DATA_ROOT" })
+        {
+            var value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
+            if (!string.IsNullOrWhiteSpace(value) && !Same(PrintDataPath(value), expected))
+                throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
+        }
+        using (var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SoknaPrintWorker", false))
+            if (service?.GetValue("Environment") is string[] environment)
+                foreach (var item in environment)
+                {
+                    var eq = item.IndexOf('=');
+                    if (eq > 0 && (item[..eq].Equals("SOKNA_PRINT_WORKER_DATA_ROOT", StringComparison.OrdinalIgnoreCase) ||
+                        item[..eq].Equals("SOKNA_PRINT_AGENT_DATA_ROOT", StringComparison.OrdinalIgnoreCase)) &&
+                        !Same(PrintDataPath(item[(eq + 1)..]), expected))
+                        throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
+                }
+        if (!Same(expected, defaultRoot) && !witnessed64)
+            throw new InvalidOperationException("INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN");
+    }
+
+    private static void ValidateLegacyPrintState(string printDataRoot, string installRoot, string activeDataRoot,
+        string activeVersion, List<string> notes)
+    {
+        var legacyRoot = ParentOfKnown(printDataRoot, "print-worker");
+        if (Same(legacyRoot, activeDataRoot)) return;
+        var path = Path.Combine(legacyRoot, State);
+        if (!Exists(path)) return;
+        try
+        {
+            using var doc = WindowsOperationGate.ParseUtf8Json(File.ReadAllBytes(path));
+            var state = doc.RootElement;
+            var legacyVersion = ComparableVersion(Text(state, "package_version"));
+            if (state.ValueKind != JsonValueKind.Object ||
+                Text(state, "format") != "sokna-windows-services-install-state-v1" ||
+                !ExactBool(state, "paired", true) ||
+                !Same(Canonical(Text(state, "install_root")), installRoot) ||
+                !Same(Canonical(Text(state, "data_root")), legacyRoot) ||
+                !Version.TryParse(legacyVersion, out var oldVersion) ||
+                !Version.TryParse(ComparableVersion(activeVersion), out var currentVersion) ||
+                oldVersion >= currentVersion ||
+                Text(state, "pending_pairing_id") != "" ||
+                Text(state, "pairing_phase") is not ("" or "confirmed") ||
+                Exists(Path.Combine(legacyRoot, @"setup\pairing-resume-v1\checkpoint.dpapi")) ||
+                Exists(Path.Combine(legacyRoot, @"Installer\disaster-v1\current.json")))
+                throw new InvalidOperationException("INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS");
+            notes.Add("Historical v1 state retained at separate PrintWorker root; not used as active installation identity (version " + legacyVersion + ").");
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS") { throw; }
+        catch { throw new InvalidOperationException("INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS"); }
     }
     private static string Choose(IEnumerable<string> roots, string fallback, string code)
     {
@@ -272,15 +364,22 @@ internal static class InstallationAdmission
         var witnessPath = Path.Combine(data, @"setup\pairing-resume-v1\confirmed-state.json");
         bool pairedWitness = !retainedCommit && Exists(witnessPath);
         RequireInitial(!reconcileCommit || !pairedWitness);
+        var printData = ResolvePrintDataRoot(data);
         foreach (var root in new[] { data, DefaultData }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             foreach (var rel in new[] { @"setup\maintenance-only-component-receipt-v1.json", @"Installer\disaster-v1\current.json" })
                 RequireInitial(!Exists(Path.Combine(root, rel)));
             if ((!pairedWitness && !retainedCommit) || !Same(root, data))
                 foreach (var rel in new[] { @"runtime\runtime-config.json", @"runtime\runtime-token.private", @"runtime\local-token.private",
-                    @"print-worker\secret.dat", @"print-worker\config.json", @"setup\pairing-resume-v1" })
+                    @"setup\pairing-resume-v1" })
                     RequireInitial(!Exists(Path.Combine(root, rel)));
+            if ((!pairedWitness && !retainedCommit) || !Same(root, data))
+                RequireInitial(!Exists(Path.Combine(root, @"print-worker\secret.dat")) && !Exists(Path.Combine(root, @"print-worker\config.json")));
         }
+        if (!pairedWitness && !retainedCommit)
+            RequireInitial(!Exists(Path.Combine(printData, "secret.dat")) && !Exists(Path.Combine(printData, "config.json")));
+        else
+            RequireInitial(Exists(Path.Combine(printData, "secret.dat")) && Exists(Path.Combine(printData, "config.json")));
         // Prevent deleting/replacing the proof or the recovered state via a
         // writable parent. No existing directory ACL is altered by recovery.
         AssertProofPath(Path.GetDirectoryName(state)!, false, ancestorOnly: true);
@@ -520,7 +619,7 @@ internal static class InstallationAdmission
             }
         }
         // Current durable Print root must match, including custom installations.
-        AssertOperationalRoots(new Result(install, data, "OK", "", true, retainedCommit, version, version, []));
+        AssertOperationalRoots(new Result(install, data, ResolvePrintDataRoot(data), "OK", "", true, retainedCommit, version, version, []));
         // Re-read the exact target after all evidence checks; do not restore a
         // file whose bytes changed during proof construction.
         RequireInitial(Exists(state) == reconcileCommit && RecoveryHash(targetPath) == Text(commit, "target_sha256") &&
@@ -872,7 +971,7 @@ internal static class InstallationAdmission
             using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name);
             RequireInitial(k == null);
         }
-        AssertOperationalRoots(new Result(install, data, "OK", "", true, false, "1.1.34", "1.1.34", []));
+        AssertOperationalRoots(new Result(install, data, ResolvePrintDataRoot(data), "OK", "", true, false, "1.1.34", "1.1.34", []));
         var tx = pending ?? InterruptedLifecycle(data, install, "") ?? "";
         RequireInitial(Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$"));
         var dir = Path.Combine(data, "Installer", "logs", tx);
@@ -1037,7 +1136,7 @@ internal static class InstallationAdmission
             RequireInitial(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS");
         }
         WindowsOperationGate.AssertNoPairing(data); WindowsOperationGate.AssertNoDisaster(data);
-        AssertOperationalRoots(new Result(install, data, "OK", "", true, true, "1.1.34", "1.1.34", []));
+        AssertOperationalRoots(new Result(install, data, ResolvePrintDataRoot(data), "OK", "", true, true, "1.1.34", "1.1.34", []));
         var statePath = Path.Combine(data, State); AssertProofPath(statePath, false);
         using var stateDoc = ReadRecoveryJson(statePath); var state = stateDoc.RootElement;
         RequireInitial((Text(state, "format") is "sokna-windows-services-install-state-v1" or "sokna-windows-services-install-state-v2") &&
@@ -1568,7 +1667,7 @@ internal static class InstallationAdmission
 
     internal static Result Inspect(string proposedRoot, bool requireSelectedRoot = true, bool validatePairingGate = true, string? selectedData = null)
     {
-        string install = "نامشخص", data = DefaultData;
+        string install = "نامشخص", data = DefaultData, printData = Path.Combine(DefaultData, "print-worker");
         bool existing = false; bool? paired = null; string version = "نامشخص", shellVersion = "نامشخص";
         var installs = new List<string>(); var dataRoots = new List<string>();
         var registryInstalls = new List<string>(); var registryData = new List<string>(); var notes = new List<string>();
@@ -1598,7 +1697,7 @@ internal static class InstallationAdmission
                         {
                             var eq = item.IndexOf('=');
                             if (eq > 0 && (item[..eq].Equals("SOKNA_PRINT_WORKER_DATA_ROOT", StringComparison.OrdinalIgnoreCase) || item[..eq].Equals("SOKNA_PRINT_AGENT_DATA_ROOT", StringComparison.OrdinalIgnoreCase)))
-                                printRoots.Add(ParentOfKnown(item[(eq + 1)..], "print-worker"));
+                                printRoots.Add(PrintDataPath(item[(eq + 1)..]));
                         }
                 }
             }
@@ -1614,20 +1713,16 @@ internal static class InstallationAdmission
                 {
                     using var print = hive.OpenSubKey(key);
                     var printData = Convert.ToString(print?.GetValue("DataRoot"));
-                    if (!string.IsNullOrWhiteSpace(printData)) printRoots.Add(ParentOfKnown(printData, "print-worker"));
+                    if (!string.IsNullOrWhiteSpace(printData)) printRoots.Add(PrintDataPath(printData));
                 }
             }
             foreach (var name in new[] { "SOKNA_PRINT_WORKER_DATA_ROOT", "SOKNA_PRINT_AGENT_DATA_ROOT" })
             {
                 var value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
-                if (!string.IsNullOrWhiteSpace(value)) printRoots.Add(ParentOfKnown(value, "print-worker"));
+                if (!string.IsNullOrWhiteSpace(value)) printRoots.Add(PrintDataPath(value));
             }
-            if (printService && printRoots.Count == 0) printRoots.Add(Canonical(DefaultData));
-            dataRoots.AddRange(printRoots);
-            // Weak registration hints only count as data candidates if real
-            // Windows Services evidence is retained at that exact directory.
-            foreach (var hint in registryData.Distinct(StringComparer.OrdinalIgnoreCase))
-                if (HasData(hint)) dataRoots.Add(hint); else notes.Add("Stale empty data hint ignored: " + hint);
+            // The main lifecycle root is resolved from Runtime/Maintenance and
+            // the committed state. PrintWorker's registry root is independent.
             if (HasData(DefaultData)) dataRoots.Add(Canonical(DefaultData));
             if (!string.IsNullOrWhiteSpace(selectedData))
             {
@@ -1636,6 +1731,19 @@ internal static class InstallationAdmission
                 dataRoots.Add(hint);
             }
             data = Choose(dataRoots, DefaultData, "INSTALL_DATA_ROOT_CONFLICT");
+            var printParents = printRoots.Select(x => ParentOfKnown(x, "print-worker")).ToArray();
+            foreach (var hint in registryData.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (dataRoots.Count > 0 && printParents.Any(x => Same(x, hint)) && !Same(hint, data))
+                {
+                    notes.Add("Separate PrintWorker data-root registration is not a main lifecycle root: " + hint);
+                    continue;
+                }
+                if (HasData(hint)) dataRoots.Add(hint); else notes.Add("Stale empty data hint ignored: " + hint);
+            }
+            data = Choose(dataRoots, DefaultData, "INSTALL_DATA_ROOT_CONFLICT");
+            printData = Choose(printRoots, Path.Combine(data, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
+            _ = Exists(printData);
             _ = Exists(data);
             string? recordedInstall = null;
             string committedTransaction = "";
@@ -1653,6 +1761,9 @@ internal static class InstallationAdmission
                 var stateInstall = Text(state,"install_root"); var stateData = Text(state,"data_root");
                 if (stateInstall.Length == 0 || stateData.Length == 0 || !Same(Canonical(stateData), data))
                     throw new InvalidOperationException("INSTALL_STATE_ROOT_CONFLICT");
+                var recordedPrint = Text(state, "print_data_root");
+                if (recordedPrint.Length > 0 && !Same(PrintDataPath(recordedPrint), printData))
+                    throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_CONFLICT");
                 recordedInstall = Canonical(stateInstall);
                 if (installs.Any(x => !Same(x, recordedInstall))) throw new InvalidOperationException("INSTALL_STATE_ROOT_CONFLICT");
                 installs.Add(recordedInstall);
@@ -1685,6 +1796,10 @@ internal static class InstallationAdmission
             if (Same(install, data) || install.StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase) || data.StartsWith(install + "\\", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("INSTALL_ROOT_OVERLAP");
             existing |= HasProgram(install) || HasData(data);
+            ValidateLegacyPrintState(printData, install, data, version, notes);
+            if (paired == true && printService &&
+                (!Exists(Path.Combine(printData, "secret.dat")) || !Exists(Path.Combine(printData, "config.json"))))
+                throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_UNVERIFIED");
             string? interrupted;
             try { interrupted = InterruptedLifecycle(data, install, committedTransaction); }
             catch { throw new InvalidOperationException("INSTALL_INTERRUPTED_TRANSACTION"); }
@@ -1762,20 +1877,34 @@ internal static class InstallationAdmission
             {
                 WindowsOperationGate.AssertNoDisaster(data);
                 WindowsOperationGate.AssertNoPairing(data);
+                var printParent = ParentOfKnown(printData, "print-worker");
+                if (!Same(printParent, data))
+                {
+                    WindowsOperationGate.AssertNoDisaster(printParent);
+                    WindowsOperationGate.AssertNoPairing(printParent);
+                }
             }
             if (requireSelectedRoot && !Same(install, proposed)) throw new InvalidOperationException("INSTALL_SELECT_DETECTED_ROOT");
-            return new(install, data, "OK", existing ? "نصب موجود و مسیرهای واقعی شناسایی شدند؛ برنامه تغییر اجزا جداگانه بررسی می‌شود." : "شاهدی از نصب عملیاتی قبلی یافت نشد؛ مسیر نصب جدید آماده بررسی است.", existing, paired, version, shellVersion, Evidence());
+            var result = new Result(install, data, printData, "OK",
+                existing ? "نصب موجود و مسیرهای اصلی و مستقل PrintWorker شناسایی شدند؛ برنامه تغییر اجزا جداگانه بررسی می‌شود." : "شاهدی از نصب عملیاتی قبلی یافت نشد؛ مسیر نصب جدید آماده بررسی است.",
+                existing, paired, version, shellVersion, Evidence());
+            AssertOperationalRoots(result);
+            return result;
         }
         catch (Exception ex)
         {
             var code = ex is InvalidOperationException && Regex.IsMatch(ex.Message, "^(INSTALL_|WINDOWS_|DISASTER_)[A-Z_]{1,70}$") ? ex.Message : ex is JsonException ? "INSTALL_STATE_UNVERIFIED" : "INSTALL_INSPECTION_FAILED";
-            return new(install, data, code, Explain(code), existing, null, version, shellVersion, Evidence());
+            return new(install, data, printData, code, Explain(code), existing, null, version, shellVersion, Evidence());
         }
     }
     internal static string Explain(string code) => code switch
     {
         "INSTALL_ROOT_CONFLICT" => "شواهد مسیر برنامه با یکدیگر تعارض دارند. هیچ نصب یا حذفی انجام ندهید؛ مسیرهای ثبت سرویس و نصب قبلی باید با گزارش عیب‌یابی بررسی شوند.",
-        "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیرهای داده یا هویت ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
+        "INSTALL_DATA_ROOT_CONFLICT" or "INSTALL_STATE_ROOT_CONFLICT" => "مسیر داده اصلی یا هویت نصب ثبت‌شده با هم تعارض دارند؛ داده و اتصال قبلی حفظ می‌شوند. مسیر معتبر باید پیش از تعمیر احراز شود.",
+        "INSTALL_PRINT_DATA_ROOT_CONFLICT" => "چند منبع پایدار برای مسیر داده PrintWorker مسیرهای متفاوتی معرفی می‌کنند؛ هیچ تنظیمی بازنویسی نمی‌شود.",
+        "INSTALL_PRINT_DATA_ROOT_UNVERIFIED" => "نصب متصل است اما تنظیمات و اعتبارنامه‌های PrintWorker در مسیر معرفی‌شده احراز نشدند؛ از مسیر دیگر کپی یا اتصال مجدد خودکار انجام نمی‌شود.",
+        "INSTALL_PRINT_CUSTOM_ROOT_UNPROVEN" => "مسیر سفارشی PrintWorker در رجیستری ۶۴ بیتی پایدار احراز نشد؛ پیش از تغییر سرویس باید همان مسیر تأیید شود.",
+        "INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS" => "در مسیر مستقل PrintWorker یک سابقه نصب قدیمی پیدا شد که رابطه آن با نصب اصلی قابل اثبات نیست؛ هیچ‌یک از دو سابقه تغییر نمی‌کند.",
         "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE" => "نسخه جدید Maintenance و Update Engine احراز شده است؛ فقط ادامه رو به جلو مجاز است.",
         "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" => "کپی Maintenance پیش از فعال‌سازی قطع شده است؛ فقط همان مؤلفه بازگردانی می‌شود.",
         "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" => "عامل چاپ جدید فعال و احراز شده است. نسخه قبلی بازگردانده نمی‌شود؛ تأیید مرحله تکمیل‌شده و ادامه ارتقای اجزای باقی‌مانده امکان‌پذیر است.",
@@ -1805,6 +1934,8 @@ internal static class InstallationAdmission
     {
         static void Need(bool b) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed"); }
         Need(Same(ParentOfKnown(@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"D:\Cafe Programs"));
+        Need(Same(PrintDataPath(@"D:\SOKNA\Data\print-worker"), @"D:\SOKNA\Data\print-worker"));
+        Need(Same(ParentOfKnown(@"D:\SOKNA\Data\print-worker", "print-worker"), @"D:\SOKNA\Data"));
         Need(Same(MaintenanceData("--data-root \"E:\\Cafe Data\\Maintenance\""), @"E:\Cafe Data"));
         Need(RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\" --data-root \"E:\\Cafe Data\\Maintenance\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
         Need(!RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
