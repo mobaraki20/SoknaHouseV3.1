@@ -1534,7 +1534,7 @@ def c82_custom_acl_snapshot(exe):
  # It reports only SID, rights, owner and inheritance metadata; no SDDL or secrets.
  import os,subprocess
  assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACL_ROOTS_UNVERIFIED'
- install=Path(exe).resolve().parent
+ install=P(exe).resolve().parent
  command=r'''
 $ErrorActionPreference='Stop'
 $service='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
@@ -1573,7 +1573,7 @@ foreach($target in $targets){
 @($rows) | ConvertTo-Json -Depth 8 -Compress
 '''
  env=dict(os.environ,C82_ACL_INSTALL=str(install),C82_ACL_DATA=str(ACTUAL_DATA_ROOT),C82_ACL_PRINT=str(ACTUAL_PRINT_DATA_ROOT))
- native=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
  p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,capture_output=True,text=True,timeout=90)
  assert p.returncode==0,'C82_ACL_SNAPSHOT_FAILED'
  result=json.loads(p.stdout.strip())
