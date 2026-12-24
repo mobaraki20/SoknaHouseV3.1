@@ -9,6 +9,7 @@ def main():
     expected={x['path']:x['sha256'] for x in m['files']}; base=tree(expected); assert base==m['managed_tree_sha256']
     preserved_paths=('resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json')
     preserved={n:sha((J/n).read_bytes()) for n in preserved_paths};assert all(expected.get(n)==h for n,h in preserved.items())
+    origin_managed_tree=tree({n:h for n,h in expected.items() if n not in preserved_paths})
     state={'format':'sokna-public-routine-update-state-v2','schema_version':2,'managed_tree_policy':m['managed_tree_policy'],'active_version':m['version'],'active_product_tree_sha256':base,'active_managed_tree_sha256':base,'staged':None,'pending_verification':None,'activation_journal':None,'db_forward_fence':None,'history':[]}
     suffix=b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
     def snap(root):
@@ -26,7 +27,7 @@ def main():
       except Exception:raise AssertionError((name,p.returncode,p.stdout,p.stderr))
       assert (p.returncode==0)==ok,(name,p.returncode,x,p.stderr)
       if ok:
-       assert x['origin_qualified'] and x['mutation_authorized'] is False and x['managed_count']==len(m['files'])-len(preserved_paths) and x['protected_count']==6 and x['preserved_runtime_count']==3 and x['preserved_runtime_files']==preserved
+       assert x['origin_qualified'] and x['mutation_authorized'] is False and x['managed_count']==len(m['files'])-len(preserved_paths) and x['protected_count']==6 and x['preserved_runtime_count']==3 and x['preserved_runtime_files']==preserved and x['canonical_tree_sha256']==origin_managed_tree
        if raw is not None:assert x['ledger_matches_raw']==raw,(name,x)
       else:assert x['error']=='first_hop_origin_unqualified',(name,x)
       print('PASS',name,json.dumps(x,ensure_ascii=False));return x

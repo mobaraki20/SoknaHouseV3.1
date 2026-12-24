@@ -72,6 +72,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     assert all(n not in source for n in PRESERVED_RUNTIME_FILES), 'legacy host-owned runtime resources are not release inputs'
     preserved_runtime_files={n:{'sha256':H(old[n]),'size':len(old[n])} for n in PRESERVED_RUNTIME_FILES}
     assert all(n in old for n in PRESERVED_RUNTIME_FILES), 'exact JX preserved resources are required'
+    origin_managed_tree=tree({n:b for n,b in old.items() if n not in PRESERVED_RUNTIME_FILES}
     managed={n:b for n,b in source.items() if n not in protected}
     assert {n:b for n,b in old.items() if n.startswith('database/migrations/')}=={n:b for n,b in managed.items() if n.startswith('database/migrations/')}
     rid='sokna-'+candidate_code+'-f10-candidate' if source_commit is not None else 'sokna-36o-first-hop-target-qa-not-install'
@@ -82,7 +83,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     assert managed['recovery.php']!=old['recovery.php']
     assert managed['src/Recovery/StableRecoveryService.php']!=old['src/Recovery/StableRecoveryService.php']
     from copy import deepcopy
-    manifest={'format':'sokna-component-package-v1','schema_version':1,'component':'public-edge','version':V,'target_managed_tree_sha256':tree(managed),'files':rows(managed),'contracts':{'local_public_contract':1,'public_managed_tree_policy':'sokna-public-runtime-excluded-v1'},'compatibility':{'host_handler_policy':'sokna-public-host-handler-v1','supported_baselines':[{'version':ORIGIN,'managed_tree_sha256':CANON,'product_htaccess_base64':base64.b64encode(old['.htaccess']).decode('ascii')}]},'qualification':classification,'provenance':{'installation_authorized':False,'production_host_qualified':False}}
+    manifest={'format':'sokna-component-package-v1','schema_version':1,'component':'public-edge','version':V,'target_managed_tree_sha256':tree(managed),'files':rows(managed),'contracts':{'local_public_contract':1,'public_managed_tree_policy':'sokna-public-runtime-excluded-v1'},'compatibility':{'host_handler_policy':'sokna-public-host-handler-v1','supported_baselines':[{'version':ORIGIN,'managed_tree_sha256':origin_managed_tree,'product_htaccess_base64':base64.b64encode(old['.htaccess']).decode('ascii')}]},'qualification':classification,'provenance':{'installation_authorized':False,'production_host_qualified':False}}
     spec=importlib.util.spec_from_file_location('existing_browser_builder',repo/'release-ops/first-hop/build_browser_entry.py');builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
     cases={}
     def case(name, files, change=None):
@@ -130,7 +131,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
         for n,b in sorted(data.items()):
             x=zipfile.ZipInfo(n,(2026,12,20,0,0,0));x.compress_type=zipfile.ZIP_DEFLATED;x.external_attr=(0o120777 if n=='payload/index.php' else 0o100644)<<16;a.writestr(x,b)
     builder.build(repo,origin,d/'sokna-first-hop.php',z);cases['special-member']={'sha256':H(z.read_bytes()),'entry_sha256':H((d/'sokna-first-hop.php').read_bytes())}
-    (out/'expectations.json').write_bytes(J({'source_commit':source_commit,'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)-set(PRESERVED_RUNTIME_FILES)),'preserved_runtime_files':preserved_runtime_files,'legacy_origin_tree_sha256':tree(old),'legacy_origin_file_count':len(old),'cases':cases,'successor':successor_info,'release_ready':False}))
+    (out/'expectations.json').write_bytes(J({'source_commit':source_commit,'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)-set(PRESERVED_RUNTIME_FILES)),'preserved_runtime_files':preserved_runtime_files,'legacy_origin_tree_sha256':tree(old),'legacy_origin_file_count':len(old),'origin_managed_tree_sha256':origin_managed_tree,'cases':cases,'successor':successor_info,'release_ready':False}))
 
 
 if __name__=='__main__':

@@ -711,7 +711,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     attempt('wrong-pin',409,'installation_or_lifecycle_unqualified')
                 else:
                     def positive(j,raw,drift):
-                        p=j['target'];return (p['package_sha256']==expected['cases']['valid']['sha256'] and p['target_version']==expected['target_version'] and p['target_canonical_tree_sha256']==expected['target_tree'] and p['target_raw_tree_sha256']==raw and p['recovery_entry_change_planned'] is True and p['mutation_authorized'] is False and p['deleted_count']==expected['deletes'] and p['origin']['ledger_matches_raw'] is not drift and p['origin']['preserved_runtime_count']==len(preserved_runtime) and all(p['origin']['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
+                        p=j['target'];return (p['package_sha256']==expected['cases']['valid']['sha256'] and p['target_version']==expected['target_version'] and p['target_canonical_tree_sha256']==expected['target_tree'] and p['target_raw_tree_sha256']==raw and p['recovery_entry_change_planned'] is True and p['mutation_authorized'] is False and p['deleted_count']==expected['deletes'] and p['origin']['ledger_matches_raw'] is not drift and p['origin']['canonical_tree_sha256']==expected['origin_managed_tree_sha256'] and p['origin']['preserved_runtime_count']==len(preserved_runtime) and all(p['origin']['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                     attempt('valid',200,'target_inspected',lambda j:positive(j,expected['target_tree'],False))
                     ht=root/'.htaccess';orig=ht.read_bytes();ht.write_bytes(orig+MODPHP_SUFFIX)
                     try:attempt('valid',200,'target_inspected',lambda j:positive(j,expected['target_raw_handler_tree'],True))
@@ -734,7 +734,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                 r,j=post(s,url,code='incorrect');check('wrong existing password rejected',r.status_code==403 and j['code']=='access_denied')
                 before=tree(root); statebytes=state.read_bytes()
                 token,_=get(s,url);r,j=post(s,url,csrf=token)
-                check('authenticated exact JX origin and no mutation authority',r.status_code==200 and j['origin']['origin_qualified'] and j['origin']['ledger_matches_raw'] and j['mutation_authorized'] is False and j['origin']['managed_count']==expected['legacy_origin_file_count']-len(preserved_runtime) and j['origin']['protected_count']==6 and j['origin']['preserved_runtime_count']==len(preserved_runtime) and all(j['origin']['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
+                check('authenticated exact JX origin and no mutation authority',r.status_code==200 and j['origin']['origin_qualified'] and j['origin']['ledger_matches_raw'] and j['origin']['canonical_tree_sha256']==expected['origin_managed_tree_sha256'] and j['mutation_authorized'] is False and j['origin']['managed_count']==expected['legacy_origin_file_count']-len(preserved_runtime) and j['origin']['protected_count']==6 and j['origin']['preserved_runtime_count']==len(preserved_runtime) and all(j['origin']['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                 check('product and lifecycle bytes unchanged',before==tree(root) and statebytes==state.read_bytes())
                 r,j=post(s,url,csrf=token);check('single-use CSRF replay rejected',r.status_code==403 and j['code']=='csrf_invalid')
                 r=s.get(url+'?action=activate',timeout=10);check('unrecognized action/route rejected',r.status_code==404)
@@ -743,7 +743,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
                     r,j=post(s,url);check('busy lifecycle lock rejected',r.status_code==409)
                 ht=root/'.htaccess';old=ht.read_bytes();ht.write_bytes(old+MODPHP_SUFFIX)
-                r,j=post(s,url);check('recognized host handler accepted without adopting ledger',r.status_code==200 and j['origin']['host_handler_classification']=='candidate_handler_only' and j['origin']['ledger_matches_raw'] is False and state.read_bytes()==statebytes)
+                r,j=post(s,url);check('recognized host handler accepted without adopting ledger',r.status_code==200 and j['origin']['host_handler_classification']=='candidate_handler_only' and j['origin']['ledger_matches_raw'] is False and j['origin']['canonical_tree_sha256']==expected['origin_managed_tree_sha256'] and state.read_bytes()==statebytes)
                 ht.write_bytes(old+b'\n# unknown rule\n');r,j=post(s,url);check('unknown htaccess drift rejected',r.status_code==409 and j['code']=='first_hop_origin_unqualified');ht.write_bytes(old)
                 extra=root/'unexpected.php';extra.write_text('<?php // not part of product');r,j=post(s,url);check('unknown extra PHP not silently ignored',r.status_code==409 and j['code']=='first_hop_origin_unqualified');extra.unlink()
                 # Five persisted failures then lock, including a correct subsequent password.
