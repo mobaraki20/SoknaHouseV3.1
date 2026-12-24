@@ -87,7 +87,7 @@ CheckServicesAbsent
 
 if($UniversalAdmission){
   Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
-  $nextVersion=if($F10Compose-or$F10CoreSnapshot){'1.1.35'}else{'1.1.34'}
+  $nextVersion=if($F10Compose-or$F10CoreSnapshot){'1.1.36'}else{'1.1.34'}
   Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'F09_TARGET_VERSION'
   $shell=Join-Path $lab 'f09-shell';New-Item $shell -ItemType Directory|Out-Null
   $before=@{}
@@ -225,7 +225,7 @@ if($UniversalAdmission){
   $out=Join-Path $PWD 'packaging/windows/installer/out-v4'
   $exe=Join-Path $out "SOKNA-Windows-Services-Setup-$nextVersion.exe"
   Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
-  $delivery=Join-Path $env:RUNNER_TEMP $(if($F10Compose){'f10-1135'}else{'f09-1134'});New-Item $delivery -ItemType Directory|Out-Null
+  $delivery=Join-Path $env:RUNNER_TEMP $(if($F10Compose){'f10-1136'}else{'f09-1134'});New-Item $delivery -ItemType Directory|Out-Null
   Copy-Item -LiteralPath $durableQa -Destination $delivery
   if($F10Compose){Copy-Item -LiteralPath $noop,$update,(Join-Path $snapshot 'snapshot-receipt.json') -Destination $delivery}
   Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery

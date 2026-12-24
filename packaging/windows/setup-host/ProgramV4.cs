@@ -92,6 +92,8 @@ internal static class ProgramV4
                 throw new HostPlanException(InstallationAdmission.Explain("INSTALL_PRINT_DATA_ROOT_CONFLICT"));
             if (!string.Equals(InstallationAdmission.Canonical(plan.shell_root), InstallationAdmission.Canonical(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
                 throw new HostPlanException("مسیر بسته با Host اجراشده یکسان نیست.");
+            if (!admission.Existing)
+                CreatePrivateDataRoot(admission.DataRoot);
             var transactionDirectory = Path.Combine(plan.data_root, "Installer", "logs", plan.transaction_id);
             // A new operation may not overwrite a previous transaction's plan,
             // snapshots or receipt. Protect the directory before privileged I/O.
@@ -630,6 +632,131 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
             actual.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x => x.AccessControlType == AccessControlType.Allow && !trusted.Contains(x.IdentityReference.Value)) ||
             Directory.EnumerateFileSystemEntries(path).Any())
             throw new HostPlanException("LIFECYCLE_TRANSACTION_PRIVATE_ACL_UNVERIFIED");
+    }
+
+
+    private static void CreatePrivateDataRoot(string path)
+    {
+        path = Path.GetFullPath(path);
+        var parent = Path.GetDirectoryName(path);
+        if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent))
+            throw new HostPlanException("DATA_ROOT_PARENT_MISSING");
+        using var identity = WindowsIdentity.GetCurrent();
+        var userSid = identity.User?.Value;
+        if (string.IsNullOrWhiteSpace(userSid))
+            throw new HostPlanException("DATA_ROOT_IDENTITY_UNAVAILABLE");
+        var trusted = new HashSet<string>(new[] { userSid, "S-1-5-18", "S-1-5-32-544" }, StringComparer.Ordinal);
+        var ancestors = new HashSet<string>(trusted, StringComparer.Ordinal)
+        {
+            "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+        };
+        const FileSystemRights replace = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete |
+            FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+        for (string? dir = parent; dir != null; dir = Path.GetDirectoryName(dir))
+        {
+            var current = new DirectoryInfo(dir);
+            if (!current.Exists || (current.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new HostPlanException("DATA_ROOT_PARENT_UNSAFE");
+            var acl = current.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (!acl.AreAccessRulesCanonical ||
+                !ancestors.Contains(acl.GetOwner(typeof(SecurityIdentifier)).Value) ||
+                acl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x =>
+                    x.AccessControlType == AccessControlType.Allow && !ancestors.Contains(x.IdentityReference.Value) &&
+                    (x.PropagationFlags & PropagationFlags.InheritOnly) == 0 && (x.FileSystemRights & replace) != 0))
+                throw new HostPlanException("DATA_ROOT_PARENT_UNSAFE");
+        }
+
+        if (File.Exists(path))
+            throw new HostPlanException("DATA_ROOT_NOT_DIRECTORY");
+        if (!Directory.Exists(path))
+            Directory.CreateDirectory(path);
+        var root = new DirectoryInfo(path);
+        if ((root.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new HostPlanException("DATA_ROOT_REPARSE_POINT");
+        var rootAcl = root.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+        if (!trusted.Contains(rootAcl.GetOwner(typeof(SecurityIdentifier)).Value))
+            throw new HostPlanException("DATA_ROOT_OWNER_UNTRUSTED");
+
+        var setup = Path.Combine(path, "setup");
+        if (File.Exists(setup))
+            throw new HostPlanException("DATA_ROOT_SETUP_NOT_DIRECTORY");
+        var rootEntries = Directory.EnumerateFileSystemEntries(path).Select(Path.GetFileName).ToArray();
+        if (rootEntries.Any(x => !StringComparer.OrdinalIgnoreCase.Equals(x, "setup")))
+            throw new HostPlanException("DATA_ROOT_PREEXISTING_CONTENT");
+
+        var markerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "previous-windows-services-version.txt",
+            "last-bootstrap-transaction.txt"
+        };
+        if (Directory.Exists(setup))
+        {
+            var setupInfo = new DirectoryInfo(setup);
+            if ((setupInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new HostPlanException("DATA_ROOT_SETUP_REPARSE_POINT");
+            var setupAcl = setupInfo.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (!trusted.Contains(setupAcl.GetOwner(typeof(SecurityIdentifier)).Value))
+                throw new HostPlanException("DATA_ROOT_SETUP_OWNER_UNTRUSTED");
+            foreach (var entry in Directory.EnumerateFileSystemEntries(setup))
+            {
+                if (!markerNames.Contains(Path.GetFileName(entry)) || Directory.Exists(entry) ||
+                    (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
+                    throw new HostPlanException("DATA_ROOT_SETUP_PREEXISTING_CONTENT");
+                var markerAcl = new FileInfo(entry).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+                if (!trusted.Contains(markerAcl.GetOwner(typeof(SecurityIdentifier)).Value))
+                    throw new HostPlanException("DATA_ROOT_MARKER_OWNER_UNTRUSTED");
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory(setup);
+        }
+
+        void ApplyDirectoryAcl(string target)
+        {
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            foreach (var sid in trusted)
+                security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(target).SetAccessControl(security);
+        }
+        void ApplyFileAcl(string target)
+        {
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(true, false);
+            foreach (var sid in trusted)
+                security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.FullControl, AccessControlType.Allow));
+            new FileInfo(target).SetAccessControl(security);
+        }
+        void VerifyDirectoryAcl(string target)
+        {
+            var actual = new DirectoryInfo(target).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (!actual.AreAccessRulesProtected || !actual.AreAccessRulesCanonical ||
+                !trusted.Contains(actual.GetOwner(typeof(SecurityIdentifier)).Value) ||
+                actual.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x =>
+                    x.AccessControlType == AccessControlType.Allow && !trusted.Contains(x.IdentityReference.Value)))
+                throw new HostPlanException("DATA_ROOT_PRIVATE_ACL_UNVERIFIED");
+        }
+        void VerifyFileAcl(string target)
+        {
+            var actual = new FileInfo(target).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (!actual.AreAccessRulesProtected || !actual.AreAccessRulesCanonical ||
+                !trusted.Contains(actual.GetOwner(typeof(SecurityIdentifier)).Value) ||
+                actual.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x =>
+                    x.AccessControlType == AccessControlType.Allow && !trusted.Contains(x.IdentityReference.Value)))
+                throw new HostPlanException("DATA_ROOT_PRIVATE_ACL_UNVERIFIED");
+        }
+
+        ApplyDirectoryAcl(path);
+        ApplyDirectoryAcl(setup);
+        foreach (var marker in markerNames.Select(name => Path.Combine(setup, name)).Where(File.Exists))
+            ApplyFileAcl(marker);
+        VerifyDirectoryAcl(path);
+        VerifyDirectoryAcl(setup);
+        foreach (var marker in markerNames.Select(name => Path.Combine(setup, name)).Where(File.Exists))
+            VerifyFileAcl(marker);
+        Console.WriteLine("DATA_ROOT_PRIVATE_ACL_APPLIED");
     }
 
     private static void CopyBootstrapEvidence(string sourcePlanPath, byte[] sourcePlanBytes, SetupPlanV3 p)

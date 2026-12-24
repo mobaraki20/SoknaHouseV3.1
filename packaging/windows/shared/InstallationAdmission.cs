@@ -1058,7 +1058,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f" or "65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == Text(plan, "package_version"));
@@ -1258,7 +1258,7 @@ internal static class InstallationAdmission
         // plan proof above; the Print leaf-tree strategy differs from Runtime.
         if (Exists(Path.Combine(dir, "retained-print-cut-intent.json")))
         {
-            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f") &&
+            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f" or "65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711") &&
                 (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
                 Text(planned["runtime"], "action") == "KEEP" && (Text(planned["print-agent"], "action") is "UPDATE" or "REPAIR"));
             const string primary = "Service/Sokna.PrintAgent.Service.exe";

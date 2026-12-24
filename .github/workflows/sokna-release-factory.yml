@@ -3816,8 +3816,8 @@ jobs:
           ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission -F10Compose:($env:F10_COMPOSE -eq 'YES')
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ contains(github.event.head_commit.message, '[f10-compose]') && 'SOKNA-WINDOWS-1135-F10-QA-NOT-INSTALL' || 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' }}
-          path: ${{ runner.temp }}/${{ contains(github.event.head_commit.message, '[f10-compose]') && 'f10-1135' || 'f09-1134' }}/
+          name: ${{ contains(github.event.head_commit.message, '[f10-compose]') && 'SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL' || 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' }}
+          path: ${{ runner.temp }}/${{ contains(github.event.head_commit.message, '[f10-compose]') && 'f10-1136' || 'f09-1134' }}/
           if-no-files-found: error
           retention-days: 7
 
