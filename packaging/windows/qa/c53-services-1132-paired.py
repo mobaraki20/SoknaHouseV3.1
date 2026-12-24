@@ -528,7 +528,7 @@ if f10:
  print_data=target_print
  state_path=data/'setup/windows-services-state.json'
  active=json.loads(state_path.read_text(encoding='utf-8-sig'))
- assert active.get('format')=='sokna-windows-services-install-state-v2' and active.get('package_version')=='1.1.27' and active.get('paired') is True,'F10_FIXTURE_ACTIVE_STATE'
+ assert active.get('format')=='sokna-windows-services-install-state-v1' and active.get('package_version')=='1.1.27' and active.get('paired') is True,'F10_FIXTURE_ACTIVE_STATE_V1'
  if active.get('print_data_root'):
   assert Path(active['print_data_root']).resolve()==default_print.resolve(),'F10_FIXTURE_ACTIVE_PRINT_BINDING'
   active['print_data_root']=str(print_data)
