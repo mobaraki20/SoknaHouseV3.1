@@ -2796,7 +2796,7 @@ final class RoutinePublicUpdateService
             if($firstHop!==null){
                 // The exact launcher is not part of the installed JX tree. This
                 // exception is local to the authenticated private recovery point.
-                $map=$this->managedFileMap($this->componentRoot);$legacy=$this->legacyRecoveryMap();
+                $map=$this->managedFileMap($this->componentRoot);$legacy=$this->legacyRecoveryMap(true);
                 if(($map['sokna-first-hop.php']??null)!==$firstHop['launcher_sha256']||($legacy['sokna-first-hop.php']??null)!==$firstHop['launcher_sha256']||!is_string($originState)||!hash_equals($firstHop['source_state_sha256'],hash('sha256',$originState)))throw new PublicUpdateException('first_hop_recovery_origin','First-hop recovery source changed.',409);
                 unset($map['sokna-first-hop.php'],$legacy['sokna-first-hop.php']);
                 $m['product_tree_sha256']=$this->treeDigest($map);$m['managed_tree_sha256']=$this->treeDigest($legacy);
@@ -2975,14 +2975,19 @@ final class RoutinePublicUpdateService
         foreach($it as $f)if($f->isFile()){$rel=str_replace('\\','/',substr($f->getPathname(),$prefixLen));if($this->stable($rel)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel))continue;$out[$this->safeRelative($rel)]=(string)hash_file('sha256',$f->getPathname());}
         ksort($out,SORT_STRING);return $out;
     }
-    private function legacyRecoveryMap(): array
+    private function legacyRecoveryMap(bool $includePreservedRuntime=false): array
     {
         $root=rtrim($this->componentRoot,'/\\');$map=$this->managedFileMap($root);
-        foreach(self::PRESERVED_RUNTIME_FILES as $rel){
-            $p=$root.'/'.$rel;
-            if(!file_exists($p)&&!is_link($p))continue;
-            if(is_link($p)||!is_file($p)||realpath($p)!==$p)throw new PublicUpdateException('legacy_runtime_alias','Preserved runtime resource is not a regular file.',409);
-            $map[$rel]=(string)hash_file('sha256',$p);
+        if($includePreservedRuntime){
+            $present=0;
+            foreach(self::PRESERVED_RUNTIME_FILES as $rel){
+                $p=$root.'/'.$rel;clearstatcache(true,$p);
+                if(is_link($p))throw new PublicUpdateException('legacy_runtime_alias','Preserved runtime resource is not a regular file.',409);
+                if(!file_exists($p))continue;
+                if(!is_file($p)||realpath($p)!==$p)throw new PublicUpdateException('legacy_runtime_alias','Preserved runtime resource is not a regular file.',409);
+                $map[$rel]=(string)hash_file('sha256',$p);$present++;
+            }
+            if($present!==0&&$present!==count(self::PRESERVED_RUNTIME_FILES))throw new PublicUpdateException('legacy_runtime_inventory_mismatch','Preserved runtime resource inventory is incomplete.',409);
         }
         foreach(new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $f){
             $rel=$f->getFilename();if(!in_array(strtolower($rel),['config.php','install.lock','php.ini','.user.ini'],true)||in_array($rel,['config.php','install.lock'],true))continue;
@@ -2991,7 +2996,8 @@ final class RoutinePublicUpdateService
         }
         ksort($map,SORT_STRING);return $map;
     }
-    private function legacyRecoveryDigest(): string{return $this->treeDigest($this->legacyRecoveryMap());}
+
+    private function legacyRecoveryDigest(): string{return $this->treeDigest($this->legacyRecoveryMap(true));}
 
     private function treeDigest(array $map): string{$h=hash_init('sha256');ksort($map,SORT_STRING);foreach($map as $rel=>$digest){hash_update($h,(string)$rel);hash_update($h,"\0");hash_update($h,(string)$digest);hash_update($h,"\n");}return hash_final($h);}
 
