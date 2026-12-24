@@ -153,7 +153,7 @@ try{
   Need $checks.all 'CORE_NOOP_CHECKS_FAILED'
   $receipt=[ordered]@{status='PASS_F10_PACKAGED_CORE_DUAL_ROOT_NOOP';source='exact-packaged-core';package_version=$PackageVersion;component_file_version=$componentVersion;checks=$checks;synthetic_fixture=$true;source_core_sha256=(Hash $CoreScript);component_executable_sha256=(Hash $ComponentExecutable);component_actions='KEEP_ONLY';actual_component_upgrade=$false;production_authorized=$false}
   SaveJson (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-noop-receipt.json') $receipt
-  Write-Host 'PASS_F10_CORE_DUAL_ROOT_NOOP'
+  Write-Host 'PASS_F10_PACKAGED_CORE_DUAL_ROOT_NOOP'
 }catch{
   $receipt=[ordered]@{status='FAIL_F10_PACKAGED_CORE_DUAL_ROOT_NOOP';error_type=$_.Exception.GetType().FullName;error=$_.Exception.Message;synthetic_fixture=$true}
   SaveJson (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-noop-receipt.json') $receipt
