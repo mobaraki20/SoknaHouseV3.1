@@ -2352,6 +2352,13 @@ jobs:
           github-token: ${{ github.token }}
           path: linux-fixture
       - run: python -m pip install pywinauto psutil==6.1.1
+      - name: Assert F10 positive paired mode uses rebuilt core and is not rollback-only
+        if: contains(github.event.head_commit.message, '[f10-paired]') && !contains(github.event.head_commit.message, '[c83-rollback]')
+        shell: pwsh
+        run: |
+          if($env:SOKNA_F10_DUAL_ROOT -ne 'YES'){throw 'F10_POSITIVE_DUAL_ROOT_MODE_REQUIRED'}
+          if($env:SOKNA_C83_ROLLBACK_ONLY -ne 'NO'){throw 'F10_POSITIVE_MODE_MUST_NOT_BE_ROLLBACK_ONLY'}
+          if($env:SOKNA_C83_BUILD_SHA -ne 'fb89406357c8aaa6a5d3ff1794a88359be7ba91f'){throw 'F10_POSITIVE_CORE_SOURCE_PIN_MISMATCH'}
       - name: Validate new fixture Python syntax before infrastructure
         run: python -m py_compile packaging/windows/qa/c53-services-1132-paired.py
       - name: Existing exact native transition using C37 infrastructure as fixture
