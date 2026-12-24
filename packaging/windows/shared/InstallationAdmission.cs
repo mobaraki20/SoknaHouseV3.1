@@ -1720,7 +1720,6 @@ internal static class InstallationAdmission
                 else if (cmd.Arguments.Length != 0) throw new InvalidOperationException("INSTALL_SERVICE_COMMAND_UNSAFE");
                 if (name == "SoknaPrintWorker")
                 {
-                    printService = true;
                     if (service.GetValue("Environment") is string[] serviceEnvironment)
                         foreach (var item in serviceEnvironment)
                         {
