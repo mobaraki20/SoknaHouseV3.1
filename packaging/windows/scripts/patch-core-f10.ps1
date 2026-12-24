@@ -50,9 +50,27 @@ function Assert-PrintDataRootUnchanged{
  if($paired){$configPath=Join-Path $PrintDataRoot 'config.json';$secretPath=Join-Path $PrintDataRoot 'secret.dat';DurablePath $configPath;DurablePath $secretPath;if(-not(Test-Path -LiteralPath $configPath -PathType Leaf)-or-not(Test-Path -LiteralPath $secretPath -PathType Leaf)){throw 'INSTALL_PRINT_DATA_ROOT_UNVERIFIED'}}
 }
 '@
-$core=Replace-Once $core "function Test-FirstRecoveryInstall($plan,[string]$shell,[string]$install,[string]$data){" ($helpers+([char]10).ToString()+"function Test-FirstRecoveryInstall($plan,[string]$shell,[string]$install,[string]$data){") 'insert-print-root-resolver'
-$core=Replace-Once $core "$ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$Tx=" "$ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$PrintDataRoot=Resolve-PrintDataRoot ([string](Prop $plan 'print_data_root' ''));if((Same-PrintPath $PrintDataRoot $InstallRoot)-or$PrintDataRoot.StartsWith($InstallRoot.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)-or$InstallRoot.StartsWith($PrintDataRoot.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'};$Tx=" 'resolve-independent-print-root'
-$core=Replace-Once $core "$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;$oldStateBytes=$null;$oldStateSha='';$stateCommitted=$false;$committedStateSha=''" "$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;$oldStateBytes=$null;$oldStateSha='';$legacyPrintStatePath='';$legacyPrintStateSha='';$stateCommitted=$false;$committedStateSha=''" 'legacy-print-state-vars'
+$old=@'
+function Test-FirstRecoveryInstall($plan,[string]$shell,[string]$install,[string]$data){
+'@
+$new=$helpers+([char]10).ToString()+@'
+function Test-FirstRecoveryInstall($plan,[string]$shell,[string]$install,[string]$data){
+'@
+$core=Replace-Once $core $old $new 'insert-print-root-resolver'
+$old=@'
+$ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$Tx=
+'@
+$new=@'
+$ShellRoot=Full ([string]$plan.shell_root) 'ShellRoot';$InstallRoot=Full ([string]$plan.install_root) 'InstallRoot';$DataRoot=Full ([string]$plan.data_root) 'DataRoot';$PrintDataRoot=Resolve-PrintDataRoot ([string](Prop $plan 'print_data_root' ''));if((Same-PrintPath $PrintDataRoot $InstallRoot)-or$PrintDataRoot.StartsWith($InstallRoot.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)-or$InstallRoot.StartsWith($PrintDataRoot.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'};$Tx=
+'@
+$core=Replace-Once $core $old $new 'resolve-independent-print-root'
+$old=@'
+$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;$oldStateBytes=$null;$oldStateSha='';$stateCommitted=$false;$committedStateSha=''
+'@
+$new=@'
+$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;$oldStateBytes=$null;$oldStateSha='';$legacyPrintStatePath='';$legacyPrintStateSha='';$stateCommitted=$false;$committedStateSha=''
+'@
+$core=Replace-Once $core $old $new 'legacy-print-state-vars'
 $old=@'
 function Assert-OldStateUnchanged {
  if($oldStateSha){if((Sha $statePath)-cne$oldStateSha){throw 'INSTALL_STATE_CHANGED_AFTER_ADMISSION'}}
@@ -108,11 +126,41 @@ if(-not(Same-PrintPath $PrintDataRoot $defaultPrintRoot)){
 }
 '@
 $core=Replace-Once $core $old $new 'validate-split-print-root-and-legacy-state'
-$core=Replace-Once $core "DurableJson (Join-Path $TxDir 'core-intent.json') ([ordered]@{format='sokna-windows-core-intent-v1';transaction_id=$Tx;correlation_id=$Corr;install_root=$InstallRoot;data_root=$DataRoot;plan_sha256=" "DurableJson (Join-Path $TxDir 'core-intent.json') ([ordered]@{format='sokna-windows-core-intent-v1';transaction_id=$Tx;correlation_id=$Corr;install_root=$InstallRoot;data_root=$DataRoot;print_data_root=$PrintDataRoot;legacy_print_state_sha256=$legacyPrintStateSha;plan_sha256=" 'core-intent-root-proof'
-$core=Replace-Once $core "$script:CurrentPhase='Health verification';Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}" "$script:CurrentPhase='Health verification';Assert-PrintDataRootUnchanged;Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}" 'print-worker-start-root-fence'
-$core=Replace-Once $core "$newFields=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version=[string]$plan.package_version;installed_at_utc=[DateTime]::UtcNow.ToString('o');install_root=$InstallRoot;data_root=$DataRoot;paired=$paired;" "$newFields=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version=[string]$plan.package_version;installed_at_utc=[DateTime]::UtcNow.ToString('o');install_root=$InstallRoot;data_root=$DataRoot;print_data_root=$PrintDataRoot;paired=$paired;" 'commit-state-print-root'
-$core=Replace-Once $core "$CurrentComponent='-';$CurrentPhase='Commit';New-Item -ItemType Directory -Path (Join-Path $DataRoot 'setup') -Force|Out-Null;" "$CurrentComponent='-';$CurrentPhase='Commit';Assert-PrintDataRootUnchanged;New-Item -ItemType Directory -Path (Join-Path $DataRoot 'setup') -Force|Out-Null;" 'precommit-print-root-fence'
-$core=Replace-Once $core "before_sha256=$oldStateSha;target_sha256=$committedStateSha" "before_sha256=$oldStateSha;print_data_root=$PrintDataRoot;target_sha256=$committedStateSha" 'state-commit-intent-print-root'
+$old=@'
+DurableJson (Join-Path $TxDir 'core-intent.json') ([ordered]@{format='sokna-windows-core-intent-v1';transaction_id=$Tx;correlation_id=$Corr;install_root=$InstallRoot;data_root=$DataRoot;plan_sha256=
+'@
+$new=@'
+DurableJson (Join-Path $TxDir 'core-intent.json') ([ordered]@{format='sokna-windows-core-intent-v1';transaction_id=$Tx;correlation_id=$Corr;install_root=$InstallRoot;data_root=$DataRoot;print_data_root=$PrintDataRoot;legacy_print_state_sha256=$legacyPrintStateSha;plan_sha256=
+'@
+$core=Replace-Once $core $old $new 'core-intent-root-proof'
+$old=@'
+$script:CurrentPhase='Health verification';Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}
+'@
+$new=@'
+$script:CurrentPhase='Health verification';Assert-PrintDataRootUnchanged;Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}
+'@
+$core=Replace-Once $core $old $new 'print-worker-start-root-fence'
+$old=@'
+$newFields=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version=[string]$plan.package_version;installed_at_utc=[DateTime]::UtcNow.ToString('o');install_root=$InstallRoot;data_root=$DataRoot;paired=$paired;
+'@
+$new=@'
+$newFields=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version=[string]$plan.package_version;installed_at_utc=[DateTime]::UtcNow.ToString('o');install_root=$InstallRoot;data_root=$DataRoot;print_data_root=$PrintDataRoot;paired=$paired;
+'@
+$core=Replace-Once $core $old $new 'commit-state-print-root'
+$old=@'
+$CurrentComponent='-';$CurrentPhase='Commit';New-Item -ItemType Directory -Path (Join-Path $DataRoot 'setup') -Force|Out-Null;
+'@
+$new=@'
+$CurrentComponent='-';$CurrentPhase='Commit';Assert-PrintDataRootUnchanged;New-Item -ItemType Directory -Path (Join-Path $DataRoot 'setup') -Force|Out-Null;
+'@
+$core=Replace-Once $core $old $new 'precommit-print-root-fence'
+$old=@'
+before_sha256=$oldStateSha;target_sha256=$committedStateSha
+'@
+$new=@'
+before_sha256=$oldStateSha;print_data_root=$PrintDataRoot;target_sha256=$committedStateSha
+'@
+$core=Replace-Once $core $old $new 'state-commit-intent-print-root'
 $tokens=$null;$errors=$null
 [System.Management.Automation.Language.Parser]::ParseInput($core,[ref]$tokens,[ref]$errors)|Out-Null
 if($errors.Count){throw "F10_PACKAGED_CORE_PARSE_FAILED: $($errors[0].Message)"}
