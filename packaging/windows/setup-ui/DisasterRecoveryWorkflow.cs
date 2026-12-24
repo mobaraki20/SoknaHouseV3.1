@@ -108,7 +108,7 @@ internal static class DisasterRecoveryWorkflow
         InstallationAdmission.AssertOperationalRoots(proof);
         if(!Eq(DataRoot,DefaultDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(DefaultDataRoot,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_ROOT_CONFLICT");
         var printParent=Path.GetDirectoryName(PrintDataRoot)!;
-        if(!Eq(PrintDataRoot,DefaultPrintDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(printParent,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT");
+        if(!Eq(PrintDataRoot,DefaultPrintDataRoot)&&!Eq(printParent,DataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(printParent,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT");
         if(!Eq(ServicesRoot,DefaultServicesRoot))
             foreach(var path in new[]{ServicesRoot,Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php")})
                 ProtectedCustomPath(path);

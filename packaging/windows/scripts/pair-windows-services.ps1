@@ -367,11 +367,34 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data,
     $ownedInstall=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SOKNA Windows Services'
     $ownedData=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
     if($tx-notmatch'^[a-f0-9]{32}$'-or-not$install.Equals([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
-    $custom=-not$install.Equals($ownedInstall,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)
-    if($custom){
+    $ownedPrint=Join-Path $ownedData 'print-worker'
+    $customInstall=-not$install.Equals($ownedInstall,[StringComparison]::OrdinalIgnoreCase)
+    $customData=-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)
+    $customPrint=-not$printDataRoot.Equals($ownedPrint,[StringComparison]::OrdinalIgnoreCase)
+    if($customInstall-or$customData-or$customPrint){
         if($install.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$install.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
-        if(-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)-and(Test-Path -LiteralPath (Join-Path $ownedData 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_ROOT_CONFLICT'}
-        foreach($path in @($install,$data,(Join-Path $install 'pair-windows-services.ps1'),(Join-Path $install 'recovery-pairing-bridge.php'),(Join-Path $data 'setup\windows-services-state.json'))){Assert-RecoveryCustomPath $path}
+        if($customData-and(Test-Path -LiteralPath (Join-Path $ownedData 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_ROOT_CONFLICT'}
+        if($customInstall){
+            foreach($path in @($install,(Join-Path $install 'pair-windows-services.ps1'),(Join-Path $install 'recovery-pairing-bridge.php'))){Assert-RecoveryCustomPath $path}
+        }
+        if($customData){
+            foreach($path in @($data,(Join-Path $data 'setup\windows-services-state.json'))){Assert-RecoveryCustomPath $path}
+            foreach($rel in @('setup','runtime','Installer','Installer\disaster-v1','Maintenance')){
+                $path=Join-Path $data $rel
+                if(Test-Path -LiteralPath $path){Assert-RecoveryCustomPath $path}
+            }
+        }
+        if($customPrint){
+            $printParent=Split-Path $printDataRoot -Parent
+            if(-not$printParent.Equals($data,[StringComparison]::OrdinalIgnoreCase)-and(Test-Path -LiteralPath (Join-Path $printParent 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT'}
+            Assert-RecoveryCustomPath $printDataRoot
+            foreach($rel in @('config.json','secret.dat','queue.db','health.json')){
+                $path=Join-Path $printDataRoot $rel
+                if(Test-Path -LiteralPath $path){Assert-RecoveryCustomPath $path}
+            }
+            $legacyPrintState=Join-Path $printParent 'setup\windows-services-state.json'
+            if(Test-Path -LiteralPath $legacyPrintState){Assert-RecoveryCustomPath $legacyPrintState}
+        }
         $null=Read-PairingAdmission (Join-Path $data 'setup\windows-services-state.json') $install $data $printDataRoot -AllowCheckpoint:(Test-Path -LiteralPath (Join-Path $data 'setup\pairing-resume-v1\checkpoint.dpapi'))
     }
     $dir=Join-Path $data 'Installer\disaster-v1'

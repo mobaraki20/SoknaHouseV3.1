@@ -1025,7 +1025,7 @@ internal static class InstallationAdmission
         var plan = pd.RootElement; var corr = Text(plan, "correlation_id");
         RequireInitial(Text(plan, "format") == "sokna-windows-install-plan-v3" && plan.GetProperty("schema_version").GetInt32() == 3 &&
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
-            Text(plan, "mode") == "install" && (Text(plan, "package_version") is "1.1.34" or "1.1.35") &&
+            Text(plan, "mode") == "install" && (Text(plan, "package_version") is "1.1.34" or "1.1.35" or "1.1.36") &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
             (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
@@ -1205,7 +1205,7 @@ internal static class InstallationAdmission
         using var pd = ReadRecoveryJson(planPath); var plan = pd.RootElement; var corr = Text(plan, "correlation_id");
         RequireInitial(Text(plan, "format") == "sokna-windows-install-plan-v3" && plan.GetProperty("schema_version").GetInt32() == 3 &&
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
-            (Text(plan, "mode") is "install" or "repair") && (Text(plan, "package_version") is "1.1.34" or "1.1.35") &&
+            (Text(plan, "mode") is "install" or "repair") && (Text(plan, "package_version") is "1.1.34" or "1.1.35" or "1.1.36") &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
             (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
@@ -1240,7 +1240,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f" or "65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == Text(plan, "package_version"));
@@ -1259,7 +1259,7 @@ internal static class InstallationAdmission
         if (Exists(Path.Combine(dir, "retained-print-cut-intent.json")))
         {
             RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f" or "65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711") &&
-                (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
+                (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f" or "65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
                 Text(planned["runtime"], "action") == "KEEP" && (Text(planned["print-agent"], "action") is "UPDATE" or "REPAIR"));
             const string primary = "Service/Sokna.PrintAgent.Service.exe";
             const string prefix = "_payload/print-worker/";
@@ -1977,6 +1977,11 @@ internal static class InstallationAdmission
     {
         static void Need(bool b, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed_" + line); }
         Need(Same(ParentOfKnown(@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"D:\Cafe Programs"));
+        // Parsing does not depend on any installed drive letter.
+        Need(Same(ParentOfKnown(@"X:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"X:\Cafe Programs"));
+        Need(Same(RuntimeData("--config \"Y:\\Cafe Data\\runtime\\runtime-config.json\""), @"Y:\Cafe Data"));
+        Need(Same(PrintDataPath(@"Z:\Cafe Print\print-worker"), @"Z:\Cafe Print\print-worker"));
+        Need(RegistrationMatches("maintenance", "\"X:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\" --data-root \"Y:\\Cafe Data\\Maintenance\"", @"X:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"Y:\Cafe Data"));
         Need(Same(PrintDataPath(@"D:\SOKNA\Data\print-worker"), @"D:\SOKNA\Data\print-worker"));
         var defaultPrintRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "print-worker");
         Need(Same(PrintDataPath(defaultPrintRoot), defaultPrintRoot));

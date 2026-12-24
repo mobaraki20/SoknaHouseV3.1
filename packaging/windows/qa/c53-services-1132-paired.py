@@ -579,7 +579,7 @@ result.wait_not('exists visible',timeout=30)
 dash.wrapper_object().close()
 dash.wait_not('exists visible',timeout=45)
 f09=os.environ.get('SOKNA_F09_PAIRED')=='YES'
-target_version='1.1.35' if f10 else ('1.1.34' if f09 else '1.1.33')
+target_version='1.1.36' if f10 else ('1.1.34' if f09 else '1.1.33')
 matches=list((temp/'services-1132').rglob(f'SOKNA-Windows-Services-Setup-{target_version}.exe'))
 assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
 shell1130=matches[0]
@@ -604,16 +604,16 @@ if r30maintenance:
  for path in (recovery,backup,proof):
   assert path.is_file()
   preserved[str(path)]=sha(path)
-# F10 R29 reruns the real print-activation cut and same-transaction forward recovery on the exact 1.1.35 C/D split-root package.
-# Admission proof is pinned to the rebuilt host from the exact 1.1.35 composition artifact.
+# F10 R29 reruns the real print-activation cut and same-transaction forward recovery on the exact 1.1.36 C/D split-root package.
+# Admission proof is pinned to the rebuilt host from the exact 1.1.36 composition artifact.
 if r27print:
- assert f09 and not metadata_test and (composition['version']=='1.1.35' if f10 else composition['version']=='1.1.34')
+ assert f09 and not metadata_test and (composition['version']=='1.1.36' if f10 else composition['version']=='1.1.34')
  if f10:
   assert origin1127 and r29forward and r28queue
   assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and sha(shell1130)==composition['installer_sha256']
   assert composition['f10_tested_core_reused'] is True and composition['core_sha256']=='65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711'
   assert set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1','collect-support-v2-core.ps1','collect-support-v2.ps1'}
-  assert target_manifest['package_version']=='1.1.35'
+  assert target_manifest['package_version']=='1.1.36'
  else:
   if r28queue and not r29forward and not r30maintenance:
    assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
@@ -634,7 +634,7 @@ elif r26:
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
 elif f10:
  assert f09 and origin1127 and not metadata_test
- assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition['version']=='1.1.35'
+ assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition['version']=='1.1.36'
  assert composition['all_component_binaries_exact'] is True and composition['f10_tested_core_reused'] is True
  assert composition['core_sha256']=='65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
@@ -863,7 +863,7 @@ if r27print:
  intent=txdir/'retained-print-cut-intent.json';late=txdir/'print-registration-intent.json'
  deadline=time.monotonic()+120
  if r29forward:
-  # Qualify forward recovery on the exact 1.1.27 -> 1.1.35 paired upgrade package.
+  # Qualify forward recovery on the exact 1.1.27 -> 1.1.36 paired upgrade package.
   # No artificial delay or edited product. Suspend the actual Core after
   # Print completion and before any later maintenance component action.
   # A preflight maintenance snapshot may already exist; it is not activation.
@@ -1371,8 +1371,8 @@ if f09:
     if health_path.is_file() and health_path.stat().st_mtime_ns>target_health_start_ns:break
     time.sleep(1)
    else:raise RuntimeError('F10_TARGET_PRINT_HEALTH_NOT_AT_CUSTOM_ROOT')
-   (evidence/'f10-actual-split-root-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1135_SPLIT_ROOT',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),core_sha256=composition['core_sha256'],source_component_hashes=source_component_hashes,actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,distinct_volumes=True,legacy_state_preserved=True,actual_print_root_preserved=True,pairing_keys_queue_media_preserved=True,prior_state_and_exact_commit_verified=True,runtime_pid_preserved=True,db_marker_preserved=True,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
-   print('PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1135_SPLIT_ROOT',flush=True)
+   (evidence/'f10-actual-split-root-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1136_SPLIT_ROOT',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),core_sha256=composition['core_sha256'],source_component_hashes=source_component_hashes,actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,distinct_volumes=True,legacy_state_preserved=True,actual_print_root_preserved=True,pairing_keys_queue_media_preserved=True,prior_state_and_exact_commit_verified=True,runtime_pid_preserved=True,db_marker_preserved=True,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
+   print('PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1136_SPLIT_ROOT',flush=True)
   else:
    (evidence/'r26-exact-paired-upgrade.json').write_text(json.dumps({'status':'PASS_R26_FULL_PAIRED_1129_TO_1134','source_shell_sha256':sha(shell),'target_shell_sha256':sha(shell1130),'actions':actions,'actual_local_public':True,'prior_state_and_exact_commit_verified':True,'runtime_process_preserved':True,'pairing_keys_queue_media_preserved':True,'production_authorized':False},indent=2))
  if not f10:(evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status=('PASS_F09_PAIRED_1127_FROZEN_011_TO_1134' if origin1127 else 'PASS_F09_EXACT_PAIRED_1129_TO_1134'),source_component_versions=(source_fixture_versions if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),full_field_binary_match_not_claimed=origin1127,source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
