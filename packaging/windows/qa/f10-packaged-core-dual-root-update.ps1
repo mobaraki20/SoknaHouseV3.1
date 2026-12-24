@@ -61,8 +61,8 @@ try{
  New-Service -Name 'SoknaRuntime' -BinaryPathName $runtimeCmd -DisplayName 'SOKNA Runtime F10 update fixture' -StartupType Manual|Out-Null;$made+='SoknaRuntime'
  New-Service -Name 'SoknaPrintWorker' -BinaryPathName $printCmd -DisplayName 'SOKNA Print Worker F10 update fixture' -StartupType Manual|Out-Null;$made+='SoknaPrintWorker'
  $manifest=[ordered]@{format='sokna-windows-component-manifest-v2';schema_version=2;package_version=$PackageVersion;components=@(
-  [ordered]@{component_id='runtime';version=$newVersion;payload_primary='Runtime/SoknaRuntimeService.exe';installed_primary='Runtime/SoknaRuntimeService.exe';service_name='SoknaRuntime';primary=$true;parent_component='';transaction_group='runtime'},
-  [ordered]@{component_id='print-agent';version=$printVersion;payload_primary='PrintAgent/Service/Sokna.PrintAgent.Service.exe';installed_primary='PrintAgent/Service/Sokna.PrintAgent.Service.exe';service_name='SoknaPrintWorker';primary=$true;parent_component='';transaction_group='print-agent'}
+  [ordered]@{component_id='runtime';version=$newVersion;payload_primary='Runtime/SoknaRuntimeService.exe';installed_primary='Runtime/SoknaRuntimeService.exe';service_name='SoknaRuntime';primary=$true;parent_component='';transaction_group='runtime';accepted_installed_sha256=@((Hash $runtimeExe))},
+  [ordered]@{component_id='print-agent';version=$printVersion;payload_primary='PrintAgent/Service/Sokna.PrintAgent.Service.exe';installed_primary='PrintAgent/Service/Sokna.PrintAgent.Service.exe';service_name='SoknaPrintWorker';primary=$true;parent_component='';transaction_group='print-agent';accepted_installed_sha256=@((Hash $printExe))}
  )}
  SaveJson (Join-Path $shell 'windows-services-component-manifest-v2.json') $manifest
  $oldRuntimeHash=Hash $runtimeExe;$newRuntimeHash=Hash (Join-Path $shell 'Runtime\SoknaRuntimeService.exe');$printHash=Hash (Join-Path $shell 'PrintAgent\Service\Sokna.PrintAgent.Service.exe')
