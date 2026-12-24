@@ -588,7 +588,7 @@ jobs:
           $ret=1;passthru('sudo -n install -o www-data -g www-data -m 0644 '.escapeshellarg($fixture.'/sokna-first-hop.php').' '.escapeshellarg($entry),$ret);
           ck($ret===0&&readHash($entry)===$exact['cases']['valid']['entry_sha256'],'original factory launcher exact bytes');
           $hc=$root.'/'.$targetCode.'-hop-cookie';
-          $hop=static function(string $action,string $want)use($pub,$hc,$emergency):array{
+          $hop=static function(string $action,string $want)use($pub,$hc,$emergency,$targetCodeUpper):array{
           $page=req($pub,'/sokna-first-hop.php',null,$hc);ck($page['status']===200,'exact launcher GET');
           $csrfHop=formToken($page['html'],'/name="csrf" value="([a-f0-9]{64})"/');
           $res=req($pub,'/sokna-first-hop.php',['csrf'=>$csrfHop,'password'=>$emergency,'action'=>$action],$hc,'form');
@@ -663,7 +663,7 @@ jobs:
           ck(file_put_contents($probePath,$probeSource)!==false,'disposable authenticated read-only sender runtime probe');
           try{$rt=req($loc,'/system/qa-sender-check.php',['csrf_token'=>$csrf],$lc,'form');$proof['corrected_http_runtime_probe']=$rt['body']??[];$persist();}finally{unlink($probePath);}
           ck($rt['status']===200&&($rt['body']['preflight_parameters']??0)===3&&($rt['body']['preflight_hash']??null)===$mods['PublicUpdatePackagePreflight.php']&&($rt['body']['publisher_hash']??null)===$mods['PublicEdgePublisherService.php']&&($rt['body']['preflight_accepted']??null)===true,'fresh actual HTTP runtime executes pinned corrected preflight and admits original successor');
-          $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'corrected HH fixture stage from 37Q');
+          $upload($nextFile);$st=$state();ck(($st['staged']['package_sha256']??'')===$next['package_sha256']&&($st['active_version']??'')===$exact['target_version'],'corrected HH fixture stage from '.$targetCodeUpper);
           $api('public_update_activate');
           $st=$state();ck(($st['active_version']??'')===$next['version']&&($st['managed_tree_sha256']??'')===$next['target_raw_handler_tree']&&($st['pending_verification']??null)===null&&($st['activation_journal']??null)===null,'corrected HH fixture activate/commit successor');
           $h=req($pub,'/health');ck($h['status']===200&&($h['body']['ok']??false)===true&&($h['body']['version']??'')===$next['version']&&($h['body']['applied_migrations']??0)===14&&($h['body']['pending_migrations']??-1)===0,'successor fresh health and real new migration');
