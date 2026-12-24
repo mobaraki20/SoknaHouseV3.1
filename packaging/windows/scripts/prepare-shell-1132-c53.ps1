@@ -139,9 +139,9 @@ if($UniversalAdmission){
     $fixtureRoot=Join-Path $env:RUNNER_TEMP 'f10-service-fixtures';$oldSrc=Join-Path $fixtureRoot 'old-src';$newSrc=Join-Path $fixtureRoot 'new-src';$oldOut=Join-Path $fixtureRoot 'old';$newOut=Join-Path $fixtureRoot 'new'
     New-Item -ItemType Directory -Force $oldSrc,$newSrc,$oldOut,$newOut|Out-Null
     foreach($src in @('F10ServiceFixture.csproj','Program.cs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot ('..\qa\f10-service-fixture\'+$src)) -Destination $oldSrc;Copy-Item -LiteralPath (Join-Path $PSScriptRoot ('..\qa\f10-service-fixture\'+$src)) -Destination $newSrc}
-    & dotnet publish (Join-Path $oldSrc 'F10ServiceFixture.csproj') -c Release -r win-x64 --self-contained false -p:Version=1.0.6 -p:AssemblyVersion=1.0.6.0 -p:FileVersion=1.0.6.0 -p:InformationalVersion=1.0.6 -o $oldOut
+    & dotnet publish (Join-Path $oldSrc 'F10ServiceFixture.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=1.0.6 -p:AssemblyVersion=1.0.6.0 -p:FileVersion=1.0.6.0 -p:InformationalVersion=1.0.6 -o $oldOut
     if($LASTEXITCODE -ne 0){throw 'F10_OLD_SERVICE_FIXTURE_BUILD_FAILED'}
-    & dotnet publish (Join-Path $newSrc 'F10ServiceFixture.csproj') -c Release -r win-x64 --self-contained false -p:Version=1.0.7 -p:AssemblyVersion=1.0.7.0 -p:FileVersion=1.0.7.0 -p:InformationalVersion=1.0.7 -o $newOut
+    & dotnet publish (Join-Path $newSrc 'F10ServiceFixture.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=1.0.7 -p:AssemblyVersion=1.0.7.0 -p:FileVersion=1.0.7.0 -p:InformationalVersion=1.0.7 -o $newOut
     if($LASTEXITCODE -ne 0){throw 'F10_NEW_SERVICE_FIXTURE_BUILD_FAILED'}
     & (Join-Path $PSScriptRoot '..\qa\f10-packaged-core-dual-root-update.ps1') -CoreScript $coreDst -OldRuntimeExecutable (Join-Path $oldOut 'SoknaRuntimeService.exe') -NewRuntimeExecutable (Join-Path $newOut 'SoknaRuntimeService.exe') -PrintAgentExecutable (Join-Path $shell '_payload\print-worker\Service\Sokna.PrintAgent.Service.exe') -PackageVersion $nextVersion
     CheckServicesAbsent
