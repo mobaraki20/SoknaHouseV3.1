@@ -1867,7 +1867,8 @@ final class RoutinePublicUpdateService
             // A fresh exact JX proof admits ONLY a read-only target plan. The
             // on-disk ledger is never adopted or edited by this branch.
             $origin=$firstHopInspection['origin'];$pin=$state['active_product_tree_sha256']??null;
-            if(($origin['origin_qualified']??false)!==true||($origin['mutation_authorized']??null)!==false||$origin['raw_tree_sha256']!==$rawTree||!in_array($pin,[$rawTree,$origin['canonical_tree_sha256']],true))$reject('managed_baseline_unverified');
+            $acceptedPins=[$rawTree,$origin['canonical_tree_sha256'],$origin['legacy_raw_tree_sha256']??null,$origin['legacy_canonical_tree_sha256']??null];
+            if(($origin['origin_qualified']??false)!==true||($origin['mutation_authorized']??null)!==false||$origin['raw_tree_sha256']!==$rawTree||!in_array($pin,$acceptedPins,true))$reject('managed_baseline_unverified');
         }
         $path=$this->componentRoot.'/.htaccess';$st=@lstat($path);
         if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||$st['size']>16896)$reject('host_handler_source_invalid');
