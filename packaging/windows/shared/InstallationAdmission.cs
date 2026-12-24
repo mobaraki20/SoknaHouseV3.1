@@ -428,7 +428,7 @@ internal static class InstallationAdmission
             (Text(plan, "mode") == "install" || (retainedCommit && Text(plan, "mode") == "repair")) &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
-            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(DefaultData, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)) &&
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)) &&
             Regex.IsMatch(version, @"^\d+\.\d+\.\d+$"));
         var planSha = RecoveryHash(Evidence("update-plan.json"));
         using var coreDoc = ReadRecoveryJson(Evidence("core-intent.json"));
@@ -1007,7 +1007,7 @@ internal static class InstallationAdmission
             Text(plan, "mode") == "install" && Text(plan, "package_version") == "1.1.34" &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
-            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(DefaultData, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
         var corePath = Evidence("core-intent.json"); var wrapPath = Evidence("wrapper-intent.json");
         using var cd = ReadRecoveryJson(corePath); using var wd = ReadRecoveryJson(wrapPath);
         var c = cd.RootElement; var w = wd.RootElement;
@@ -1187,7 +1187,7 @@ internal static class InstallationAdmission
             (Text(plan, "mode") is "install" or "repair") && Text(plan, "package_version") == "1.1.34" &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
-            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(DefaultData, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
         var corePath = Evidence("core-intent.json"); var wrapPath = Evidence("wrapper-intent.json");
         using var cd = ReadRecoveryJson(corePath); using var wd = ReadRecoveryJson(wrapPath);
         var c = cd.RootElement; var w = wd.RootElement;
