@@ -746,7 +746,7 @@ try{
     $resume=Test-Path -LiteralPath $checkpointPath
     if(-not(Test-Path -LiteralPath $statePath -PathType Leaf)){throw "INSTALL_STATE_MISSING_WITH_EVIDENCE"}
     $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot $PrintDataRoot -AllowCheckpoint:$resume
-    Initialize-PairingIdentity $state $InstallRoot $DataRoot $PrintDataRoot $PrintDataRoot
+    Initialize-PairingIdentity $state $InstallRoot $DataRoot $PrintDataRoot
     $stateHash=Get-PairingStateHash $statePath
     if($null-ne$script:recovery-and-not$resume-and$state['paired']-eq$true-and[string]$state['pairing_phase']-ceq'confirmed'-and[string]$state['last_pairing_id']-ceq[string]$script:recovery.ActivationPairingId){
         # A parent can die after pairing committed but before its own receipt.
@@ -901,7 +901,7 @@ try{
         $versionPath=Join-Path $InstallRoot 'WINDOWS_SERVICES_VERSION.txt'
         if(Test-Path -LiteralPath $versionPath -PathType Leaf){$packageVersion=(Get-Content -LiteralPath $versionPath -Raw).Trim()}
     }
-    Initialize-PairingIdentity $state $InstallRoot $DataRoot
+    Initialize-PairingIdentity $state $InstallRoot $DataRoot $PrintDataRoot
     if($packageVersion){$state['package_version']=$packageVersion}
     $state['install_root']=$InstallRoot
     $state['data_root']=$DataRoot
