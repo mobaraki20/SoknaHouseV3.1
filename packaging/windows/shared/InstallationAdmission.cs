@@ -443,6 +443,18 @@ internal static class InstallationAdmission
             (Text(core, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) :
                 Same(PrintDataPath(Text(core, "print_data_root")), printData)) &&
             ExactBool(core, "old_state_exists", retainedCommit) && ExactBool(core, "first_recovery_provision", !retainedCommit));
+        if (core.TryGetProperty("legacy_print_state_sha256", out var legacyPrintShaElement))
+        {
+            var printParent = Directory.GetParent(printData)?.FullName ?? "";
+            if (!Same(printParent, data))
+            {
+                var legacyPrintState = Path.Combine(printParent, "setup", "windows-services-state.json");
+                var expectedLegacySha = legacyPrintShaElement.GetString() ?? "";
+                RequireInitial(expectedLegacySha.Length == 0
+                    ? !File.Exists(legacyPrintState)
+                    : File.Exists(legacyPrintState) && RecoveryHash(legacyPrintState) == expectedLegacySha);
+            }
+        }
         RequireInitial(Text(wrapper, "format") == "sokna-windows-wrapper-intent-v1" &&
             Text(wrapper, "plan_sha256") == planSha &&
             (Text(wrapper, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) :
