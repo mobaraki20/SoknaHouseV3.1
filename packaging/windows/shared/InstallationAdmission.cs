@@ -86,7 +86,7 @@ internal static class InstallationAdmission
     }
     private static string PrintDataPath(string path)
     {
-        var full = Canonical(path);
+        var full = Canonical(Environment.ExpandEnvironmentVariables(path));
         _ = ParentOfKnown(full, "print-worker");
         return full;
     }
@@ -361,10 +361,16 @@ internal static class InstallationAdmission
         // alone remain insufficient; pending pairing/disaster always blocks.
         WindowsOperationGate.AssertNoDisaster(data);
         WindowsOperationGate.AssertNoPairing(data);
+        var printData = ResolvePrintDataRoot(data);
+        var printParent = ParentOfKnown(printData, "print-worker");
+        if (!Same(printParent, data))
+        {
+            WindowsOperationGate.AssertNoDisaster(printParent);
+            WindowsOperationGate.AssertNoPairing(printParent);
+        }
         var witnessPath = Path.Combine(data, @"setup\pairing-resume-v1\confirmed-state.json");
         bool pairedWitness = !retainedCommit && Exists(witnessPath);
         RequireInitial(!reconcileCommit || !pairedWitness);
-        var printData = ResolvePrintDataRoot(data);
         foreach (var root in new[] { data, DefaultData }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             foreach (var rel in new[] { @"setup\maintenance-only-component-receipt-v1.json", @"Installer\disaster-v1\current.json" })
@@ -421,7 +427,9 @@ internal static class InstallationAdmission
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
             (Text(plan, "mode") == "install" || (retainedCommit && Text(plan, "mode") == "repair")) &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
-            Same(Canonical(Text(plan, "data_root")), data) && Regex.IsMatch(version, @"^\d+\.\d+\.\d+$"));
+            Same(Canonical(Text(plan, "data_root")), data) &&
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(data, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)) &&
+            Regex.IsMatch(version, @"^\d+\.\d+\.\d+$"));
         var planSha = RecoveryHash(Evidence("update-plan.json"));
         using var coreDoc = ReadRecoveryJson(Evidence("core-intent.json"));
         using var wrapDoc = ReadRecoveryJson(Evidence("wrapper-intent.json"));
@@ -660,14 +668,14 @@ internal static class InstallationAdmission
         RequireInitial(ExactBool(pairedState, "paired", true) && Text(pairedState, "pairing_phase") == "confirmed" &&
             Text(pairedState, "last_pairing_id") == pairingId && Text(pairedState, "pairing_lifecycle") == "independent-v1" &&
             Text(pairedState, "local_base_url") == origin && DateTimeOffset.TryParse(Text(pairedState, "paired_at_utc"), out _) &&
-            Same(Canonical(Text(pairedState, "print_data_root")), Path.Combine(data, "print-worker")));
+            Same(PrintDataPath(Text(pairedState, "print_data_root")), printData));
         var paths = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["runtime_config"] = Path.Combine(data, @"runtime\runtime-config.json"),
             ["runtime_token"] = Path.Combine(data, @"runtime\runtime-token.private"),
             ["local_token"] = Path.Combine(data, @"runtime\local-token.private"),
-            ["print_config"] = Path.Combine(data, @"print-worker\config.json"),
-            ["print_secret"] = Path.Combine(data, @"print-worker\secret.dat"),
+            ["print_config"] = Path.Combine(printData, "config.json"),
+            ["print_secret"] = Path.Combine(printData, "secret.dat"),
             ["runtime_exe"] = ProgramFile(ids["runtime"]),
             ["print_exe"] = ProgramFile(ids["print-agent"])
         };
@@ -961,11 +969,18 @@ internal static class InstallationAdmission
             RequireInitial(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS");
         }
         WindowsOperationGate.AssertNoPairing(data); WindowsOperationGate.AssertNoDisaster(data);
+        var printData = ResolvePrintDataRoot(data);
+        var printParent = ParentOfKnown(printData, "print-worker");
+        if (!Same(printParent, data))
+        {
+            WindowsOperationGate.AssertNoPairing(printParent); WindowsOperationGate.AssertNoDisaster(printParent);
+        }
         foreach (var root in new[] { data, DefaultData }.Distinct(StringComparer.OrdinalIgnoreCase))
             foreach (var rel in new[] { State, @"setup\previous-windows-services-version.txt", @"setup\maintenance-only-component-receipt-v1.json",
                 @"setup\pairing-resume-v1", @"runtime\runtime-config.json", @"runtime\runtime-token.private", @"runtime\local-token.private",
-                @"print-worker\config.json", @"print-worker\secret.dat", "Maintenance" })
+                "Maintenance" })
                 RequireInitial(!Exists(Path.Combine(root, rel)));
+        RequireInitial(!Exists(Path.Combine(printData, "config.json")) && !Exists(Path.Combine(printData, "secret.dat")));
         foreach (var name in new[] { "SoknaPrintAgent6", "SoknaMaintenanceSupervisor" })
         {
             using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name);
@@ -1136,12 +1151,14 @@ internal static class InstallationAdmission
             RequireInitial(drive.DriveType == DriveType.Fixed && drive.DriveFormat == "NTFS");
         }
         WindowsOperationGate.AssertNoPairing(data); WindowsOperationGate.AssertNoDisaster(data);
-        AssertOperationalRoots(new Result(install, data, ResolvePrintDataRoot(data), "OK", "", true, true, "1.1.34", "1.1.34", []));
+        var printData = ResolvePrintDataRoot(data);
+        AssertOperationalRoots(new Result(install, data, printData, "OK", "", true, true, "1.1.34", "1.1.34", []));
         var statePath = Path.Combine(data, State); AssertProofPath(statePath, false);
         using var stateDoc = ReadRecoveryJson(statePath); var state = stateDoc.RootElement;
         RequireInitial((Text(state, "format") is "sokna-windows-services-install-state-v1" or "sokna-windows-services-install-state-v2") &&
             Text(state, "package_owner") == "windows-services-packaging" && ExactBool(state, "paired", true) &&
             Same(Canonical(Text(state, "install_root")), install) && Same(Canonical(Text(state, "data_root")), data) &&
+            (Text(state, "print_data_root").Length == 0 || Same(PrintDataPath(Text(state, "print_data_root")), printData)) &&
             string.IsNullOrEmpty(Text(state, "pending_pairing_id")));
         var tx = pending ?? InterruptedLifecycle(data, install, Text(state, "transaction_id")) ?? "";
         RequireInitial(Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$") && tx != Text(state, "transaction_id"));
@@ -1935,6 +1952,7 @@ internal static class InstallationAdmission
         static void Need(bool b) { if (!b) throw new InvalidOperationException("installation_admission_selftest_failed"); }
         Need(Same(ParentOfKnown(@"D:\Cafe Programs\Runtime\SoknaRuntimeService.exe", Services[0].Relative), @"D:\Cafe Programs"));
         Need(Same(PrintDataPath(@"D:\SOKNA\Data\print-worker"), @"D:\SOKNA\Data\print-worker"));
+        Need(Same(PrintDataPath(@"%SOKNA_DATA%\print-worker"), Canonical(Environment.ExpandEnvironmentVariables(@"%SOKNA_DATA%\print-worker"))));
         Need(Same(ParentOfKnown(@"D:\SOKNA\Data\print-worker", "print-worker"), @"D:\SOKNA\Data"));
         Need(Same(MaintenanceData("--data-root \"E:\\Cafe Data\\Maintenance\""), @"E:\Cafe Data"));
         Need(RegistrationMatches("maintenance", "\"D:\\Cafe Programs\\Maintenance\\App\\SoknaMaintenanceSupervisor.exe\" --data-root \"E:\\Cafe Data\\Maintenance\"", @"D:\Cafe Programs\Maintenance\App\SoknaMaintenanceSupervisor.exe", @"E:\Cafe Data"));
