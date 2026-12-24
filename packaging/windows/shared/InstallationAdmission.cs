@@ -994,7 +994,7 @@ internal static class InstallationAdmission
             using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name);
             RequireInitial(k == null);
         }
-        AssertOperationalRoots(new Result(install, data, ResolvePrintDataRoot(data), "OK", "", true, false, "1.1.34", "1.1.34", []));
+        AssertOperationalRoots(new Result(install, data, ResolvePrintDataRoot(data), "OK", "", false, null, "نامشخص", "1.1.34", []));
         var tx = pending ?? InterruptedLifecycle(data, install, "") ?? "";
         RequireInitial(Regex.IsMatch(tx, "^ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}$"));
         var dir = Path.Combine(data, "Installer", "logs", tx);
@@ -1014,7 +1014,8 @@ internal static class InstallationAdmission
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
             Text(plan, "mode") == "install" && Text(plan, "package_version") == "1.1.34" &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
-            Same(Canonical(Text(plan, "data_root")), data));
+            Same(Canonical(Text(plan, "data_root")), data) &&
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(data, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
         var corePath = Evidence("core-intent.json"); var wrapPath = Evidence("wrapper-intent.json");
         using var cd = ReadRecoveryJson(corePath); using var wd = ReadRecoveryJson(wrapPath);
         var c = cd.RootElement; var w = wd.RootElement;
@@ -1160,6 +1161,8 @@ internal static class InstallationAdmission
         }
         WindowsOperationGate.AssertNoPairing(data); WindowsOperationGate.AssertNoDisaster(data);
         var printData = ResolvePrintDataRoot(data);
+        var printParent = ParentOfKnown(printData, "print-worker");
+        if (!Same(printParent, data)) { WindowsOperationGate.AssertNoPairing(printParent); WindowsOperationGate.AssertNoDisaster(printParent); }
         AssertOperationalRoots(new Result(install, data, printData, "OK", "", true, true, "1.1.34", "1.1.34", []));
         var statePath = Path.Combine(data, State); AssertProofPath(statePath, false);
         using var stateDoc = ReadRecoveryJson(statePath); var state = stateDoc.RootElement;
@@ -1191,7 +1194,8 @@ internal static class InstallationAdmission
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
             (Text(plan, "mode") is "install" or "repair") && Text(plan, "package_version") == "1.1.34" &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
-            Same(Canonical(Text(plan, "data_root")), data));
+            Same(Canonical(Text(plan, "data_root")), data) &&
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(data, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
         var corePath = Evidence("core-intent.json"); var wrapPath = Evidence("wrapper-intent.json");
         using var cd = ReadRecoveryJson(corePath); using var wd = ReadRecoveryJson(wrapPath);
         var c = cd.RootElement; var w = wd.RootElement;
