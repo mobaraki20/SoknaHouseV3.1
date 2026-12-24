@@ -863,6 +863,7 @@ if r27print:
  intent=txdir/'retained-print-cut-intent.json';late=txdir/'print-registration-intent.json'
  deadline=time.monotonic()+120
  if r29forward:
+  # Qualify forward recovery on the exact 1.1.27 -> 1.1.35 paired upgrade package.
   # No artificial delay or edited product. Suspend the actual Core after
   # Print completion and before any later maintenance component action.
   # A preflight maintenance snapshot may already exist; it is not activation.
