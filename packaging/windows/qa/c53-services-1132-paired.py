@@ -95,6 +95,8 @@ web_zip=temp/'c50-hh-exact-web.zip'
 with zipfile.ZipFile(hh[0]) as z:
  web_zip.write_bytes(z.read('artifacts/local/web.zip'))
 origin1127=os.environ.get('SOKNA_F09_DIRECT_1127')=='YES'
+f10=os.environ.get('SOKNA_F10_DUAL_ROOT')=='YES'
+assert not f10 or origin1127,'F10_REQUIRES_EXACT_1127_ORIGIN'
 source_manifest=None;source_components={}
 if origin1127:
  source_dir=temp/'services-1127'
@@ -259,6 +261,7 @@ if origin1127 and (blocked or not ready or modal):
  row=dict(status='SOURCE_1127_EXISTING_FIXTURE_PLAN_BLOCKED_NO_SERVICES_MUTATION' if blocked else 'SOURCE_1127_EXISTING_FIXTURE_PLAN_UNCLASSIFIED_NO_SERVICES_MUTATION',source_release_tag='windows-services-v1.1.27-print-stop-rc.1',source_release_prerelease=True,source_shell_sha256=sha(shell),source_manifest_git_blob_sha1='265f48619c6a455158093bc6214cd9b8268fdb96',source_component_versions=source_fixture_versions,fresh_install_blocked=blocked,fresh_install_ready=ready,unexpected_modal=modal,visible_dashboard_labels=labels[:120],windows_services_mutation_started=False,production_authorized=False)
  (evidence/'f09-direct-1127-source-preflight.json').write_text(json.dumps(row,indent=2),encoding='utf-8')
  print('DIRECT_1127_SOURCE_PREFLIGHT_RESULT',json.dumps(row,ensure_ascii=True),flush=True)
+ if f10:raise RuntimeError('F10_SOURCE_FIXTURE_NOT_READY')
  sys.exit(0)
 assert ready and not blocked and not modal,'FRESH_INSTALL_PLAN_NOT_READY'
 button=dash.child_window(title='نصب اجزای لازم')
@@ -480,8 +483,79 @@ assert ps("(Get-Service SoknaRuntime).Status.ToString()")=='Running'
 newer_heartbeat(initial_heartbeat)
 print('ACTUAL_LOCAL_PUBLIC_AND_WINDOWS_PAIRING_READY',flush=True)
 (evidence/'paired-predecessor-ready.json').write_text(json.dumps(dict(status='PASS_ACTUAL_HN3_KD_AND_WINDOWS_INITIAL_PAIRING_SCOPE',web_sha256=sha(web_zip),public_sha256=sha(kd),predecessor_sha256=sha(shell),actual_public_installation_count=1,signed_sync=True,actual_windows_pairing=True,runtime_running=True,heartbeat_advanced=True,production_authorized=False),indent=2))
+print_data=data/'print-worker'
+if f10:
+ # Fixture construction only, using the exact already-paired 1.1.27 origin
+ # and its real encrypted print data. The runner is disposable, not the café.
+ import winreg,shutil,sqlite3
+ assert data.drive.casefold()!=root.drive.casefold(),'F10_FIXTURE_REQUIRES_DISTINCT_VOLUMES'
+ assert print_data.is_dir() and not print_data.is_symlink(),'F10_SOURCE_PRINT_ROOT'
+ legacy_root=root/'F10-legacy-data'
+ assert not legacy_root.exists(),'F10_LEGACY_ROOT_EXISTS'
+ legacy_root.mkdir()
+ target_print=legacy_root/'print-worker'
+ stop_service_settled('SoknaPrintWorker')
+ for marker in ('config.json','secret.dat','queue.db'):assert (print_data/marker).is_file()
+ with sqlite3.connect(print_data/'queue.db') as c:
+  assert c.execute('PRAGMA quick_check').fetchone()==('ok',)
+  c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+ source_files={str(x.relative_to(print_data)):sha(x) for x in print_data.rglob('*') if x.is_file()}
+ copied=subprocess.run(['robocopy',str(print_data),str(target_print),'/E','/COPYALL','/DCOPY:DAT','/R:1','/W:1','/XJ','/NFL','/NDL','/NJH','/NJS','/NP'],capture_output=True,timeout=120)
+ assert copied.returncode<8,'F10_FIXTURE_PRINT_COPY_FAILED'
+ assert {str(x.relative_to(target_print)):sha(x) for x in target_print.rglob('*') if x.is_file()}==source_files,'F10_FIXTURE_PRINT_COPY_DRIFT'
+ reg_key=r'SOFTWARE\Sokna\Local\PrintWorker'
+ def read_print_root():
+  with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,reg_key,0,winreg.KEY_READ|winreg.KEY_WOW64_64KEY) as key:return winreg.QueryValueEx(key,'DataRoot')
+ with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE,reg_key,0,winreg.KEY_READ|winreg.KEY_WRITE|winreg.KEY_WOW64_64KEY) as key:
+  try: old_root,old_type=winreg.QueryValueEx(key,'DataRoot')
+  except FileNotFoundError: old_root,old_type=str(print_data),winreg.REG_SZ
+  assert Path(os.path.expandvars(old_root)).resolve()==print_data.resolve(),'F10_FIXTURE_SOURCE_BINDING_CONFLICT'
+  assert old_type in (winreg.REG_SZ,winreg.REG_EXPAND_SZ),'F10_FIXTURE_SOURCE_BINDING_TYPE'
+  winreg.SetValueEx(key,'DataRoot',0,winreg.REG_SZ,str(target_print))
+ # Reject other durable bindings rather than changing them to make the test pass.
+ for keyname,view in ((reg_key,winreg.KEY_WOW64_32KEY),(r'SOFTWARE\Sokna\PrintAgent',winreg.KEY_WOW64_64KEY),(r'SOFTWARE\Sokna\PrintAgent',winreg.KEY_WOW64_32KEY)):
+  try:
+   with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,keyname,0,winreg.KEY_READ|view) as key:other,_=winreg.QueryValueEx(key,'DataRoot')
+  except FileNotFoundError:continue
+  assert not other or Path(os.path.expandvars(other)).resolve()==target_print.resolve(),'F10_FIXTURE_OTHER_REGISTRY_CONFLICT'
+ for name in ('SOKNA_PRINT_WORKER_DATA_ROOT','SOKNA_PRINT_AGENT_DATA_ROOT'):
+  assert ps("[Environment]::GetEnvironmentVariable('"+name+"','Machine')")=='' ,'F10_FIXTURE_MACHINE_ENV_PRESENT'
+ default_print=print_data
+ shutil.rmtree(default_print)
+ assert not default_print.exists()
+ print_data=target_print
+ state_path=data/'setup/windows-services-state.json'
+ active=json.loads(state_path.read_text(encoding='utf-8-sig'))
+ assert active.get('format')=='sokna-windows-services-install-state-v2' and active.get('package_version')=='1.1.27' and active.get('paired') is True,'F10_FIXTURE_ACTIVE_STATE'
+ if active.get('print_data_root'):
+  assert Path(active['print_data_root']).resolve()==default_print.resolve(),'F10_FIXTURE_ACTIVE_PRINT_BINDING'
+  active['print_data_root']=str(print_data)
+  state_path.write_text(json.dumps(active,ensure_ascii=False),encoding='utf-8')
+ legacy_state=legacy_root/'setup/windows-services-state.json'
+ legacy_state.parent.mkdir()
+ legacy_state.write_text(json.dumps(dict(format='sokna-windows-services-install-state-v1',package_version='1.0.17',install_root=str(installroot),data_root=str(legacy_root),paired=True,pairing_phase='',pending_pairing_id='')),encoding='utf-8')
+ legacy_runtime=legacy_root/'runtime/runtime-config.json'
+ legacy_runtime.parent.mkdir()
+ legacy_runtime.write_text('{"fixture":"historical runtime witness; not active"}',encoding='utf-8')
+ legacy_hash=sha(legacy_state)
+ reg_before=read_print_root()
+ assert Path(reg_before[0]).resolve()==print_data.resolve()
+ health_path=print_data/'health.json'
+ health_before=health_path.stat().st_mtime_ns if health_path.exists() else 0
+ ps("$ErrorActionPreference='Stop'; Start-Service SoknaPrintWorker; (Get-Service SoknaPrintWorker).WaitForStatus('Running',[TimeSpan]::FromSeconds(60))")
+ deadline=time.monotonic()+60
+ while time.monotonic()<deadline:
+  if health_path.exists() and health_path.stat().st_mtime_ns>health_before:break
+  time.sleep(1)
+ else:raise RuntimeError('F10_OLD_PRINT_SERVICE_D_ROOT_HEALTH_NOT_UPDATED')
+ assert not default_print.exists() and read_print_root()==reg_before,'F10_OLD_PRINT_SERVICE_FALLBACK_OR_BINDING_DRIFT'
+ assert local_call('status')==status,'F10_PREDECESSOR_PAIRING_DRIFT'
+ print('F10_ACTUAL_PAIRED_1127_SPLIT_ROOT_FIXTURE_READY',flush=True)
+ (evidence/'f10-split-root-origin-fixture.json').write_text(json.dumps(dict(status='PASS_F10_PAIRED_1127_SPLIT_ROOT_FIXTURE',actual_source_binaries=True,actual_local_public=True,distinct_volumes=True,actual_print_service_health_in_custom_root=True,historical_state_version='1.0.17',active_state_version='1.1.27',real_pairing=True,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
 preserved={str(p):sha(p) for p in [root/'config.php',data/'runtime/runtime-config.json',data/'runtime/runtime-token.private',data/'runtime/local-token.private',*(data/'Maintenance/secrets').glob('*.key')] if p.is_file()}
 assert len(preserved)>=7,'EXPECTED_KEYS_NOT_PRESENT'
+if f10:
+ for p in (legacy_state,legacy_runtime):preserved[str(p)]=sha(p)
 media=root/'Data'/'c51-retained-media-witness.dat';media.write_bytes(b'c51-synthetic-media-retained')
 preserved[str(media)]=sha(media)
 paired_before=local_call('status');heartbeat_before=heartbeat()
@@ -493,7 +567,7 @@ result.wait_not('exists visible',timeout=30)
 dash.wrapper_object().close()
 dash.wait_not('exists visible',timeout=45)
 f09=os.environ.get('SOKNA_F09_PAIRED')=='YES'
-target_version='1.1.34' if f09 else '1.1.33'
+target_version='1.1.35' if f10 else ('1.1.34' if f09 else '1.1.33')
 matches=list((temp/'services-1132').rglob(f'SOKNA-Windows-Services-Setup-{target_version}.exe'))
 assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
 shell1130=matches[0]
@@ -536,6 +610,14 @@ elif r26:
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')=='e7dc5ac82432509fd94e8c70d2d686719fecf45baa7fd9eba182931d66236300'
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
+elif f10:
+ assert f09 and origin1127 and not metadata_test
+ assert composition['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0' and composition['version']=='1.1.35'
+ assert composition['all_component_binaries_exact'] is True and composition['f10_tested_core_reused'] is True
+ assert composition['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
+ assert target_manifest['package_version']==target_version
+ assert set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1','collect-support-v2-core.ps1','collect-support-v2.ps1'}
 elif origin1127:
  assert f09 and not metadata_test and composition['source']=='f30596dc50743002021800f24ada74e46a632788'
  assert sha(shell1130)=='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e'
@@ -555,9 +637,9 @@ if f09:
  state_path=data/'setup/windows-services-state.json'
  before_state=json.loads(state_path.read_text(encoding='utf-8-sig'))
  assert before_state.get('paired') is True
- protected_state_keys=('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','last_pairing_id','local_base_url','pairing_lifecycle','paired_at_utc','print_data_root') if (r26 or r27print) else ('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','paired_at_utc')
+ protected_state_keys=('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','last_pairing_id','local_base_url','pairing_lifecycle','paired_at_utc','print_data_root') if (r26 or r27print or f10) else ('paired','pairing_phase','installation_id','local_installation_id','agent_id','print_agent_id','pairing_id','paired_at_utc')
  old_pairing_fields={k:before_state[k] for k in protected_state_keys if k in before_state}
-printconfig=data/'print-worker/config.json';printsecret=data/'print-worker/secret.dat';queue=data/'print-worker/queue.db'
+printconfig=print_data/'config.json';printsecret=print_data/'secret.dat';queue=print_data/'queue.db'
 assert printconfig.is_file() and printsecret.is_file() and queue.is_file()
 preserved[str(printconfig)]=sha(printconfig);preserved[str(printsecret)]=sha(printsecret)
 import sqlite3
@@ -708,6 +790,7 @@ if origin1127 and (blocked or not ready or modal):
  row=dict(status=('DIRECT_1127_BLOCKED_NO_MUTATION' if blocked else 'DIRECT_1127_UNCLASSIFIED_NO_MUTATION'),source_shell_sha256=sha(shell),source_component_versions=source_fixture_versions,source_component_hashes=source_component_hashes,target_version=target_version,target_shell_sha256=sha(shell1130),dashboard_ready=ready,dashboard_blocked=blocked,unexpected_modal=modal,dashboard_labels=labels[:100],mutation_started=False,production_authorized=False)
  (evidence/'f09-direct-1127-preflight.json').write_text(json.dumps(row,indent=2),encoding='utf-8')
  print('DIRECT_1127_PREFLIGHT_RESULT',json.dumps(row,ensure_ascii=True),flush=True)
+ if f10:raise RuntimeError('F10_TARGET_PREFLIGHT_NOT_READY')
  sys.exit(0)
 assert ready and not blocked and not modal,'1130_EXISTING_PLAN_NOT_READY'
 button=dash.child_window(title='اجرای به‌روزرسانی')
@@ -1168,10 +1251,10 @@ newer_heartbeat(heartbeat_before)
 assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
 if f09:
  after_state=json.loads(state_path.read_text(encoding='utf-8-sig'))
- assert after_state['package_version']=='1.1.34' and after_state.get('paired') is True,'F09_STATE_COMMIT'
+ assert after_state['package_version']==target_version and after_state.get('paired') is True,'F09_STATE_COMMIT'
  assert all(after_state.get(k)==v for k,v in old_pairing_fields.items()),'F09_PAIRING_STATE_DRIFT'
  assert Path(after_state['install_root']).resolve()==installroot.resolve() and Path(after_state['data_root']).resolve()==data.resolve(),'F09_ROOTS_DRIFT'
- if r26 or r27print:
+ if r26 or r27print or f10:
   txdir=latest.parent
   prior=txdir/'rollback/windows-services-state.before.json';target=txdir/'rollback/windows-services-state.target.json'
   assert json.loads(prior.read_text(encoding='utf-8-sig'))==before_state
@@ -1215,9 +1298,18 @@ if f09:
     print('PASS_R28_REAL_NONEMPTY_PRINT_QUEUE_CUT_AND_RETRY',flush=True)
    (evidence/'r27-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',actual_local_public=True,actions=actions,prior_state_and_exact_commit_verified=True,print_registration_preserved=True,queue_pairing_keys_media_preserved=True,runtime_process_preserved=True,fresh_transaction_and_prior_evidence_verified=True,production_authorized=False),indent=2))
    print('PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',flush=True)
+  elif f10:
+   assert Path(after_state['print_data_root']).resolve()==print_data.resolve(),'F10_STATE_PRINT_ROOT'
+   assert read_print_root()==reg_before and not default_print.exists(),'F10_PRINT_BINDING_OR_DEFAULT_ROOT_DRIFT'
+   assert sha(legacy_state)==legacy_hash and core['legacy_print_state_sha256']==legacy_hash,'F10_LEGACY_STATE_DRIFT'
+   assert all(Path(x['print_data_root']).resolve()==print_data.resolve() for x in (core,commit)),'F10_TRANSACTION_ROOT_DRIFT'
+   assert any(e['event_name']=='print_registration_preserved' and e['result']=='completed' for e in safe_events),'F10_PRINT_REGISTRATION_PROOF'
+   assert health_path.is_file() and health_path.stat().st_mtime_ns>health_before,'F10_PRINT_HEALTH_NOT_AT_CUSTOM_ROOT'
+   (evidence/'f10-actual-split-root-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1135_SPLIT_ROOT',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),core_sha256=composition['core_sha256'],source_component_hashes=source_component_hashes,actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,distinct_volumes=True,legacy_state_preserved=True,actual_print_root_preserved=True,pairing_keys_queue_media_preserved=True,prior_state_and_exact_commit_verified=True,runtime_pid_preserved=True,db_marker_preserved=True,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
+   print('PASS_F10_ACTUAL_PAIRED_1127_FROZEN_011_TO_1135_SPLIT_ROOT',flush=True)
   else:
    (evidence/'r26-exact-paired-upgrade.json').write_text(json.dumps({'status':'PASS_R26_FULL_PAIRED_1129_TO_1134','source_shell_sha256':sha(shell),'target_shell_sha256':sha(shell1130),'actions':actions,'actual_local_public':True,'prior_state_and_exact_commit_verified':True,'runtime_process_preserved':True,'pairing_keys_queue_media_preserved':True,'production_authorized':False},indent=2))
- (evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status=('PASS_F09_PAIRED_1127_FROZEN_011_TO_1134' if origin1127 else 'PASS_F09_EXACT_PAIRED_1129_TO_1134'),source_component_versions=(source_fixture_versions if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),full_field_binary_match_not_claimed=origin1127,source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
+ if not f10:(evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status=('PASS_F09_PAIRED_1127_FROZEN_011_TO_1134' if origin1127 else 'PASS_F09_EXACT_PAIRED_1129_TO_1134'),source_component_versions=(source_fixture_versions if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),full_field_binary_match_not_claimed=origin1127,source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
 else:
  (evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
 print('PASS PAIRED EXISTING NATIVE SERVICES '+('1127 FROZEN 011' if origin1127 else '1129')+' TO '+target_version.replace('.','')+' HN3 KD LINUX',flush=True)
