@@ -88,6 +88,13 @@ import hashlib,zipfile,urllib.request,urllib.error,http.cookiejar
 from pywinauto import Desktop
 def sha(p):
  with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def read_text_retry(path,encoding='utf-8-sig',timeout=15):
+ deadline=time.monotonic()+timeout
+ while True:
+  try:return path.read_text(encoding=encoding)
+  except PermissionError:
+   if time.monotonic()>=deadline:raise
+   time.sleep(.01)
 temp=Path(os.environ['RUNNER_TEMP'])
 hh=list((temp/'web-package').rglob('LOCAL-231HN3-DIRECT-HH-N08-QA-NOT-INSTALL.zip'))
 assert len(hh)==1 and sha(hh[0])=='a5dfd76a0f6e48a6caa5e04e4201b13cb8b26b8e182d7a539e29b578ea8fcaca'
@@ -825,7 +832,7 @@ if r27print:
   if len(new)==1:
    txdir=new.pop().parent
    rows=[]
-   for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+   for line in read_text_retry(txdir/'system-events.jsonl').splitlines():
     try:rows.append(json.loads(line))
     except ValueError:pass
    starts=[e for e in rows if e.get('event_name')=='setup_host_started']
@@ -857,7 +864,7 @@ if r27print:
   while time.monotonic()<deadline:
    assert core.is_running() and not (txdir/'rollback/maintenance.snapshot.json').exists(),'R29_LATER_SNAPSHOT_STARTED'
    events=[]
-   for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
+   for line in read_text_retry(txdir/'system-events.jsonl').splitlines():
     try:events.append(json.loads(line))
     except ValueError:pass
    if any(e.get('event_name')=='component_action_completed' and e.get('component')=='print-agent' and e.get('result')=='completed' for e in events):
