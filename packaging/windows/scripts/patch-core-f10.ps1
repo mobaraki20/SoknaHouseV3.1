@@ -198,6 +198,31 @@ $new=@'
 before_sha256=$oldStateSha;print_data_root=$PrintDataRoot;target_sha256=$committedStateSha
 '@
 $core=Replace-Once $core $old $new 'state-commit-intent-print-root'
+$old=@'
+Finish 'failed' 2 $msg $false $false;Write-Error $msg;exit 2
+'@
+$new=@'
+Finish 'failed' 2 $msg $false $false;[Console]::Error.WriteLine($msg);exit 2
+'@
+$core=Replace-Once $core $old $new 'preserve-preflight-exit-code'
+$old=@'
+  Finish 'failed' 2 $msg $false $false
+  Write-Error $msg
+  exit 2
+'@
+$new=@'
+  Finish 'failed' 2 $msg $false $false
+  [Console]::Error.WriteLine($msg)
+  exit 2
+'@
+$core=Replace-Once $core $old $new 'preserve-plan-preflight-exit-code'
+$old=@'
+Finish 'failed' 2 $msg $rb $false $failedId $failedStage;Write-Error $msg;exit 2
+'@
+$new=@'
+Finish 'failed' 2 $msg $rb $false $failedId $failedStage;[Console]::Error.WriteLine($msg);exit 2
+'@
+$core=Replace-Once $core $old $new 'preserve-transaction-rollback-exit-code'
 $tokens=$null;$errors=$null
 [System.Management.Automation.Language.Parser]::ParseInput($core,[ref]$tokens,[ref]$errors)|Out-Null
 if($errors.Count){throw "F10_PACKAGED_CORE_PARSE_FAILED: $($errors[0].Message)"}
