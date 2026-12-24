@@ -301,10 +301,10 @@ jobs:
         shell: pwsh
         run: |
           & packaging/windows/qa/f10-dual-root-admission.ps1 -HostPath (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe')
-       - name: Run native core lifecycle no-op on separate C and D roots
-         shell: pwsh
-         run: |
-           & packaging/windows/qa/f10-core-dual-root-noop.ps1 -CoreScript 'packaging/windows/scripts/setup-windows-components-v5.ps1' -ComponentExecutable (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe') -PackageVersion '1.1.34'
+      - name: Run native core lifecycle no-op on separate C and D roots
+        shell: pwsh
+        run: |
+          & packaging/windows/qa/f10-core-dual-root-noop.ps1 -CoreScript 'packaging/windows/scripts/setup-windows-components-v5.ps1' -ComponentExecutable (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe') -PackageVersion '1.1.34'
       - name: Preserve QA-only receipt
         if: always()
         uses: actions/upload-artifact@v4
