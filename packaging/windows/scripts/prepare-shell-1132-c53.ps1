@@ -132,7 +132,7 @@ if($UniversalAdmission){
 
   if($F10CoreSnapshot){
     CheckServicesAbsent
-    & (Join-Path $PSScriptRoot 'patch-core-f10.ps1') -CorePath $coreDst -WrapperPath $wrapperDst
+    & (Join-Path $PSScriptRoot 'patch-core-f10.ps1') -CorePath $coreDst
     CheckServicesAbsent
     $snapshot=Join-Path $env:RUNNER_TEMP 'f10-core-snapshot';New-Item -ItemType Directory -Force $snapshot|Out-Null
     Copy-Item -LiteralPath $coreDst -Destination (Join-Path $snapshot 'setup-windows-components-core-v5.ps1')
