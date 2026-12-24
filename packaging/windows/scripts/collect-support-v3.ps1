@@ -1,5 +1,6 @@
 param(
   [Parameter(Mandatory=$true)][string]$DataRoot,
+  [string]$PrintDataRoot,
   [Parameter(Mandatory=$true)][string]$OutputRoot,
   [ValidateRange(1,10)][int]$InstallerTransactions=5
 )
@@ -28,7 +29,7 @@ $technician=Join-Path $PSScriptRoot 'write-technician-report-v1.ps1'
 if(-not(Test-Path -LiteralPath $core -PathType Leaf)){throw 'Support Bundle v2 core collector is missing.'}
 if(-not(Test-Path -LiteralPath $technician -PathType Leaf)){throw 'Technician report generator is missing.'}
 $before=Get-Date
-& $core -DataRoot $DataRoot -OutputRoot $OutputRoot -InstallerTransactions $InstallerTransactions 6>$null | Out-Null
+& $core -DataRoot $DataRoot -PrintDataRoot $PrintDataRoot -OutputRoot $OutputRoot -InstallerTransactions $InstallerTransactions 6>$null | Out-Null
 $zip=Get-ChildItem -LiteralPath $OutputRoot -Filter 'SOKNA-Support-v2-*.zip' -File|Where-Object{$_.LastWriteTime-ge$before.AddSeconds(-2)}|Sort-Object LastWriteTimeUtc -Descending|Select-Object -First 1
 if($null-eq$zip){throw 'Support Bundle v2 core did not produce an archive.'}
 $temp=Join-Path $env:TEMP ('sokna-support-v3-'+[guid]::NewGuid().ToString('N'))
