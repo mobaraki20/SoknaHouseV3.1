@@ -1718,12 +1718,13 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   (out/'hn5-clean-receipt.json').write_text(json.dumps({'status':'PASS_EXACT_HN5_CLEAN_WEB_HTTP_SETUP','web_sha256':target_web_sha,'native_windows':True,'actual_http_setup':True,'migration_count':98,'binding_current':True,'login_readback':True,'production_authorized':False},indent=2))
  else:target_id=setup(target)
  assert target_id!=proof['source_id']
- assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACTUAL_ROOTS_UNVERIFIED'
- data=ACTUAL_DATA_ROOT;q=ACTUAL_PRINT_DATA_ROOT;assert not q.exists()
+ data=WINDOWS_DATA;q=WINDOWS_DATA/'print-worker';assert not q.exists()
  c82=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
  if c82:
   assert hn5 and cross=='target'
   installed_ui=c82_install()
+  assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACTUAL_ROOTS_UNVERIFIED'
+  data=ACTUAL_DATA_ROOT;q=ACTUAL_PRINT_DATA_ROOT
   if os.environ.get('SOKNA_F09_ACL_ONLY')=='YES':
    f09_negative_acl_checks(installed_ui)
    raise SystemExit(0)
