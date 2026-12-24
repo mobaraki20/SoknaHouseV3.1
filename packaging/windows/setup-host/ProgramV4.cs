@@ -455,7 +455,7 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
         p.mode = p.mode.Trim().ToLowerInvariant(); if (p.mode is not ("install" or "repair" or "uninstall" or "rebind")) throw new HostPlanException("حالت lifecycle معتبر نیست.");
         p.shell_root = Absolute(p.shell_root, "ShellRoot"); p.install_root = Absolute(p.install_root, "InstallRoot"); p.data_root = Absolute(p.data_root, "DataRoot");
         p.print_data_root = string.IsNullOrWhiteSpace(p.print_data_root)
-            ? Path.Combine(p.data_root, "print-worker") : Absolute(p.print_data_root, "PrintDataRoot");
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "print-worker") : Absolute(p.print_data_root, "PrintDataRoot");
         if (!Regex.IsMatch(p.package_version, "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")) throw new HostPlanException("نسخه package معتبر نیست.");
         if (p.components.Count is < 3 or > 12) throw new HostPlanException("فهرست componentهای برنامه نصب معتبر نیست.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
