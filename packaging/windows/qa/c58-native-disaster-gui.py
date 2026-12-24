@@ -1529,6 +1529,59 @@ def c82_child_failure_diagnostic(exe):
   plan.unlink(missing_ok=True)
   k.CloseHandle(handle)
 
+def c82_custom_acl_snapshot(exe):
+ # Read-only ACL snapshot of the exact paths checked by the recovery pairing child.
+ # It reports only SID, rights, owner and inheritance metadata; no SDDL or secrets.
+ import os,subprocess
+ assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACL_ROOTS_UNVERIFIED'
+ install=Path(exe).resolve().parent
+ command=r'''
+$ErrorActionPreference='Stop'
+$service='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+$trusted=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value) | Select-Object -Unique
+$ancestors=@($trusted + $service) | Select-Object -Unique
+$write=[Security.AccessControl.FileSystemRights]::WriteData -bor [Security.AccessControl.FileSystemRights]::AppendData -bor [Security.AccessControl.FileSystemRights]::WriteAttributes -bor [Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership
+$replace=[Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership
+$targets=@(
+ @{role='install';path=$env:C82_ACL_INSTALL},
+ @{role='data';path=$env:C82_ACL_DATA},
+ @{role='state_file';path=(Join-Path $env:C82_ACL_DATA 'setup\windows-services-state.json')},
+ @{role='pair_script';path=(Join-Path $env:C82_ACL_INSTALL 'pair-windows-services.ps1')},
+ @{role='bridge';path=(Join-Path $env:C82_ACL_INSTALL 'recovery-pairing-bridge.php')},
+ @{role='print_data_root';path=$env:C82_ACL_PRINT}
+)
+$rows=New-Object System.Collections.Generic.List[object]
+foreach($target in $targets){
+ $path=[IO.Path]::GetFullPath([string]$target.path)
+ if(-not (Test-Path -LiteralPath $path)){ $rows.Add(@{role=$target.role;exists=$false}); continue }
+ $item=Get-Item -LiteralPath $path -Force;$depth=0
+ while($null -ne $item){
+  $acl=Get-Acl -LiteralPath $item.FullName
+  try{$ownerSid=(New-Object Security.Principal.NTAccount($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value}catch{$ownerSid=[string]$acl.Owner}
+  $leaf=($depth -eq 0);$allowed=if($leaf){$trusted}else{$ancestors};$mask=if($leaf){$write}else{$replace}
+  $bad=@()
+  foreach($ace in $acl.Access){
+   try{$sid=$ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value}catch{$sid=[string]$ace.IdentityReference}
+   if($ace.AccessControlType -eq 'Allow' -and $sid -notin $allowed -and $ace.PropagationFlags -ne 'InheritOnly' -and (($ace.FileSystemRights -band $mask) -ne 0)){
+    $bad+=@{sid=$sid;rights=$ace.FileSystemRights.ToString();inherited=[bool]$ace.IsInherited;inheritance=$ace.InheritanceFlags.ToString();propagation=$ace.PropagationFlags.ToString()}
+   }
+  }
+  $rows.Add(@{role=$target.role;depth=$depth;path_role=$(if($leaf){'leaf'}else{'ancestor'});owner_sid=$ownerSid;owner_untrusted=($ownerSid -notin $allowed);protected=$acl.AreAccessRulesProtected;canonical=$acl.AreAccessRulesCanonical;untrusted_writers=$bad})
+  $item=$item.Parent;$depth++
+ }
+}
+@($rows) | ConvertTo-Json -Depth 8 -Compress
+'''
+ env=dict(os.environ,C82_ACL_INSTALL=str(install),C82_ACL_DATA=str(ACTUAL_DATA_ROOT),C82_ACL_PRINT=str(ACTUAL_PRINT_DATA_ROOT))
+ native=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+ p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-Command',command],env=env,capture_output=True,text=True,timeout=90)
+ assert p.returncode==0,'C82_ACL_SNAPSHOT_FAILED'
+ result=json.loads(p.stdout.strip())
+ (out/'c82-custom-acl-snapshot.json').write_text(json.dumps({'status':'READ_ONLY_DIAGNOSTIC_ONLY','rows':result,'production_authorized':False},indent=2))
+ print('C82_CUSTOM_ACL_SNAPSHOT '+json.dumps(result),flush=True)
+ return result
+
+
 def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False,backup_pass=None):
  import time
  from pywinauto import Desktop
@@ -1793,11 +1846,10 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
    c82_report_delta(db_before,db_wrong,c82_database_diagnostic(audit_hi,projection_hi))
    if 'RECOVERY_PAIRING_CHILD_REFUSED' in str(err) or 'RECOVERY_REFUSED_OR_FAILED' in str(err):
     try:
-     acl_violations=f09_acl_diagnostic()
-     # A known custom-root ACL refusal is diagnosed read-only first. Do not
-     # retry the pairing child while the trust boundary is still unqualified.
-     if not acl_violations:
-      c82_child_failure_diagnostic(installed_ui)
+     c82_child_failure_diagnostic(installed_ui)
+     child=json.loads((out/'c82-pairing-child-diagnostic.json').read_text(encoding='utf-8-sig'))
+     if any(x.get('code')=='RECOVERY_CUSTOM_UNTRUSTED_WRITER' for x in child.get('chain',[])):
+      c82_custom_acl_snapshot(installed_ui)
     except Exception as diagnostic:
      (out/'c82-pairing-child-diagnostic-failure.json').write_text(json.dumps({'type':type(diagnostic).__name__,'acceptance':False}))
    raise
