@@ -87,7 +87,7 @@ CheckServicesAbsent
 
 if($UniversalAdmission){
   Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
-  $nextVersion=if($F10Compose){'1.1.35'}else{'1.1.34'}
+  $nextVersion=if($F10Compose-or$F10CoreSnapshot){'1.1.35'}else{'1.1.34'}
   Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'F09_TARGET_VERSION'
   $shell=Join-Path $lab 'f09-shell';New-Item $shell -ItemType Directory|Out-Null
   $before=@{}
