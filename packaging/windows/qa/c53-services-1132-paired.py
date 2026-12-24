@@ -634,7 +634,7 @@ elif r26:
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
 elif f10:
  assert f09 and origin1127 and not metadata_test
- assert composition['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0' and composition['version']=='1.1.35'
+ assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition['version']=='1.1.35'
  assert composition['all_component_binaries_exact'] is True and composition['f10_tested_core_reused'] is True
  assert composition['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
