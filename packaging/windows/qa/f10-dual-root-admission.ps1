@@ -95,7 +95,9 @@ try{
  $checks.conflicting_registry_views_refused=$true
  Remove-Item $print32 -Recurse -Force
  $legacyBytes=[IO.File]::ReadAllBytes($legacyStatePath)
- $bad=$legacy.Clone();$bad.install_root=(Join-Path $lab 'OtherProgram');SaveJson $legacyStatePath $bad
+ $bad=[ordered]@{}
+ foreach($k in $legacy.Keys){$bad[$k]=$legacy[$k]}
+ $bad.install_root=(Join-Path $lab 'OtherProgram');SaveJson $legacyStatePath $bad
  $null=Inspect 'INSTALL_PRINT_LEGACY_STATE_AMBIGUOUS'
  $checks.legacy_marker_wrong_install_refused=$true
  [IO.File]::WriteAllBytes($legacyStatePath,$legacyBytes)
