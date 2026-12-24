@@ -86,7 +86,7 @@ try{
  $checks.dual_root_install_classified=$true
  Need ($r.evidence -match 'Historical v1 state retained at separate PrintWorker root') 'LEGACY_PRINT_STATE_NOT_RECORDED_AS_HISTORICAL'
  $checks.legacy_v1_state_retained_not_authoritative=$true
- Need ((Hash $activeStatePath)-eq$before[$activeStatePath]-(Hash $legacyStatePath)-eq$before[$legacyStatePath]-(Hash $runtimeConfig)-eq$before[$runtimeConfig]-(Hash $legacyRuntime)-eq$before[$legacyRuntime]-(Hash $printConfig)-eq$before[$printConfig]-(Hash $printSecret)-eq$before[$printSecret]) 'READ_ONLY_ADMISSION_MUTATED_DATA'
+ Need (((Hash $activeStatePath)-eq$before[$activeStatePath])-and((Hash $legacyStatePath)-eq$before[$legacyStatePath])-and((Hash $runtimeConfig)-eq$before[$runtimeConfig])-and((Hash $legacyRuntime)-eq$before[$legacyRuntime])-and((Hash $printConfig)-eq$before[$printConfig])-and((Hash $printSecret)-eq$before[$printSecret])) 'READ_ONLY_ADMISSION_MUTATED_DATA'
  $checks.all_roots_read_only=$true
  New-Item $print32 -Force|Out-Null
  New-ItemProperty $print32 -Name DataRoot -Value (Join-Path $lab 'Wrong\print-worker') -Force|Out-Null
