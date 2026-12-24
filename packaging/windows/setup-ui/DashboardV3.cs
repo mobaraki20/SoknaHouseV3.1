@@ -82,6 +82,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
     private readonly string shellRoot = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     private readonly string installRoot;
     private string dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
+    private string printDataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA", "print-worker");
     private InstallationAdmission.Result? admission;
     private ComponentPlanSnapshot? plan;
 
@@ -231,6 +232,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
             admission = await Task.Run(() => InstallationAdmission.Inspect(installRoot, true, false));
             if (!admission.Allowed) { ShowAdmissionBlocked(); return; }
             dataRoot = admission.DataRoot;
+            printDataRoot = admission.PrintDataRoot;
             plan = await Task.Run(() => ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot));
             Render(plan); footer.Text = "مسیر واقعی نصب و اجزا بررسی شد.";
         }
@@ -243,6 +245,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         admission = InstallationAdmission.Inspect(installRoot, true, stable);
         if (!admission.Allowed) { ShowAdmissionBlocked(); return false; }
         dataRoot = admission.DataRoot;
+        printDataRoot = admission.PrintDataRoot;
         return true;
     }
 
@@ -258,6 +261,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         if (admission?.Code is "INSTALL_STATE_RECOVERABLE" or "INSTALL_COMMIT_RECONCILABLE" or "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE")
         {
             dataRoot = admission.DataRoot;
+            printDataRoot = admission.PrintDataRoot;
             repair.Text = admission.Code == "INSTALL_RETAINED_MAINTENANCE_ROLLBACK_AVAILABLE" ? "بازگشت Maintenance نیمه‌تمام" :
                 (admission.Code is "INSTALL_INITIAL_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_RUNTIME_ROLLBACK_AVAILABLE" or "INSTALL_RETAINED_PRINT_ROLLBACK_AVAILABLE") ? "بازگشت نصب نیمه‌تمام" :
                 (admission.Code is "INSTALL_RETAINED_PRINT_FORWARD_AVAILABLE" or "INSTALL_RETAINED_MAINTENANCE_FORWARD_AVAILABLE") ? "ادامه ارتقای نیمه‌تمام" :
@@ -372,7 +376,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         var metadataOnly = mode == "install" && !forceRepair && NeedsMetadataCommit(current);
         using (var dlg = new ComponentPlanDialog(current, metadataOnly ? "ثبت اطلاعات نسخه" : mode == "rebind" ? "بازیابی ثبت سرویس‌ها" : "برنامه نصب و به‌روزرسانی", metadataOnly)) if (dlg.ShowDialog(this) != DialogResult.OK) return;
         var telemetry = InstallerTelemetry.Start("setup_lifecycle_requested");
-        var planPath = telemetry.WritePlan(current, mode, shellRoot, installRoot, dataRoot);
+        var planPath = telemetry.WritePlan(current, mode, shellRoot, installRoot, dataRoot, printDataRoot);
         telemetry.Event("elevation_requested", "started", new { mode }); SetBusy(true, "در حال اجرای برنامه componentها…");
         try
         {
@@ -404,7 +408,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         if (MessageBox.Show(this, "Runtime، Print و Maintenance حذف می‌شوند؛ داده‌ها و Local Web باقی می‌مانند. ادامه می‌دهید؟", "حذف سرویس‌ها", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
         var telemetry = InstallerTelemetry.Start("setup_uninstall_requested");
         ComponentPlanSnapshot current; try { current = ComponentUpdatePlanner.Build(shellRoot, installRoot, dataRoot); } catch { current = TestFixtures.EmptyPlan(); }
-        var planPath = telemetry.WritePlan(current, "uninstall", shellRoot, installRoot, dataRoot); SetBusy(true, "در حال حذف سرویس‌ها…");
+        var planPath = telemetry.WritePlan(current, "uninstall", shellRoot, installRoot, dataRoot, printDataRoot); SetBusy(true, "در حال حذف سرویس‌ها…");
         try { var code = await RunElevatedAsync(Path.Combine(shellRoot, "SoknaSetupHost.exe"), $"--plan-file {Q(planPath)}"); if (code != 0) throw new InvalidOperationException($"حذف با کد {code} متوقف شد."); await RefreshAsync(); }
         catch (Exception e) { ShowError(e.Message); } finally { SetBusy(false); }
     }
@@ -432,7 +436,7 @@ internal sealed class WindowsServicesDashboardV3 : Form
         var tmp = Path.Combine(Path.GetTempPath(), "sokna-pair-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new { format = "sokna-windows-services-pair-plan-v1", schema_version = 1, install_root = installRoot, data_root = dataRoot, pairing_base_url = code.Length == 0 ? "" : localUrl.Text.Trim(), pairing_code = code, start_when_paired = startRuntime.Checked }, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new { format = "sokna-windows-services-pair-plan-v1", schema_version = 1, install_root = installRoot, data_root = dataRoot, print_data_root = printDataRoot, pairing_base_url = code.Length == 0 ? "" : localUrl.Text.Trim(), pairing_code = code, start_when_paired = startRuntime.Checked }, new JsonSerializerOptions { WriteIndented = true }));
             SetBusy(true, "در حال اتصال به Local Web…"); var ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"); var script = Path.Combine(shellRoot, "pair-windows-services.ps1");
             var exit = await RunElevatedAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Q(script)} -PlanFile {Q(tmp)}"); if (exit != 0) throw new InvalidOperationException($"اتصال با کد {exit} متوقف شد."); pairingCode.Clear(); await RefreshAsync();
         }
@@ -448,7 +452,8 @@ internal sealed class WindowsServicesDashboardV3 : Form
             File.WriteAllText(Path.Combine(outDir, "installation-admission.txt"), admission.Message);
             if (!admission.Allowed) { OpenFolder(outDir); return; }
             dataRoot = admission.DataRoot;
-            SetBusy(true, "در حال ساخت بسته عیب‌یابی…"); var code = await RunElevatedAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Q(script)} -DataRoot {Q(dataRoot)} -OutputRoot {Q(outDir)}"); if (code != 0) throw new InvalidOperationException($"ساخت بسته عیب‌یابی با کد {code} متوقف شد."); OpenFolder(outDir); }
+            printDataRoot = admission.PrintDataRoot;
+            SetBusy(true, "در حال ساخت بسته عیب‌یابی…"); var code = await RunElevatedAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Q(script)} -DataRoot {Q(dataRoot)} -PrintDataRoot {Q(printDataRoot)} -OutputRoot {Q(outDir)}"); if (code != 0) throw new InvalidOperationException($"ساخت بسته عیب‌یابی با کد {code} متوقف شد."); OpenFolder(outDir); }
         catch (Exception e) { ShowError(e.Message); } finally { SetBusy(false); }
     }
 
