@@ -17,42 +17,68 @@ def stop_service_settled(name):
  script=r"""
 $ErrorActionPreference='Stop'
 $name='SoknaPrintWorker'
+$key='HKLM:\SYSTEM\CurrentControlSet\Services\SoknaPrintWorker'
 $s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
 if($null-eq$s){throw 'PRINT_STOP_SERVICE_MISSING'}
-$beforeState=[string]$s.State
-$beforePid=[uint32]$s.ProcessId
+$beforeState=[string]$s.State;$beforePid=[uint32]$s.ProcessId;$image=[string]$s.PathName
+$reg=Get-ItemProperty -LiteralPath $key -ErrorAction Stop
+$priorStart=[int]$reg.Start;$priorDelayed=$null
+if($reg.PSObject.Properties.Name-contains'DelayedAutoStart'){$priorDelayed=[int]$reg.DelayedAutoStart}
+if($priorStart-notin@(2,3,4)){throw 'PRINT_STOP_STARTUP_UNVERIFIED'}
 $startTicks=$null
 if($beforePid-gt0){try{$startTicks=(Get-Process -Id $beforePid -ErrorAction Stop).StartTime.ToUniversalTime().Ticks}catch{}}
-$stopError=''
-if($beforeState-ne'Stopped'){try{Stop-Service -Name $name -ErrorAction Stop}catch{$stopError=$_.Exception.GetType().Name}}
-$deadline=[DateTime]::UtcNow.AddSeconds(75)
-while([DateTime]::UtcNow-lt$deadline){
+$stopError='';$failureCode='';$restoreError=''
+try{
+ if($priorStart-ne4){Set-Service -Name $name -StartupType Disabled -ErrorAction Stop}
+ $f=Get-ItemProperty -LiteralPath $key -ErrorAction Stop
  $s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
- if($null-eq$s){throw 'PRINT_STOP_SERVICE_DISAPPEARED'}
+ if([int]$f.Start-ne4-or$s.PathName-cne$image){throw 'PRINT_STOP_FENCE_UNVERIFIED'}
+ if($s.State-ne'Stopped'){
+  try{
+   Stop-Service -Name $name -ErrorAction Stop
+   $g=Get-Service -Name $name -ErrorAction Stop
+   try{$g.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))}finally{$g.Dispose()}
+  }catch{
+   $stopError=$_.Exception.GetType().Name
+   $deadline=[DateTime]::UtcNow.AddSeconds(18)
+   while([DateTime]::UtcNow-lt$deadline){
+    $s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
+    if($s.State-eq'Stopped'-and[uint32]$s.ProcessId-eq0){break}
+    if($beforePid-gt0-and[uint32]$s.ProcessId-gt0-and[uint32]$s.ProcessId-ne$beforePid){throw 'PRINT_STOP_RESTART_OBSERVED'}
+    Start-Sleep -Milliseconds 250
+   }
+  }
+ }
+ $s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
+ if($s.State-ne'Stopped'-or[uint32]$s.ProcessId-ne0){throw 'PRINT_STOP_RECONCILIATION_FAILED'}
  $alive=$false
  if($beforePid-gt0-and$null-ne$startTicks){try{$p=Get-Process -Id $beforePid -ErrorAction Stop;$alive=($p.StartTime.ToUniversalTime().Ticks-eq$startTicks)}catch{}}
- if($s.State-eq'Stopped'-and[uint32]$s.ProcessId-eq0-and-not$alive){
-  [ordered]@{status='STOPPED';before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;old_process_alive=$alive}|ConvertTo-Json -Compress
-  exit 0
- }
- if($beforePid-gt0-and[uint32]$s.ProcessId-gt0-and[uint32]$s.ProcessId-ne$beforePid){
-  [ordered]@{status='PID_CHANGED';before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;old_process_alive=$alive}|ConvertTo-Json -Compress
-  exit 65
- }
- Start-Sleep -Milliseconds 250
+ if($alive){throw 'PRINT_STOP_OWNED_PROCESS_STILL_RUNNING'}
+}catch{$failureCode=$_.Exception.Message}
+finally{
+ try{
+  $mode=switch($priorStart){2{'Automatic'};3{'Manual'};4{'Disabled'};default{throw 'PRINT_STOP_STARTUP_INVALID'}}
+  Set-Service -Name $name -StartupType $mode -ErrorAction Stop
+  if($null-ne$priorDelayed){Set-ItemProperty -LiteralPath $key -Name DelayedAutoStart -Type DWord -Value ([int]$priorDelayed) -ErrorAction Stop}
+  elseif((Get-ItemProperty -LiteralPath $key -ErrorAction Stop).PSObject.Properties.Name-contains'DelayedAutoStart'){Remove-ItemProperty -LiteralPath $key -Name DelayedAutoStart -ErrorAction Stop}
+ }catch{$restoreError=$_.Exception.GetType().Name}
 }
+$reg=Get-ItemProperty -LiteralPath $key -ErrorAction Stop
 $s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
-$alive=$false
-if($beforePid-gt0-and$null-ne$startTicks){try{$p=Get-Process -Id $beforePid -ErrorAction Stop;$alive=($p.StartTime.ToUniversalTime().Ticks-eq$startTicks)}catch{}}
-[ordered]@{status='TIMEOUT';before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;old_process_alive=$alive}|ConvertTo-Json -Compress
-exit 66
+$afterDelayed=$null;if($reg.PSObject.Properties.Name-contains'DelayedAutoStart'){$afterDelayed=[int]$reg.DelayedAutoStart}
+$valid=([int]$reg.Start-eq$priorStart)-and($afterDelayed-eq$priorDelayed)-and($s.PathName-ceq$image)-and($s.State-eq'Stopped')-and([uint32]$s.ProcessId-eq0)
+if($restoreError-ne''){$failureCode='PRINT_STOP_STARTUP_RESTORE_FAILED'}
+if(-not$valid-and$failureCode-eq''){$failureCode='PRINT_STOP_RECONCILIATION_INVALID'}
+$row=[ordered]@{status=$(if($failureCode-eq''){'STOPPED'}else{'FAILED'});code=$failureCode;before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;startup_restored=($restoreError-eq'');startup_type_restored=([int]$reg.Start-eq$priorStart);delayed_restored=($afterDelayed-eq$priorDelayed);image_unchanged=($s.PathName-ceq$image)}
+$row|ConvertTo-Json -Compress
+if($failureCode-eq''){exit 0}else{exit 64}
 """
  result=subprocess.run(['powershell','-NoProfile','-NonInteractive','-Command',script],text=True,capture_output=True,timeout=100)
- if result.returncode!=0:
-  raise RuntimeError('PRINT_STOP_RECONCILIATION_FAILED '+json.dumps({'exit_code':result.returncode,'observation':result.stdout.strip().splitlines()[-1:]},sort_keys=True))
+ if not result.stdout.strip():raise RuntimeError('PRINT_STOP_RECONCILIATION_NO_RECEIPT '+str(result.returncode))
  row=json.loads(result.stdout.strip().splitlines()[-1])
- assert row.get('status')=='STOPPED','PRINT_STOP_RECONCILIATION_INVALID'
+ if result.returncode!=0 or row.get('status')!='STOPPED':raise RuntimeError('PRINT_STOP_RECONCILIATION_FAILED '+json.dumps({'exit_code':result.returncode,'observation':row},sort_keys=True))
  print('PRINT_STOP_RECONCILED',json.dumps(row,sort_keys=True),flush=True)
+
 def query(sql):
  candidates=list((root/'Infrastructure'/'MariaDB').rglob('mariadb.exe'))
  assert len(candidates)==1,'MariaDB client ambiguous'
