@@ -26,6 +26,7 @@ F09_CUSTOM=os.environ.get('SOKNA_F09_CUSTOM_RECOVERY')=='YES'
 F10_DUAL_ROOT=os.environ.get('SOKNA_F10_DUAL_ROOT')=='YES'
 F09_RECOVERY=os.environ.get('SOKNA_F09_RECOVERY')=='YES'
 TARGET_VERSION='1.1.35' if F10_DUAL_ROOT else ('1.1.34' if F09_RECOVERY else '1.1.33')
+# F10 target-only retest pins the rebuilt 1.1.35 host and the exact 1.0.32 prerequisite.
 WINDOWS_DATA=P(os.environ['ProgramData'])/('SOKNA F09 Disaster Data' if F09_CUSTOM else 'SOKNA')
 WINDOWS_PROGRAM=P(os.environ['ProgramFiles'])/('SOKNA F09 Disaster Program' if F09_CUSTOM else 'SOKNA Windows Services')
 out=tmp/'c58-native-receipt';out.mkdir()
