@@ -18,6 +18,7 @@ $activeStatePath=Join-Path $mainData 'setup\windows-services-state.json'
 $legacyStatePath=Join-Path $printParent 'setup\windows-services-state.json'
 $printConfig=Join-Path $printData 'config.json'
 $printSecret=Join-Path $printData 'secret.dat'
+$queueDb=Join-Path $printData 'queue.db'
 $printKey='HKLM:\SOFTWARE\Sokna\Local\PrintWorker'
 $print32='HKLM:\SOFTWARE\WOW6432Node\Sokna\Local\PrintWorker'
 $uninstall='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7D6E9D44-9A2B-4D7E-8FB1-53C9375A84F1}_is1'
@@ -40,6 +41,7 @@ try{
  Need (@(Get-Service -ErrorAction SilentlyContinue|Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')).Count-eq0) 'EXISTING_SOKNA_SERVICES'
  foreach($p in @($runtime,$print,$maintenance,$runtimeConfig,$printConfig)){New-Item -ItemType Directory -Force (Split-Path $p -Parent)|Out-Null;Set-Content -LiteralPath $p -Value 'synthetic fixture only; never executed' -Encoding UTF8}
  [IO.File]::WriteAllBytes($printSecret,[byte[]](1,2,3,4,5,6,7,8))
+  Set-Content -LiteralPath $queueDb -Value 'synthetic queue database witness; never opened' -Encoding UTF8
  $state=[ordered]@{
   format='sokna-windows-services-install-state-v2'
   package_owner='windows-services-packaging'
