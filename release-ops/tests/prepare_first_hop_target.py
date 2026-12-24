@@ -72,7 +72,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     assert all(n not in source for n in PRESERVED_RUNTIME_FILES), 'legacy host-owned runtime resources are not release inputs'
     preserved_runtime_files={n:{'sha256':H(old[n]),'size':len(old[n])} for n in PRESERVED_RUNTIME_FILES}
     assert all(n in old for n in PRESERVED_RUNTIME_FILES), 'exact JX preserved resources are required'
-    origin_managed_tree=tree({n:b for n,b in old.items() if n not in PRESERVED_RUNTIME_FILES}
+    origin_managed_tree=tree({n:b for n,b in old.items() if n not in PRESERVED_RUNTIME_FILES})
     managed={n:b for n,b in source.items() if n not in protected}
     assert {n:b for n,b in old.items() if n.startswith('database/migrations/')}=={n:b for n,b in managed.items() if n.startswith('database/migrations/')}
     rid='sokna-'+candidate_code+'-f10-candidate' if source_commit is not None else 'sokna-36o-first-hop-target-qa-not-install'
