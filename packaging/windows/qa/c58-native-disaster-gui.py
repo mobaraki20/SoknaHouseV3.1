@@ -63,7 +63,9 @@ def c82_install():
   assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
-  if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:assert sha(shell)=='2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
+  if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:
+   expected_shell='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else '2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
+   assert sha(shell)==expected_shell
   if F09_CUSTOM and comp['source']=='ae4f2d323c92313776c3fdf8135662205f93f194':assert sha(shell)=='021bbb79a84b7ba77addbf019c65e4876c990d311769a865b9300ddc7c93b701'
   if F09_CUSTOM and comp['source']=='6122850a41df0062cce33e3a097844cdbebed9a6':assert sha(shell)=='d548f250a16b215bb43a43da2b219b9eb7b5b5ccf52aa2ec7219ed8e4f32685b'
   assert idx['shell_manifest_sha256']==sha(shell.parent/'payload-manifest.json')
