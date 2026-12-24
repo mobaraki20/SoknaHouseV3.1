@@ -82,13 +82,13 @@ internal sealed class InstallerTelemetry
         catch { }
     }
 
-    internal string WritePlan(ComponentPlanSnapshot plan, string mode, string shellRoot, string installRoot, string dataRoot)
+    internal string WritePlan(ComponentPlanSnapshot plan, string mode, string shellRoot, string installRoot, string dataRoot, string printDataRoot)
     {
         var path = Path.Combine(DirectoryPath, "update-plan.json");
         var payload = new
         {
             format = "sokna-windows-install-plan-v3", schema_version = 3, transaction_id = TransactionId, correlation_id = CorrelationId, setup_session_id = SessionId,
-            created_at_utc = DateTimeOffset.UtcNow, mode, shell_root = Path.GetFullPath(shellRoot), install_root = Path.GetFullPath(installRoot), data_root = Path.GetFullPath(dataRoot), package_version = plan.PackageVersion,
+            created_at_utc = DateTimeOffset.UtcNow, mode, shell_root = Path.GetFullPath(shellRoot), install_root = Path.GetFullPath(installRoot), data_root = Path.GetFullPath(dataRoot), print_data_root = Path.GetFullPath(printDataRoot), package_version = plan.PackageVersion,
             components = plan.Rows.Select(r => new { component_id = r.ComponentId, primary = r.Primary, current_version = r.CurrentVersion, target_version = r.TargetVersion, health = r.Health.ToString().ToLowerInvariant(), update_state = r.UpdateState, action = ActionToken(r.Action), reason = r.Reason, installed_sha256 = r.InstalledSha256, target_sha256 = r.TargetSha256, service_name = r.ServiceName, transaction_group = r.TransactionGroup })
         };
         // Never overwrite the user-side source plan of a prior attempt either.
