@@ -863,13 +863,16 @@ if r27print:
  deadline=time.monotonic()+120
  if r29forward:
   # No artificial delay or edited product. Suspend the actual Core after
-  # its Print completion event, before a later component snapshot.
+  # Print completion and before any later maintenance component action.
+  # A preflight maintenance snapshot may already exist; it is not activation.
   while time.monotonic()<deadline:
-   assert core.is_running() and not (txdir/'rollback/maintenance.snapshot.json').exists(),'R29_LATER_SNAPSHOT_STARTED'
+   assert core.is_running(),'R29_CORE_EXITED_BEFORE_PRINT_COMPLETION'
    events=[]
    for line in read_text_retry(txdir/'system-events.jsonl').splitlines():
     try:events.append(json.loads(line))
     except ValueError:pass
+   maintenance_started=any(e.get('event_name')=='component_action_started' and e.get('component') in ('maintenance','maintenance-update-engine') for e in events)
+   assert not maintenance_started,'R29_MAINTENANCE_ACTION_STARTED_BEFORE_PRINT_CUT'
    if any(e.get('event_name')=='component_action_completed' and e.get('component')=='print-agent' and e.get('result')=='completed' for e in events):
     core.suspend()
     break
