@@ -691,7 +691,7 @@ $plan=Get-Content -LiteralPath $PlanFile -Raw|ConvertFrom-Json
 if([string]$plan.format-ne'sokna-windows-services-pair-plan-v1'-or[int]$plan.schema_version-ne1){throw 'Pairing plan format is unsupported.'}
 $InstallRoot=Full ([string]$plan.install_root) 'InstallRoot'
 $DataRoot=Full ([string]$plan.data_root) 'DataRoot'
-$PrintDataRoot=if([string]$plan.print_data_root){Full ([string]$plan.print_data_root) 'PrintDataRoot'}else{Join-Path $DataRoot 'print-worker'}
+$PrintDataRoot=if([string]$plan.print_data_root){Full ([string]$plan.print_data_root) 'PrintDataRoot'}else{Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'}
 if(-not$PrintDataRoot.EndsWith('\print-worker',[StringComparison]::OrdinalIgnoreCase)){throw 'PAIRING_PRINT_DATA_ROOT_INVALID'}
 $baseUrl=([string]$plan.pairing_base_url).Trim()
 $code=([string]$plan.pairing_code).Trim()
