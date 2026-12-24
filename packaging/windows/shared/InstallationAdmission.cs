@@ -445,10 +445,10 @@ internal static class InstallationAdmission
             ExactBool(core, "old_state_exists", retainedCommit) && ExactBool(core, "first_recovery_provision", !retainedCommit));
         if (core.TryGetProperty("legacy_print_state_sha256", out var legacyPrintShaElement))
         {
-            var printParent = Directory.GetParent(printData)?.FullName ?? "";
-            if (!Same(printParent, data))
+            var legacyPrintParent = Directory.GetParent(printData)?.FullName ?? "";
+            if (!Same(legacyPrintParent, data))
             {
-                var legacyPrintState = Path.Combine(printParent, "setup", "windows-services-state.json");
+                var legacyPrintState = Path.Combine(legacyPrintParent, "setup", "windows-services-state.json");
                 var expectedLegacySha = legacyPrintShaElement.GetString() ?? "";
                 RequireInitial(expectedLegacySha.Length == 0
                     ? !File.Exists(legacyPrintState)
