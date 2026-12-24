@@ -9,6 +9,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 function Need([bool]$b,[string]$why){if(!$b){throw $why}}
 function Hash([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+function TreeHash([string]$root){if(!(Test-Path -LiteralPath $root)){return 'absent'};$base=[IO.Path]::GetFullPath($root).TrimEnd('\\')+'\\';$rows=New-Object 'System.Collections.Generic.List[string]';foreach($item in Get-ChildItem -LiteralPath $root -Force -Recurse -ErrorAction Stop|Sort-Object FullName){if($item.Attributes-band[IO.FileAttributes]::ReparsePoint){throw 'TREE_HASH_REPARSE'};$rel=$item.FullName.Substring($base.Length);if($item.PSIsContainer){$rows.Add('D|'+$rel)}else{$rows.Add('F|'+$rel+'|'+(Hash $item.FullName))}};$bytes=[Text.Encoding]::UTF8.GetBytes(($rows -join "`n"));$h=[Security.Cryptography.SHA256]::Create();try{return ([BitConverter]::ToString($h.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$h.Dispose()}}
 function SaveJson([string]$p,$o){$o|ConvertTo-Json -Depth 12|Set-Content -LiteralPath $p -Encoding UTF8}
 function Same([string]$a,[string]$b){[IO.Path]::GetFullPath($a).TrimEnd('\').Equals([IO.Path]::GetFullPath($b).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)}
 $CoreScript=(Resolve-Path -LiteralPath $CoreScript).Path
@@ -38,7 +39,7 @@ $default=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKN
 $checks=[ordered]@{}
 try{
   $defaultPrintRoot=Join-Path $default 'print-worker'
-  Need (!(Test-Path $defaultPrintRoot)) 'DEFAULT_PRINT_ROOT_EXISTS'
+  $defaultPrintBefore=TreeHash $defaultPrintRoot
   Need (@(Get-Service -ErrorAction SilentlyContinue|Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')).Count-eq0) 'EXISTING_SOKNA_SERVICES'
   $componentVersion=[string][Diagnostics.FileVersionInfo]::GetVersionInfo($ComponentExecutable).FileVersion
   if($componentVersion-match'^\d+\.\d+\.\d+\.0$'){$componentVersion=$componentVersion.Substring(0,$componentVersion.Length-2)}
@@ -137,6 +138,7 @@ try{
   foreach($p in @($legacyStatePath,$legacyRuntime,$maintenanceReceipt,$printConfig,$printSecret,$queueDb,$runtimeConfig)){Need ((Hash $p)-eq$before[$p]) ('CORE_NOOP_DATA_MUTATED_'+[IO.Path]::GetFileName($p))}
   $registryAfter=[string](Get-ItemProperty -Path $printKey -Name DataRoot).DataRoot
   Need ($registryAfter.Equals($registryBefore,[StringComparison]::OrdinalIgnoreCase)-and$registryAfter.Equals($printData,[StringComparison]::OrdinalIgnoreCase)) 'CORE_NOOP_REGISTRY_BINDING_CHANGED'
+  Need ((TreeHash $defaultPrintRoot)-eq$defaultPrintBefore) 'CORE_NOOP_DEFAULT_PRINT_ROOT_CHANGED'
   foreach($name in $made){$svc=Get-Service $name -ErrorAction Stop;Need ($svc.Status-eq'Stopped') ('CORE_NOOP_SERVICE_STATE_CHANGED_'+$name)}
   $coreIntent=Get-Content (Join-Path $tx 'core-intent.json') -Raw|ConvertFrom-Json
   $commitIntent=Get-Content (Join-Path $tx 'state-commit-intent.json') -Raw|ConvertFrom-Json
