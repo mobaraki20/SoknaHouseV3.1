@@ -57,4 +57,4 @@ def build(cases, source_commit, registered, handoff, candidate_code='37q'):
     return r
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--cases',type=P,required=True);a.add_argument('--source-commit',required=True);a.add_argument('--registered',type=P,required=True);a.add_argument('--handoff',type=P,required=True);a.add_argument('--candidate-code',choices=['37q','37u'],default='37q');v=a.parse_args();print(json.dumps(build(v.cases,v.source_commit,v.registered,v.handoff,v.candidate_code),sort_keys=True))
+    a=argparse.ArgumentParser();a.add_argument('--cases',type=P,required=True);a.add_argument('--source-commit',required=True);a.add_argument('--registered',type=P,required=True);a.add_argument('--handoff',type=P,required=True);a.add_argument('--candidate-code',choices=['37q','37u','37y'],default='37q');v=a.parse_args();print(json.dumps(build(v.cases,v.source_commit,v.registered,v.handoff,v.candidate_code),sort_keys=True))

@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -206,6 +206,15 @@
       "sha256": "407e0fae850a33f463036941eafd5ae3abdf12185afe6b4ffd3769ef137b209b",
       "status": "EXACT_FACTORY_NATIVE_AND_SCHEDULE_PARITY_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED",
       "evidence": "Source ed46a67c6dc5e8e27a0a1275f6cc511071b9ca0c; original producer and shared gate 51466012863, inner artifact 17719676269, wrapper artifact 17719377247 SHA256 e8e8b82b8bd5c37b1f5929ae87010ff467302559df794715704e24f14f54f3c9; exact final decision artifact 17719302288 SHA256 3924ab73919e6470821063efadaa08ea2d2a4d5ced6f4b6c3ae6172d5d6bd68a. Six native receipts 275 controls; 258/267 files and all 13 migrations unchanged vs 37Q. R13 real projection, Public native service and real browser schedule parity run 51465416390 artifact 17718861389 SHA256 1d23c3844add031c305e4cd066ddcd3dd33163b6327839198150fc7ca69bd6ef. Historical HH/JX and corrected Local signed successor proof belongs to original 37Q/37R only; 37U native uses exact JX fixture. No Windows, actual paired WAN, field, source or installation authorization."
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "37y",
+      "version": "3.0.0-g3.6-workspace.37y",
+      "sha256": "ac9b9e4787d72553f4a0a95714ab08597ee1a2e2b327431a7457d4a46341e48f",
+      "status": "EXACT_TARGET_ZIP_AND_FIVE_NATIVE_SUCCESSORS_PLUS_PHP82_NEGATIVE_PASS_OUTER_CANDIDATE_REPACK_PENDING",
+      "evidence": "Exact source commit 4efc410d52bacf79601c7f4bbc170e85137085c6; inner target ZIP SHA256 ac9b9e4787d72553f4a0a95714ab08597ee1a2e2b327431a7457d4a46341e48f; launcher SHA256 08ad1282080450cf76e1a6a0b71f63cf09f947fde5d67b2bd93a2c0800dc0b9a. Native runtime receipts run 51533813824: Apache 56, active-cache Apache 77, PHP-FPM 48, LiteSpeed 30, LiteSpeed real browser 9; PHP 8.2.36 negative control 4 checks, GET/POST 503 before authentication/preflight, product tree and ledger unchanged, no backup. Exact receipt artifacts 17746636850,17746721332,17746152487,17745673494,17747645001,17746284473. Candidate wrapper repack pending because the first factory attempt exposed a missing CLI allow-list entry for 37y; no runtime tests need repeating because exact source/package hashes and all six receipts are preserved. QA only; source approval, field host acceptance, and production authorization absent."
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
