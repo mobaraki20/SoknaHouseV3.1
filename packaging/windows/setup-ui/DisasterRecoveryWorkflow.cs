@@ -23,18 +23,20 @@ internal static class DisasterRecoveryWorkflow
     const string BoundProtocol = "sokna-bound-disaster-commit-v1";
     static readonly string[] Writers = ["SoknaMaintenanceSupervisor","SoknaRuntime","SoknaPrintWorker","SoknaPrintAgent6","SoknaApache"];
     static readonly string DefaultDataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"SOKNA");
+    static readonly string DefaultPrintDataRoot = Path.Combine(DefaultDataRoot,"print-worker");
     static readonly string DefaultServicesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"SOKNA Windows Services");
     static string DataRoot = DefaultDataRoot;
+    static string PrintDataRoot = DefaultPrintDataRoot;
     static string ServicesRoot = DefaultServicesRoot;
     static bool rootsConfigured;
-    static bool CustomRoots => !Eq(DataRoot,DefaultDataRoot)||!Eq(ServicesRoot,DefaultServicesRoot);
+    static bool CustomRoots => !Eq(DataRoot,DefaultDataRoot)||!Eq(PrintDataRoot,DefaultPrintDataRoot)||!Eq(ServicesRoot,DefaultServicesRoot);
     static string JournalDir => Path.Combine(DataRoot,"Installer","disaster-v1");
     static string JournalPath => Path.Combine(JournalDir,"current.json");
-    static string Queue => Path.Combine(DataRoot,"print-worker");
+    static string Queue => PrintDataRoot;
     record Service(string Name,string Image,int Start,uint State);
     internal sealed record Bound(string Root,string Web,string Php,string Ini,string TargetId,bool BoundCommit);
     internal sealed record Result(string Code,bool StreamVerified,bool TargetReady,bool Restored,bool OperationalReady,string? Manifest=null,string? AgentChoices=null);
-    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null,string? ActivationAuditHighwater=null,string? ActivationProjectionHighwater=null,string? ActivationReportsTarget=null,string? WindowsInstallRoot=null,string? WindowsDataRoot=null);
+    sealed record Journal(string Transaction,string Root,string TargetId,string SourceSha,string Phase,string ArchivePath,Dictionary<string,string> QueueFiles,Dictionary<string,int> OriginalStartup,string? CommitProtocol=null,string? RestoreOperation=null,int ActivationAgentId=0,string? ActivationFingerprint=null,string? ActivationArchiveDigest=null,string? ActivationPairingId=null,string? ActivationOrigin=null,string? ActivationCodeProtected=null,string? ActivationAuditHighwater=null,string? ActivationProjectionHighwater=null,string? ActivationReportsTarget=null,string? WindowsInstallRoot=null,string? WindowsDataRoot=null,string? WindowsPrintDataRoot=null);
     static void Need(bool b,string code){if(!b)throw new InvalidOperationException(code);}
     static bool Eq(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static bool Under(string path,string root)=>Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
@@ -102,17 +104,23 @@ internal static class DisasterRecoveryWorkflow
     static void VerifyInstalledRoots()
     {
         var proof=InstallationAdmission.Inspect(ServicesRoot,true,false);
-        Need(proof.Allowed&&proof.Existing&&proof.Paired.HasValue&&Eq(proof.InstallRoot,ServicesRoot)&&Eq(proof.DataRoot,DataRoot),"RECOVERY_WINDOWS_ROOT_UNVERIFIED");
+        Need(proof.Allowed&&proof.Existing&&proof.Paired.HasValue&&Eq(proof.InstallRoot,ServicesRoot)&&Eq(proof.DataRoot,DataRoot)&&Eq(proof.PrintDataRoot,PrintDataRoot),"RECOVERY_WINDOWS_ROOT_UNVERIFIED");
         InstallationAdmission.AssertOperationalRoots(proof);
         if(!Eq(DataRoot,DefaultDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(DefaultDataRoot,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_ROOT_CONFLICT");
+        var printParent=Path.GetDirectoryName(PrintDataRoot)!;
+        if(!Eq(PrintDataRoot,DefaultPrintDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(printParent,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT");
         if(CustomRoots)
         {
-            foreach(var path in new[]{ServicesRoot,DataRoot,Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
-            foreach(var rel in new[]{"setup","runtime","Installer","Installer\\disaster-v1","print-worker","Maintenance"})
+            foreach(var path in new[]{ServicesRoot,DataRoot,PrintDataRoot,Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
+            var printParent=Path.GetDirectoryName(PrintDataRoot)!;
+            var legacyPrintState=Path.Combine(printParent,"setup","windows-services-state.json");
+            if(WindowsOperationGate.MarkerExists(legacyPrintState))ProtectedCustomPath(legacyPrintState);
+            foreach(var rel in new[]{"setup","runtime","Installer","Installer\\disaster-v1","Maintenance"})
             {
                 var path=Path.Combine(DataRoot,rel);
                 if(WindowsOperationGate.MarkerExists(path))ProtectedCustomPath(path);
             }
+            if(WindowsOperationGate.MarkerExists(PrintDataRoot))ProtectedCustomPath(PrintDataRoot);
         }
     }
     internal static void ConfigureInstalledRoots()
@@ -121,7 +129,7 @@ internal static class DisasterRecoveryWorkflow
         var proof=InstallationAdmission.Inspect(InstallationAdmission.Canonical(AppContext.BaseDirectory),true,false);
         Need(proof.Allowed&&proof.Existing&&proof.Paired.HasValue,"RECOVERY_WINDOWS_ROOT_UNVERIFIED");
         InstallationAdmission.AssertOperationalRoots(proof);
-        ServicesRoot=proof.InstallRoot;DataRoot=proof.DataRoot;
+        ServicesRoot=proof.InstallRoot;DataRoot=proof.DataRoot;PrintDataRoot=proof.PrintDataRoot;
         VerifyInstalledRoots();
         rootsConfigured=true;
     }
@@ -309,8 +317,8 @@ internal static class DisasterRecoveryWorkflow
     static void VerifyJournalRoots(Journal j)
     {
         // Old journals belong only to the historic default roots.
-        if(j.WindowsInstallRoot==null&&j.WindowsDataRoot==null){Need(!CustomRoots,"RECOVERY_JOURNAL_WINDOWS_ROOT_UNVERIFIED");return;}
-        Need(j.WindowsInstallRoot!=null&&j.WindowsDataRoot!=null&&Eq(j.WindowsInstallRoot,ServicesRoot)&&Eq(j.WindowsDataRoot,DataRoot),"RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT");
+        if(j.WindowsInstallRoot==null&&j.WindowsDataRoot==null&&j.WindowsPrintDataRoot==null){Need(!CustomRoots,"RECOVERY_JOURNAL_WINDOWS_ROOT_UNVERIFIED");return;}
+        Need(j.WindowsInstallRoot!=null&&j.WindowsDataRoot!=null&&j.WindowsPrintDataRoot!=null&&Eq(j.WindowsInstallRoot,ServicesRoot)&&Eq(j.WindowsDataRoot,DataRoot)&&Eq(j.WindowsPrintDataRoot,PrintDataRoot),"RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT");
     }
     static Journal ReadJournal()
     {
@@ -321,7 +329,7 @@ internal static class DisasterRecoveryWorkflow
     }
     static void WriteJournal(Journal j)
     {
-        j=j with{WindowsInstallRoot=ServicesRoot,WindowsDataRoot=DataRoot};
+        j=j with{WindowsInstallRoot=ServicesRoot,WindowsDataRoot=DataRoot,WindowsPrintDataRoot=PrintDataRoot};
         var tmp=JournalPath+"."+Guid.NewGuid().ToString("N")+".tmp";
         using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))
         {JsonSerializer.Serialize(f,j);f.Flush(true);}
@@ -422,7 +430,7 @@ internal static class DisasterRecoveryWorkflow
     {
         Need(!WindowsOperationGate.MarkerExists(PairingCheckpoint),"RECOVERY_PAIRING_STILL_PENDING");
         var state=Json(ServicesState);
-        Need(B(state,"paired")&&S(state,"pairing_phase")=="confirmed"&&S(state,"last_pairing_id")==j.ActivationPairingId&&Eq(S(state,"install_root"),ServicesRoot)&&Eq(S(state,"data_root"),DataRoot),"RECOVERY_PAIRING_STATE_UNVERIFIED");
+        Need(B(state,"paired")&&S(state,"pairing_phase")=="confirmed"&&S(state,"last_pairing_id")==j.ActivationPairingId&&Eq(S(state,"install_root"),ServicesRoot)&&Eq(S(state,"data_root"),DataRoot)&&Eq(S(state,"print_data_root"),PrintDataRoot),"RECOVERY_PAIRING_STATE_UNVERIFIED");
     }
     static string ProtectRecoveryCode(string code)
     {
@@ -461,7 +469,7 @@ internal static class DisasterRecoveryWorkflow
         try
         {
             // The only code copy on disk is machine-protected in current.json.
-            File.WriteAllText(plan,JsonSerializer.Serialize(new{format="sokna-windows-services-pair-plan-v1",schema_version=1,install_root=ServicesRoot,data_root=DataRoot,pairing_base_url="",pairing_code="",start_when_paired=true,recovery_transaction=j.Transaction}));
+            File.WriteAllText(plan,JsonSerializer.Serialize(new{format="sokna-windows-services-pair-plan-v1",schema_version=1,install_root=ServicesRoot,data_root=DataRoot,print_data_root=PrintDataRoot,pairing_base_url="",pairing_code="",start_when_paired=true,recovery_transaction=j.Transaction}));
             var psi=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=ServicesRoot};
             foreach(var x in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",Path.Combine(ServicesRoot,"pair-windows-services.ps1"),"-PlanFile",plan})psi.ArgumentList.Add(x);
             using var p=Process.Start(psi)??throw new InvalidOperationException("RECOVERY_PAIRING_START_FAILED");
