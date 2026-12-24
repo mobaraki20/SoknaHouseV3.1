@@ -27,8 +27,8 @@ internal static class InstallationAdmission
         ("SoknaMaintenanceSupervisor", @"Maintenance\App\SoknaMaintenanceSupervisor.exe")
     ];
     private static readonly string[] DataWitnesses =
-    [@"runtime\runtime-config.json", @"print-worker\secret.dat", @"print-worker\config.json",
-     @"setup\pairing-resume-v1\checkpoint.dpapi", @"setup\maintenance-only-component-receipt-v1.json"];
+    [@"runtime\runtime-config.json", @"setup\pairing-resume-v1\checkpoint.dpapi",
+     @"setup\maintenance-only-component-receipt-v1.json"];
     private const string State = @"setup\windows-services-state.json";
     private const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7D6E9D44-9A2B-4D7E-8FB1-53C9375A84F1}_is1";
     private static string DefaultData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
@@ -1826,7 +1826,7 @@ internal static class InstallationAdmission
                 throw new InvalidOperationException("INSTALL_ROOT_OVERLAP");
             existing |= HasProgram(install) || HasData(data);
             ValidateLegacyPrintState(printData, install, data, version, notes);
-            if (paired == true && printService &&
+            if (paired == true &&
                 (!Exists(Path.Combine(printData, "secret.dat")) || !Exists(Path.Combine(printData, "config.json"))))
                 throw new InvalidOperationException("INSTALL_PRINT_DATA_ROOT_UNVERIFIED");
             string? interrupted;
