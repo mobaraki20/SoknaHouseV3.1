@@ -289,10 +289,13 @@ jobs:
       - name: Run pure admission self-test
         shell: pwsh
         run: |
-          $testOutput = & (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe') --admission-self-test 2>&1
-          $testExit = $LASTEXITCODE
-          $testOutput | ForEach-Object { Write-Host $_ }
-          if ($testExit -ne 0) { throw ("ADMISSION_SELF_TEST_FAILED exit=" + $testExit + " output=" + ($testOutput -join ' | ')) }
+          $hostPath = Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'admission-selftest.stdout.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'admission-selftest.stderr.txt'
+          $proc = Start-Process -FilePath $hostPath -ArgumentList '--admission-self-test' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path $stdout) { Get-Content $stdout | ForEach-Object { Write-Host $_ } }
+          if (Test-Path $stderr) { Get-Content $stderr | ForEach-Object { Write-Host $_ } }
+          if ($proc.ExitCode -ne 0) { throw ("ADMISSION_SELF_TEST_FAILED exit=" + $proc.ExitCode) }
       - name: Run native C-root and D-root legacy PrintWorker fixture
         shell: pwsh
         run: |
