@@ -121,7 +121,13 @@ def c82_install():
 
  data=WINDOWS_DATA
  logs=data/'Installer'/'logs'
- before=set(logs.glob('*/install-result.json'))
+ userlogs=Path(os.environ['LOCALAPPDATA'])/'SOKNA'/'Installer'/'logs'
+ log_roots=[logs,P(os.environ['ProgramData'])/'SOKNA'/'Installer'/'logs',userlogs]
+ for candidate in P(os.environ['ProgramData']).glob('SOKNA*/Installer/logs'):
+  if candidate not in log_roots:log_roots.append(candidate)
+ log_roots=list(dict.fromkeys(log_roots))
+ before_by_root={root:set(root.glob('*/install-result.json')) for root in log_roots}
+ before=before_by_root[logs]
  if F09_CUSTOM:
   assert not WINDOWS_PROGRAM.exists() and not WINDOWS_DATA.exists()
   assert not (P(os.environ['ProgramFiles'])/'SOKNA Windows Services').exists(),'F09_DEFAULT_PROGRAM_ROOT_EXISTS'
@@ -257,8 +263,33 @@ def c82_install():
   if result.exists(timeout=1) and result.is_visible():break
   if failure.exists(timeout=1) and failure.is_visible():break
   time.sleep(1)
- rows=set(logs.glob('*/install-result.json'))-before
- assert rows,'INSTALL_RESULT_MISSING'
+ rows=set()
+ for root in log_roots:rows.update(set(root.glob('*/install-result.json'))-before_by_root.get(root,set()))
+ if not rows:
+  labels=[]
+  try:
+   if failure.exists(timeout=1) and failure.is_visible():
+    labels=[x.window_text() for x in failure.wrapper_object().descendants() if x.is_visible() and x.window_text().strip()]
+  except Exception:pass
+  print('INSTALL_FAILURE_DIALOG_LABELS',json.dumps(labels[:40],ensure_ascii=True),flush=True)
+  for root in log_roots:
+   plans=sorted(root.glob('*/update-plan.json'),key=lambda x:x.stat().st_mtime)
+   print('INSTALL_LOG_ROOT',root.name,'exists',root.exists(),'transactions',len(list(root.glob('*/wrapper-intent.json'))),'plans',len(plans),flush=True)
+   for plan_path in plans[-2:]:
+    try:
+     plan_row=json.loads(plan_path.read_text(encoding='utf-8-sig'))
+     print('INSTALL_PLAN_SUMMARY',plan_row.get('transaction_id'),plan_row.get('package_version'),flush=True)
+     event_path=plan_path.parent/'system-events.jsonl'
+     if event_path.exists():
+      event_rows=[]
+      for line in event_path.read_text(encoding='utf-8-sig').splitlines():
+       if not line.strip():continue
+       event=json.loads(line);detail=event.get('data') or {};raw=str(detail.get('error',''));code=raw.split(':',1)[0].strip()
+       event_rows.append((event.get('event_name'),event.get('result'),event.get('component'),event.get('phase'),code if code.isascii() and code.isupper() and '_' in code else ''))
+      print('INSTALL_EVENT_SUMMARY',json.dumps(event_rows[-30:],ensure_ascii=True),flush=True)
+    except Exception as exc:print('INSTALL_LOG_PARSE_FAILED',type(exc).__name__,flush=True)
+  bootstrap_summary()
+  raise AssertionError('INSTALL_RESULT_MISSING')
  receipt_path=max(rows,key=lambda x:x.stat().st_mtime)
  receipt=json.loads(receipt_path.read_text(encoding='utf-8-sig'))
  print('INTEGRATION_LIFECYCLE_STATUS',receipt.get('status'),receipt.get('exit_code'),receipt.get('failed_component'),receipt.get('failed_phase'),flush=True)

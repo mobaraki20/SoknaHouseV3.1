@@ -1226,13 +1226,15 @@ for line in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig'
  if not line.strip():continue
  e=json.loads(line);d=e.get('data') or {}
  tags={k:safe_tag(e.get(k)) for k in ('event_name','result','component','phase')}
- tags['codes']=safe_codes(str(d.get('code','')))+safe_codes(str(d.get('error_code','')))+safe_codes(str(d.get('summary','')))+safe_codes(str(d.get('message','')))
+ tags['codes']=safe_codes(str(d.get('code','')))+safe_codes(str(d.get('error_code','')))+safe_codes(str(d.get('error','')))+safe_codes(str(d.get('summary','')))+safe_codes(str(d.get('message','')))
  safe_events.append(tags)
-diag=dict(status=receipt.get('status'),exit_code=receipt.get('exit_code'),failed_component=safe_tag(receipt.get('failed_component')),failed_phase=safe_tag(receipt.get('failed_phase')),rollback_complete=receipt.get('rollback_complete'),summary_codes=safe_codes(receipt.get('summary')),actions=actions,events=safe_events,production_authorized=False)
+event_codes=sorted({code for event in safe_events for code in event['codes']})
+rollback_error_codes=sorted({code for event in safe_events if event['event_name']=='rollback_step' for code in event['codes']})
+diag=dict(status=receipt.get('status'),exit_code=receipt.get('exit_code'),failed_component=safe_tag(receipt.get('failed_component')),failed_phase=safe_tag(receipt.get('failed_phase')),rollback_complete=receipt.get('rollback_complete'),summary_codes=safe_codes(receipt.get('summary')),event_codes=event_codes,rollback_error_codes=rollback_error_codes,actions=actions,events=safe_events,production_authorized=False)
 (evidence/'paired-upgrade-safe-diagnostic.json').write_text(json.dumps(diag,indent=2))
 print('PAIRED_UPGRADE_SAFE_DIAGNOSTIC',json.dumps(diag),flush=True)
 if rollback_only:
- assert receipt['status']=='failed' and receipt['exit_code']==2 and receipt['rollback_complete'] is True and 'PRINT_AGENT_LOCK_OR_FILE_ACL' in diag['summary_codes'],'C83_EXPECTED_LOCK_ROLLBACK_MISMATCH'
+ assert receipt['status']=='failed' and receipt['exit_code']==2 and receipt['rollback_complete'] is True and 'PRINT_AGENT_LOCK_OR_FILE_ACL' in diag['event_codes'],'C83_EXPECTED_LOCK_ROLLBACK_MISMATCH'
  event_names={e['event_name'] for e in safe_events if e['result']=='completed'}
  assert {'print_stop_restart_fenced','print_stop_startup_restored','print_rollback_original_registration_preserved','rollback_completed'}<=event_names,'C83_ROLLBACK_FENCE_PROOF_MISSING'
  assert ps("Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker' | Select-Object Start,DelayedAutoStart,ImagePath | ConvertTo-Json -Compress")==startup_before,'C83_ORIGINAL_STARTUP_DRIFT'
