@@ -134,11 +134,14 @@ if($UniversalAdmission){
     CheckServicesAbsent
     & (Join-Path $PSScriptRoot 'patch-core-f10.ps1') -CorePath $coreDst
     CheckServicesAbsent
+    & (Join-Path $PSScriptRoot '..\qa\f10-packaged-core-dual-root-noop.ps1') -CoreScript $coreDst -ComponentExecutable (Join-Path $shell 'Runtime\SoknaRuntimeService.exe') -PackageVersion $nextVersion
+    CheckServicesAbsent
     $snapshot=Join-Path $env:RUNNER_TEMP 'f10-core-snapshot';New-Item -ItemType Directory -Force $snapshot|Out-Null
     Copy-Item -LiteralPath $coreDst -Destination (Join-Path $snapshot 'setup-windows-components-core-v5.ps1')
     Copy-Item -LiteralPath $wrapperDst -Destination (Join-Path $snapshot 'setup-windows-components-v4.ps1')
     Copy-Item -LiteralPath $durableQa -Destination $snapshot
-    [ordered]@{status='PASS_F10_PACKAGED_CORE_PATCH_STATIC';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
+    Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-noop-receipt.json') -Destination $snapshot
+    [ordered]@{status='PASS_F10_PACKAGED_CORE_PATCH_AND_DUAL_ROOT_NOOP';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;dual_root_noop_receipt_sha256=(Get-ExactSha (Join-Path $snapshot 'f10-core-dual-root-noop-receipt.json'));services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
     return
   }
 
