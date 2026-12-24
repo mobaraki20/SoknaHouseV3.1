@@ -94,9 +94,25 @@ assert len(hh)==1 and sha(hh[0])=='a5dfd76a0f6e48a6caa5e04e4201b13cb8b26b8e182d7
 web_zip=temp/'c50-hh-exact-web.zip'
 with zipfile.ZipFile(hh[0]) as z:
  web_zip.write_bytes(z.read('artifacts/local/web.zip'))
-shell=temp/'services'/'SOKNA-Windows-Services-Setup-1.1.29.exe'
+origin1127=os.environ.get('SOKNA_F09_DIRECT_1127')=='YES'
+source_manifest=None;source_components={}
+if origin1127:
+ source_dir=temp/'services-1127'
+ shell=source_dir/'SOKNA-Windows-Services-Setup-1.1.27.exe'
+ source_manifest_path=source_dir/'windows-services-component-manifest-v2.json'
+ raw_manifest=source_manifest_path.read_bytes()
+ git_blob=hashlib.sha1(b'blob '+str(len(raw_manifest)).encode('ascii')+b'\0'+raw_manifest).hexdigest()
+ assert git_blob=='265f48619c6a455158093bc6214cd9b8268fdb96','1127_SOURCE_MANIFEST_GIT_BLOB'
+ source_manifest=json.loads(raw_manifest)
+ assert source_manifest['format']=='sokna-windows-component-manifest-v2' and source_manifest['package_version']=='1.1.27','1127_SOURCE_MANIFEST_IDENTITY'
+ source_components={x['component_id']:x for x in source_manifest['components']}
+ expected_versions={'runtime':'1.0.7','print-agent':'6.2.11','maintenance':'0.3.18','maintenance-update-engine':'0.3.18','maintenance-recovery-console':'0.1.3'}
+ assert {k:v['version'] for k,v in source_components.items()}==expected_versions,'1127_SOURCE_COMPONENT_VERSIONS'
+ assert shell.stat().st_size==280286326 and sha(shell)=='1e4aa93fd5a53036fa91085f74bceebf24fdb68a8f82b0d406256a47d3ead5f4','1127_SOURCE_INSTALLER_PIN'
+else:
+ shell=temp/'services'/'SOKNA-Windows-Services-Setup-1.1.29.exe'
+ assert sha(shell)=='68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326'
 assert sha(web_zip)=='b81af521fb8010fce3f3ff4c34a6946c375f02c9c5c401250bb15b4928827bfd'
-assert sha(shell)=='68474463891078bb7c73130890279ab1be9bddaa492ec22e1a7d49f0ea1d9326'
 web=root/'Web'
 with zipfile.ZipFile(web_zip) as z: exact_version=z.read('VERSION.txt').decode().strip()
 assert exact_version=='3.0.0-g6.2-workspace.231hn3-scm-ops-c44-pdo-qa-20261215'
@@ -219,7 +235,10 @@ actions={x['component_id']:x['action'] for x in receipt['components']}
 assert actions=={x:'INSTALL' for x in ('runtime','print-agent','maintenance','maintenance-update-engine','maintenance-recovery-console')},'NOT_ALL_FIRST_INSTALL'
 initial=[e for e in events if e.get('event_name')=='recovery_initial_provision_completed' and e.get('result')=='completed']
 assert len(initial)==1 and initial[0]['data']['existing_recovery_mutation'] is False,'FIRST_RECOVERY_PROVISION_UNVERIFIED'
-assert initial[0]['data']['after_sha256']=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
+if origin1127:
+ assert initial[0]['data']['after_sha256'] in source_components['maintenance-recovery-console']['accepted_installed_sha256'],'1127_INITIAL_RECOVERY_PROVISION_HASH'
+else:
+ assert initial[0]['data']['after_sha256']=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
 # Independent readback of registered service paths and installed bytes.
 srv=json.loads(ps("Get-CimInstance Win32_Service | Where-Object { $_.Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor') } | Select-Object Name,State,PathName | ConvertTo-Json -Compress"))
 assert len(srv)==3,'INTEGRATED_SERVICE_COUNT'
@@ -230,11 +249,20 @@ def binary(name):
  if x.startswith('"'):return Path(x.split('"')[1])
  return Path(re.match(r'^.*?\\.exe',x,re.I).group(0))
 sup=binary('SoknaMaintenanceSupervisor')
-assert sha(sup)=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
-assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
-assert sha(sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe')=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
-assert sha(binary('SoknaRuntime'))=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
-assert sha(binary('SoknaPrintWorker'))=='48b9e78c1d4786843625d9cb1e80e2377b76d7a2c2ae92b3db48809d959bb08e'
+recovery=sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe'
+identity=data/'Maintenance'/'installed-release-identity.json'
+if origin1127:
+ source_component_paths={'runtime':binary('SoknaRuntime'),'print-agent':binary('SoknaPrintWorker'),'maintenance':sup,'maintenance-update-engine':sup.with_name('SoknaMaintenanceUpdateEngine.exe'),'maintenance-recovery-console':recovery}
+ source_component_hashes={k:sha(v) for k,v in source_component_paths.items()}
+ for component_id,component_hash in source_component_hashes.items():
+  assert component_hash in source_components[component_id]['accepted_installed_sha256'],'1127_SOURCE_COMPONENT_HASH_'+component_id.upper().replace('-','_')
+ print('EXACT_1127_SOURCE_COMPONENTS',json.dumps({'versions':{k:v['version'] for k,v in source_components.items()},'hashes':source_component_hashes}),flush=True)
+else:
+ assert sha(sup)=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
+ assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
+ assert sha(recovery)=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
+ assert sha(binary('SoknaRuntime'))=='514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca'
+ assert sha(binary('SoknaPrintWorker'))=='48b9e78c1d4786843625d9cb1e80e2377b76d7a2c2ae92b3db48809d959bb08e'
 assert by['SoknaMaintenanceSupervisor']['State']=='Running' and by['SoknaPrintWorker']['State']=='Running'
 # Unpaired Runtime is allowed by its shipped policy.
 with session.open(origin+'/login.php',timeout=30) as resp:
@@ -242,56 +270,63 @@ with session.open(origin+'/login.php',timeout=30) as resp:
 assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
 assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
 evidence.mkdir(parents=True,exist_ok=True)
-(evidence/'clean-integration.json').write_text(json.dumps(dict(status='PASS',prerequisite_sha256='7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3',rewrite_module_loaded=True,php_zip_loaded=True,shell_sha256=sha(shell),web_sha256=sha(web_zip),actual_bootstrap_dashboard_setuphost=True,initial_recovery_provision_verified=True,all_five_initial_actions_verified=True,service_file_hashes_verified=True,maintenance_running=True,print_running=True,runtime_state=by['SoknaRuntime']['State'],pairing_tested=False,web_http_setup=True,migrations=97,admin_only=True,operator_authorized=False,production_approved=False),indent=2))
-# Real existing installation is the prerequisite, not a second clean
-# acceptance claim. Change only Recovery using the dedicated owner.
+(evidence/'clean-integration.json').write_text(json.dumps(dict(status='PASS',prerequisite_sha256='7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3',rewrite_module_loaded=True,php_zip_loaded=True,shell_sha256=sha(shell),source_shell_version=('1.1.27' if origin1127 else '1.1.29'),source_manifest_git_blob_sha1=('265f48619c6a455158093bc6214cd9b8268fdb96' if origin1127 else None),source_component_versions=({k:v['version'] for k,v in source_components.items()} if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),web_sha256=sha(web_zip),actual_bootstrap_dashboard_setuphost=True,initial_recovery_provision_verified=True,all_five_initial_actions_verified=True,service_file_hashes_verified=True,maintenance_running=True,print_running=True,runtime_state=by['SoknaRuntime']['State'],pairing_tested=False,web_http_setup=True,migrations=97,admin_only=True,operator_authorized=False,production_approved=False),indent=2))
 recovery=sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe'
-backup=recovery.with_name(recovery.name+'.before-017')
-proof=recovery.parent/'recovery-transition-013-017.json'
-old_recovery='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
-target_recovery='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
-source=Path.cwd()/'packaging'/'windows'/'scripts'/'invoke-recovery-017-independent.ps1'
-payload=temp/'recovery-017'
-assert sha(payload/'SoknaMaintenanceRecoveryConsole.exe')==target_recovery
-query('CREATE TABLE sokna_ci_integrated_windows.qa_preserve_marker (value INT NOT NULL); INSERT INTO sokna_ci_integrated_windows.qa_preserve_marker VALUES (13017)')
-before_hashes={str(p):sha(p) for p in (sup,sup.with_name('SoknaMaintenanceUpdateEngine.exe'),binary('SoknaRuntime'),binary('SoknaPrintWorker'))}
 identity=data/'Maintenance'/'installed-release-identity.json'
-before_identity=sha(identity) if identity.exists() else None
-def assert_preserved():
- assert all(sha(Path(p))==h for p,h in before_hashes.items()),'NON_RECOVERY_BINARY_DRIFT'
- assert (sha(identity) if identity.exists() else None)==before_identity,'IDENTITY_DRIFT'
- assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
- assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
-def invoke():
- # Use the native Windows PowerShell module search defaults, not
- # the inherited PowerShell 7 runner module path.
+if not origin1127:
+ # Real existing installation is the prerequisite, not a second clean
+ # acceptance claim. Change only Recovery using the dedicated owner.
+ backup=recovery.with_name(recovery.name+'.before-017')
+ proof=recovery.parent/'recovery-transition-013-017.json'
+ old_recovery='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
+ target_recovery='9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024'
+ source=Path.cwd()/'packaging'/'windows'/'scripts'/'invoke-recovery-017-independent.ps1'
+ payload=temp/'recovery-017'
+ assert sha(payload/'SoknaMaintenanceRecoveryConsole.exe')==target_recovery
+ query('CREATE TABLE sokna_ci_integrated_windows.qa_preserve_marker (value INT NOT NULL); INSERT INTO sokna_ci_integrated_windows.qa_preserve_marker VALUES (13017)')
+ before_hashes={str(p):sha(p) for p in (sup,sup.with_name('SoknaMaintenanceUpdateEngine.exe'),binary('SoknaRuntime'),binary('SoknaPrintWorker'))}
+ before_identity=sha(identity) if identity.exists() else None
+ def assert_preserved():
+  assert all(sha(Path(p))==h for p,h in before_hashes.items()),'NON_RECOVERY_BINARY_DRIFT'
+  assert (sha(identity) if identity.exists() else None)==before_identity,'IDENTITY_DRIFT'
+  assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+  assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
+ def invoke():
+  # Use the native Windows PowerShell module search defaults, not
+  # the inherited PowerShell 7 runner module path.
+  env=dict(os.environ)
+  env.pop('PSModulePath',None)
+  native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+  p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(source),'-PayloadRoot',str(payload)],env=env,capture_output=True,text=True,timeout=120)
+  print('RECOVERY_TRANSITION_EXIT',p.returncode,flush=True)
+  print('RECOVERY_TRANSITION_OUTPUT',p.stdout[-1000:],flush=True)
+  if p.returncode:print('RECOVERY_TRANSITION_FAILURE',p.stderr[-2000:],flush=True)
+  return p
+ # Separate, explicitly quiescent ACL migration on the exact CI
+ # predecessor. Never run this script on a customer machine.
  env=dict(os.environ)
  env.pop('PSModulePath',None)
  native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
- p=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(source),'-PayloadRoot',str(payload)],env=env,capture_output=True,text=True,timeout=120)
- print('RECOVERY_TRANSITION_EXIT',p.returncode,flush=True)
- print('RECOVERY_TRANSITION_OUTPUT',p.stdout[-1000:],flush=True)
- if p.returncode:print('RECOVERY_TRANSITION_FAILURE',p.stderr[-2000:],flush=True)
- return p
-# Separate, explicitly quiescent ACL migration on the exact CI
-# predecessor. Never run this script on a customer machine.
-env=dict(os.environ)
-env.pop('PSModulePath',None)
-native=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
-transition_root=Path.cwd()
-acl_script=transition_root/'release-ops'/'tests'/'test-installed-maintenance-state-acl-v1.ps1'
-acl_receipt=evidence/'state-acl-installed-qa.json'
-secured=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(acl_script),'-RepoRoot',str(transition_root),'-FixtureInfraRoot',str(root),'-ExpectedSupervisor',str(sup),'-Output',str(acl_receipt)],env=env,capture_output=True,text=True,timeout=240)
-print('STATE_ACL_MIGRATION_EXIT',secured.returncode,flush=True)
-print(secured.stdout[-1500:],flush=True)
-if secured.returncode:print(secured.stderr[-2500:],flush=True)
-assert secured.returncode==0 and acl_receipt.exists(),'EXACT_PREDECESSOR_ACL_LAB_FAILED'
-acl_result=json.loads(acl_receipt.read_text(encoding='utf-8-sig'))
-assert acl_result['status']=='PASS_EXACT_PREDECESSOR_ACL_LAB' and acl_result['protected_descendants_preserved'] and acl_result['post_restart_state_protected'] and not acl_result['production_approved']
-assert_preserved()
-completed=invoke()
-assert completed.returncode==0 and sha(recovery)==target_recovery and sha(backup)==old_recovery and proof.exists(),'RECOVERY_FIXTURE_TRANSITION_FAILED'
-assert_preserved()
+ transition_root=Path.cwd()
+ acl_script=transition_root/'release-ops'/'tests'/'test-installed-maintenance-state-acl-v1.ps1'
+ acl_receipt=evidence/'state-acl-installed-qa.json'
+ secured=subprocess.run([str(native),'-NoProfile','-NonInteractive','-File',str(acl_script),'-RepoRoot',str(transition_root),'-FixtureInfraRoot',str(root),'-ExpectedSupervisor',str(sup),'-Output',str(acl_receipt)],env=env,capture_output=True,text=True,timeout=240)
+ print('STATE_ACL_MIGRATION_EXIT',secured.returncode,flush=True)
+ print(secured.stdout[-1500:],flush=True)
+ if secured.returncode:print(secured.stderr[-2500:],flush=True)
+ assert secured.returncode==0 and acl_receipt.exists(),'EXACT_PREDECESSOR_ACL_LAB_FAILED'
+ acl_result=json.loads(acl_receipt.read_text(encoding='utf-8-sig'))
+ assert acl_result['status']=='PASS_EXACT_PREDECESSOR_ACL_LAB' and acl_result['protected_descendants_preserved'] and acl_result['post_restart_state_protected'] and not acl_result['production_approved']
+ assert_preserved()
+ completed=invoke()
+ assert completed.returncode==0 and sha(recovery)==target_recovery and sha(backup)==old_recovery and proof.exists(),'RECOVERY_FIXTURE_TRANSITION_FAILED'
+ assert_preserved()
+ 
+else:
+ old_recovery=sha(recovery)
+ assert old_recovery in source_components['maintenance-recovery-console']['accepted_installed_sha256'],'1127_RECOVERY_BASELINE_NOT_ACCEPTED'
+ query('CREATE TABLE sokna_ci_integrated_windows.qa_preserve_marker (value INT NOT NULL); INSERT INTO sokna_ci_integrated_windows.qa_preserve_marker VALUES (13017)')
+ print('DIRECT_1127_RECOVERY_AND_MAINTENANCE_BASELINE_HELD',json.dumps({'maintenance_sha256':sha(sup),'engine_sha256':sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe')),'recovery_sha256':old_recovery}),flush=True)
 print('EXACT_EXISTING_PREDECESSOR_READY',flush=True)
 
 # Reuse C52's exact Linux userspace and KD, on loopback only.
@@ -404,6 +439,9 @@ assert len(matches)==1,'1130_ARTIFACT_AMBIGUOUS'
 shell1130=matches[0]
 composition=json.loads((shell1130.parent/'COMPOSITION-QA.json').read_text(encoding='utf-8-sig'))
 assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition['status']=='QA_CANDIDATE_NOT_INSTALL' and not composition['production_authorized'] and sha(shell1130)==composition['installer_sha256'],'1133_PIN_MISMATCH'
+target_manifest=None
+if origin1127:
+ target_manifest=json.loads((shell1130.parent/'windows-services-component-manifest-v2.json').read_text(encoding='utf-8-sig'))
 patched=os.environ.get('SOKNA_C83_PATCHED_CORE')=='YES'
 idx=json.loads((shell1130.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
 assert idx['source_git_sha']==composition['source'] and idx['distributable_sha256']==sha(shell1130)
@@ -438,6 +476,13 @@ elif r26:
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')=='e7dc5ac82432509fd94e8c70d2d686719fecf45baa7fd9eba182931d66236300'
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
+elif origin1127:
+ assert f09 and not metadata_test and composition['source']=='f30596dc50743002021800f24ada74e46a632788'
+ assert sha(shell1130)=='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e'
+ assert composition['version']=='1.1.34' and set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1'}
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']=='5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463'
+ assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
+ assert target_manifest['package_version']=='1.1.34'
 elif f09:
  assert sha(shell1130)==('2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989' if metadata_test else 'b8c906f840df9b227f45236518f42bc8c564e81866e249495824658dc6345014')
  assert composition['version']=='1.1.34' and set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1'}
@@ -599,6 +644,24 @@ while time.monotonic()<deadline:
  if blocked or ready or modal:break
  time.sleep(.5)
 print('EXISTING_PLAN',blocked,ready,modal,flush=True)
+if origin1127:
+ plan_labels=[];plan_opened=False;plan_execute_visible=False;plan_open_error=None
+ if ready and not blocked and not modal:
+  try:
+   button=dash.child_window(title='اجرای به‌روزرسانی')
+   button.wait('exists visible enabled',timeout=90)
+   button.wrapper_object().post_message(0x00F5)
+   plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
+   plan.wait('exists ready',timeout=60)
+   plan_opened=True
+   plan_labels=[c.window_text()[:180] for c in plan.wrapper_object().descendants() if c.is_visible() and c.window_text()][:100]
+   plan_execute_visible=plan.child_window(title='اجرای برنامه').exists()
+  except Exception as ex:
+   plan_open_error=type(ex).__name__
+ row=dict(status=('DIRECT_1127_PLAN_READY_NO_MUTATION' if ready and not blocked and plan_opened else 'DIRECT_1127_BLOCKED_NO_MUTATION' if blocked else 'DIRECT_1127_UNCLASSIFIED_NO_MUTATION'),source_release_tag='windows-services-v1.1.27-print-stop-rc.1',source_release_prerelease=True,source_shell_sha256=sha(shell),source_manifest_git_blob_sha1='265f48619c6a455158093bc6214cd9b8268fdb96',source_component_versions={k:v['version'] for k,v in source_components.items()},source_component_hashes=source_component_hashes,target_version=target_version,target_shell_sha256=sha(shell1130),target_component_versions={x['component_id']:x['version'] for x in target_manifest['components']},dashboard_ready=ready,dashboard_blocked=blocked,unexpected_modal=modal,dashboard_labels=labels[:100],plan_dialog_opened=plan_opened,plan_execute_button_visible=plan_execute_visible,plan_labels=plan_labels,plan_open_error_type=plan_open_error,mutation_started=False,production_authorized=False)
+ (evidence/'f09-direct-1127-preflight.json').write_text(json.dumps(row,indent=2),encoding='utf-8')
+ print('DIRECT_1127_PREFLIGHT_RESULT',json.dumps(row,ensure_ascii=True),flush=True)
+ sys.exit(0)
 assert ready and not blocked and not modal,'1130_EXISTING_PLAN_NOT_READY'
 button=dash.child_window(title='اجرای به‌روزرسانی')
 button.wait('exists visible enabled',timeout=90)
