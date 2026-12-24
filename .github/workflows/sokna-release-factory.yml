@@ -817,7 +817,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ false }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -998,7 +998,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-37y-package-only:
-    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') }}
+    if: ${{ false }}
     name: Package exact already-tested Public 37Y source - reuse six receipts; no matrix rerun
     runs-on: ubuntu-24.04
     timeout-minutes: 10
