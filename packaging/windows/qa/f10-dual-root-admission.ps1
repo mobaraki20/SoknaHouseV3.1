@@ -46,12 +46,11 @@ try{
   installed_at_utc='2026-12-01T10:00:00Z'
   install_root=$program
   data_root=$mainData
-  print_data_root=$printData
   paired=$true
   local_base_url='http://127.0.0.1:18080'
   paired_at_utc='2026-12-01T10:00:00Z'
   pairing_lifecycle='independent-v1'
-  pairing_phase='confirmed'
+  pairing_phase=''
   pending_pairing_id=''
   last_pairing_id='wsp-0123456789abcdef01234567'
   runtime_service='SoknaRuntime'
@@ -77,7 +76,6 @@ try{
  New-ItemProperty $printKey -Name DataRoot -Value $printData -Force|Out-Null
  New-Item $uninstall -Force|Out-Null
  New-ItemProperty $uninstall -Name InstallLocation -Value $program -Force|Out-Null
- New-ItemProperty $uninstall -Name SoknaDataRoot -Value $mainData -Force|Out-Null
  New-ItemProperty $uninstall -Name DisplayVersion -Value '1.1.27' -Force|Out-Null
  $before=@{}
  foreach($p in @($activeStatePath,$legacyStatePath,$runtimeConfig,$legacyRuntime,$printConfig,$printSecret)){ $before[$p]=Hash $p }
@@ -107,10 +105,10 @@ try{
  Remove-Item $printSecret -Force
  $null=Inspect 'INSTALL_PRINT_DATA_ROOT_UNVERIFIED'
  $checks.paired_missing_print_secret_refused=$true
- $state.print_data_root=(Join-Path $lab 'Wrong\print-worker');SaveJson $activeStatePath $state
+ $state['print_data_root']=(Join-Path $lab 'Wrong\print-worker');SaveJson $activeStatePath $state
  $null=Inspect 'INSTALL_PRINT_DATA_ROOT_CONFLICT'
  $checks.active_state_root_mismatch_refused=$true
- $state.print_data_root=$printData;SaveJson $activeStatePath $state
+ $state.Remove('print_data_root');SaveJson $activeStatePath $state
  $printSecretBytes=[byte[]](1,2,3,4,5,6,7,8);[IO.File]::WriteAllBytes($printSecret,$printSecretBytes)
  $checks.all=$checks.Count-eq8-and@($checks.Values|Where-Object{-not$_}).Count-eq0
  $receipt=[ordered]@{status=$(if($checks.all){'PASS_F10_DUAL_PRINT_ROOT_ADMISSION'}else{'FAIL_F10_DUAL_PRINT_ROOT_ADMISSION'});checks=$checks;fixture_only=$true;actual_install=$false;production_authorized=$false;active_root=$mainData;print_root=$printData}
