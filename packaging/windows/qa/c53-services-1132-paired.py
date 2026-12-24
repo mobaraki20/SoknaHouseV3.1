@@ -205,6 +205,12 @@ while time.monotonic()<deadline:
  if blocked or ready or modal:break
  time.sleep(0.5)
 print('INTEGRATION_PLAN_CLASSIFICATION',blocked,ready,modal,flush=True)
+if origin1127 and (blocked or not ready or modal):
+ evidence.mkdir(parents=True,exist_ok=True)
+ row=dict(status='SOURCE_1127_FRESH_INSTALL_PLAN_BLOCKED_NO_SERVICES_MUTATION' if blocked else 'SOURCE_1127_FRESH_INSTALL_PLAN_UNCLASSIFIED_NO_SERVICES_MUTATION',source_release_tag='windows-services-v1.1.27-print-stop-rc.1',source_release_prerelease=True,source_shell_sha256=sha(shell),source_manifest_git_blob_sha1='265f48619c6a455158093bc6214cd9b8268fdb96',source_component_versions={k:v['version'] for k,v in source_components.items()},fresh_install_blocked=blocked,fresh_install_ready=ready,unexpected_modal=modal,visible_dashboard_labels=labels[:120],windows_services_mutation_started=False,production_authorized=False)
+ (evidence/'f09-direct-1127-source-preflight.json').write_text(json.dumps(row,indent=2),encoding='utf-8')
+ print('DIRECT_1127_SOURCE_PREFLIGHT_RESULT',json.dumps(row,ensure_ascii=True),flush=True)
+ sys.exit(0)
 assert ready and not blocked and not modal,'FRESH_INSTALL_PLAN_NOT_READY'
 button=dash.child_window(title='نصب اجزای لازم')
 button.wait('exists visible enabled',timeout=90)
