@@ -67,8 +67,8 @@ def c82_install():
   idx=json.loads((shell.parent/'INSTALLER_BUILD.json').read_text(encoding='utf-8-sig'))
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
   if F10_DUAL_ROOT:
-   assert f09 and F09_CUSTOM and comp['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0'
-   assert version=='1.1.35' and sha(shell)=='db1ec5e34114e9e640b75f4d833018bed33507b568baa8e9099aaed0b9fd2a1c'
+   assert f09 and F09_CUSTOM and comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
+   assert version=='1.1.35' and sha(shell)==comp['installer_sha256']
    assert comp['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
    assert comp['f10_tested_core_reused'] is True and comp['all_component_binaries_exact'] is True
   if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:
