@@ -1227,6 +1227,7 @@ for line in (latest.parent/'system-events.jsonl').read_text(encoding='utf-8-sig'
  e=json.loads(line);d=e.get('data') or {}
  tags={k:safe_tag(e.get(k)) for k in ('event_name','result','component','phase')}
  tags['codes']=safe_codes(str(d.get('code','')))+safe_codes(str(d.get('error_code','')))+safe_codes(str(d.get('error','')))+safe_codes(str(d.get('summary','')))+safe_codes(str(d.get('message','')))
+ tags['receipt_verified']=d.get('receipt_verified') if e.get('event_name')=='powershell_lifecycle_completed' else None
  safe_events.append(tags)
 event_codes=sorted({code for event in safe_events for code in event['codes']})
 rollback_error_codes=sorted({code for event in safe_events if event['event_name']=='rollback_step' for code in event['codes']})
@@ -1237,6 +1238,8 @@ if rollback_only:
  assert receipt['status']=='failed' and receipt['exit_code']==2 and receipt['rollback_complete'] is True and 'PRINT_AGENT_LOCK_OR_FILE_ACL' in diag['event_codes'],'C83_EXPECTED_LOCK_ROLLBACK_MISMATCH'
  event_names={e['event_name'] for e in safe_events if e['result']=='completed'}
  assert {'print_stop_restart_fenced','print_stop_startup_restored','print_rollback_original_registration_preserved','rollback_completed'}<=event_names,'C83_ROLLBACK_FENCE_PROOF_MISSING'
+ assert any(e['event_name']=='powershell_lifecycle_completed' and e.get('receipt_verified') is True for e in safe_events),'C83_HOST_RECEIPT_NOT_VERIFIED'
+ assert not any(e['event_name']=='powershell_lifecycle_result_unverified' for e in safe_events),'C83_HOST_REJECTED_LIFECYCLE_RECEIPT'
  assert ps("Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker' | Select-Object Start,DelayedAutoStart,ImagePath | ConvertTo-Json -Compress")==startup_before,'C83_ORIGINAL_STARTUP_DRIFT'
  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before,'C83_RUNTIME_RESTARTED'
  assert ps("(Get-Service SoknaPrintWorker).Status")=='Running','C83_PRINT_NOT_RESTORED'
