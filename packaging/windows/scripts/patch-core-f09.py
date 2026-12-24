@@ -379,6 +379,53 @@ def retained_maintenance_extension(raw,fragment):
     rep(anchor,anchor+"$s=$Snapshots['maintenance'];$retained=$paired-and$s.WasInstalled-and$s.Existed-and(Registration-Matches 'maintenance' $s.ServiceImage $maintExe $DataRoot)-and(Test-Path -LiteralPath (Join-Path $TxDir 'print-registration-intent.json'))-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'retained-runtime-cut-intent.json'));if($retained){Set-Service -Name 'SoknaMaintenanceSupervisor' -StartupType Disabled -ErrorAction Stop};")
     anchor="$script:CurrentPhase='Service registration';Delete-Svc 'SoknaMaintenanceSupervisor' $maintApp;Create-Svc 'SoknaMaintenanceSupervisor' (Maintenance-Cmd $maintExe $DataRoot) 'SOKNA Maintenance Supervisor' $true;"
     rep(anchor,"$script:CurrentPhase='Service registration';if($retained){$copy=Join-Path $TxDir 'maintenance-copy-intent.json';$c=[IO.File]::ReadAllText($copy)|ConvertFrom-Json;$null=DurableTree $maintApp $true;Assert-RequestedTree $maintApp $c.source_tree;$engine=@($script:Resolved|Where-Object Id -eq 'maintenance-update-engine');if($engine.Count-ne1-or(Sha $engine[0].InstalledPath)-cne$engine[0].TargetHash){throw 'MAINTENANCE_UPDATE_ENGINE_READBACK'};$live=Service-Info 'SoknaMaintenanceSupervisor';if($live.State-ne'Stopped'-or$live.ImagePath-cne$s.ServiceImage){throw 'RETAINED_MAINTENANCE_ACTIVATION_BOUNDARY'};DurableJson (Join-Path $TxDir 'maintenance-registration-intent.json') ([ordered]@{format='sokna-windows-maintenance-activation-intent-v1';transaction_id=$Tx;correlation_id=$Corr;plan_sha256=(DurableSha $PlanFile);snapshot_sha256=(DurableSha (Join-Path $Backup 'maintenance.snapshot.json'));copy_intent_sha256=(DurableSha $copy);target_tree_sha256=(Owned-TreeHash $maintApp);image_path=$s.ServiceImage});Set-Service -Name 'SoknaMaintenanceSupervisor' -StartupType Automatic -ErrorAction Stop;Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SoknaMaintenanceSupervisor' -Name DelayedAutoStart -Type DWord -Value 1 -ErrorAction Stop}else{Delete-Svc 'SoknaMaintenanceSupervisor' $maintApp;Create-Svc 'SoknaMaintenanceSupervisor' (Maintenance-Cmd $maintExe $DataRoot) 'SOKNA Maintenance Supervisor' $true};")
+    # Protect a potentially activated retained component against ordinary caught-error rollback.
+    marker="function Rollback(){Event 'rollback_started' 'started';"
+    rep(marker,"""# The activation intent is durable before a retained target can run.
+# Generic rollback must not downgrade an executable that may have processed data.
+function Has-ActivatedRetainedPrefix {
+ foreach($name in @('runtime-registration-intent.json','print-registration-intent.json','maintenance-registration-intent.json')){
+  if(Test-Path -LiteralPath (Join-Path $TxDir $name)){return $true}
+ }
+ return $false
+}
+function Rollback(){if(Has-ActivatedRetainedPrefix){Event 'rollback_deferred_after_activation' 'blocked' @{code='RETAINED_ACTIVATED_PREFIX_REQUIRES_FORWARD_RECOVERY'};return $false};Event 'rollback_started' 'started';""")
+    rep(";$rb=Rollback;if($stateCommitted){try{if((Sha $statePath)-cne$committedStateSha)",";$rb=Rollback;if($stateCommitted-and-not(Has-ActivatedRetainedPrefix)){try{if((Sha $statePath)-cne$committedStateSha)")
+    anchor='function Copy-TreeAtomic([string]$src,[string]$dst){'
+    rep(anchor,r'''# Windows CopyFile may preallocate the final length before all bytes arrive.
+# Retained Maintenance staging instead writes only actual sequential bytes.
+function Copy-RetainedMaintenanceStage([string]$src,[string]$stage,$tree){
+ DurablePath $src;DurablePath $stage
+ if(Test-Path -LiteralPath $stage){throw 'RETAINED_MAINTENANCE_STAGE_EXISTS'}
+ [void][IO.Directory]::CreateDirectory($stage)
+ foreach($row in @($tree.rows|Where-Object kind -eq 'directory')){
+  $rel=[string]$row.path
+  if($rel-notmatch'^[A-Za-z0-9._/-]+
+
+-or@($rel.Split('/')|Where-Object{$_-in@('','.','..')}).Count){throw 'RETAINED_MAINTENANCE_STAGE_PATH'}
+  $dest=Join-Path $stage ($rel.Replace('/','\'));DurablePath $dest
+  [void][IO.Directory]::CreateDirectory($dest)
+ }
+ $buf=New-Object byte[] 1048576
+ foreach($row in @($tree.rows|Where-Object kind -eq 'file')){
+  $rel=[string]$row.path
+  if($rel-notmatch'^[A-Za-z0-9._/-]+
+
+-or@($rel.Split('/')|Where-Object{$_-in@('','.','..')}).Count){throw 'RETAINED_MAINTENANCE_STAGE_PATH'}
+  $source=Join-Path $src ($rel.Replace('/','\'));$dest=Join-Path $stage ($rel.Replace('/','\'));DurablePath $source;DurablePath $dest
+  if((DurableSha $source)-cne[string]$row.sha256){throw 'RETAINED_MAINTENANCE_SOURCE_CHANGED'}
+  $input=[IO.File]::OpenRead($source)
+  try{
+   $out=[IO.FileStream]::new($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,65536,[IO.FileOptions]::WriteThrough)
+   try{while(($n=$input.Read($buf,0,$buf.Length))-gt0){$out.Write($buf,0,$n)};$out.Flush($true)}finally{$out.Dispose()}
+  }finally{$input.Dispose()}
+  if((DurableSha $dest)-cne[string]$row.sha256-or([IO.FileInfo]::new($dest)).Length-ne[long]$row.size){throw 'RETAINED_MAINTENANCE_STAGE_HASH'}
+ }
+ Assert-RequestedTree $stage $tree
+}
+'''+ 'function Copy-TreeAtomic([string]$src,[string]$dst,[bool]$retained=$false){')
+    rep(";DurableJson (Join-Path $TxDir 'maintenance-copy-intent.json') ([ordered]@{format='sokna-windows-tree-copy-v1';transaction_id=$Tx;target=$dst;stage=$stage;old_tree=$backup;source_tree=(DurableTree $src)});Copy-Item $src $stage -Recurse -Force;$old=$false;", ";$sourceTree=DurableTree $src;DurableJson (Join-Path $TxDir 'maintenance-copy-intent.json') ([ordered]@{format='sokna-windows-tree-copy-v1';transaction_id=$Tx;target=$dst;stage=$stage;old_tree=$backup;source_tree=$sourceTree});if($retained){Copy-RetainedMaintenanceStage $src $stage $sourceTree}else{Copy-Item $src $stage -Recurse -Force};$old=$false;")
+    rep('Copy-TreeAtomic $source $maintApp;if((Sha $maintExe)', 'Copy-TreeAtomic $source $maintApp $retained;if((Sha $maintExe)')
     return (b'\xef\xbb\xbf' if bom else b'')+s.encode('utf-8')
 
 if __name__=='__main__':

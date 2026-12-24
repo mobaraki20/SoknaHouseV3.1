@@ -348,7 +348,7 @@ r29forward=os.environ.get('SOKNA_F09_R29_FORWARD')=='YES'
 r30maintenance=os.environ.get('SOKNA_F09_R30_MAINTENANCE_CUT')=='YES'
 r30mode=os.environ.get('SOKNA_F09_R30_MAINTENANCE_MODE','rollback').casefold()
 if r29forward:assert r27print and r28queue
-if r30maintenance:assert r27print and r28queue and r30mode in ('rollback','forward') and not r29forward
+if r30maintenance:assert r27print and r28queue and r30mode in ('rollback','forward','error') and not r29forward
 if r30maintenance:
  for path in (recovery,backup,proof):
   assert path.is_file()
@@ -359,7 +359,7 @@ if r27print:
   assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
  if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
   assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
- assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==('f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==('5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
@@ -618,6 +618,63 @@ if r27print:
   assert not (txdir/'install-result.json').exists()
   activated_print_tree={str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}
   saved={p:p.read_bytes() for p in (txdir/'update-plan.json',intent,late,txdir/'core-intent.json',txdir/'wrapper-intent.json',txdir/'system-events.jsonl',txdir/'rollback/print-agent.snapshot.json')}
+ elif r30maintenance and r30mode=='error':
+  # Real caught failure on this disposable machine: add an unexpected file
+  # to the actual Maintenance stage after Print activation, then resume Core.
+  copy_path=txdir/'maintenance-copy-intent.json'
+  activation_path=txdir/'maintenance-registration-intent.json'
+  stage=None
+  while time.monotonic()<deadline:
+   assert core.is_running() and not activation_path.exists(),'R31_CAUGHT_ERROR_BOUNDARY_MISSED'
+   if copy_path.exists():
+    copy_info=json.loads(copy_path.read_text(encoding='utf-8-sig'))
+    stage=Path(copy_info['stage'])
+    assert stage.parent.resolve()==(installroot/'Maintenance').resolve()
+    try:copied=any(x.is_file() and x.stat().st_size>0 for x in stage.rglob('*'))
+    except FileNotFoundError:copied=False
+    if copied:core.suspend();break
+   time.sleep(.002)
+  else:raise RuntimeError('R31_ACTUAL_STAGE_NOT_OBSERVED')
+  try:
+   assert late.exists() and not activation_path.exists() and stage.is_dir()
+   assert state_path.read_bytes()==original_marker
+   assert psutil.win_service_get('SoknaPrintWorker').status()=='running'
+   print_pid_after_activation=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")
+   activated_print_tree={str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}
+   foreign=stage/'qa-unrelated-file.bin'
+   with foreign.open('xb') as f:f.write(b'disposable R31 unexpected maintenance stage content')
+   print('R31_ACTUAL_MAINTENANCE_CAUGHT_ERROR_INJECTED',flush=True)
+  finally:
+   if core.is_running():core.resume()
+  workers[0].wait(timeout=180)
+  result_row=json.loads((txdir/'install-result.json').read_text(encoding='utf-8-sig'))
+  assert result_row['status']=='failed' and result_row['rollback_complete'] is False
+  events=[json.loads(line) for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+  assert any(e.get('event_name')=='rollback_deferred_after_activation' and e.get('result')=='blocked' for e in events)
+  assert not any(e.get('event_name') in ('rollback_started','rollback_step','install_state_rollback') for e in events)
+  assert not activation_path.exists() and not (txdir/'state-commit-intent.json').exists()
+  assert (stage/'qa-unrelated-file.bin').read_bytes()==b'disposable R31 unexpected maintenance stage content'
+  assert {x.relative_to(old_maint_root).as_posix():sha(x) for x in old_maint_root.rglob('*') if x.is_file()}==old_maint_tree
+  assert state_path.read_bytes()==original_marker
+  assert sha(printing)=='22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995'
+  assert {str(x.relative_to(print_root)):sha(x) for x in print_root.rglob('*') if x.is_file()}==activated_print_tree
+  assert print_scm()==old_print_scm and ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaPrintWorker'\").ProcessId")==print_pid_after_activation
+  assert ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")==runtime_pid_before
+  assert all(sha(Path(x))==h for x,h in preserved.items()) and local_call('status')==paired_before
+  verify_nonempty_queue()
+  assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
+  probe=evidence.parent/'r31-activation-error-probe';probe.mkdir();shutil.copy2(host,probe/host.name)
+  observed=subprocess.run([str(probe/host.name),'--inspect-installation',str(installroot),'admit'],capture_output=True,timeout=120)
+  admission=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
+  assert observed.returncode==64 and admission['code']=='INSTALL_INTERRUPTED_TRANSACTION'
+  for cmd in ('--rollback-interrupted-initial-install','--reconcile-install-commit'):
+   assert subprocess.run([str(host),cmd,str(installroot)],capture_output=True,timeout=120).returncode!=0
+  assert (stage/'qa-unrelated-file.bin').exists()
+  assert state_path.read_bytes()==original_marker
+  (evidence/'r31-activated-prefix-caught-error.json').write_text(json.dumps(dict(status='PASS_R31_ACTIVATED_PREFIX_CAUGHT_ERROR_REFUSED_DOWNGRADE',actual_caught_error=True,original_state_preserved=True,print_target_and_pid_preserved=True,runtime_pid_preserved=True,nonempty_queue_preserved=True,foreign_file_preserved=True,normal_install_blocked=True,production_authorized=False),indent=2))
+  print('PASS_R31_ACTIVATED_PREFIX_CAUGHT_ERROR_REFUSED_DOWNGRADE',flush=True)
+  if old_ui.is_running():old_ui.kill();old_ui.wait(timeout=20)
+  sys.exit(0)
  elif r30maintenance:
   maintenance_intent=txdir/'maintenance-copy-intent.json'
   maintenance_activation=txdir/'maintenance-registration-intent.json'
@@ -781,6 +838,15 @@ if r27print:
    buttons[0].post_message(0x00F5);ack=True;break
   if ack:break
   time.sleep(.25)
+ if not ack:
+  observations=[]
+  for d in txdir.glob('initial-rollback-diagnostic-*.json'):
+   row=json.loads(d.read_text(encoding='utf-8-sig'))
+   if row.get('format')=='sokna-windows-initial-cut-diagnostic-v1':
+    code=row.get('code','')
+    if re.fullmatch(r'[A-Z_]{1,90}',code):observations.append(dict(code=code))
+  print('RECOVERY_FAILURE_DIAGNOSTICS',json.dumps(observations),flush=True)
+  (evidence/'r31-recovery-diagnostics.json').write_text(json.dumps(dict(codes=observations,maintenance_receipt=(txdir/'maintenance-recovery-reconciled.json').is_file(),prefix_receipt=(txdir/'retained-prefix-reconciled.json').is_file()),indent=2))
  assert ack,'R27_PRINT_CUT_DASHBOARD_ROLLBACK'
  cut_receipt=txdir/('retained-prefix-reconciled.json' if (r29forward or (r30maintenance and r30mode=='forward')) else 'initial-rollback-reconciled.json')
  rr=json.loads(cut_receipt.read_text(encoding='utf-8-sig'))

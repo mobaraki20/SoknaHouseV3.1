@@ -2159,7 +2159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[f09-r30-maintenance-cut]') && '["rollback","forward"]' || '["default"]') }}
+        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[f09-r30-maintenance-cut]') && '["rollback","forward","error"]' || '["default"]') }}
     env:
       SOKNA_F09_R30_MAINTENANCE_MODE: ${{ matrix.mode }}
       SOKNA_C83_PATCHED_CORE: 'YES'

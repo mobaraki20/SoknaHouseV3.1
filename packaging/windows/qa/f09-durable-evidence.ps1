@@ -265,6 +265,33 @@ try{
   }
  }
 
+ # Existing Rollback function, with a synthetic Restore/Event observer.
+ # No services or real files are touched by this targeted guard test.
+ if($core.ContainsKey('Recover-RetainedMaintenanceFromRequest')){
+  Need ($core.ContainsKey('Has-ActivatedRetainedPrefix')-and$core.ContainsKey('Rollback')) 'F09_ACTIVATED_PREFIX_GUARD_MISSING'
+  & {
+   $TxDir=Join-Path $lab 'activated-rollback-guard'
+   [void][IO.Directory]::CreateDirectory($TxDir)
+   $Applied=[Collections.Generic.List[string]]::new()
+   $Applied.Add('print-agent');$Applied.Add('maintenance')
+   $observed=[Collections.Generic.List[string]]::new()
+   function Restore([string]$id){$observed.Add($id)}
+   function Event([string]$name,[string]$result,$data=$null){}
+   Invoke-Expression $core['Has-ActivatedRetainedPrefix']
+   Invoke-Expression $core['Rollback']
+   Need ((Rollback)-eq$true-and$observed.Count-eq2-and$observed[0]-ceq'maintenance'-and$observed[1]-ceq'print-agent') 'F09_PREACTIVATION_ROLLBACK_CHANGED'
+   foreach($name in @('runtime-registration-intent.json','print-registration-intent.json','maintenance-registration-intent.json')){
+    $observed.Clear()
+    $marker=Join-Path $TxDir $name
+    DurableJson $marker @{format='synthetic-activation-boundary'}
+    $before=DurableSha $marker
+    Need ((Rollback)-eq$false-and$observed.Count-eq0-and(DurableSha $marker)-ceq$before) 'F09_ACTIVATED_PREFIX_DOWNGRADE_REFUSED'
+    Remove-Item -LiteralPath $marker -Force
+   }
+  }
+  Need ([IO.File]::ReadAllText($CorePath).Contains('if($stateCommitted-and-not(Has-ActivatedRetainedPrefix))')) 'F09_ACTIVATED_STATE_ROLLBACK_GUARD_MISSING'
+  $checks.activated_retained_prefix_generic_downgrade_refused=$true
+ }
  [ordered]@{status='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY';checks=$checks;core_sha256=(DurableSha $CorePath);wrapper_sha256=(DurableSha $WrapperPath);actual_lifecycle_cut_recovery=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $ReceiptPath -Encoding UTF8
  Write-Host ('PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY '+$checks.Count)
 }finally{if([IO.Directory]::Exists($lab)){Remove-Item -LiteralPath $lab -Recurse -Force}}

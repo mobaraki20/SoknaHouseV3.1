@@ -209,7 +209,14 @@ internal static class ProgramV4
         if (process.ExitCode != 0 || !output.Result.Split('\n').Any(x => x.Trim() == expected))
         {
             var code = Regex.Match(error.Result, @"\b(?:INITIAL_CUT|RETAINED_RUNTIME|RETAINED_PRINT|RETAINED_MAINTENANCE)_[A-Z_]{1,60}\b").Value;
-            throw new HostPlanException(code.Length > 0 ? code : "INITIAL_CUT_ROLLBACK_UNVERIFIED");
+            if (code.Length == 0) code = "INITIAL_CUT_ROLLBACK_UNVERIFIED";
+            // Separate, immutable diagnostic; never replace the original transaction evidence.
+            WriteResultAtomically(Path.Combine(txdir, "initial-rollback-diagnostic-" + Guid.NewGuid().ToString("N") + ".json"),
+                JsonSerializer.SerializeToUtf8Bytes(new {
+                    format = "sokna-windows-initial-cut-diagnostic-v1", transaction_id = proof.Transaction,
+                    request_sha256 = sha, code, exit_code = process.ExitCode
+                }, Json), mustBeNew: true);
+            throw new HostPlanException(code);
         }
         return sha;
     }
