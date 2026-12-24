@@ -1706,11 +1706,6 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  else:target_id=setup(target)
  assert target_id!=proof['source_id']
  data=WINDOWS_DATA;q=data/'print-worker';assert not q.exists()
- recovery_candidates=sorted(P(os.environ['ProgramData']).glob('SOKNA*/Installer/disaster-v1/current.json'),key=lambda p:p.stat().st_mtime)
- assert recovery_candidates,'HN5_RECOVERY_JOURNAL_NOT_FOUND'
- journal=recovery_candidates[-1]
- recovery_data=journal.parents[2]
- print('C82_RECOVERY_DATA_ROOT',recovery_data.name,flush=True)
  c82=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
  if c82:
   assert hn5 and cross=='target'
@@ -1730,6 +1725,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert query("SELECT COUNT(*) FROM settings WHERE setting_key='qa.c59.cross.marker'",target)=='0'
  gui('restore-cross',str(manifest))
  after=json.loads(php_run(fingerprint,(root,)))
+ recovery_candidates=sorted(P(os.environ['ProgramData']).glob('SOKNA*/Installer/disaster-v1/current.json'),key=lambda p:p.stat().st_mtime)
+ assert recovery_candidates,'HN5_RECOVERY_JOURNAL_NOT_FOUND'
+ journal=recovery_candidates[-1]
+ recovery_data=journal.parents[2]
+ print('C82_RECOVERY_DATA_ROOT',recovery_data.name,flush=True)
  assert after==proof['fingerprints'],'BUSINESS_FINGERPRINT_MISMATCH'
  assert sha(media)==proof['media_sha256']
  assert query("SELECT setting_value FROM settings WHERE setting_key='installation.id'",target)==target_id
