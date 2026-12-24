@@ -63,8 +63,14 @@ try{
  $r=RunCore $program 'blocked-before-copy'
  Need ($r.Code-ne0-and$r.Log.Contains('INSTALL_STATE_MISSING_WITH_EVIDENCE')-and!(Test-Path (Join-Path $program 'f09-fixture-copy-witness.txt'))-and!(Test-Path $state)-and(Get-FileHash $legacy).Hash-eq$oldLegacy) 'INNO_WROTE_BEFORE_ADMISSION'
  $checks.actual_inno_pre_copy_refusal=$true
- $s=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version='1.1.29';install_root=$program;data_root=$data;paired=$true;pairing_phase='confirmed'}
+ $s=[ordered]@{format='sokna-windows-services-install-state-v2';package_owner='windows-services-packaging';package_version='1.1.29';install_root=$program;data_root=$data;print_data_root=(Join-Path $data 'print-worker');paired=$true;pairing_phase='confirmed'}
  SaveState $s
+ $printRoot=Join-Path $data 'print-worker'
+ New-Item -ItemType Directory -Force $printRoot|Out-Null
+ Set-Content (Join-Path $printRoot 'config.json') '{}' -Encoding UTF8
+ [IO.File]::WriteAllBytes((Join-Path $printRoot 'secret.dat'),[byte[]](1,2,3,4))
+ New-Item $printKey -Force|Out-Null
+ New-ItemProperty $printKey -Name DataRoot -Value $printRoot -Force|Out-Null
  $before=(Get-FileHash $state).Hash
  $r=Inspect $wrong 'discover' 'OK'
  Need ($r.install_root-eq$program-and$r.data_root-eq$data-and$r.paired-and$r.version-eq'1.1.29') 'CUSTOM_DISCOVERY'
@@ -83,8 +89,12 @@ try{
  $checks.second_program_tree_conflict=$true
  Remove-Item $wrong -Recurse -Force
  Remove-Item $uninstall -Force
- New-Item $printKey -Force|Out-Null
- New-ItemProperty $printKey -Name DataRoot -Value (Join-Path $wrong 'print-worker') -Force|Out-Null
+ $wrongPrint=Join-Path $wrong 'print-worker'
+ New-Item -ItemType Directory -Force $wrongPrint|Out-Null
+ Set-Content (Join-Path $wrongPrint 'config.json') '{}' -Encoding UTF8
+ [IO.File]::WriteAllBytes((Join-Path $wrongPrint 'secret.dat'),[byte[]](5,6,7,8))
+ Set-ItemProperty $printKey -Name DataRoot -Value $wrongPrint
+ $s.print_data_root=$wrongPrint;SaveState $s
  $r=Inspect $program 'admit' 'OK'
  Need ($r.print_data_root-eq(Join-Path $wrong 'print-worker')-and$r.data_root-eq$data) 'INDEPENDENT_PRINT_ROOT_NOT_DISCOVERED'
  $checks.independent_print_root_discovered=$true
@@ -162,7 +172,7 @@ try{
  for($n=0;$n-lt20-and(Get-Service SoknaRuntime -ErrorAction SilentlyContinue);$n++){Start-Sleep -Milliseconds 500}
  Need (!(Get-Service SoknaRuntime -ErrorAction SilentlyContinue)) 'SCM_DELETE_NOT_COMPLETE'
  $serviceMade=$false
- Remove-Item $printKey -Force;Remove-Item $uninstall -Force
+ Remove-Item $uninstall -Force
  $null=Inspect $program 'admit' 'INSTALL_STATE_MISSING_WITH_EVIDENCE'
  $r=Inspect $program 'admit' 'OK' $data
  Need ($r.data_root-eq$data-and$r.paired) 'EXPLICIT_DATA_HINT_NOT_RECOVERED'
