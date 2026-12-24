@@ -111,7 +111,7 @@ internal static class DisasterRecoveryWorkflow
         if(!Eq(PrintDataRoot,DefaultPrintDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(printParent,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT");
         if(CustomRoots)
         {
-            foreach(var path in new[]{ServicesRoot,DataRoot,PrintDataRoot,Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
+            foreach(var path in new[]{ServicesRoot,DataRoot,PrintDataRoot,Path.Combine(PrintDataRoot,"config.json"),Path.Combine(PrintDataRoot,"secret.dat"),Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
             var printParent=Path.GetDirectoryName(PrintDataRoot)!;
             var legacyPrintState=Path.Combine(printParent,"setup","windows-services-state.json");
             if(WindowsOperationGate.MarkerExists(legacyPrintState))ProtectedCustomPath(legacyPrintState);
@@ -318,7 +318,9 @@ internal static class DisasterRecoveryWorkflow
     {
         // Old journals belong only to the historic default roots.
         if(j.WindowsInstallRoot==null&&j.WindowsDataRoot==null&&j.WindowsPrintDataRoot==null){Need(!CustomRoots,"RECOVERY_JOURNAL_WINDOWS_ROOT_UNVERIFIED");return;}
-        Need(j.WindowsInstallRoot!=null&&j.WindowsDataRoot!=null&&j.WindowsPrintDataRoot!=null&&Eq(j.WindowsInstallRoot,ServicesRoot)&&Eq(j.WindowsDataRoot,DataRoot)&&Eq(j.WindowsPrintDataRoot,PrintDataRoot),"RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT");
+        Need(j.WindowsInstallRoot!=null&&j.WindowsDataRoot!=null&&Eq(j.WindowsInstallRoot,ServicesRoot)&&Eq(j.WindowsDataRoot,DataRoot),"RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT");
+        if(j.WindowsPrintDataRoot==null)Need(Eq(PrintDataRoot,DefaultPrintDataRoot),"RECOVERY_JOURNAL_PRINT_ROOT_UNVERIFIED");
+        else Need(Eq(j.WindowsPrintDataRoot,PrintDataRoot),"RECOVERY_JOURNAL_PRINT_ROOT_CONFLICT");
     }
     static Journal ReadJournal()
     {
@@ -339,7 +341,7 @@ internal static class DisasterRecoveryWorkflow
     {
         try
         {
-            return new[]{selectedData??DataRoot,DefaultDataRoot}.Distinct(StringComparer.OrdinalIgnoreCase)
+            return new[]{selectedData??DataRoot,DefaultDataRoot,Path.GetDirectoryName(PrintDataRoot)!}.Distinct(StringComparer.OrdinalIgnoreCase)
                 .Any(root=>WindowsOperationGate.MarkerExists(Path.Combine(root,"Installer","disaster-v1","current.json")));
         }
         catch{return true;} // unreadable or reparse journal is never proof of absence
