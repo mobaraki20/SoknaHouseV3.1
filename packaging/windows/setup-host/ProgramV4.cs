@@ -70,7 +70,7 @@ internal static class ProgramV4
                 }
             }
             if (args.Length == 1 && args[0].Equals("--host-self-test", StringComparison.OrdinalIgnoreCase)) { SelfTest(); Console.WriteLine("SOKNA Setup Host v4 self-test PASS"); return 0; }
-            if (args.Length == 1 && args[0] == "--admission-self-test") { InstallationAdmission.SelfTest(); return 0; }
+            if (args.Length == 1 && args[0] == "--admission-self-test") { InstallationAdmission.SelfTest(); Console.WriteLine("SOKNA Setup Host admission self-test PASS"); return 0; }
             if ((args.Length is 3 or 4) && args[0] == "--inspect-installation" && (args[2] is "discover" or "admit" or "admit-shell"))
                 return InspectInstallation(args[1], args[2], args.Length == 4 ? args[3] : null);
             if (args.Length == 2 && args[0] == "--restore-install-state") return RestoreInitialState(args[1]);
