@@ -441,10 +441,12 @@ def public_api(action,body=None):
    print('PUBLIC_API_REFUSAL',action,ex.code,code,flush=True)
   except (ValueError,TypeError,AttributeError):print('PUBLIC_API_REFUSAL',action,ex.code,'unstructured',flush=True)
   raise RuntimeError('PUBLIC_API_'+action+'_REFUSED') from None
-for i in range(60):
+for i in range(360):
  try:pubstatus=public_api('status');break
- except OSError:time.sleep(.5)
-else:raise RuntimeError('KD_HTTP_NOT_READY')
+ except OSError as exc:
+  if i%30==0:print('KD_HTTP_WAIT',i//2,type(exc).__name__,flush=True)
+  time.sleep(.5)
+else:raise RuntimeError('KD_HTTP_NOT_READY_AFTER_180S')
 assert pubstatus['success'] and not pubstatus['setup']['installed'],'KD_NOT_FRESH'
 setup=dict(csrf=pubstatus['csrf'],storage_dir='/opt/sokna-c52-lab/private',db=dict(host='127.0.0.1',port=3307,name='sokna_c52_lab',user='c52lab',**{'pass':'disposable-fixture-only-c52'}),create_database=False,routing_probe_ok=True,owner_password='DisposableC53Owner-123',emergency_password='DisposableC53Emergency-123')
 pr=public_api('install',setup)
