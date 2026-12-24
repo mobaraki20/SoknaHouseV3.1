@@ -3702,7 +3702,7 @@ jobs:
 
   f09-native-admission:
     name: F09 native installation admission and existing UI/Host compilation
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-admission]')
+    if: (github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' || github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224') && contains(github.event.head_commit.message, '[f09-admission]')
     runs-on: windows-2022
     timeout-minutes: 18
     steps:
