@@ -3,7 +3,7 @@
 Uses official disposable trial image, synthetic routes and pinned JX rules.
 No actual cafe config, credentials, files or database. No Apache emulation.
 """
-import argparse, hashlib, json, os, pathlib, subprocess, tempfile, time, zipfile
+import argparse, hashlib, json, os, pathlib, re, subprocess, tempfile, time, zipfile
 import requests
 
 IMAGE='litespeedtech/litespeed:6.3.2-lsphp83'
@@ -355,7 +355,12 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         q=wait_get(normal,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==target);h=q.json();check('fresh target health on native LSAPI',h['ok'] and h['database']=='ready' and h['pending_migrations']==0)
         repair=root/'src/Recovery/StableRecoveryService.php';good=repair.read_bytes();committed=state.read_bytes();repair.write_bytes(b'<?php invalid fixture;');rescue=client()
         page=rescue.get(recovery_url,timeout=30);assert page.status_code==200;page=rescue.post(recovery_url+'?action=login',data={'csrf':csrf(page),'password':PASS},timeout=30);assert page.status_code==200 and '?action=repair' in page.text
-        page=rescue.post(recovery_url+'?action=repair',data={'csrf':csrf(page),'confirm':'REPAIR'},timeout=30);check('native independent recovery repairs exact file',page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists())
+        page=rescue.post(recovery_url+'?action=repair',data={'csrf':csrf(page),'confirm':'REPAIR'},timeout=30);repair_ok=page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists()
+        if not repair_ok:
+            safe_repair=re.sub(r'value=\"[^\"]+\"','value=\"[redacted]\"',page.text[:5000])
+            print('LSAPI_RECOVERY_REPAIR_DIAGNOSTIC',page.status_code,safe_repair,'repair_restored',repair.read_bytes()==good,'state_unchanged',state.read_bytes()==committed,'marker',marker.exists(),flush=True)
+        check('native independent recovery repairs exact file',repair_ok)
+        check('native independent recovery retains exact JX host-owned resources',all(H((root/n).read_bytes())==h for n,h in preserved_runtime.items()))
         successor=exp['successor'];sp=cases/'qa-successor.zip';assert H(sp.read_bytes())==successor['package_sha256']
         page=normal.get(console,timeout=30);token=csrf(page)
         with sp.open('rb') as f:page=normal.post(console+'&action=stage',data={'csrf':token},files={'package':('qa-successor.zip',f,'application/zip')},timeout=120)
