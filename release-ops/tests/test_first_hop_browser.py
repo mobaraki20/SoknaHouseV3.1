@@ -446,11 +446,11 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         token=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
                         page=rescue.post(recover_url+'?action=repair',data={'csrf':token,'confirm':'REPAIR'},timeout=30);repair_ok=page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists()
                          if not repair_ok:
-                             if not repair_ok:
-                                 safe_repair=re.sub(r'(value=")[^"]+',r'\1[redacted]',page.text[:5000])
-                                 print('RECOVERY_REPAIR_DIAGNOSTIC',page.status_code,safe_repair,flush=True)
-                             check('independent exact repair from committed first-hop stage',repair_ok)
-                             check('independent recovery retains exact JX host-owned resources',all(hashlib.sha256((root/n).read_bytes()).hexdigest()==v['sha256'] for n,v in preserved_runtime.items()))
+                        if not repair_ok:
+                            safe_repair=re.sub(r'(value=")[^"]+',r'\1[redacted]',page.text[:5000])
+                            print('RECOVERY_REPAIR_DIAGNOSTIC',page.status_code,safe_repair,flush=True)
+                        check('independent exact repair from committed first-hop stage',repair_ok)
+                        check('independent recovery retains exact JX host-owned resources',all(hashlib.sha256((root/n).read_bytes()).hexdigest()==v['sha256'] for n,v in preserved_runtime.items()))
                             # No first-hop route or special owner is used by this
                             # real subsequent update. Upload the ordinary full ZIP.
                             successor=exp['successor'];sp=target_cases/'qa-successor.zip';assert hashlib.sha256(sp.read_bytes()).hexdigest()==successor['package_sha256']
