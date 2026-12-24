@@ -1,5 +1,6 @@
 param(
   [Parameter(Mandatory=$true)][string]$DataRoot,
+  [string]$PrintDataRoot,
   [Parameter(Mandatory=$true)][string]$OutputRoot,
   [ValidateRange(1,10)][int]$InstallerTransactions=5
 )
@@ -108,7 +109,7 @@ function Get-SupportNullableBoolean($value){
   return $null
 }
 
-$DataRoot=Full $DataRoot 'DataRoot';$OutputRoot=Full $OutputRoot 'OutputRoot';New-Item -ItemType Directory -Path $OutputRoot -Force|Out-Null
+$DataRoot=Full $DataRoot 'DataRoot';if([string]::IsNullOrWhiteSpace($PrintDataRoot)){$PrintDataRoot=Join-Path $DataRoot 'print-worker'};$PrintDataRoot=Full $PrintDataRoot 'PrintDataRoot';$OutputRoot=Full $OutputRoot 'OutputRoot';New-Item -ItemType Directory -Path $OutputRoot -Force|Out-Null
 $stamp=(Get-Date).ToString('yyyyMMdd-HHmmss');$work=Join-Path $env:TEMP ("SOKNA-Support-v2-$stamp-"+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $work -Force|Out-Null
 $zip=Join-Path $OutputRoot "SOKNA-Support-v2-$stamp.zip";$collectionErrors=@()
 try {
@@ -126,6 +127,29 @@ try {
 
   $windowsDir=Join-Path $work 'windows';New-Item -ItemType Directory -Path $windowsDir -Force|Out-Null
   $svcDir=Join-Path $windowsDir 'services';New-Item -ItemType Directory -Path $svcDir -Force|Out-Null
+  $printDir=Join-Path $windowsDir 'print-worker';New-Item -ItemType Directory -Path $printDir -Force|Out-Null
+  $printParent=Split-Path -Parent $PrintDataRoot
+  $printState=Join-Path $printParent 'setup\windows-services-state.json'
+  $activeStatePath=Join-Path $DataRoot 'setup\windows-services-state.json'
+  $activeState=$null;try{if(Test-Path -LiteralPath $activeStatePath -PathType Leaf){$activeState=Get-Content -LiteralPath $activeStatePath -Raw|ConvertFrom-Json}}catch{}
+  $legacyState=$null;try{if(Test-Path -LiteralPath $printState -PathType Leaf){$legacyState=Get-Content -LiteralPath $printState -Raw|ConvertFrom-Json}}catch{}
+  function Meta([string]$p){try{if(Test-Path -LiteralPath $p -PathType Leaf){$i=Get-Item -LiteralPath $p -Force;return [ordered]@{exists=$true;size_bytes=[int64]$i.Length;last_write_utc=$i.LastWriteTimeUtc.ToString('o')}}}catch{};return [ordered]@{exists=$false;size_bytes=0;last_write_utc=''}}
+  WriteJson (Join-Path $printDir 'root-evidence.json') ([ordered]@{
+    format='sokna-print-worker-root-evidence-v1'
+    configured_data_root=$PrintDataRoot
+    root_exists=(Test-Path -LiteralPath $PrintDataRoot -PathType Container)
+    config=Meta (Join-Path $PrintDataRoot 'config.json')
+    secret=Meta (Join-Path $PrintDataRoot 'secret.dat')
+    queue_database=Meta (Join-Path $PrintDataRoot 'queue.db')
+    health=Meta (Join-Path $PrintDataRoot 'health.json')
+    active_lifecycle_state_version=[string]$activeState.package_version
+    legacy_state_present=($null-ne$legacyState)
+    legacy_state_format=[string]$legacyState.format
+    legacy_state_version=[string]$legacyState.package_version
+    legacy_state_paired=if($legacyState.paired-is[bool]){$legacyState.paired}else{$null}
+    legacy_state_install_root_matches_active=([string]$legacyState.install_root-and[string]$activeState.install_root-and([string]$legacyState.install_root).Equals([string]$activeState.install_root,[StringComparison]::OrdinalIgnoreCase))
+    legacy_state_data_root_matches_print_parent=([string]$legacyState.data_root-and([string]$legacyState.data_root).Equals([string]$printParent,[StringComparison]::OrdinalIgnoreCase))
+  })
   $serviceNames=@('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor','SoknaApache','SoknaMariaDB','Spooler')
   $serviceSummary=@()
   foreach($name in $serviceNames){
