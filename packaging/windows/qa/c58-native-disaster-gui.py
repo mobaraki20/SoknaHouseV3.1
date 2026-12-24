@@ -70,7 +70,7 @@ def c82_install():
   if F10_DUAL_ROOT:
    assert f09 and F09_CUSTOM and comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
    assert version=='1.1.35' and sha(shell)==comp['installer_sha256']
-   assert comp['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+   assert comp['core_sha256']=='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
    assert comp['f10_tested_core_reused'] is True and comp['all_component_binaries_exact'] is True
   if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:
    expected_shell='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else '2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
@@ -86,7 +86,7 @@ def c82_install():
   assert F09_CUSTOM and f09 and not DURABLE_INSTALL_ONLY
   if F10_DUAL_ROOT:
    assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and sha(shell)==comp['installer_sha256']
-   assert comp['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+   assert comp['core_sha256']=='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   elif os.environ.get('SOKNA_F09_R32_RETEST')=='YES':
    assert comp['source']=='f30596dc50743002021800f24ada74e46a632788'
    assert sha(shell)=='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e'
@@ -113,7 +113,7 @@ def c82_install():
    assert comp['source']=='7496e36017b08607c50d3a89ee2dc1644617aa59' and sha(shell)=='36a0eab9459c8c4b1d54fdb86700647705978f2215e5e3447b71a0b09154494d'
   if os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
    assert comp['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5' and sha(shell)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
-  expected_core='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' if F10_DUAL_ROOT else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'))
+  expected_core='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' if F10_DUAL_ROOT else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'))
   assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))

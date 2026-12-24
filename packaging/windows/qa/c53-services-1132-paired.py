@@ -611,7 +611,7 @@ if r27print:
  if f10:
   assert origin1127 and r29forward and r28queue
   assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and sha(shell1130)==composition['installer_sha256']
-  assert composition['f10_tested_core_reused'] is True and composition['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f'
+  assert composition['f10_tested_core_reused'] is True and composition['core_sha256']=='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62'
   assert set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1','collect-support-v2-core.ps1','collect-support-v2.ps1'}
   assert target_manifest['package_version']=='1.1.35'
  else:
@@ -619,7 +619,7 @@ if r27print:
    assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
   if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
    assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
- expected_core='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' if f10 else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e')
+ expected_core='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' if f10 else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e')
  assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==expected_core and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
@@ -636,7 +636,7 @@ elif f10:
  assert f09 and origin1127 and not metadata_test
  assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and composition['version']=='1.1.35'
  assert composition['all_component_binaries_exact'] is True and composition['f10_tested_core_reused'] is True
- assert composition['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert composition['core_sha256']=='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  assert target_manifest['package_version']==target_version
  assert set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1','collect-support-v2-core.ps1','collect-support-v2.ps1'}
