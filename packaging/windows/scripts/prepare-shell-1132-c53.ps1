@@ -132,11 +132,13 @@ if($UniversalAdmission){
 
   if($F10CoreSnapshot){
     CheckServicesAbsent
+    & (Join-Path $PSScriptRoot 'patch-core-f10.ps1') -CorePath $coreDst -WrapperPath $wrapperDst
+    CheckServicesAbsent
     $snapshot=Join-Path $env:RUNNER_TEMP 'f10-core-snapshot';New-Item -ItemType Directory -Force $snapshot|Out-Null
     Copy-Item -LiteralPath $coreDst -Destination (Join-Path $snapshot 'setup-windows-components-core-v5.ps1')
     Copy-Item -LiteralPath $wrapperDst -Destination (Join-Path $snapshot 'setup-windows-components-v4.ps1')
     Copy-Item -LiteralPath $durableQa -Destination $snapshot
-    [ordered]@{status='PASS_F09_CORE_SNAPSHOT_ONLY';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
+    [ordered]@{status='PASS_F10_PACKAGED_CORE_PATCH_STATIC';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
     return
   }
 
