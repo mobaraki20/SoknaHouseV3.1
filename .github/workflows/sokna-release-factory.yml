@@ -278,7 +278,8 @@ jobs:
             'packaging/windows/scripts/collect-support-v2.ps1',
             'packaging/windows/scripts/collect-support-v3.ps1',
             'packaging/windows/qa/f09-native-installation-admission.ps1',
-            'packaging/windows/qa/f10-dual-root-admission.ps1'
+            'packaging/windows/qa/f10-dual-root-admission.ps1',
+            'packaging/windows/qa/f10-core-dual-root-noop.ps1'
           )
           foreach ($file in $files) {
             $tokens = $null; $errors = $null
