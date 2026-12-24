@@ -1573,7 +1573,7 @@ def c82_click(exe,manifest,action,user='',pwd='',expected='',refusal=False,backu
    failed=[s for s in labels if s.startswith('عملیات تأیید نشد:')]
    if failed:
     if refusal and expected in failed[0]:return
-    codes=sorted(set(re.findall(r'\\bRECOVERY_[A-Z_]{2,85}\\b',failed[0])))
+    codes=sorted(set(re.findall(r'\bRECOVERY_[A-Z_]{2,85}\b',failed[0])))
     print('C82_ACTIVATION_FAILURE_CODES',json.dumps(codes),flush=True)
     raise RuntimeError('C82_ACTIVATION_FAILED: '+failed[0].splitlines()[0])
    if not refusal and any(s.startswith(expected) for s in labels):return
