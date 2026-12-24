@@ -400,18 +400,14 @@ function Copy-RetainedMaintenanceStage([string]$src,[string]$stage,$tree){
  [void][IO.Directory]::CreateDirectory($stage)
  foreach($row in @($tree.rows|Where-Object kind -eq 'directory')){
   $rel=[string]$row.path
-  if($rel-notmatch'^[A-Za-z0-9._/-]+
-
--or@($rel.Split('/')|Where-Object{$_-in@('','.','..')}).Count){throw 'RETAINED_MAINTENANCE_STAGE_PATH'}
+  if($rel-notmatch'^[A-Za-z0-9._/-]+$'-or@($rel.Split('/')|Where-Object{$_-in@('','.','..')}).Count){throw 'RETAINED_MAINTENANCE_STAGE_PATH'}
   $dest=Join-Path $stage ($rel.Replace('/','\'));DurablePath $dest
   [void][IO.Directory]::CreateDirectory($dest)
  }
  $buf=New-Object byte[] 1048576
  foreach($row in @($tree.rows|Where-Object kind -eq 'file')){
   $rel=[string]$row.path
-  if($rel-notmatch'^[A-Za-z0-9._/-]+
-
--or@($rel.Split('/')|Where-Object{$_-in@('','.','..')}).Count){throw 'RETAINED_MAINTENANCE_STAGE_PATH'}
+  if($rel-notmatch'^[A-Za-z0-9._/-]+$'-or@($rel.Split('/')|Where-Object{$_-in@('','.','..')}).Count){throw 'RETAINED_MAINTENANCE_STAGE_PATH'}
   $source=Join-Path $src ($rel.Replace('/','\'));$dest=Join-Path $stage ($rel.Replace('/','\'));DurablePath $source;DurablePath $dest
   if((DurableSha $source)-cne[string]$row.sha256){throw 'RETAINED_MAINTENANCE_SOURCE_CHANGED'}
   $input=[IO.File]::OpenRead($source)
