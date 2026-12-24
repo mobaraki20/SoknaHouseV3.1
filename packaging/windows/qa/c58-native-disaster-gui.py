@@ -7,6 +7,21 @@ assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIR
 tmp=P(os.environ['RUNNER_TEMP']).resolve()
 DURABLE_INSTALL_ONLY=os.environ.get('SOKNA_F09_DURABLE_INSTALL_ONLY')=='YES'
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+def safe_visible_windows(process_id=None):
+ from pywinauto.findwindows import find_windows,WindowNotFoundError
+ from pywinauto.controls.hwndwrapper import HwndWrapper,InvalidWindowHandle
+ try:
+  handles=find_windows(process=process_id) if process_id is not None else find_windows()
+ except WindowNotFoundError:
+  return []
+ windows=[]
+ for handle in handles:
+  try:
+   window=HwndWrapper(handle)
+   if window.is_visible():windows.append(window)
+  except InvalidWindowHandle:
+   continue
+ return windows
 F09_CUSTOM=os.environ.get('SOKNA_F09_CUSTOM_RECOVERY')=='YES'
 WINDOWS_DATA=P(os.environ['ProgramData'])/('SOKNA F09 Disaster Data' if F09_CUSTOM else 'SOKNA')
 WINDOWS_PROGRAM=P(os.environ['ProgramFiles'])/('SOKNA F09 Disaster Program' if F09_CUSTOM else 'SOKNA Windows Services')
@@ -168,7 +183,11 @@ def c82_install():
    print('F09_CUSTOM_DASHBOARD_ROOT_VERIFIED',flush=True)
  except Exception:
   bootstrap_summary()
-  print('INTEGRATION_WINDOW_CLASSES',json.dumps([w.class_name() for w in desktop.windows() if w.is_visible()]),flush=True)
+  classes=[]
+  for window in safe_visible_windows():
+   try:classes.append(window.class_name())
+   except Exception:continue
+  print('INTEGRATION_WINDOW_CLASSES',json.dumps(classes),flush=True)
   print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
   raise
  bootstrap_summary()
@@ -179,7 +198,11 @@ def c82_install():
   labels=[c.window_text() for c in w.descendants() if c.is_visible()]
   blocked='ادامه نصب ایمن نیست' in labels
   ready='برنامه تغییرات آماده است' in labels
-  modal=any(x.handle!=w.handle and x.is_visible() and x.process_id()==w.process_id() for x in desktop.windows())
+  modal=False
+  for x in safe_visible_windows(w.process_id()):
+   try:
+    if x.handle!=w.handle and x.process_id()==w.process_id():modal=True;break
+   except Exception:continue
   if blocked or ready or modal:break
   time.sleep(0.5)
  print('INTEGRATION_PLAN_CLASSIFICATION',blocked,ready,modal,flush=True)
@@ -781,15 +804,17 @@ def f09_inno_marker_recovery(exe):
     button.post_message(0x00F5)
     deadline=time.monotonic()+120
     while time.monotonic()<deadline:
-     for modal in desktop.windows():
-      if not modal.is_visible() or modal.class_name()!='#32770':continue
-      children=modal.descendants()
-      if not any('نشانگر نصب از شواهد معتبر قابل بازگردانی است.' in c.window_text() for c in children):continue
-      yes=[c for c in children if c.class_name()=='Button' and c.is_visible() and c.is_enabled() and (c.control_id()==6 or c.window_text().replace('&','').strip().casefold()=='yes')]
-      if len(yes)!=1:continue
-      assert not state.exists() and all(sha(WINDOWS_PROGRAM/n)==h for n,h in pins.items())
-      yes[0].post_message(0x00F5);approved=True
-      print('F09_INNO_MARKER_EXPLICIT_CONSENT',flush=True);break
+     for modal in safe_visible_windows(wizard.wrapper_object().process_id()):
+      try:
+       if modal.class_name()!='#32770':continue
+       children=modal.descendants()
+       if not any('نشانگر نصب از شواهد معتبر قابل بازگردانی است.' in c.window_text() for c in children):continue
+       yes=[c for c in children if c.class_name()=='Button' and c.is_visible() and c.is_enabled() and (c.control_id()==6 or c.window_text().replace('&','').strip().casefold()=='yes')]
+       if len(yes)!=1:continue
+       assert not state.exists() and all(sha(WINDOWS_PROGRAM/n)==h for n,h in pins.items())
+       yes[0].post_message(0x00F5);approved=True
+       print('F09_INNO_MARKER_EXPLICIT_CONSENT',flush=True);break
+      except Exception:continue
      if approved:break
      time.sleep(.25)
     assert approved,'F09_INNO_RECOVERY_CONFIRMATION_NOT_FOUND'

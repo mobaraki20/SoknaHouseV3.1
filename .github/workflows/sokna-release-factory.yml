@@ -3670,13 +3670,13 @@ jobs:
   f09-durable-install:
     name: Exact packed F09 transaction evidence on fresh Windows (${{ matrix.root }})
     needs: [f09-compose]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') || contains(github.event.head_commit.message, '[f09-runtime106-cut]') || contains(github.event.head_commit.message, '[f09-r32-durable-retest]')) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && ((contains(github.event.head_commit.message, '[f09-durable-install]') && needs.f09-compose.result == 'success') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') || contains(github.event.head_commit.message, '[f09-r22-regression]') || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') || contains(github.event.head_commit.message, '[f09-runtime106-cut]') || contains(github.event.head_commit.message, '[f09-r32-durable-retest]') || contains(github.event.head_commit.message, '[f09-r32-default-retest]')) }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        root: [default, custom]
+        root: ${{ fromJSON(contains(github.event.head_commit.message, '[f09-r32-default-retest]') && '["default"]' || '["default","custom"]') }}
     env:
       SOKNA_F09_DURABLE_INSTALL_ONLY: 'YES'
       SOKNA_F09_INITIAL_MARKER: ${{ (contains(github.event.head_commit.message, '[f09-initial-marker]') || contains(github.event.head_commit.message, '[f09-initial-marker-retest]')) && 'YES' || 'NO' }}
@@ -3687,14 +3687,14 @@ jobs:
       SOKNA_F09_RETAINED_POSTCOMMIT: ${{ contains(github.event.head_commit.message, '[f09-retained-postcommit]') && 'YES' || 'NO' }}
       SOKNA_F09_RETAINED_CUT: ${{ contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_R22_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
-      SOKNA_F09_R32_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r32-durable-retest]') && 'YES' || 'NO' }}
+      SOKNA_F09_R32_RETEST: ${{ (contains(github.event.head_commit.message, '[f09-r32-durable-retest]') || contains(github.event.head_commit.message, '[f09-r32-default-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_INNO_MARKER: ${{ contains(github.event.head_commit.message, '[f09-r22-regression]') && 'YES' || 'NO' }}
       SOKNA_F09_CUT_COMMIT: ${{ contains(github.event.head_commit.message, '[f09-cut-commit]') && 'YES' || 'NO' }}
       SOKNA_F09_CUT_PRECOMMIT: ${{ contains(github.event.head_commit.message, '[f09-cut-precommit]') && 'YES' || 'NO' }}
       SOKNA_F09_RECOVERY: 'YES'
       SOKNA_F09_CUSTOM_RECOVERY: ${{ matrix.root == 'custom' && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: 'YES'
-      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-r32-durable-retest]') && 'f30596dc50743002021800f24ada74e46a632788' || contains(github.event.head_commit.message, '[f09-runtime106-cut]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && '7496e36017b08607c50d3a89ee2dc1644617aa59' || contains(github.event.head_commit.message, '[f09-r22-regression]') && '36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && '463eeac213ba6fa7569d17befa4ae479002f8819' || github.sha }}
+      SOKNA_C82_BUILD_SHA: ${{ (contains(github.event.head_commit.message, '[f09-r32-durable-retest]') || contains(github.event.head_commit.message, '[f09-r32-default-retest]')) && 'f30596dc50743002021800f24ada74e46a632788' || contains(github.event.head_commit.message, '[f09-runtime106-cut]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || contains(github.event.head_commit.message, '[f09-retained-cut-retest]') && '7496e36017b08607c50d3a89ee2dc1644617aa59' || contains(github.event.head_commit.message, '[f09-r22-regression]') && '36c8ffc94e9d20569f50d9e6ba60f7cad3b301ce' || contains(github.event.head_commit.message, '[f09-initial-marker-retest]') && '463eeac213ba6fa7569d17befa4ae479002f8819' || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
