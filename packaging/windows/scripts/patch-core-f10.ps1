@@ -222,7 +222,7 @@ function Restore([string]$id){
   }
  }
  $after=$(if($s.Service){Service-Info $s.Service}else{$null})
- if($s.WasInstalled-and(-not$after.Installed-or([bool]$after.WasRunning-ne[bool]$s.WasRunning)){throw "ROLLBACK_SERVICE_READBACK_FAILED: $id"}
+ if($s.WasInstalled-and(-not$after.Installed-or([bool]$after.WasRunning-ne[bool]$s.WasRunning))){throw "ROLLBACK_SERVICE_READBACK_FAILED: $id"}
  if(-not$s.WasInstalled-and$after-and$after.Installed){throw "ROLLBACK_UNEXPECTED_SERVICE: $id"}
 }
 '@
