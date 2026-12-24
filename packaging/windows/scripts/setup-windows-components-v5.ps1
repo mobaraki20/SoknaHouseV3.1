@@ -8,6 +8,7 @@ function Full([string]$p,[string]$label){
   if([string]::IsNullOrWhiteSpace($root)-or-not(($root-match'^[A-Za-z]:[\\/]')-or$root.StartsWith('\\'))){throw "$label must be absolute."}
   return $full
 }
+function Same-Path([string]$a,[string]$b){try{$x=[IO.Path]::GetFullPath($a).TrimEnd('\\');$y=[IO.Path]::GetFullPath($b).TrimEnd('\\');return $x.Equals($y,[StringComparison]::OrdinalIgnoreCase)}catch{return $false}}
 function Safe([string]$v){$v=([string]$v-replace'[\r\n\0]',' ').Trim();$v=$v-replace'(?i)ws1_[a-f0-9]{24}_[a-f0-9]{48}','[PAIRING_CODE_REDACTED]';$v=$v-replace'(?i)(token|secret|credential|password)(\s*[:=]\s*)[^\s,;\}\]]+','$1$2[REDACTED]';if($v.Length-gt1200){$v=$v.Substring(0,1200)};$v}
 function Sha([string]$p){
   if(-not(Test-Path -LiteralPath $p -PathType Leaf)){return ''}
@@ -237,7 +238,15 @@ function Finish([string]$status,[int]$code,[string]$summary,[bool]$rollback,[boo
 
 $manifest=Get-Content (Join-Path $ShellRoot 'windows-services-component-manifest-v2.json') -Raw|ConvertFrom-Json
 if([string]$manifest.format-ne'sokna-windows-component-manifest-v2'-or[int]$manifest.schema_version-ne2-or[string]$manifest.package_version-ne[string]$plan.package_version){throw 'Component manifest mismatch.'}
-$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null;if(Test-Path $statePath){try{$oldState=Get-Content $statePath -Raw|ConvertFrom-Json}catch{}};$paired=[bool](Prop $oldState 'paired' $false)
+$statePath=Join-Path $DataRoot 'setup\windows-services-state.json';$oldState=$null
+if(Test-Path -LiteralPath $statePath -PathType Leaf){
+  try{$oldState=Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json}catch{throw 'INSTALL_STATE_UNVERIFIED'}
+  $stateFormat=[string]$oldState.format
+  $stateVersion=$null
+  try{$stateVersion=[version][string]$oldState.package_version}catch{throw 'INSTALL_STATE_UNVERIFIED'}
+  if($stateFormat-notin@('sokna-windows-services-install-state-v1','sokna-windows-services-install-state-v2')-or[string]$oldState.package_owner-ne'windows-services-packaging'-or-not(Same-Path ([string]$oldState.install_root) $InstallRoot)-or-not(Same-Path ([string]$oldState.data_root) $DataRoot)){throw 'INSTALL_STATE_UNVERIFIED'}
+}
+$paired=[bool](Prop $oldState 'paired' $false)
 if(-not$PrintDataRoot.EndsWith('\print-worker',[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_DATA_ROOT_CONFLICT'}
 $printRegistry=@();$printRegistry64=@()
 foreach($view in @(64,32)){
