@@ -109,7 +109,7 @@ function Get-SupportNullableBoolean($value){
   return $null
 }
 
-$DataRoot=Full $DataRoot 'DataRoot';if([string]::IsNullOrWhiteSpace($PrintDataRoot)){$PrintDataRoot=Join-Path $DataRoot 'print-worker'};$PrintDataRoot=Full $PrintDataRoot 'PrintDataRoot';$OutputRoot=Full $OutputRoot 'OutputRoot';New-Item -ItemType Directory -Path $OutputRoot -Force|Out-Null
+$DataRoot=Full $DataRoot 'DataRoot';if([string]::IsNullOrWhiteSpace($PrintDataRoot)){$PrintDataRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA\print-worker'};$PrintDataRoot=Full $PrintDataRoot 'PrintDataRoot';$OutputRoot=Full $OutputRoot 'OutputRoot';New-Item -ItemType Directory -Path $OutputRoot -Force|Out-Null
 $stamp=(Get-Date).ToString('yyyyMMdd-HHmmss');$work=Join-Path $env:TEMP ("SOKNA-Support-v2-$stamp-"+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $work -Force|Out-Null
 $zip=Join-Path $OutputRoot "SOKNA-Support-v2-$stamp.zip";$collectionErrors=@()
 try {
