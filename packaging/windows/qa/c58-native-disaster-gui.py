@@ -79,7 +79,7 @@ def c82_install():
    assert comp['source']=='7496e36017b08607c50d3a89ee2dc1644617aa59' and sha(shell)=='36a0eab9459c8c4b1d54fdb86700647705978f2215e5e3447b71a0b09154494d'
   if os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
    assert comp['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5' and sha(shell)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
-  expected_core='105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'
+  expected_core='5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e')
   assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
