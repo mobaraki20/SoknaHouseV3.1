@@ -2219,6 +2219,8 @@ jobs:
           $exe=Join-Path $dir 'SOKNA-Windows-Services-Setup-1.1.27.exe'
           $manifest=Join-Path $dir 'windows-services-component-manifest-v2.json'
           Invoke-WebRequest -Uri 'https://github.com/mobaraki20/SoknaCafeV3/releases/download/windows-services-v1.1.27-print-stop-rc.1/SOKNA-Windows-Services-Setup-1.1.27.exe' -OutFile $exe
+          Invoke-WebRequest -Uri 'https://github.com/mobaraki20/SoknaCafeV3/releases/download/windows-services-v1.1.27-print-stop-rc.1/artifact-index.json' -OutFile (Join-Path $dir 'artifact-index.json')
+          if((Get-FileHash -LiteralPath (Join-Path $dir 'artifact-index.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b8283a248772fb4b037cf1ef484e5886e3ddc3cd9613d28919a4d9a33f83161e'){throw '1127_SOURCE_INDEX_SHA256_MISMATCH'}
           Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/mobaraki20/SoknaCafeV3/c5c8076cd7eebd95297787d1c9945d95a780556f/packaging/windows/windows-services-component-manifest-v2.json' -OutFile $manifest
           if((Get-Item -LiteralPath $exe).Length -ne 280286326){throw '1127_SOURCE_SIZE_MISMATCH'}
           if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '1e4aa93fd5a53036fa91085f74bceebf24fdb68a8f82b0d406256a47d3ead5f4'){throw '1127_SOURCE_SHA256_MISMATCH'}
