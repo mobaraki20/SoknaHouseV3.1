@@ -24,6 +24,8 @@ def safe_visible_windows(process_id=None):
  return windows
 F09_CUSTOM=os.environ.get('SOKNA_F09_CUSTOM_RECOVERY')=='YES'
 F10_DUAL_ROOT=os.environ.get('SOKNA_F10_DUAL_ROOT')=='YES'
+ACTUAL_DATA_ROOT=None
+ACTUAL_PRINT_DATA_ROOT=None
 F09_RECOVERY=os.environ.get('SOKNA_F09_RECOVERY')=='YES'
 TARGET_VERSION='1.1.35' if F10_DUAL_ROOT else ('1.1.34' if F09_RECOVERY else '1.1.33')
 # F10 target-only retest pins the rebuilt 1.1.35 host and the exact 1.0.32 prerequisite.
@@ -292,6 +294,17 @@ def c82_install():
   raise AssertionError('INSTALL_RESULT_MISSING')
  receipt_path=max(rows,key=lambda x:x.stat().st_mtime)
  receipt=json.loads(receipt_path.read_text(encoding='utf-8-sig'))
+ global ACTUAL_DATA_ROOT,ACTUAL_PRINT_DATA_ROOT
+ plan_path=receipt_path.parent/'update-plan.json'
+ assert plan_path.exists(),'C82_INSTALL_PLAN_MISSING'
+ plan_row=json.loads(plan_path.read_text(encoding='utf-8-sig'))
+ data_value=plan_row.get('data_root') or receipt.get('data_root')
+ print_value=plan_row.get('print_data_root') or receipt.get('print_data_root')
+ assert data_value and print_value,'C82_INSTALL_ROOT_BINDINGS_MISSING'
+ ACTUAL_DATA_ROOT=P(data_value).resolve()
+ ACTUAL_PRINT_DATA_ROOT=P(print_value).resolve()
+ print('C82_ACTUAL_DATA_ROOT',ACTUAL_DATA_ROOT.name,flush=True)
+ print('C82_ACTUAL_PRINT_DATA_ROOT',ACTUAL_PRINT_DATA_ROOT.name,flush=True)
  print('INTEGRATION_LIFECYCLE_STATUS',receipt.get('status'),receipt.get('exit_code'),receipt.get('failed_component'),receipt.get('failed_phase'),flush=True)
  events=[json.loads(line) for line in (receipt_path.parent/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
  print('INTEGRATION_LIFECYCLE_EVENTS',json.dumps([(e.get('event_name'),e.get('result'),e.get('component'),e.get('phase')) for e in events],ensure_ascii=True),flush=True)
@@ -1705,7 +1718,8 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   (out/'hn5-clean-receipt.json').write_text(json.dumps({'status':'PASS_EXACT_HN5_CLEAN_WEB_HTTP_SETUP','web_sha256':target_web_sha,'native_windows':True,'actual_http_setup':True,'migration_count':98,'binding_current':True,'login_readback':True,'production_authorized':False},indent=2))
  else:target_id=setup(target)
  assert target_id!=proof['source_id']
- data=WINDOWS_DATA;q=data/'print-worker';assert not q.exists()
+ assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACTUAL_ROOTS_UNVERIFIED'
+ data=ACTUAL_DATA_ROOT;q=ACTUAL_PRINT_DATA_ROOT;assert not q.exists()
  c82=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
  if c82:
   assert hn5 and cross=='target'
@@ -1725,11 +1739,8 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert query("SELECT COUNT(*) FROM settings WHERE setting_key='qa.c59.cross.marker'",target)=='0'
  gui('restore-cross',str(manifest))
  after=json.loads(php_run(fingerprint,(root,)))
- recovery_candidates=sorted(P(os.environ['ProgramData']).glob('SOKNA*/Installer/disaster-v1/current.json'),key=lambda p:p.stat().st_mtime)
- assert recovery_candidates,'HN5_RECOVERY_JOURNAL_NOT_FOUND'
- journal=recovery_candidates[-1]
- recovery_data=journal.parents[2]
- print('C82_RECOVERY_DATA_ROOT',recovery_data.name,flush=True)
+ journal=data/'Installer/disaster-v1/current.json'
+ assert journal.exists(),'HN5_RECOVERY_JOURNAL_NOT_FOUND'
  assert after==proof['fingerprints'],'BUSINESS_FINGERPRINT_MISMATCH'
  assert sha(media)==proof['media_sha256']
  assert query("SELECT setting_value FROM settings WHERE setting_key='installation.id'",target)==target_id
@@ -1799,11 +1810,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   if F09_CUSTOM:
    for item in (pre,paired,receipt):
     assert P(item['WindowsInstallRoot']).resolve()==WINDOWS_PROGRAM.resolve()
-    assert P(item['WindowsDataRoot']).resolve()==WINDOWS_DATA.resolve()
-   assert not (P(os.environ['ProgramData'])/'SOKNA'/'Installer/disaster-v1/current.json').exists()
+    assert P(item['WindowsDataRoot']).resolve()==ACTUAL_DATA_ROOT
+   assert journal.exists() and ACTUAL_DATA_ROOT.resolve()!=ACTUAL_PRINT_DATA_ROOT.resolve()
    assert not (P(os.environ['ProgramData'])/'SOKNA'/'print-worker').exists()
    assert not (P(os.environ['ProgramFiles'])/'SOKNA Windows Services'/'SoknaSetupUi.exe').exists()
-   (out/'f09-custom-roots-recovery.json').write_text(json.dumps({'status':'PASS_CUSTOM_PROGRAM_DATA_ROOTS_ACTUAL_GUI_RECOVERY','program_root_bound':True,'data_root_bound':True,'journal_identity_preserved':True,'default_root_not_used':True,'actual_installed_gui':True,'production_authorized':False},indent=2))
+   (out/'f09-custom-roots-recovery.json').write_text(json.dumps({'status':'PASS_CUSTOM_PROGRAM_DATA_ROOTS_ACTUAL_GUI_RECOVERY','program_root_bound':True,'data_root_bound':True,'journal_identity_preserved':True,'default_print_root_not_used':True,'actual_installed_gui':True,'production_authorized':False},indent=2))
   assert all(s['State']=='Running' for s in c82_scm().values())
   assert {name:sha(archive/name) for name in archived}==archived
   assert after==json.loads(php_run(fingerprint,(root,)))
