@@ -3215,7 +3215,7 @@ jobs:
       SOKNA_C58_FIXTURE: fresh
       SOKNA_C58_OFFLINE_INPUTS: 'YES'
       SOKNA_C59_CROSS_MACHINE: source
-      SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
+      SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]')) && 'YES' || 'NO' }}
     outputs:
       receipt_sha: ${{ steps.pin.outputs.receipt_sha }}
     steps:
@@ -3298,17 +3298,18 @@ jobs:
     timeout-minutes: 55
     env:
       SOKNA_C70_PAIRING_PROOF: 'YES'
-      SOKNA_F09_PREREQ_1032: ${{ (contains(github.event.head_commit.message, '[f09-integrated-1032]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
+      SOKNA_F10_DUAL_ROOT: ${{ contains(github.event.head_commit.message, '[f10-c70-retest]') && 'YES' || 'NO' }}
+      SOKNA_F09_PREREQ_1032: ${{ (contains(github.event.head_commit.message, '[f09-integrated-1032]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]')) && 'YES' || 'NO' }}
       SOKNA_F09_R32_RETEST: ${{ contains(github.event.head_commit.message, '[f09-r32-c70-retest]') && 'YES' || 'NO' }}
       SOKNA_F09_ACL_ONLY: ${{ contains(github.event.head_commit.message, '[f09-acl-negative]') && 'YES' || 'NO' }}
-      SOKNA_F09_CUSTOM_RECOVERY: ${{ (contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
-      SOKNA_F09_RECOVERY: ${{ (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
+      SOKNA_F09_CUSTOM_RECOVERY: ${{ (contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]')) && 'YES' || 'NO' }}
+      SOKNA_F09_RECOVERY: ${{ (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]')) && 'YES' || 'NO' }}
       SOKNA_C58_FIXTURE: fresh
       SOKNA_C65_HN5: 'YES'
       SOKNA_C59_CROSS_MACHINE: target
-      SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]'))) && 'YES' || 'NO' }}
-      SOKNA_C82_TARGET_ONLY: ${{ (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]'))) && 'YES' || 'NO' }}
-      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f09-r32-c70-retest]') && 'f30596dc50743002021800f24ada74e46a632788' || contains(github.event.head_commit.message, '[f09-integrated-1032]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) && (contains(github.event.head_commit.message, '[f09-custom-recovery]') && (contains(github.event.head_commit.message, '[f09-compose]') && github.sha || '6122850a41df0062cce33e3a097844cdbebed9a6') || '9b3bd9968bdb0b1b8da5f751d75c5026c615adce') || (contains(github.event.head_commit.message, '[c81-compose]') && github.sha || '383545a73b983bbef8570ad52566be14ec2a9efd') }}
+      SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]'))) && 'YES' || 'NO' }}
+      SOKNA_C82_TARGET_ONLY: ${{ (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]'))) && 'YES' || 'NO' }}
+      SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f10-c70-retest]') && 'c6d628cdc17ca892f66e6746ac92fa443e67d9b0' || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') && 'f30596dc50743002021800f24ada74e46a632788' || contains(github.event.head_commit.message, '[f09-integrated-1032]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) && (contains(github.event.head_commit.message, '[f09-custom-recovery]') && (contains(github.event.head_commit.message, '[f09-compose]') && github.sha || '6122850a41df0062cce33e3a097844cdbebed9a6') || '9b3bd9968bdb0b1b8da5f751d75c5026c615adce') || (contains(github.event.head_commit.message, '[c81-compose]') && github.sha || '383545a73b983bbef8570ad52566be14ec2a9efd') }}
       SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && github.run_id || contains(github.event.head_commit.message, '[f09-custom-recovery]') && '51015751859' || (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '50745759567' || github.run_id }}
       SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.outputs.receipt_sha || contains(github.event.head_commit.message, '[f09-custom-recovery]') && '17e3b4352ca888f5bf3f4f1b2b18b886521b57ad6588c62448e8affb91fcfc34' || (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
@@ -3398,6 +3399,18 @@ jobs:
           if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51287819357-or$a.name-ne'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL'-or$a.digest-ne'sha256:fadd07e7fcd0d6ae4fca5871186b7eca86897bfe0181a8ceeefd5c83fe80b5df'){throw 'R26_ARTIFACT_UNVERIFIED'}
           $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17529467620' | ConvertFrom-Json
           if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51017574602-or$a.name-ne'SOKNA-PREREQUISITES-1.0.32-FIELD-split-QA-NOT-INSTALL'-or$a.digest-ne'sha256:3bc77a9b2f456a0d09d2a239af626c92ffc790e97bb55c210c36130a4cfb82db'){throw 'PREREQ_1032_ARTIFACT_UNVERIFIED'}
+      - name: Verify exact F10 Windows Services 1.1.35 and Prerequisites 1.0.32 inputs
+        if: env.SOKNA_F10_DUAL_ROOT == 'YES'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/51635226377' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$r.head_sha-ne'c6d628cdc17ca892f66e6746ac92fa443e67d9b0'-or$r.status-ne'completed'-or$r.conclusion-ne'success'){throw 'F10_COMPOSE_RUN_UNVERIFIED'}
+          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17788277597' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51635226377-or$a.name-ne'SOKNA-WINDOWS-1135-F10-QA-NOT-INSTALL'-or$a.digest-ne'sha256:c1843073fe971bf32af52c230617e541df1bfac51d82cf92f0906ff207807fb9'){throw 'F10_COMPOSE_ARTIFACT_UNVERIFIED'}
+          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17529467620' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51017574602-or$a.name-ne'SOKNA-PREREQUISITES-1.0.32-FIELD-split-QA-NOT-INSTALL'-or$a.digest-ne'sha256:3bc77a9b2f456a0d09d2a239af626c92ffc790e97bb55c210c36130a4cfb82db'){throw 'F10_PREREQ_1032_ARTIFACT_UNVERIFIED'}
       - name: Verify exact R32 Windows Services and Prerequisites 1.0.32 inputs
         if: env.SOKNA_F09_R32_RETEST == 'YES'
         shell: pwsh
@@ -3436,8 +3449,8 @@ jobs:
         if: env.SOKNA_C82_ACTIVATION == 'YES'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.SOKNA_F09_R32_RETEST == 'YES' && '51529911498' || env.SOKNA_F09_PREREQ_1032 == 'YES' && '51287819357' || env.SOKNA_F09_RECOVERY == 'YES' && (env.SOKNA_F09_CUSTOM_RECOVERY == 'YES' && (contains(github.event.head_commit.message, '[f09-compose]') && github.run_id || '51013393420') || '50787330631') || (contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50755013565' || '50697557235')) }}
-          name: ${{ env.SOKNA_F09_RECOVERY == 'YES' && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
+          run-id: ${{ env.SOKNA_F10_DUAL_ROOT == 'YES' && '51635226377' || env.SOKNA_F09_R32_RETEST == 'YES' && '51529911498' || env.SOKNA_F09_PREREQ_1032 == 'YES' && '51287819357' || env.SOKNA_F09_RECOVERY == 'YES' && (env.SOKNA_F09_CUSTOM_RECOVERY == 'YES' && (contains(github.event.head_commit.message, '[f09-compose]') && github.run_id || '51013393420') || '50787330631') || (contains(github.event.head_commit.message, '[c81-compose]') && github.run_id || (env.SOKNA_C82_TARGET_ONLY == 'YES' && '50755013565' || '50697557235')) }}
+          name: ${{ env.SOKNA_F10_DUAL_ROOT == 'YES' && 'SOKNA-WINDOWS-1135-F10-QA-NOT-INSTALL' || (env.SOKNA_F09_RECOVERY == 'YES' && 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL') }}
           path: exact1133
       - name: Install existing Windows UI automation dependency
         if: env.SOKNA_C82_ACTIVATION == 'YES'
