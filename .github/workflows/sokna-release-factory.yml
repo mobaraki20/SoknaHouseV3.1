@@ -2239,6 +2239,14 @@ jobs:
           name: SOKNA-RECOVERY-CONSOLE-017-QA-NOT-INSTALL
           path: ${{ runner.temp }}/recovery-017
       - uses: actions/download-artifact@v4
+        if: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') }}
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 42688606509
+          github-token: ${{ github.token }}
+          name: exact-recovery-011-643841631
+          path: ${{ runner.temp }}/recovery-011
+      - uses: actions/download-artifact@v4
         with:
           run-id: ${{ (contains(github.event.head_commit.message, '[f09-r32-error-retest]') || contains(github.event.head_commit.message, '[f09-r32-forward-retest]') || contains(github.event.head_commit.message, '[f09-r32-direct-1127]')) && '51529911498' || contains(github.event.head_commit.message, '[f09-r30-maintenance-cut]') && github.run_id || contains(github.event.head_commit.message, '[f09-r28-print-queue]') && '51330836274' || contains(github.event.head_commit.message, '[f09-r27-print-retry]') && '51306671308' || contains(github.event.head_commit.message, '[f09-r27-print-cut]') && github.run_id || contains(github.event.head_commit.message, '[f09-r26-paired]') && '51287819357' || contains(github.event.head_commit.message, '[c83-print-stop]') && github.run_id || (contains(github.event.head_commit.message, '[f09-metadata]') && '50787330631' || (contains(github.event.head_commit.message, '[f09-paired]') && '50779643009' || '50761845732')) }}
           github-token: ${{ github.token }}
@@ -2272,7 +2280,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') && 'SOKNA-F09-R32-DIRECT-1127-PREFLIGHT-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-r30-maintenance-cut]') || contains(github.event.head_commit.message, '[f09-r32-error-retest]') || contains(github.event.head_commit.message, '[f09-r32-forward-retest]')) && format('SOKNA-F09-R30-MAINTENANCE-{0}-RECEIPT-ONLY', matrix.mode) || contains(github.event.head_commit.message, '[f09-r28-print-queue]') && 'SOKNA-F09-R28-NONEMPTY-PRINT-CUT-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'SOKNA-F09-R27-PRINT-CUT-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-r26-paired]') && 'SOKNA-F09-R26-FULL-PAIRED-UPGRADE-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-metadata]') && 'SOKNA-F09-WINDOWS-1134-METADATA-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-paired]') && 'SOKNA-F09-WINDOWS-1134-PAIRED-RECEIPT-ONLY' || 'SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY') }}
+          name: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') && 'SOKNA-F09-R32-DIRECT-1127-FROZEN-011-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-r30-maintenance-cut]') || contains(github.event.head_commit.message, '[f09-r32-error-retest]') || contains(github.event.head_commit.message, '[f09-r32-forward-retest]')) && format('SOKNA-F09-R30-MAINTENANCE-{0}-RECEIPT-ONLY', matrix.mode) || contains(github.event.head_commit.message, '[f09-r28-print-queue]') && 'SOKNA-F09-R28-NONEMPTY-PRINT-CUT-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-r27-print-cut]') || contains(github.event.head_commit.message, '[f09-r27-print-retry]') || contains(github.event.head_commit.message, '[f09-r28-print-queue]')) && 'SOKNA-F09-R27-PRINT-CUT-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-r26-paired]') && 'SOKNA-F09-R26-FULL-PAIRED-UPGRADE-RECEIPT-ONLY' || contains(github.event.head_commit.message, '[f09-metadata]') && 'SOKNA-F09-WINDOWS-1134-METADATA-RECEIPT-ONLY' || (contains(github.event.head_commit.message, '[f09-paired]') && 'SOKNA-F09-WINDOWS-1134-PAIRED-RECEIPT-ONLY' || 'SOKNA-C83-WINDOWS-1133-HN3-KD-PAIRED-RECEIPT-ONLY') }}
           path: |
             ${{ runner.temp }}/clean-integration/*.json
             ${{ runner.temp }}/c36-proof/*.json

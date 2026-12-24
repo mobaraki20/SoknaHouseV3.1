@@ -197,7 +197,7 @@ bootstrap_summary()
 if origin1127:
  # Historical 1.1.27 deliberately cannot install its frozen Recovery on a
  # blank machine. Construct ONLY that prerequisite for the disposable
- # existing-install fixture from the exact published shell. Do not patch
+ # existing-install fixture using the independently archived frozen 0.1.1. Do not patch
  # the installer or its admission checks, and do not claim clean acceptance.
  import shutil
  source_shell_root=Path(os.environ['ProgramFiles'])/'SOKNA Windows Services'
@@ -223,7 +223,12 @@ if origin1127:
  print('EXACT_1127_PUBLISHED_PAYLOAD_HASHES',json.dumps(source_payload_hashes),flush=True)
  assert ps("@(Get-Service -ErrorAction Stop | Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')).Count")=='0','1127_FIXTURE_ALREADY_HAS_SERVICES'
  rec=shipped_components['maintenance-recovery-console']
- rec_src=source_shell_root/rec['payload_primary']
+ rec_src=temp/'recovery-011'/'SoknaMaintenanceRecoveryConsole.exe'
+ frozen_hash='368ea590a52b895d409d0bbc23926eebd58f512ac73a75dffac8163e5dc682dd'
+ assert rec_src.is_file() and sha(rec_src)==frozen_hash,'1127_FROZEN_RECOVERY_PIN'
+ assert frozen_hash in rec['accepted_installed_sha256'],'1127_FROZEN_RECOVERY_NOT_ALLOWLISTED'
+ source_fixture_hashes=dict(source_payload_hashes,**{'maintenance-recovery-console':frozen_hash})
+ source_fixture_versions=dict(expected_versions,**{'maintenance-recovery-console':'0.1.1'})
  rec_dst=source_shell_root/rec['installed_primary']
  assert rec_dst.resolve().is_relative_to(source_shell_root.resolve()) and not rec_dst.exists() and not rec_dst.parent.exists(),'1127_FIXTURE_RECOVERY_NOT_ABSENT'
  # The fixture has no prior service or Recovery state. It models the
@@ -232,9 +237,9 @@ if origin1127:
  dash.wait_not('exists visible',timeout=30)
  rec_dst.parent.mkdir(parents=True,exist_ok=False)
  shutil.copy2(rec_src,rec_dst)
- assert sha(rec_dst)==source_payload_hashes['maintenance-recovery-console']
+ assert sha(rec_dst)==source_fixture_hashes['maintenance-recovery-console']
  evidence.mkdir(parents=True,exist_ok=True)
- (evidence/'1127-existing-origin-fixture.json').write_text(json.dumps(dict(status='EXACT_PUBLISHED_RECOVERY_PREREQUISITE_FIXTURE_ONLY',source_installer_sha256=sha(shell),source_index_sha256=sha(source_index_path),source_component_manifest_sha256=sha(cm),source_shell_manifest_sha256=sha(pm),payload_hashes=source_payload_hashes,existing_services_before=False,only_recovery_seeded=True,old_clean_install_accepted=False,production_authorized=False),indent=2),encoding='utf-8')
+ (evidence/'1127-existing-origin-fixture.json').write_text(json.dumps(dict(status='EXACT_PUBLISHED_RECOVERY_PREREQUISITE_FIXTURE_ONLY',source_installer_sha256=sha(shell),source_index_sha256=sha(source_index_path),source_component_manifest_sha256=sha(cm),source_shell_manifest_sha256=sha(pm),payload_hashes=source_payload_hashes,fixture_hashes=source_fixture_hashes,fixture_versions=source_fixture_versions,full_field_binary_match_not_claimed=True,existing_services_before=False,only_recovery_seeded=True,old_clean_install_accepted=False,production_authorized=False),indent=2),encoding='utf-8')
  proc=subprocess.Popen([str(source_shell_root/'SoknaSetupUi.exe')])
  dash.wait('exists ready',timeout=60)
  print('1127_EXISTING_RECOVERY_FIXTURE_READY',flush=True)
@@ -251,7 +256,7 @@ while time.monotonic()<deadline:
 print('INTEGRATION_PLAN_CLASSIFICATION',blocked,ready,modal,flush=True)
 if origin1127 and (blocked or not ready or modal):
  evidence.mkdir(parents=True,exist_ok=True)
- row=dict(status='SOURCE_1127_FRESH_INSTALL_PLAN_BLOCKED_NO_SERVICES_MUTATION' if blocked else 'SOURCE_1127_FRESH_INSTALL_PLAN_UNCLASSIFIED_NO_SERVICES_MUTATION',source_release_tag='windows-services-v1.1.27-print-stop-rc.1',source_release_prerelease=True,source_shell_sha256=sha(shell),source_manifest_git_blob_sha1='265f48619c6a455158093bc6214cd9b8268fdb96',source_component_versions={k:v['version'] for k,v in source_components.items()},fresh_install_blocked=blocked,fresh_install_ready=ready,unexpected_modal=modal,visible_dashboard_labels=labels[:120],windows_services_mutation_started=False,production_authorized=False)
+ row=dict(status='SOURCE_1127_EXISTING_FIXTURE_PLAN_BLOCKED_NO_SERVICES_MUTATION' if blocked else 'SOURCE_1127_EXISTING_FIXTURE_PLAN_UNCLASSIFIED_NO_SERVICES_MUTATION',source_release_tag='windows-services-v1.1.27-print-stop-rc.1',source_release_prerelease=True,source_shell_sha256=sha(shell),source_manifest_git_blob_sha1='265f48619c6a455158093bc6214cd9b8268fdb96',source_component_versions=source_fixture_versions,fresh_install_blocked=blocked,fresh_install_ready=ready,unexpected_modal=modal,visible_dashboard_labels=labels[:120],windows_services_mutation_started=False,production_authorized=False)
  (evidence/'f09-direct-1127-source-preflight.json').write_text(json.dumps(row,indent=2),encoding='utf-8')
  print('DIRECT_1127_SOURCE_PREFLIGHT_RESULT',json.dumps(row,ensure_ascii=True),flush=True)
  sys.exit(0)
@@ -287,7 +292,7 @@ if origin1127:expected_actions['maintenance-recovery-console']='KEEP'
 assert actions==expected_actions,'SOURCE_ACTIONS_UNEXPECTED'
 initial=[e for e in events if e.get('event_name')=='recovery_initial_provision_completed' and e.get('result')=='completed']
 if origin1127:
- assert not initial and sha(rec_dst)==source_payload_hashes['maintenance-recovery-console'],'1127_FIXTURE_RECOVERY_CHANGED'
+ assert not initial and sha(rec_dst)==source_fixture_hashes['maintenance-recovery-console'],'1127_FIXTURE_RECOVERY_CHANGED'
 else:
  assert len(initial)==1 and initial[0]['data']['existing_recovery_mutation'] is False,'FIRST_RECOVERY_PROVISION_UNVERIFIED'
  assert initial[0]['data']['after_sha256']=='6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69'
@@ -307,8 +312,8 @@ if origin1127:
  source_component_paths={'runtime':binary('SoknaRuntime'),'print-agent':binary('SoknaPrintWorker'),'maintenance':sup,'maintenance-update-engine':sup.with_name('SoknaMaintenanceUpdateEngine.exe'),'maintenance-recovery-console':recovery}
  source_component_hashes={k:sha(v) for k,v in source_component_paths.items()}
  for component_id,component_hash in source_component_hashes.items():
-  assert component_hash==source_payload_hashes[component_id],'1127_SOURCE_COMPONENT_HASH_'+component_id.upper().replace('-','_')
- print('EXACT_1127_SOURCE_COMPONENTS',json.dumps({'versions':{k:v['version'] for k,v in source_components.items()},'hashes':source_component_hashes}),flush=True)
+  assert component_hash==source_fixture_hashes[component_id],'1127_SOURCE_COMPONENT_HASH_'+component_id.upper().replace('-','_')
+ print('EXACT_1127_SOURCE_COMPONENTS',json.dumps({'versions':source_fixture_versions,'hashes':source_component_hashes}),flush=True)
 else:
  assert sha(sup)=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
  assert sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe'))=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
@@ -322,7 +327,7 @@ with session.open(origin+'/login.php',timeout=30) as resp:
 assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.schema_migrations')=='97'
 assert query('SELECT COUNT(*) FROM sokna_ci_integrated_windows.users')=='1'
 evidence.mkdir(parents=True,exist_ok=True)
-(evidence/'clean-integration.json').write_text(json.dumps(dict(status='PASS',prerequisite_sha256='7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3',rewrite_module_loaded=True,php_zip_loaded=True,shell_sha256=sha(shell),source_shell_version=('1.1.27' if origin1127 else '1.1.29'),source_manifest_git_blob_sha1=('265f48619c6a455158093bc6214cd9b8268fdb96' if origin1127 else None),source_component_versions=({k:v['version'] for k,v in source_components.items()} if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),web_sha256=sha(web_zip),actual_bootstrap_dashboard_setuphost=True,initial_recovery_provision_verified=(not origin1127),all_five_initial_actions_verified=(not origin1127),existing_origin_fixture_only=origin1127,service_file_hashes_verified=True,maintenance_running=True,print_running=True,runtime_state=by['SoknaRuntime']['State'],pairing_tested=False,web_http_setup=True,migrations=97,admin_only=True,operator_authorized=False,production_approved=False),indent=2))
+(evidence/'clean-integration.json').write_text(json.dumps(dict(status=('PASS_1127_EXISTING_ORIGIN_FIXTURE_ONLY' if origin1127 else 'PASS'),prerequisite_sha256='7cc82e5e03cba623ecbe3f64dbf13579f09bd7a28f7a8a1873e3a98db222b3e3',rewrite_module_loaded=True,php_zip_loaded=True,shell_sha256=sha(shell),source_shell_version=('1.1.27' if origin1127 else '1.1.29'),source_manifest_git_blob_sha1=('265f48619c6a455158093bc6214cd9b8268fdb96' if origin1127 else None),source_component_versions=(source_fixture_versions if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),web_sha256=sha(web_zip),actual_bootstrap_dashboard_setuphost=True,initial_recovery_provision_verified=(not origin1127),all_five_initial_actions_verified=(not origin1127),existing_origin_fixture_only=origin1127,service_file_hashes_verified=True,maintenance_running=True,print_running=True,runtime_state=by['SoknaRuntime']['State'],pairing_tested=False,web_http_setup=True,migrations=97,admin_only=True,operator_authorized=False,production_approved=False),indent=2))
 recovery=sup.parent.parent/'Recovery'/'SoknaMaintenanceRecoveryConsole.exe'
 identity=data/'Maintenance'/'installed-release-identity.json'
 if not origin1127:
@@ -376,7 +381,7 @@ if not origin1127:
  
 else:
  old_recovery=sha(recovery)
- assert old_recovery==source_payload_hashes['maintenance-recovery-console'],'1127_RECOVERY_BASELINE_NOT_ACCEPTED'
+ assert old_recovery==source_fixture_hashes['maintenance-recovery-console'],'1127_RECOVERY_BASELINE_NOT_ACCEPTED'
  query('CREATE TABLE sokna_ci_integrated_windows.qa_preserve_marker (value INT NOT NULL); INSERT INTO sokna_ci_integrated_windows.qa_preserve_marker VALUES (13017)')
  print('DIRECT_1127_RECOVERY_AND_MAINTENANCE_BASELINE_HELD',json.dumps({'maintenance_sha256':sha(sup),'engine_sha256':sha(sup.with_name('SoknaMaintenanceUpdateEngine.exe')),'recovery_sha256':old_recovery}),flush=True)
 print('EXACT_EXISTING_PREDECESSOR_READY',flush=True)
@@ -699,21 +704,8 @@ while time.monotonic()<deadline:
  if blocked or ready or modal:break
  time.sleep(.5)
 print('EXISTING_PLAN',blocked,ready,modal,flush=True)
-if origin1127:
- plan_labels=[];plan_opened=False;plan_execute_visible=False;plan_open_error=None
- if ready and not blocked and not modal:
-  try:
-   button=dash.child_window(title='اجرای به‌روزرسانی')
-   button.wait('exists visible enabled',timeout=90)
-   button.wrapper_object().post_message(0x00F5)
-   plan=desktop.window(title='برنامه نصب و به‌روزرسانی')
-   plan.wait('exists ready',timeout=60)
-   plan_opened=True
-   plan_labels=[c.window_text()[:180] for c in plan.wrapper_object().descendants() if c.is_visible() and c.window_text()][:100]
-   plan_execute_visible=plan.child_window(title='اجرای برنامه').exists()
-  except Exception as ex:
-   plan_open_error=type(ex).__name__
- row=dict(status=('DIRECT_1127_PLAN_READY_NO_MUTATION' if ready and not blocked and plan_opened else 'DIRECT_1127_BLOCKED_NO_MUTATION' if blocked else 'DIRECT_1127_UNCLASSIFIED_NO_MUTATION'),source_release_tag='windows-services-v1.1.27-print-stop-rc.1',source_release_prerelease=True,source_shell_sha256=sha(shell),source_manifest_git_blob_sha1='265f48619c6a455158093bc6214cd9b8268fdb96',source_component_versions={k:v['version'] for k,v in source_components.items()},source_component_hashes=source_component_hashes,target_version=target_version,target_shell_sha256=sha(shell1130),target_component_versions={x['component_id']:x['version'] for x in target_manifest['components']},dashboard_ready=ready,dashboard_blocked=blocked,unexpected_modal=modal,dashboard_labels=labels[:100],plan_dialog_opened=plan_opened,plan_execute_button_visible=plan_execute_visible,plan_labels=plan_labels,plan_open_error_type=plan_open_error,mutation_started=False,production_authorized=False)
+if origin1127 and (blocked or not ready or modal):
+ row=dict(status=('DIRECT_1127_BLOCKED_NO_MUTATION' if blocked else 'DIRECT_1127_UNCLASSIFIED_NO_MUTATION'),source_shell_sha256=sha(shell),source_component_versions=source_fixture_versions,source_component_hashes=source_component_hashes,target_version=target_version,target_shell_sha256=sha(shell1130),dashboard_ready=ready,dashboard_blocked=blocked,unexpected_modal=modal,dashboard_labels=labels[:100],mutation_started=False,production_authorized=False)
  (evidence/'f09-direct-1127-preflight.json').write_text(json.dumps(row,indent=2),encoding='utf-8')
  print('DIRECT_1127_PREFLIGHT_RESULT',json.dumps(row,ensure_ascii=True),flush=True)
  sys.exit(0)
@@ -1225,10 +1217,10 @@ if f09:
    print('PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',flush=True)
   else:
    (evidence/'r26-exact-paired-upgrade.json').write_text(json.dumps({'status':'PASS_R26_FULL_PAIRED_1129_TO_1134','source_shell_sha256':sha(shell),'target_shell_sha256':sha(shell1130),'actions':actions,'actual_local_public':True,'prior_state_and_exact_commit_verified':True,'runtime_process_preserved':True,'pairing_keys_queue_media_preserved':True,'production_authorized':False},indent=2))
- (evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F09_EXACT_PAIRED_1129_TO_1134',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
+ (evidence/'f09-exact-paired-upgrade.json').write_text(json.dumps(dict(status=('PASS_F09_PAIRED_1127_FROZEN_011_TO_1134' if origin1127 else 'PASS_F09_EXACT_PAIRED_1129_TO_1134'),source_component_versions=(source_fixture_versions if origin1127 else None),source_component_hashes=(source_component_hashes if origin1127 else None),full_field_binary_match_not_claimed=origin1127,source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,paired_state_preserved=True,component_binaries_verified=True,keys_config_media_preserved=True,db_marker_preserved=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,standard_path_only=True,production_authorized=False),indent=2))
 else:
  (evidence/'existing-services-1133-paired.json').write_text(json.dumps(dict(status='PASS_EXACT_PAIRED_HN3_KD_1129_TO_1133',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),component_actions=actions,kept_binary_hashes_verified=True,maintenance_pair_verified=True,db_marker_preserved=True,migrations=97,web_identity_preserved=True,service_states=state,paired=True,print_6213=True,queue_quick_check=True,queue_retained_attempts=before_queue_count,linux_public_wsl1=True,fresh_windows_full_restore=False,public_kd_exact=True,public_identity_preserved=True,runtime_heartbeat_after_upgrade=True,keys_config_media_preserved=True,print_restart_fence_verified=patched,runtime_pid_preserved=patched,production_authorized=False),indent=2))
-print('PASS PAIRED EXISTING NATIVE SERVICES 1129 TO '+target_version.replace('.','')+' HN3 KD LINUX',flush=True)
+print('PASS PAIRED EXISTING NATIVE SERVICES '+('1127 FROZEN 011' if origin1127 else '1129')+' TO '+target_version.replace('.','')+' HN3 KD LINUX',flush=True)
 
 # Verify the new UI action on a real, already paired healthy installation.
 # Only the version field is removed in this disposable fixture. Never erase
