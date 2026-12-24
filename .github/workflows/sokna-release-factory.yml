@@ -301,7 +301,7 @@ jobs:
         shell: pwsh
         run: |
           & packaging/windows/qa/f10-dual-root-admission.ps1 -HostPath (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe')
-      - name: Run native core lifecycle no-op on separate C and D roots
+      - name: Source-prototype no-op smoke test (not packaged-core acceptance)
         shell: pwsh
         run: |
           & packaging/windows/qa/f10-core-dual-root-noop.ps1 -CoreScript 'packaging/windows/scripts/setup-windows-components-v5.ps1' -ComponentExecutable (Join-Path $env:RUNNER_TEMP 'SoknaSetupHost.exe') -PackageVersion '1.1.34'
@@ -3779,7 +3779,7 @@ jobs:
           retention-days: 7
 
   f10-core-snapshot:
-    name: Snapshot exact packaged F09 core for F10 port (QA only)
+    name: Patch exact packaged core and run split C/D transaction QA (not install)
     if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && contains(github.event.head_commit.message, '[f10-core-snapshot]')
     runs-on: windows-2022
     timeout-minutes: 25
@@ -3796,7 +3796,7 @@ jobs:
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1132
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract exact accepted F09 core without installation
+      - name: Patch exact packaged F09 core and execute synthetic C/D no-op transaction
         shell: pwsh
         run: |
           & ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission -F10CoreSnapshot
