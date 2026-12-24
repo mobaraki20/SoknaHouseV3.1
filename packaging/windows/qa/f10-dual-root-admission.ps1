@@ -4,9 +4,10 @@ Set-StrictMode -Version Latest
 if($env:GITHUB_ACTIONS-ne'true'-or$env:RUNNER_OS-ne'Windows'-or$env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_ONLY'}
 $HostPath=(Resolve-Path $HostPath).Path
 $report=Join-Path (Split-Path $HostPath -Parent) 'sokna-admission.json'
-$lab=Join-Path $env:RUNNER_TEMP ('sokna-f10-dual-root-'+[guid]::NewGuid().ToString('N'))
-$program=Join-Path $lab 'Program'
-$mainData=Join-Path $lab 'C-ProgramData\SOKNA'
+$id=[guid]::NewGuid().ToString('N')
+$lab=Join-Path $env:RUNNER_TEMP ('sokna-f10-dual-root-'+$id)
+$program=Join-Path $env:ProgramFiles ('SOKNA-F10-'+$id)
+$mainData=Join-Path $env:ProgramData ('SOKNA-F10-'+$id)
 $printParent=Join-Path $lab 'D-SOKNA\Data'
 $printData=Join-Path $printParent 'print-worker'
 $runtime=Join-Path $program 'Runtime\SoknaRuntimeService.exe'
@@ -68,6 +69,7 @@ try{
  }
  SaveJson $legacyStatePath $legacy
  $legacyRuntime=Join-Path $printParent 'runtime\runtime-config.json'
+ New-Item -ItemType Directory -Force (Split-Path $legacyRuntime -Parent)|Out-Null
  Set-Content -LiteralPath $legacyRuntime -Value '{"legacy":true}' -Encoding UTF8
  New-Service -Name 'SoknaRuntime' -BinaryPathName ('"'+$runtime+'" --config "'+$runtimeConfig+'"') -DisplayName 'SOKNA Runtime F10' -StartupType Manual|Out-Null;$made+=,'SoknaRuntime'
  New-Service -Name 'SoknaPrintWorker' -BinaryPathName ('"'+$print+'"') -DisplayName 'SOKNA Print F10' -StartupType Manual|Out-Null;$made+=,'SoknaPrintWorker'
@@ -116,7 +118,10 @@ try{
  Need $checks.all 'F10_CHECKS_FAILED'
  Write-Host ('PASS_F10_DUAL_PRINT_ROOT_ADMISSION '+$checks.Count)
 }finally{
- foreach($name in $made){& sc.exe delete $name|Out-Null}
+ foreach($name in $made){
+  & sc.exe delete $name|Out-Null
+  for($i=0;$i-lt20-and(Get-Service -Name $name -ErrorAction SilentlyContinue);$i++){Start-Sleep -Milliseconds 250}
+ }
  foreach($key in @($uninstall,$printKey,$print32)){if(Test-Path $key){Remove-Item $key -Recurse -Force}}
- if(Test-Path $lab){Remove-Item $lab -Recurse -Force}
+ foreach($path in @($program,$mainData,$lab)){if(Test-Path $path){Remove-Item $path -Recurse -Force}}
 }
