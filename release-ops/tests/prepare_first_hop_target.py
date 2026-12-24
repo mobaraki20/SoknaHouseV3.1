@@ -21,6 +21,7 @@ V = '3.0.0-g3.6-workspace.36o-first-hop-target-qa'
 ORIGIN = '3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207'
 ORIGIN_SHA = '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
 CANON = '020ebe96301bb7a0367f082529fcdf220fe31723c2ba0c28f44f298484faa652'
+PRESERVED_RUNTIME_FILES = ('resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json')
 SUFFIX = b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
 FPM_SUFFIX = b'\n# php -- BEGIN cPanel-generated handler, do not edit\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php83 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n'
 
@@ -46,7 +47,7 @@ def pack(p, d):
 
 def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     # Candidate mode builds fresh release-intent bytes, never relabels a QA ZIP.
-    assert candidate_code in ('37q','37u','37y')
+    assert candidate_code in ('37q','37u','37y','37z')
     V = '3.0.0-g3.6-workspace.'+candidate_code if source_commit is not None else globals()['V']
     if source_commit is not None:
         import subprocess
@@ -68,7 +69,9 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     source={p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file()}
     assert all(source.get(n)==b for n,b in protected.items()), 'protected source changed'
     assert not any(n.startswith(('storage/','tools/','var/')) or n in ('config.php','install.lock','php.ini','.user.ini','sokna-first-hop.php') for n in source)
-    assert 'resources/H297_MENU_PRODUCT_MODEL_V2.json' not in source, 'private historical resource not a release input'
+    assert all(n not in source for n in PRESERVED_RUNTIME_FILES), 'legacy host-owned runtime resources are not release inputs'
+    preserved_runtime_files={n:{'sha256':H(old[n]),'size':len(old[n])} for n in PRESERVED_RUNTIME_FILES}
+    assert all(n in old for n in PRESERVED_RUNTIME_FILES), 'exact JX preserved resources are required'
     managed={n:b for n,b in source.items() if n not in protected}
     assert {n:b for n,b in old.items() if n.startswith('database/migrations/')}=={n:b for n,b in managed.items() if n.startswith('database/migrations/')}
     rid='sokna-'+candidate_code+'-f10-candidate' if source_commit is not None else 'sokna-36o-first-hop-target-qa-not-install'
@@ -89,7 +92,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     case('valid',managed)
     # The next ordinary update is a separate exact test snapshot, not an
     # owner package. It preserves all protected paths and the Recovery entry.
-    successor_version=('3.0.0-g3.6-workspace.37z-successor-qa' if V.endswith('.37y') else ('3.0.0-g3.6-workspace.37v-successor-qa' if V.endswith('.37u') else '3.0.0-g3.6-workspace.37r-successor-qa')) if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa'
+    successor_version=('3.0.0-g3.6-workspace.38c-successor-qa' if V.endswith('.37z') else ('3.0.0-g3.6-workspace.38a-successor-qa' if V.endswith('.37y') else ('3.0.0-g3.6-workspace.37v-successor-qa' if V.endswith('.37u') else '3.0.0-g3.6-workspace.37r-successor-qa'))) if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa'
     successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
     # Deliberately change executable managed owners, not just version metadata.
     # These are disposable contract witnesses, NEVER production features.
@@ -115,6 +118,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     case('bad-target-tree',managed,lambda m:m.update(target_managed_tree_sha256='0'*64))
     case('bad-recovery',managed|{'recovery.php':b'<?php function broken('})
     case('protected-path',managed|{'emergency.php':protected['emergency.php']})
+    case('preserved-runtime-path',managed|{PRESERVED_RUNTIME_FILES[0]:old[PRESERVED_RUNTIME_FILES[0]]})
     case('bad-member',managed,lambda m:next(row for row in m['files'] if row['path']=='index.php').update(sha256='0'*64))
     # Tamper the compiled package pin (not the operator-selected payload) to
     # verify the web entry fails before any package scratch/stage is created.
@@ -126,8 +130,8 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
         for n,b in sorted(data.items()):
             x=zipfile.ZipInfo(n,(2026,12,20,0,0,0));x.compress_type=zipfile.ZIP_DEFLATED;x.external_attr=(0o120777 if n=='payload/index.php' else 0o100644)<<16;a.writestr(x,b)
     builder.build(repo,origin,d/'sokna-first-hop.php',z);cases['special-member']={'sha256':H(z.read_bytes()),'entry_sha256':H((d/'sokna-first-hop.php').read_bytes())}
-    (out/'expectations.json').write_bytes(J({'source_commit':source_commit,'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)),'cases':cases,'successor':successor_info,'release_ready':False}))
+    (out/'expectations.json').write_bytes(J({'source_commit':source_commit,'source_tree':tree(source),'origin_sha256':ORIGIN_SHA,'target_version':V,'target_tree':tree(managed),'target_raw_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+SUFFIX}),'target_fpm_handler_tree':tree(managed|{'.htaccess':managed['.htaccess']+FPM_SUFFIX}),'managed_files':len(managed),'changes':sum(old.get(n)!=b for n,b in managed.items()),'deletes':len(set(old)-set(managed)-set(PRESERVED_RUNTIME_FILES)),'preserved_runtime_files':preserved_runtime_files,'legacy_origin_tree_sha256':tree(old),'legacy_origin_file_count':len(old),'cases':cases,'successor':successor_info,'release_ready':False}))
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y'],default='37q');a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code)
+    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z'],default='37q');a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code)

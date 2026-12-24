@@ -346,7 +346,7 @@ JS;
         header("Content-Security-Policy: default-src 'none'; script-src 'nonce-".self::$scriptNonce."'; style-src 'nonce-".self::$scriptNonce."'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
         // Forwarded headers and HTTP_HOST never establish TLS or filesystem authority.
         if(!in_array(strtolower((string)($_SERVER['HTTPS']??'')),['on','1','true'],true))self::finish(403,'https_required');
-        if(PHP_VERSION_ID<80300||!in_array(PHP_SAPI,['apache2handler','fpm-fcgi','litespeed'],true))self::finish(503,'web_runtime_unqualified');
+        if(PHP_VERSION_ID<80200||!in_array(PHP_SAPI,['apache2handler','fpm-fcgi','litespeed'],true))self::finish(503,'web_runtime_unqualified');
         $uri=self::requestPath();$root=__DIR__;$entry=$root.'/'.self::NAME;
         $doc=realpath((string)($_SERVER['DOCUMENT_ROOT']??''));
         if(realpath($root)!==$root||!is_string($doc)||($root!==$doc&&!str_starts_with($root,$doc.'/'))||($_SERVER['SCRIPT_FILENAME']??null)!==$entry)self::finish(404,'route_not_qualified');

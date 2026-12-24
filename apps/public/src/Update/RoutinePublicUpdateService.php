@@ -21,7 +21,9 @@ final class RoutinePublicUpdateService
     private const MAX_EXPANDED=536870912;
     private const MAX_PACKAGE=67108864;
     private const MAX_CHUNK=524288;
-    private const STABLE_PREFIXES=['emergency.php','src/Emergency/','resources/update-trust-v1.json'];
+    private const STABLE_PREFIXES=['emergency.php','src/Emergency/','resources/update-trust-v1.json','resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json'];
+    /** Legacy JX business/maintenance resources retained byte-for-byte, never replaced by the new release. */
+    private const PRESERVED_RUNTIME_FILES=['resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json'];
     private const RECOVERY_OWNER_PREFIXES=['recovery.php','src/Recovery/'];
     /** @var null|callable */ private $health;
     /** @var null|callable */ private $migrate;
@@ -68,7 +70,8 @@ final class RoutinePublicUpdateService
 
     /** Only the fresh Setup path may establish an initial ledger. The manifest
      * is emitted by the clean release factory, not generated from host files.
-     * This is package consistency, not a substitute for trusted distribution. */
+     * JX-era host-owned resources may still be listed in its old managed group;
+     * preserve those exact bytes while moving them outside the new managed tree. */
     public function verifyFreshInstallBaseline(): string
     {
         $root=rtrim($this->componentRoot,"\\/");
@@ -77,27 +80,30 @@ final class RoutinePublicUpdateService
         try{$m=json_decode($raw,true,64,JSON_THROW_ON_ERROR);}catch(Throwable){throw new PublicUpdateException('clean_identity_invalid','Clean package identity is malformed.',409);}
         $version=$this->currentVersion();
         if(!is_array($m)||($m['format']??'')!=='sokna-public-clean-install-identity-v1'||($m['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY||($m['component']??'')!=='public-edge'||($m['version']??'')!==$version||$version==='unknown'||!is_array($m['files']??null)||!is_array($m['protected_files']??null))throw new PublicUpdateException('clean_identity_invalid','Clean package identity does not match the installed release.',409);
-        $seen=[];$expected=[];$protected=[];
+        $seen=[];$expected=[];$legacyFiles=[];$protected=[];$preservedRuntime=[];
         foreach(['files','protected_files'] as $group){
             foreach($m[$group] as $entry){
                 if(!is_array($entry)||!is_string($entry['path']??null)||!is_string($entry['sha256']??null)||!is_int($entry['size']??null))throw new PublicUpdateException('clean_identity_invalid','Invalid clean file record.',409);
-                $rel=$this->safeRelative($entry['path']);$full=$root.'/'.$rel;
-                if($rel!==$entry['path']||isset($seen[$rel])||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||($group==='protected_files')!==$this->stable($rel)||!preg_match('/^[a-f0-9]{64}$/D',$entry['sha256'])||$entry['size']<0)throw new PublicUpdateException('clean_identity_invalid','Invalid or duplicate clean file record.',409);
+                $rel=$this->safeRelative($entry['path']);$full=$root.'/'.$rel;$isPreserved=in_array($rel,self::PRESERVED_RUNTIME_FILES,true);
+                $groupMismatch=(($group==='protected_files')!==$this->stable($rel));
+                if($rel!==$entry['path']||isset($seen[$rel])||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||($groupMismatch&&!($group==='files'&&$isPreserved))||!preg_match('/^[a-f0-9]{64}$/D',$entry['sha256'])||$entry['size']<0)throw new PublicUpdateException('clean_identity_invalid','Invalid or duplicate clean file record.',409);
                 $real=realpath($full);
                 if($real===false||$real!==$full||is_link($full)||!is_file($full)||(int)filesize($full)!==$entry['size']||!hash_equals($entry['sha256'],(string)hash_file('sha256',$full)))throw new PublicUpdateException('clean_identity_mismatch','Clean package file differs from its manifest.',409,['path'=>$rel]);
-                $seen[$rel]=true;if($group==='files')$expected[$rel]=$entry['sha256'];else $protected[$rel]=$entry['sha256'];
+                $seen[$rel]=true;
+                if($group==='files'){$legacyFiles[$rel]=$entry['sha256'];if($isPreserved)$preservedRuntime[$rel]=$entry['sha256'];else $expected[$rel]=$entry['sha256'];}
+                else $protected[$rel]=$entry['sha256'];
             }
         }
-        ksort($expected,SORT_STRING);ksort($protected,SORT_STRING);
+        ksort($expected,SORT_STRING);ksort($legacyFiles,SORT_STRING);ksort($protected,SORT_STRING);ksort($preservedRuntime,SORT_STRING);
         $actual=$this->managedFileMap($root);$tree=$this->treeDigest($actual);
-        if($expected!==$actual||!hash_equals((string)($m['managed_tree_sha256']??''),$tree))throw new PublicUpdateException('clean_identity_mismatch','Clean managed tree differs from the package.',409);
+        if($expected!==$actual||!hash_equals((string)($m['managed_tree_sha256']??''),$this->treeDigest($legacyFiles)))throw new PublicUpdateException('clean_identity_mismatch','Clean managed tree differs from the package.',409);
         $actualProtected=[];$it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root,\FilesystemIterator::SKIP_DOTS));
         foreach($it as $f){if(!$f->isFile())continue;$rel=str_replace('\\','/',substr($f->getPathname(),strlen($root)+1));if($this->stable($rel))$actualProtected[$rel]=(string)hash_file('sha256',$f->getPathname());}
-        ksort($actualProtected,SORT_STRING);if($protected===[]||$actualProtected!==$protected)throw new PublicUpdateException('clean_identity_mismatch','Clean protected file inventory differs from the package.',409);
-        $identity=$this->readJson($root.'/resources/release-identity-v1.json');$prov=$this->readJson($root.'/resources/build-provenance.json');
-        $canon=hash_init('sha256');$count=0;
-        foreach($expected as $rel=>$digest){if(in_array($rel,['resources/build-provenance.json','resources/release-identity-v1.json'],true))continue;$count++;hash_update($canon,$rel."\0".(string)filesize($root.'/'.$rel)."\0".$digest."\n");}
-        if(($identity['component']??'')!=='public-edge'||($identity['version']??'')!==$version||($prov['version']??'')!==$version||($identity['release_set_id']??'')!==($prov['release_set_id']??null)||($identity['source']['managed_file_count']??null)!==count($actual)||($identity['source']['canonical_file_count']??null)!==$count||!hash_equals((string)($identity['source']['canonical_tree_sha256']??''),hash_final($canon)))throw new PublicUpdateException('clean_identity_mismatch','Clean release metadata differs from verified source.',409);
+        $protectedInventory=$protected+$preservedRuntime;ksort($protectedInventory,SORT_STRING);ksort($actualProtected,SORT_STRING);
+        if($protected===[]||$actualProtected!==$protectedInventory)throw new PublicUpdateException('clean_identity_mismatch','Clean protected and preserved file inventory differs from the package.',409);
+        $identity=$this->readJson($root.'/resources/release-identity-v1.json');$prov=$this->readJson($root.'/resources/build-provenance.json');$canon=hash_init('sha256');$count=0;
+        foreach($legacyFiles as $rel=>$digest){if(in_array($rel,['resources/build-provenance.json','resources/release-identity-v1.json'],true))continue;$count++;hash_update($canon,$rel."\0".(string)filesize($root.'/'.$rel)."\0".$digest."\n");}
+        if(($identity['component']??'')!=='public-edge'||($identity['version']??'')!==$version||($prov['version']??'')!==$version||($identity['release_set_id']??'')!==($prov['release_set_id']??null)||($identity['source']['managed_file_count']??null)!==count($legacyFiles)||($identity['source']['canonical_file_count']??null)!==$count||!hash_equals((string)($identity['source']['canonical_tree_sha256']??''),hash_final($canon)))throw new PublicUpdateException('clean_identity_mismatch','Clean release metadata differs from verified source.',409);
         return $tree;
     }
 
@@ -309,7 +315,7 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($zipPath,$actor,$requireStrictMultiBaseline) {
         $this->requireNewActivationAllowed($this->state());
-        if(PHP_VERSION_ID<80300||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
+        if(PHP_VERSION_ID<80200||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
         $meta=$this->verifyZip($zipPath);$m=(array)$meta['manifest'];$version=(string)$m['version'];
         $isStrict=(bool)(($m['provenance']??[])['strict_multibaseline_v1']??false);
         // An authenticated old v2 transport is still not the universal-v3 protocol.
@@ -957,16 +963,17 @@ final class RoutinePublicUpdateService
         $ep=$storage.'/emergency/update/state.json';
         if(!$absent($ep)){$em=$decode($ep);if(($em['format']??null)!=='sokna-public-update-state-v1'||!array_key_exists('staged',$em)||$em['staged']!==null||($em['active_version']??null)!==$version)$reject('Emergency lifecycle must be resolved first.');}
         try{$host=PublicHostHandler::classify($baselineHtaccess,$baselineSha,$read($root.'/.htaccess',4096));}catch(Throwable $e){$reason=$e->getMessage();if(in_array($reason,['host_handler_baseline_invalid','host_handler_product_rules_changed','host_handler_unrecognized','host_handler_php_slot_below_minimum'],true))$reject($reason);$reject('Unqualified host handler or changed product rules.');}
-        $expected=[];$protected=[];
+        $expected=[];$legacyExpected=[];$protected=[];$preservedRuntime=[];
         foreach(['files','protected_files'] as $group)foreach($manifest[$group] as $row){
-            $rel=$row['path'];$st=$regular($root.'/'.$rel);$digest=hash_file('sha256',$root.'/'.$rel);
+            if(!is_array($row)||!is_string($row['path']??null)||!is_string($row['sha256']??null)||!is_int($row['size']??null))$reject('Invalid trusted reference file record.');
+            $rel=$row['path'];$isPreserved=in_array($rel,self::PRESERVED_RUNTIME_FILES,true);$groupMismatch=(($group==='protected_files')!==$this->stable($rel));
+            if($rel!==$this->safeRelative($rel)||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||($groupMismatch&&!($group==='files'&&$isPreserved))||!preg_match('/\A[a-f0-9]{64}\z/D',$row['sha256'])||$row['size']<0)$reject('Invalid trusted reference inventory.');
+            $st=$regular($root.'/'.$rel);$digest=hash_file('sha256',$root.'/'.$rel);
             if($rel==='.htaccess'){if($digest!==$host['actual_sha256'])$reject('Host rules changed during inspection.');}
             elseif($st['size']!==$row['size']||$digest!==$row['sha256'])$reject('Installed reference file mismatch: '.$rel);
-            if($group==='files')$expected[$rel]=$digest;else $protected[$rel]=$digest;
+            if($group==='files'){$legacyExpected[$rel]=$digest;if($isPreserved)$preservedRuntime[$rel]=$digest;else $expected[$rel]=$digest;}
+            else $protected[$rel]=$digest;
         }
-        // Scan only product paths, not private storage or packaging metadata.
-        // Reject links (including directory aliases), unknown protected paths,
-        // and unexpected managed paths rather than silently ignoring them.
         $actual=[];$actualProtected=[];
         $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$actualProtected,$regular,$reject,$temporaryEntrySha): void {
             foreach(new \FilesystemIterator($dir,\FilesystemIterator::SKIP_DOTS) as $entry){
@@ -981,34 +988,28 @@ final class RoutinePublicUpdateService
                 if($this->stable($rel))$actualProtected[$rel]=$hash;else $actual[$rel]=$hash;
             }
         };
-        $walk($root);ksort($expected,SORT_STRING);ksort($protected,SORT_STRING);ksort($actual,SORT_STRING);ksort($actualProtected,SORT_STRING);
-        if($actual!==$expected||$actualProtected!==$protected)$reject('Unexpected or changed product paths.');
-        $raw=$this->treeDigest($actual);$actual['.htaccess']=$baselineSha;
-        if($this->treeDigest($actual)!==$canonical)$reject('Canonical JX tree mismatch.');
+        $walk($root);ksort($expected,SORT_STRING);ksort($legacyExpected,SORT_STRING);ksort($protected,SORT_STRING);ksort($preservedRuntime,SORT_STRING);ksort($actual,SORT_STRING);ksort($actualProtected,SORT_STRING);
+        $protectedInventory=$protected+$preservedRuntime;ksort($protectedInventory,SORT_STRING);
+        if($actual!==$expected||$actualProtected!==$protectedInventory)$reject('Unexpected or changed product paths.');
+        $raw=$this->treeDigest($actual);$canonicalMap=$actual;$canonicalMap['.htaccess']=$baselineSha;$canonicalTree=$this->treeDigest($canonicalMap);
+        $legacyRaw=$this->treeDigest($legacyExpected);$legacyCanonicalMap=$legacyExpected;$legacyCanonicalMap['.htaccess']=$baselineSha;$legacyCanonical=$this->treeDigest($legacyCanonicalMap);
+        if(!hash_equals($canonical,$legacyCanonical))$reject('Canonical JX tree mismatch.');
         $pin=$state['active_product_tree_sha256']??null;
-        if($pin!==$raw&&$pin!==$canonical)$reject('Existing ledger does not identify this origin.');
-        // Product identity and legacy recovery identity are separate. A JX
-        // commit with no ini files necessarily stored the exact product pin as
-        // its legacy pin. Permit only that proven historical origin when a
-        // host adds recognized logging-only ini files after the commit. Never
-        // adopt a random/stale digest for an unknown former ini file.
-        $legacy=$expected;$legacy['.htaccess']=$pin===$canonical?$baselineSha:$host['actual_sha256'];
+        if(!in_array($pin,[$raw,$canonicalTree,$legacyRaw,$legacyCanonical],true))$reject('Existing ledger does not identify this origin.');
+        $legacy=$legacyExpected;$legacy['.htaccess']=in_array($pin,[$canonicalTree,$legacyCanonical],true)?$baselineSha:$host['actual_sha256'];
         $runtime=[];
         foreach(new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $entry){
             $rel=$entry->getFilename();if(!in_array(strtolower($rel),['php.ini','.user.ini'],true))continue;
             if(!in_array($rel,['php.ini','.user.ini'],true))$reject('Unqualified host ini filename.');
             $bytes=$read($entry->getPathname(),1048576);$runtime[$rel]=$bytes;$legacy[$rel]=hash('sha256',$bytes);
         }
-        $legacyPin=$state['active_managed_tree_sha256']??null;
-        $legacyMatches=$legacyPin===$this->treeDigest($legacy);
+        $legacyPin=$state['active_managed_tree_sha256']??null;$legacyMatches=$legacyPin===$this->treeDigest($legacy);
         if(!$legacyMatches){
             if($legacyPin!==$pin||$runtime===[])$reject('Existing recovery ledger differs from origin/runtime evidence.');
             foreach($runtime as $bytes)if(!self::firstHopLoggingOnlyIni($bytes))$reject('Unqualified host ini drift.');
         }
-        // Bind the live raw legacy preimage to the same existing transaction;
-        // never modify the original ledger during admission or preparation.
-        $rawLegacy=$expected;foreach($runtime as $rel=>$bytes)$rawLegacy[$rel]=hash('sha256',$bytes);
-        return ['origin_qualified'=>true,'mutation_authorized'=>false,'version'=>$version,'canonical_tree_sha256'=>$canonical,'raw_tree_sha256'=>$raw,'raw_legacy_tree_sha256'=>$this->treeDigest($rawLegacy),'legacy_ini_added_after_commit'=>!$legacyMatches,'ledger_matches_raw'=>$pin===$raw,'host_handler_classification'=>$host['classification'],'managed_count'=>count($expected),'protected_count'=>count($protected)];
+        $rawLegacy=$legacyExpected;foreach($runtime as $rel=>$bytes)$rawLegacy[$rel]=hash('sha256',$bytes);
+        return ['origin_qualified'=>true,'mutation_authorized'=>false,'version'=>$version,'canonical_tree_sha256'=>$canonicalTree,'raw_tree_sha256'=>$raw,'legacy_raw_tree_sha256'=>$legacyRaw,'legacy_canonical_tree_sha256'=>$legacyCanonical,'raw_legacy_tree_sha256'=>$this->treeDigest($rawLegacy),'legacy_ini_added_after_commit'=>!$legacyMatches,'ledger_matches_raw'=>$pin===$legacyRaw,'host_handler_classification'=>$host['classification'],'managed_count'=>count($expected),'protected_count'=>count($protected),'preserved_runtime_files'=>$preservedRuntime,'preserved_runtime_count'=>count($preservedRuntime)];
     }
 
     /** The exception is intentionally limited to the observed class of host
@@ -1405,17 +1406,19 @@ final class RoutinePublicUpdateService
     {
         $reject=static function():never{throw new PublicUpdateException('first_hop_mixed_tree_unqualified','Live paths do not match the pinned transaction.',409);};
         if(!hash_equals('14a5035cefc222c1f33e3508a9d4b15cceef62b06bb40e83f0b49456c44a4b89',hash('sha256',$reference))||!hash_equals('82d438b07ca26f4a70afc9537464035bb8754e30b716b361d4d6ec21b4c8e335',hash('sha256',$baselineHtaccess)))$reject();
-        $ref=json_decode($reference,true,64,JSON_THROW_ON_ERROR);$origin=array_column($ref['files'],'sha256','path');$protected=array_column($ref['protected_files'],'sha256','path');
+        $ref=json_decode($reference,true,64,JSON_THROW_ON_ERROR);$legacyOrigin=array_column($ref['files'],'sha256','path');$preservedRuntime=[];
+        foreach(self::PRESERVED_RUNTIME_FILES as $rel){if(!isset($legacyOrigin[$rel]))$reject();$preservedRuntime[$rel]=$legacyOrigin[$rel];unset($legacyOrigin[$rel]);}
+        $origin=$legacyOrigin;$protected=array_column($ref['protected_files'],'sha256','path');
         $dir=$this->root().'/recovery-points/'.$recovery['id'];$old=$this->firstHopExactBytes($dir.'/payload/.htaccess',4096);
         if(!class_exists(PublicHostHandler::class,false))require_once __DIR__.'/PublicHostHandler.php';
-        $host=PublicHostHandler::classify($baselineHtaccess,hash('sha256',$baselineHtaccess),$old);$origin['.htaccess']=$host['actual_sha256'];
+        $host=PublicHostHandler::classify($baselineHtaccess,hash('sha256',$baselineHtaccess),$old);$origin['.htaccess']=$host['actual_sha256'];$legacyOrigin['.htaccess']=$host['actual_sha256'];
         if($this->treeDigest($origin)!==$binding['origin']['raw_tree_sha256'])$reject();
         $target=$origin;foreach($manifest['deletes'] as $rel)unset($target[$rel]);foreach($manifest['files'] as $e)$target[$e['path']]=$e['sha256'];
         if($this->treeDigest($target)!==$binding['target_raw_tree_sha256'])$reject();
         $fence=$targetOnly?'':hash('sha256',$this->firstHopFenceBytes($old,$journal));$temps=array_fill_keys(array_values($recovery['temporary_paths']),true);
         $handoff=in_array($journal['phase']??null,['first_hop_handoff','first_hop_handoff_rollback','pending_external_verification','first_hop_cleanup'],true);
-        $actual=[];$seenProtected=[];$foundTemps=[];$genesisPresent=false;$genesis=$this->firstHopGenesis($binding,$binding['package_sha256']);
-        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$seenProtected,&$foundTemps,&$genesisPresent,$genesis,$entrySha,$reject,$temps,$origin,$target,$protected,$fence,$targetOnly,$handoff):void{
+        $actual=[];$seenProtected=[];$seenPreservedRuntime=[];$foundTemps=[];$genesisPresent=false;$genesis=$this->firstHopGenesis($binding,$binding['package_sha256']);
+        $walk=function(string $dir,string $prefix='')use(&$walk,&$actual,&$seenProtected,&$seenPreservedRuntime,&$foundTemps,&$genesisPresent,$genesis,$entrySha,$reject,$temps,$origin,$target,$protected,$preservedRuntime,$fence,$targetOnly,$handoff):void{
             foreach(new \FilesystemIterator($dir,\FilesystemIterator::SKIP_DOTS) as $entry){
                 $rel=$prefix.$entry->getFilename();$path=$entry->getPathname();
                 if($rel==='storage'||$this->runtimeExcluded($rel)||$this->sourceExcluded($rel)||$rel==='tools')continue;
@@ -1425,20 +1428,23 @@ final class RoutinePublicUpdateService
                 if($rel==='sokna-first-hop.php'){if($hash!==$entrySha)$reject();continue;}
                 if(isset($temps[$rel])){$foundTemps[]=$rel;continue;}
                 if($rel==='resources/update-trust-v1.json'&&$genesis!==null){if($hash!==$genesis['sha256'])$reject();$genesisPresent=true;continue;}
+                if(isset($preservedRuntime[$rel])){if($hash!==$preservedRuntime[$rel])$reject();$seenPreservedRuntime[$rel]=$hash;continue;}
                 if(isset($protected[$rel])){if($hash!==$protected[$rel])$reject();$seenProtected[$rel]=$hash;continue;}
                 if($rel==='.htaccess'){if(!in_array($hash,$targetOnly?[$target[$rel]]:($handoff?[$origin[$rel],$target[$rel],$fence]:[$origin[$rel],$fence]),true))$reject();}
                 elseif(!in_array($hash,[$origin[$rel]??null,$target[$rel]??null],true))$reject();
                 $actual[$rel]=$hash;
             }
         };
-        $walk($this->componentRoot);ksort($seenProtected);ksort($protected);if($seenProtected!==$protected)$reject();
+        $walk($this->componentRoot);ksort($seenProtected);ksort($protected);ksort($seenPreservedRuntime);ksort($preservedRuntime);
+        if($seenProtected!==$protected||$seenPreservedRuntime!==$preservedRuntime)$reject();
         foreach($origin as $rel=>$h)if(isset($target[$rel])&&!isset($actual[$rel]))$reject();
         if(!isset($actual['.htaccess']))$reject();
         if($targetOnly){ksort($actual,SORT_STRING);ksort($target,SORT_STRING);if($foundTemps!==[]||$actual!==$target||($genesis!==null&&!$genesisPresent))$reject();}
-        // Runtime INI bytes still participate in the original recovery digest.
-        $legacy=$origin;foreach(['php.ini','.user.ini'] as $rel){$p=$this->componentRoot.'/'.$rel;if(file_exists($p)||is_link($p))$legacy[$rel]=hash('sha256',$this->firstHopExactBytes($p,1048576));}
+        // Recovery identity is the original JX inventory plus recognized host INI.
+        $legacy=$legacyOrigin+$preservedRuntime;
+        foreach(['php.ini','.user.ini'] as $rel){$p=$this->componentRoot.'/'.$rel;if(file_exists($p)||is_link($p))$legacy[$rel]=hash('sha256',$this->firstHopExactBytes($p,1048576));}
         if($this->treeDigest($legacy)!==$recovery['managed_tree_sha256']||($binding['origin']['raw_legacy_tree_sha256']??null)!==$recovery['managed_tree_sha256'])$reject();
-        return ['actual'=>$actual,'origin'=>$origin,'target'=>$target,'fence_sha256'=>$fence,'temporaries'=>$foundTemps,'genesis_present'=>$genesisPresent];
+        return ['actual'=>$actual,'origin'=>$origin,'target'=>$target,'fence_sha256'=>$fence,'temporaries'=>$foundTemps,'genesis_present'=>$genesisPresent,'preserved_runtime_files'=>$preservedRuntime];
     }
 
     /** Apply the existing delta under a real web fence and verified DB backup.
@@ -2971,6 +2977,12 @@ final class RoutinePublicUpdateService
     private function legacyRecoveryMap(): array
     {
         $root=rtrim($this->componentRoot,'/\\');$map=$this->managedFileMap($root);
+        foreach(self::PRESERVED_RUNTIME_FILES as $rel){
+            $p=$root.'/'.$rel;
+            if(!file_exists($p)&&!is_link($p))continue;
+            if(is_link($p)||!is_file($p)||realpath($p)!==$p)throw new PublicUpdateException('legacy_runtime_alias','Preserved runtime resource is not a regular file.',409);
+            $map[$rel]=(string)hash_file('sha256',$p);
+        }
         foreach(new \FilesystemIterator($root,\FilesystemIterator::SKIP_DOTS) as $f){
             $rel=$f->getFilename();if(!in_array(strtolower($rel),['config.php','install.lock','php.ini','.user.ini'],true)||in_array($rel,['config.php','install.lock'],true))continue;
             if($f->isLink()||!$f->isFile())throw new PublicUpdateException('legacy_runtime_alias','Runtime file is not a regular file.',409);

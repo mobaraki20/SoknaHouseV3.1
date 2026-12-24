@@ -57,6 +57,9 @@ def run(origin, launcher, out, browser_ui=False, target_cases=None, expect_missi
     if fpm or cleanup_cut: assert runtime_proof and handoff and file_apply and database_preflight
     user = pwd.getpwnam('www-data')
     results = []
+    runtime_report = {}
+    expected=json.loads((target_cases/'expectations.json').read_bytes()) if target_cases is not None else {}
+    preserved_runtime=expected.get('preserved_runtime_files',{})
     php82_ini_drift=os.environ.get('SOKNA_QA_PHP82_INI_DRIFT')=='1'
     local_successor=os.environ.get('SOKNA_QA_LOCAL_SUCCESSOR')=='1'
     if local_successor: assert php82_ini_drift and not foundation_transition and not operator_hash_transition
@@ -225,32 +228,9 @@ php_admin_value[openssl.cafile] = {cert}
                         q=s.get(url.rsplit('/',1)[0]+'/scm-fixture-route.php',timeout=10);print('FPM fixture route:',q.status_code,q.text[:1000],flush=True)
                     finally:probe.unlink()
                 before=tree(root);statebytes=state.read_bytes()
+                check('exact JX host-owned resources present before transition',all(before.get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                 # Browser HTML is only a presentation of the same authenticated read-only result.
                 if runtime_proof:
-                    if php82_ini_drift:
-                        # Negative control: actual web SAPI is PHP 8.2. Stop before
-                        # authentication, preflight, backup, stage or product mutation.
-                        probe=doc/'scm-php-runtime-probe.php'
-                        probe.write_text('<?php header("Content-Type: application/json");echo json_encode(["php_version"=>PHP_VERSION,"sapi"=>PHP_SAPI,"server"=>$_SERVER["SERVER_SOFTWARE"]??""]);')
-                        try:
-                            q=client().get(f'https://127.0.0.1:{tls}/scm-php-runtime-probe.php',timeout=10)
-                            web_runtime=q.json()
-                        finally:
-                            probe.unlink(missing_ok=True)
-                        check('actual web PHP 8.2 runtime',q.status_code==200 and str(web_runtime.get('php_version','')).startswith('8.2.') and web_runtime.get('sapi')=='apache2handler')
-                        q=client().get(url,headers={'Accept':'application/json'},timeout=10)
-                        try: get_reply=q.json()
-                        except ValueError: get_reply={}
-                        check('first-hop GET rejects PHP 8.2 before authentication',q.status_code==503 and get_reply.get('code')=='web_runtime_unqualified' and before==tree(root) and statebytes==state.read_bytes())
-                        q=client().post(url,headers={'Accept':'application/json'},data={'action':'readiness'},timeout=10)
-                        try: post_reply=q.json()
-                        except ValueError: post_reply={}
-                        check('first-hop POST rejects PHP 8.2 before preflight',q.status_code==503 and post_reply.get('code')=='web_runtime_unqualified' and before==tree(root) and statebytes==state.read_bytes())
-                        check('PHP 8.2 rejection creates no activation marker or backup',not (storage/'routine-update-v2'/'activation.lock').exists() and statebytes==state.read_bytes() and before==tree(root))
-                        e=json.loads((target_cases/'expectations.json').read_bytes())
-                        jsonwrite(out,{'scope':'PHP82_WEB_RUNTIME_REJECTION_ONLY_NO_PRODUCT_TRANSACTION','runtime_fixture':'php82-mod-php','entry_sha256':actual_entry_sha,'package_sha256':hashlib.sha256((target_cases/'valid/qa-target.zip').read_bytes()).hexdigest(),'source_commit':e['source_commit'],'native_product_transaction_run':False,'completed':True,'release_ready':False,'passed':len(results),'checks':results,'runtime':{'qualified':False,'php_version':web_runtime['php_version'],'sapi':web_runtime['sapi'],'server':web_runtime.get('server'),'reason':'web_runtime_unqualified'},'php82_rejection':{'get_status':503,'get_code':'web_runtime_unqualified','post_status':503,'post_code':'web_runtime_unqualified','product_tree_unchanged':True,'ledger_unchanged':True,'backup_created':False},'operator_hash_transition_fixture':False,'mutation_authorized':False})
-                        print('PASS',len(results),'PHP82 web-runtime rejection controls',flush=True)
-                        return
                     hs=client();page=hs.get(url,headers={'Accept':'text/html'},timeout=10)
                     check('human first-hop page has exactly one initial action',page.status_code==200 and 'id="transition-form"' in page.text and page.text.count('<button')==1 and 'شروع یا ادامه ارتقا' in page.text)
                     reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':'0'*64,'password':PASS,'action':'inspect'},timeout=10)
@@ -258,9 +238,10 @@ php_admin_value[openssl.cafile] = {cert}
                     token,_=get(hs,url)
                     reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':token,'password':PASS,'action':'readiness'},timeout=30)
                     check('authenticated browser inspection exposes clear next step without mutation',reply.status_code==200 and 'value="prepare"' in reply.text and 'بررسی نصب، بسته و پیش‌نیازها موفق بود' in reply.text and before==tree(root) and statebytes==state.read_bytes())
-                    r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
+                    r,j=post(s,url,action='runtime');rt=j.get('runtime',{});runtime_report=rt
                     phpv=tuple(map(int,str(rt.get('php_version','0.0')).split('.')[:2]))
-                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and phpv>=(8,3) and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
+                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and phpv>=(8,2) and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
+                    if php82_ini_drift:check('actual web PHP 8.2 runtime accepted for full transaction',str(rt.get('php_version','')).startswith('8.2.') and rt.get('qualified') is True and rt.get('sapi')=='apache2handler')
                     if active_cache:
                         # Real warmed opcodes, actual production atomic replace
                         # helpers, and a request that ends just after rename.
@@ -348,6 +329,8 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     check('HTTPS real journal-bound backup and restore verified',result['backup_verified'] is True and result['restore_verified'] is True and journal['lab_db_backup_verified'] is True and journal['phase']=='db_backup_prepare')
                     recovery=storage/'routine-update-v2/recovery-points'/rid
                     check('exact JX ledger and protected recovery entry preimages retained', (recovery/'origin-state.json').read_bytes()==statebytes and hashlib.sha256((recovery/'manifest.json').read_bytes()).hexdigest()==journal['recovery_owner_manifest_sha256'] and all((recovery/'payload'/p).read_bytes()==(root/p).read_bytes() for p in ('.htaccess','recovery.php','src/Recovery/StableRecoveryService.php')))
+                    recovery_manifest=json.loads((recovery/'manifest.json').read_bytes());origin_proof=recovery_manifest['first_hop_v1']['origin']
+                    check('recovery digest and origin binding retain all three JX resources',recovery_manifest['managed_tree_sha256']==origin_proof['raw_legacy_tree_sha256'] and all(origin_proof['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                     if php82_ini_drift:
                         # Runtime INI is excluded from differential writes; the
                         # preimage digest, not a mutable backup entry, binds it.
@@ -436,6 +419,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                             errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                             raise AssertionError(('installed Commit did not finish',page.status_code,errors[:3],final.get('activation_journal',{}).get('phase') if final.get('activation_journal') else None,log.read_text()[-2000:]))
                         check('real installed owner commits exact target and removes launcher',final['active_version']==target and final['previous_version']==VERSION and final['active_product_tree_sha256']==target_tree and final['pending_verification'] is None and final['activation_journal'] is None and final['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+                        check('first-hop commit preserves all JX host-owned resources byte-for-byte',all(tree(root).get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                         check('first-hop preserves exact encrypted pairing and usable secret',pairing_exact())
                         check('retained Recovery implementation pin exact',final['active_recovery_sha256']==hashlib.sha256((root/'src/Recovery/StableRecoveryService.php').read_bytes()).hexdigest() and final['lkg_recovery_id']=='')
                         check('original installation config and identity preserved',all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
@@ -495,7 +479,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                             else:
                                 csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1);page=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=120)
                             next_state=json.loads(state.read_text());assert next_state.get('active_version')==successor['version'],(page.status_code,page.text[-2000:],log.read_text()[-2000:]);check('ordinary successor commits exact new raw tree',next_state['previous_version']==target and next_state['active_product_tree_sha256']==successor['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'] and next_state['pending_verification'] is None and next_state['activation_journal'] is None and next_state['staged'] is None and not marker.exists())
-                            q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json();check('ordinary successor fresh health and original installation identity',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['pending_migrations']==0 and all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')))
+                            q=normal.get(url.rsplit('/',1)[0]+'/health',timeout=30);h=q.json();check('ordinary successor fresh health and original installation identity',q.status_code==200 and h['ok'] and h['database']=='ready' and h['version']==successor['version'] and h['pending_migrations']==0 and all(tree(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php')) and all(tree(root).get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                             check('successor has actual additive schema and applied exact catalog',h['applied_migrations']==14 and h['catalog_migrations']==14 and next_state['last_db_forward_commit']['version']==successor['version'])
                             page=normal.get(console,timeout=30);check('new Routine and managed Emergency executable behavior',page.status_code==200 and 'qa_successor_routine_contract' in page.text and 'qa_successor_emergency_contract' in page.text)
                             page=rescue.get(recover_url,timeout=30);check('new exact Recovery implementation actually executes',page.status_code==200 and 'qa_successor_recovery_contract' in page.text and next_state['active_recovery_sha256']==hashlib.sha256(repair.read_bytes()).hexdigest())
@@ -509,7 +493,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                             import prepare_first_hop_target as producer
                             H=producer.H;J=producer.J;digest=producer.tree
                             trust_path='resources/update-trust-v1.json'
-                            def stable(n):return n in ('emergency.php',trust_path) or n.startswith('src/Emergency/')
+                            def stable(n):return n in ('emergency.php',trust_path,*producer.PRESERVED_RUNTIME_FILES) or n.startswith('src/Emergency/')
                             def protected(n):return stable(n) or n=='recovery.php' or n.startswith('src/Recovery/')
                             def source_files():
                                 d={}
@@ -527,6 +511,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                 sig=json.loads(subprocess.check_output(['php','-r','$a=json_decode(stream_get_contents(STDIN),true);$m=base64_decode($a[0]);echo json_encode([base64_encode(sodium_crypto_sign_detached($m,base64_decode($a[1]))),base64_encode(sodium_crypto_sign_detached($m,base64_decode($a[2])))]);'],input=data,text=True))
                                 return J({'algorithm':'ed25519','key_id':'fixture-key-'+str(i+1),'signature_base64':sig[0],'next_key_id':'fixture-key-'+str(i+2),'next_signature_base64':sig[1]})
                             origin=source_files();gs=json.loads(state.read_text())
+                            check('foundation successor retains exact JX host-owned resources',all(H(origin[n])==expected['preserved_runtime_files'][n]['sha256'] for n in producer.PRESERVED_RUNTIME_FILES))
                             if operator_hash_transition:
                                 check('first-hop commits without introducing publisher trust',trust_path not in origin and 'active_foundation_v1' not in gs and digest(managed(origin))==gs['active_product_tree_sha256'])
                                 with zipfile.ZipFile(target_cases/'valid/qa-target.zip') as z: canonical_ht=z.read('payload/.htaccess')
@@ -542,7 +527,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                     errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                                     raise AssertionError((what,page.status_code,errors[:4],page.text[-700:],log.read_text()[-2500:]))
                             for i in range(2):
-                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('38a' if i==0 else '38b') if target=='3.0.0-g3.6-workspace.37y' else (('37w' if i==0 else '37x') if target=='3.0.0-g3.6-workspace.37u' else (('37s' if i==0 else '37t') if target=='3.0.0-g3.6-workspace.37q' else (('37o' if i==0 else '37p') if target=='3.0.0-g3.6-workspace.37m' else ('36q' if i==0 else '36r')))))+'-signed-owner-qa'
+                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('38c' if i==0 else '38d') if target=='3.0.0-g3.6-workspace.37z' else (('38a' if i==0 else '38b') if target=='3.0.0-g3.6-workspace.37y' else (('37w' if i==0 else '37x') if target=='3.0.0-g3.6-workspace.37u' else (('37s' if i==0 else '37t') if target=='3.0.0-g3.6-workspace.37q' else (('37o' if i==0 else '37p') if target=='3.0.0-g3.6-workspace.37m' else ('36q' if i==0 else '36r'))))))+'-signed-owner-qa'
                                 dest['VERSION.txt']=(v+'\n').encode()
                                 if not operator_hash_transition: dest[trust_path]=trust(i+1)
                                 # Executable protected changes: verify the independent loader,
@@ -717,13 +702,17 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     attempt('wrong-pin',409,'installation_or_lifecycle_unqualified')
                 else:
                     def positive(j,raw,drift):
-                        p=j['target'];return (p['package_sha256']==expected['cases']['valid']['sha256'] and p['target_version']==expected['target_version'] and p['target_canonical_tree_sha256']==expected['target_tree'] and p['target_raw_tree_sha256']==raw and p['recovery_entry_change_planned'] is True and p['mutation_authorized'] is False and p['deleted_count']==expected['deletes'] and p['origin']['ledger_matches_raw'] is not drift)
+                        p=j['target'];return (p['package_sha256']==expected['cases']['valid']['sha256'] and p['target_version']==expected['target_version'] and p['target_canonical_tree_sha256']==expected['target_tree'] and p['target_raw_tree_sha256']==raw and p['recovery_entry_change_planned'] is True and p['mutation_authorized'] is False and p['deleted_count']==expected['deletes'] and p['origin']['ledger_matches_raw'] is not drift and p['origin']['preserved_runtime_count']==len(preserved_runtime) and all(p['origin']['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                     attempt('valid',200,'target_inspected',lambda j:positive(j,expected['target_tree'],False))
                     ht=root/'.htaccess';orig=ht.read_bytes();ht.write_bytes(orig+MODPHP_SUFFIX)
                     try:attempt('valid',200,'target_inspected',lambda j:positive(j,expected['target_raw_handler_tree'],True))
                     finally:ht.write_bytes(orig)
-                    for name,code in [('bad-baseline','host_handler_source_not_qualified'),('no-host-policy','first_hop_host_contract_required'),('bad-target-tree','target_tree_contract_mismatch'),('bad-recovery','first_hop_recovery_entry_invalid'),('protected-path','stable_path_forbidden'),('bad-member','hash_mismatch'),('special-member','first_hop_archive_layout'),('wrong-pin','installation_or_lifecycle_unqualified')]:
+                    for name,code in [('bad-baseline','host_handler_source_not_qualified'),('no-host-policy','first_hop_host_contract_required'),('bad-target-tree','target_tree_contract_mismatch'),('bad-recovery','first_hop_recovery_entry_invalid'),('protected-path','stable_path_forbidden'),('preserved-runtime-path','stable_path_forbidden'),('bad-member','hash_mismatch'),('special-member','first_hop_archive_layout'),('wrong-pin','installation_or_lifecycle_unqualified')]:
                         attempt(name,409,code)
+                    for preserved_path in preserved_runtime:
+                        preserved_file=root/preserved_path;original=preserved_file.read_bytes();preserved_file.write_bytes(original+b'\\n/* fixture tamper */\\n')
+                        try:attempt('valid',409,'first_hop_origin_unqualified')
+                        finally:preserved_file.write_bytes(original)
                 select('valid');token,_=get(s,url);before=tree(root)
                 r=s.post(url,data={'csrf':token,'password':PASS,'package_sha256':'0'*64},timeout=10)
                 check('request cannot select package or pin',r.status_code==400 and r.json()['code']=='request_fields_unqualified' and before==tree(root) and state.read_bytes()==statebytes)
@@ -736,7 +725,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                 r,j=post(s,url,code='incorrect');check('wrong existing password rejected',r.status_code==403 and j['code']=='access_denied')
                 before=tree(root); statebytes=state.read_bytes()
                 token,_=get(s,url);r,j=post(s,url,csrf=token)
-                check('authenticated exact JX origin and no mutation authority',r.status_code==200 and j['origin']['origin_qualified'] and j['origin']['ledger_matches_raw'] and j['mutation_authorized'] is False and j['origin']['managed_count']==261 and j['origin']['protected_count']==6)
+                check('authenticated exact JX origin and no mutation authority',r.status_code==200 and j['origin']['origin_qualified'] and j['origin']['ledger_matches_raw'] and j['mutation_authorized'] is False and j['origin']['managed_count']==expected['legacy_origin_file_count']-len(preserved_runtime) and j['origin']['protected_count']==6 and j['origin']['preserved_runtime_count']==len(preserved_runtime) and all(j['origin']['preserved_runtime_files'].get(n)==v['sha256'] for n,v in preserved_runtime.items()))
                 check('product and lifecycle bytes unchanged',before==tree(root) and statebytes==state.read_bytes())
                 r,j=post(s,url,csrf=token);check('single-use CSRF replay rejected',r.status_code==403 and j['code']=='csrf_invalid')
                 r=s.get(url+'?action=activate',timeout=10);check('unrecognized action/route rejected',r.status_code==404)
@@ -794,7 +783,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                 fpm_server.terminate()
                 try:fpm_server.wait(timeout=5)
                 except subprocess.TimeoutExpired:fpm_server.kill();fpm_server.wait()
-    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'apache-fpm' if fpm else 'apache-mod_php','native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'operator_hash_transition_fixture':operator_hash_transition,'entry_sha256':actual_entry_sha,'php82_ini_drift_fixture':php82_ini_drift,'local_signed_successor_fixture':local_successor,'release_ready':False,'mutation_authorized':False})
+    jsonwrite(out,{'scope':('actual installed-owner handoff, rollback, Commit, independent repair and ordinary successor; internal QA only' if handoff and not expect_missing_zip else 'local handoff fail-closed without ZIP' if handoff else 'actual fenced file apply and rollback; no commit or release' if file_apply and not expect_missing_zip else 'local actual Apache fence and fail-closed apply without native ZIP' if file_apply else 'real journal-bound DB preapply and abort; no live activation' if database_preflight else 'private Routine stage only; no activation' if private_stage else 'HTTPS pinned target plan; native ZIP unavailable/fail closed' if expect_missing_zip else 'HTTPS pinned target plan with native ZIP, no DB/activation/release') if target_cases is not None else 'HTTPS browser origin inspection only, no DB/activation/release','passed':len(results),'checks':results,'browser_ui_tested':browser_ui,'runtime_fixture':'php82-mod-php' if php82_ini_drift else ('apache-fpm' if fpm else 'apache-mod_php'),'runtime':runtime_report,'native_product_transaction_run':bool(handoff and file_apply and database_preflight and not expect_missing_zip),'completed':True,'native_cleanup_cuts':cleanup_cut,'active_cache_fixture':active_cache,'foundation_transition_fixture':foundation_transition,'operator_hash_transition_fixture':operator_hash_transition,'entry_sha256':actual_entry_sha,'php82_ini_drift_fixture':php82_ini_drift,'local_signed_successor_fixture':local_successor,'release_ready':False,'mutation_authorized':False})
 
 
 if __name__=='__main__':

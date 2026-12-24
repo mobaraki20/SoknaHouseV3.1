@@ -163,6 +163,9 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         with zipfile.ZipFile(origin) as z:
             z.extractall(root);ref=json.loads(z.read('tools/clean-install-identity-v1.json'));old={r['path']:z.read(r['path']) for r in ref['files']}
         assert producer.tree(old)==CANON
+        preserved_runtime={n:H(old[n]) for n in producer.PRESERVED_RUNTIME_FILES}
+        assert len(preserved_runtime)==3
+        check('exact JX host-owned resources present before native LSAPI transition',all(n in old for n in preserved_runtime))
         # Reproduce the cPanel-generated 8.2 slot with actual LSAPI 8.3.
         # The old product prefix and handler bytes must remain intact.
         (root/'.htaccess').write_bytes(old['.htaccess']+suffix)
@@ -258,6 +261,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         check('stale configured 8.2 MIME slot does not override real PHP 8.3 qualification',result['configured_php_slot']=='82' and b'ea-php82' in (root/'.htaccess').read_bytes() and rt['php'].startswith('8.3.'))
         check('required actual native PHP extensions',set(['pdo_mysql','zip','sodium','openssl','session']).issubset({e.lower() for e in rt['extensions']}))
         probe.unlink();shutil.copyfile(launcher,root/'sokna-first-hop.php');os.chown(root/'sokna-first-hop.php',rt['uid'],rt['gid']);before=snapshot(root);statebytes=state.read_bytes()
+        check('native LSAPI fixture retains exact preserved JX resource hashes',all(before.get(n)==h for n,h in preserved_runtime.items()))
         def csrf(page):return re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
         def post(s,action,expected=200,password=PASS,token=None,human=False):
             page=wait_get(s,entry,lambda r:r.status_code==200 and 'name="csrf"' in r.text)
@@ -303,7 +307,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
             with zipfile.ZipFile(package) as z:target_files={r['path']:z.read('payload/'+r['path']) for r in json.loads(z.read('manifest.json'))['files']}
             expected=producer.tree(target_files|{'.htaccess':target_files['.htaccess']+suffix})
             check('single click committed exact target and removed launcher and writer marker',st['active_version']==target and st['active_product_tree_sha256']==expected and st['activation_journal'] is None and st['pending_verification'] is None and st['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
-            check('single click retained original settings and encrypted pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and pairing_exact())
+            check('single click retained original settings and encrypted pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and all(snapshot(root).get(n)==h for n,h in preserved_runtime.items()) and pairing_exact())
             q=wait_get(client(),url+'/health',lambda r:r.status_code==200 and r.json().get('version')==target);h=q.json()
             check('single click fresh health verifies migration catalog',h['ok'] and h['database']=='ready' and h['pending_migrations']==0)
             result['browser_single_click']=True;result['completed']=True;return
@@ -347,7 +351,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         target_tree=producer.tree(target_files|{'.htaccess':target_files['.htaccess']+suffix})
         if st.get('active_version')!=target:raise AssertionError(('native commit',page.status_code,page.text[-2000:],st.get('activation_journal')))
         check('native exact committed target, launcher cleanup and no pending work',st['active_product_tree_sha256']==target_tree and st['activation_journal'] is None and st['pending_verification'] is None and st['staged'] is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
-        check('native commit preserves cPanel rules, ini, original config and pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and pairing_exact())
+        check('native commit preserves cPanel rules, ini, original config and pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and all(snapshot(root).get(n)==h for n,h in preserved_runtime.items()) and pairing_exact())
         q=wait_get(normal,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==target);h=q.json();check('fresh target health on native LSAPI',h['ok'] and h['database']=='ready' and h['pending_migrations']==0)
         repair=root/'src/Recovery/StableRecoveryService.php';good=repair.read_bytes();committed=state.read_bytes();repair.write_bytes(b'<?php invalid fixture;');rescue=client()
         page=rescue.get(recovery_url,timeout=30);assert page.status_code==200;page=rescue.post(recovery_url+'?action=login',data={'csrf':csrf(page),'password':PASS},timeout=30);assert page.status_code==200 and '?action=repair' in page.text
@@ -362,7 +366,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         next_tree=producer.tree(dest|{'.htaccess':dest['.htaccess']+suffix})
         check('native ordinary successor exact commit and marker cleanup',st['active_version']==successor['version'] and st['active_product_tree_sha256']==next_tree and not marker.exists() and st['activation_journal'] is None and st['pending_verification'] is None)
         q=wait_get(normal,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==successor['version']);h=q.json();check('native successor migrates additive schema and preserves pairing',h['ok'] and h['pending_migrations']==0 and h['applied_migrations']==14 and h['catalog_migrations']==14 and pairing_exact())
-        check('native successor preserves exact runtime ini and cPanel suffix',(root/'.htaccess').read_bytes()==dest['.htaccess']+suffix and (root/'.user.ini').read_bytes()==runtime_ini)
+        check('native successor preserves exact runtime ini and cPanel suffix',(root/'.htaccess').read_bytes()==dest['.htaccess']+suffix and (root/'.user.ini').read_bytes()==runtime_ini and all(snapshot(root).get(n)==h for n,h in preserved_runtime.items()))
         result['completed']=True
     except Exception as e:
         result['errors'].append(type(e).__name__+':'+str(e)[:2000]);raise

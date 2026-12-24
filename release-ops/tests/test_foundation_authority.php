@@ -10,7 +10,7 @@ use Sokna\PublicEdge\Emergency\PublicUpdateException;
 use Sokna\PublicEdge\Update\RoutinePublicUpdateService;
 function enc(array $a):string{return json_encode($a,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";}
 function digestMap(array $map):string{ksort($map,SORT_STRING);$ctx=hash_init('sha256');foreach($map as $p=>$v)hash_update($ctx,$p."\0".hash('sha256',$v)."\n");return hash_final($ctx);}
-function stable(string $p):bool{return $p==='emergency.php'||$p==='resources/update-trust-v1.json'||str_starts_with($p,'src/Emergency/');}
+function stable(string $p):bool{return $p==='emergency.php'||$p==='resources/update-trust-v1.json'||in_array($p,['resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json'],true)||str_starts_with($p,'src/Emergency/');}
 function protectedOwner(string $p):bool{return stable($p)||$p==='recovery.php'||str_starts_with($p,'src/Recovery/');}
 function writeFile(string $p,string $v):void{if(!is_dir(dirname($p)))mkdir(dirname($p),0700,true);if(file_put_contents($p,$v)!==strlen($v))throw new RuntimeException('fixture write failed');}
 function trust(string $id,int $epoch,string $kp):string{return enc(['signature_policy'=>'required','active_key_id'=>$id,'foundation_epoch'=>$epoch,'ed25519_public_keys'=>[$id=>base64_encode(sodium_crypto_sign_publickey($kp))]]);}
@@ -138,7 +138,7 @@ try{
  writeFile($root.'/'.$trustPath,trust('fixture-rogue',1,$kp3));$refuse('unbound trust file rejected','foundation_trust_drift',$raw,$sig,$nextTrust);writeFile($root.'/'.$trustPath,$files[$trustPath]);
  $badState=$state;unset($badState['active_foundation_v1']);writeFile($statePath,enc($badState));$refuse('no automatic trust genesis','foundation_genesis_missing',$raw,$sig,$nextTrust);writeFile($statePath,enc($state));
  $marker=dirname($statePath).'/activation.lock';writeFile($marker,'fixture');$refuse('active transaction denies new authority','foundation_lifecycle_busy',$raw,$sig,$nextTrust);unlink($marker);
- $mutable=new ReflectionMethod($routine,'assertMutable');foreach(['emergency.php','src/Emergency/Owner.php','resources/update-trust-v1.json','recovery.php','config.php'] as $p){try{$mutable->invoke($routine,$p);$check('ordinary protected guard '.$p,false);}catch(PublicUpdateException $e){$check('ordinary protected guard '.$p,$e->errorCode==='stable_path_forbidden');}}
+ $mutable=new ReflectionMethod($routine,'assertMutable');foreach(['emergency.php','src/Emergency/Owner.php','resources/update-trust-v1.json','resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json','recovery.php','config.php'] as $p){try{$mutable->invoke($routine,$p);$check('ordinary protected guard '.$p,false);}catch(PublicUpdateException $e){$check('ordinary protected guard '.$p,$e->errorCode==='stable_path_forbidden');}}
  // This is a separate disposable committed-state fixture for testing key generation rules.
  // It is not a transition execution; never claim an actual protected-owner upgrade.
  foreach(array_diff_key($files,$next) as $p=>$b)unlink($root.'/'.$p);foreach($next as $p=>$b)writeFile($root.'/'.$p,$b);$state2=stateFor($next,$v2,'fixture-two',2);writeFile($statePath,enc($state2));

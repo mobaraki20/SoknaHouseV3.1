@@ -7,6 +7,8 @@ def main():
     P=pathlib.Path(__file__).resolve().parent
     J=pathlib.Path(sys.argv[1]).resolve(); source=pathlib.Path(sys.argv[2]).resolve(); ref=J/'tools/clean-install-identity-v1.json'; ht=J/'.htaccess'; m=json.loads(ref.read_text()); sha=lambda b:hashlib.sha256(b).hexdigest(); tree=lambda d:sha(b''.join(k.encode()+b'\0'+v.encode()+b'\n' for k,v in sorted(d.items())))
     expected={x['path']:x['sha256'] for x in m['files']}; base=tree(expected); assert base==m['managed_tree_sha256']
+    preserved_paths=('resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json')
+    preserved={n:sha((J/n).read_bytes()) for n in preserved_paths};assert all(expected.get(n)==h for n,h in preserved.items())
     state={'format':'sokna-public-routine-update-state-v2','schema_version':2,'managed_tree_policy':m['managed_tree_policy'],'active_version':m['version'],'active_product_tree_sha256':base,'active_managed_tree_sha256':base,'staged':None,'pending_verification':None,'activation_journal':None,'db_forward_fence':None,'history':[]}
     suffix=b'\n<IfModule mime_module>\n  AddHandler application/x-httpd-php .php\n</IfModule>\n'
     def snap(root):
@@ -24,7 +26,7 @@ def main():
       except Exception:raise AssertionError((name,p.returncode,p.stdout,p.stderr))
       assert (p.returncode==0)==ok,(name,p.returncode,x,p.stderr)
       if ok:
-       assert x['origin_qualified'] and x['mutation_authorized'] is False and x['managed_count']==261 and x['protected_count']==6
+       assert x['origin_qualified'] and x['mutation_authorized'] is False and x['managed_count']==len(m['files'])-len(preserved_paths) and x['protected_count']==6 and x['preserved_runtime_count']==3 and x['preserved_runtime_files']==preserved
        if raw is not None:assert x['ledger_matches_raw']==raw,(name,x)
       else:assert x['error']=='first_hop_origin_unqualified',(name,x)
       print('PASS',name,json.dumps(x,ensure_ascii=False));return x
@@ -54,6 +56,11 @@ def main():
     def link(r,s,st,e,d): p=r/'VERSION.txt';q=d/'version';p.rename(q);p.symlink_to(q)
     def hardlink(r,s,st,e,d):os.link(r/'VERSION.txt',d/'alias')
     def dirlink(r,s,st,e,d): (r/'alias').symlink_to(r/'assets',target_is_directory=True)
+    def preserved_mutation(r,s,st,e,d):
+     p=r/preserved_paths[0];p.write_bytes(p.read_bytes()+b'fixture mutation')
+    def preserved_missing(r,s,st,e,d):(r/preserved_paths[1]).unlink()
+    def preserved_link(r,s,st,e,d):
+     p=r/preserved_paths[2];q=d/'preserved-resource';p.rename(q);p.symlink_to(q)
     test('exact JX',ok=True,raw=True)
     test('allowlisted handler, canonical ledger',append,True,False)
     test('allowlisted handler, raw ledger',rawpin,True,True)
@@ -64,12 +71,15 @@ def main():
     test('cPanel unrecognized additional directive',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+field_suffix+b'RewriteEngine On\n') and None)
     test('unknown handler',lambda r,*_: (r/'.htaccess').write_bytes(ht.read_bytes()+b'\nRewriteEngine On\n') and None)
     test('managed mutation',lambda r,*_: (r/'index.php').write_text('invalid') and None)
+    test('preserved runtime mutation',preserved_mutation)
+    test('preserved runtime missing',preserved_missing)
+    test('preserved runtime symlink',preserved_link)
     test('protected mutation',lambda r,*_: (r/'emergency.php').write_text('invalid') and None)
     test('unknown managed file',lambda r,*_: (r/'extra.php').write_text('invalid') and None)
     test('unknown protected file',lambda r,*_: (r/'src/Emergency/extra.php').write_text('invalid') and None)
     test('symlink file',link);test('hard link',hardlink);test('directory alias',dirlink)
     test('manifest modified',manifest);test('wrong ledger',statechange(active_product_tree_sha256='0'*64));test('wrong recovery ledger',statechange(active_managed_tree_sha256='0'*64));test('pending transaction',statechange(pending_verification={'transaction_id':'synthetic'}));test('db fence',statechange(db_forward_fence={'transaction_id':'synthetic'}));test('missing state',lambda r,s,st,e,d:e.unlink());test('maintenance marker',lambda r,s,st,e,d:(e.parent/'activation.lock').touch());test('unrecorded ini drift',lambda r,*_:(r/'.user.ini').write_text('memory_limit=128M') and None)
-    print('PASS 24/24 origin-only cases; fixtures unchanged; no activation, no database or network')
+    print('PASS 27/27 origin-only cases; fixtures unchanged; no activation, no database or network')
 
 
 if __name__ == "__main__":

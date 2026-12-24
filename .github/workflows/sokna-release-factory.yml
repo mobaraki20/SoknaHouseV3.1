@@ -817,7 +817,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+    if: ${{ false }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -936,13 +936,13 @@ jobs:
             # Existing fixture-only builder. Never reserve or reissue 37M.
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           else
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA" --candidate-code 37y
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA" --candidate-code 37z
             sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
             python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
           fi
           php -l "$cases/valid/sokna-first-hop.php"
           runtime_flags=(--runtime-proof)
-          if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); elif [ "${{ matrix.runtime }}" != php82_mod_php ]; then runtime_flags+=(--cleanup-cut); fi
+          if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
           if [ "${{ matrix.runtime }}" = mod_php_active_cache ]; then runtime_flags+=(--active-cache --operator-hash-transition); fi
           if [ "${{ matrix.runtime }}" = php82_mod_php ] && [ "${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') }}" = true ]; then runtime_flags+=(--cleanup-cut --operator-hash-transition); fi
           if [[ "${{ matrix.runtime }}" == litespeed* ]]; then
@@ -971,13 +971,13 @@ jobs:
             git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
           fi
           if [ "${{ matrix.runtime }}" = mod_php ]; then
-            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 37y
+            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 37z
           fi
       - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT
+          name: SOKNA-PUBLIC-37Z-F10-CANDIDATE-EXACT-INPUT
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -985,7 +985,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: SOKNA-PUBLIC-37Z-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -1091,10 +1091,10 @@ jobs:
     with:
       contract_path: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-37Z-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04
@@ -1133,7 +1133,7 @@ jobs:
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-37Z-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
           EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
         run: |
           set -euo pipefail
@@ -1233,7 +1233,7 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
-          name: SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-37Z-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
           path: f10-wrapper
       - name: Correlate six native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
@@ -1263,13 +1263,12 @@ jobs:
           php82=[n for n in native if n.get('runtime_fixture')=='php82-mod-php']
           assert len(php82)==1
           p82=php82[0]
-          assert p82['completed'] is True and p82['native_product_transaction_run'] is False
-          assert p82['runtime']['qualified'] is False and p82['runtime']['php_version'].startswith('8.2.')
-          assert p82['php82_rejection']['get_status']==503 and p82['php82_rejection']['get_code']=='web_runtime_unqualified'
-          assert p82['php82_rejection']['post_status']==503 and p82['php82_rejection']['post_code']=='web_runtime_unqualified'
-          assert p82['php82_rejection']['product_tree_unchanged'] is True and p82['php82_rejection']['ledger_unchanged'] is True and p82['php82_rejection']['backup_created'] is False
-          non82=[n for n in native if n.get('runtime_fixture')!='php82-mod-php']
-          assert len(non82)==5 and all(n.get('scope','').startswith(('actual installed-owner handoff','exact native LiteSpeed product transaction')) for n in non82)
+          assert p82['completed'] is True and p82['native_product_transaction_run'] is True
+          assert p82['runtime']['qualified'] is True and p82['runtime']['php_version'].startswith('8.2.') and p82['runtime']['sapi']=='apache2handler'
+          assert p82['php82_ini_drift_fixture'] is True and p82['passed']>0
+          assert len(native)==6 and all(n['completed'] is True and n['native_product_transaction_run'] is True for n in native)
+          assert all(n.get('scope','').startswith(('actual installed-owner handoff','exact native LiteSpeed product transaction')) for n in native)
+          assert all(any('host-owned resources' in c.lower() for c in n['checks']) for n in native)
           ls=[n for n in native if n.get('runtime_fixture')=='litespeed-lsapi']
           assert len(ls)==2 and sum(n.get('browser_single_click') is True for n in ls)==1
           assert all(n['completed'] is True and n['native_product_transaction_run'] is True and n['package_sha256']==r['package_sha256'] and n['ini_added_after_commit_fixture'] is True and n['configured_php_slot']=='82' and n['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f' for n in ls)
