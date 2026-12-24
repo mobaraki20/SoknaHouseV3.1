@@ -121,7 +121,7 @@ internal static class InstallationAdmission
                         item[..eq].Equals("SOKNA_PRINT_AGENT_DATA_ROOT", StringComparison.OrdinalIgnoreCase)))
                         roots.Add(PrintDataPath(item[(eq + 1)..]));
                 }
-        return Choose(roots, Path.Combine(dataRoot, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
+        return Choose(roots, Path.Combine(DefaultData, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
     }
 
     // Print Agent owns an independent data directory. A custom root must be
@@ -436,7 +436,7 @@ internal static class InstallationAdmission
             (Text(plan, "mode") == "install" || (retainedCommit && Text(plan, "mode") == "repair")) &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
-            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(data, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)) &&
+            (Text(plan, "print_data_root").Length == 0 ? Same(printData, Path.Combine(DefaultData, "print-worker")) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)) &&
             Regex.IsMatch(version, @"^\d+\.\d+\.\d+$"));
         var planSha = RecoveryHash(Evidence("update-plan.json"));
         using var coreDoc = ReadRecoveryJson(Evidence("core-intent.json"));
@@ -1771,7 +1771,7 @@ internal static class InstallationAdmission
                 if (HasData(hint)) dataRoots.Add(hint); else notes.Add("Stale empty data hint ignored: " + hint);
             }
             data = Choose(dataRoots, DefaultData, "INSTALL_DATA_ROOT_CONFLICT");
-            printData = Choose(printRoots, Path.Combine(data, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
+            printData = Choose(printRoots, Path.Combine(DefaultData, "print-worker"), "INSTALL_PRINT_DATA_ROOT_CONFLICT");
             _ = Exists(printData);
             _ = Exists(data);
             string? recordedInstall = null;
