@@ -450,6 +450,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                             print('RECOVERY_REPAIR_DIAGNOSTIC',page.status_code,safe_repair,flush=True)
                         check('independent exact repair from committed first-hop stage',repair_ok)
                         check('independent recovery retains exact JX host-owned resources',all(hashlib.sha256((root/n).read_bytes()).hexdigest()==v['sha256'] for n,v in preserved_runtime.items()))
+                        if not (foundation_transition or operator_hash_transition):
                             # No first-hop route or special owner is used by this
                             # real subsequent update. Upload the ordinary full ZIP.
                             successor=exp['successor'];sp=target_cases/'qa-successor.zip';assert hashlib.sha256(sp.read_bytes()).hexdigest()==successor['package_sha256']
