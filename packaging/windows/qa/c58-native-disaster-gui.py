@@ -1812,11 +1812,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
    for item in (pre,paired,receipt):
     assert P(item['WindowsInstallRoot']).resolve()==WINDOWS_PROGRAM.resolve()
     assert P(item['WindowsDataRoot']).resolve()==ACTUAL_DATA_ROOT
-   assert journal.exists() and ACTUAL_DATA_ROOT.resolve()!=ACTUAL_PRINT_DATA_ROOT.resolve()
+   assert not journal.exists() and ACTUAL_DATA_ROOT.resolve()!=ACTUAL_PRINT_DATA_ROOT.resolve()
    assert ACTUAL_PRINT_DATA_ROOT.resolve()==(WINDOWS_DATA/'print-worker').resolve()
    assert not (P(os.environ['ProgramData'])/'SOKNA'/'print-worker').exists()
    assert not (P(os.environ['ProgramFiles'])/'SOKNA Windows Services'/'SoknaSetupUi.exe').exists()
-   (out/'f09-custom-roots-recovery.json').write_text(json.dumps({'status':'PASS_CUSTOM_PROGRAM_AND_PRINT_ROOTS_ACTUAL_GUI_RECOVERY','program_root_bound':True,'main_data_root_bound':True,'print_data_root_bound':True,'journal_identity_preserved':True,'default_print_root_not_used':True,'actual_installed_gui':True,'production_authorized':False},indent=2))
+   (out/'f09-custom-roots-recovery.json').write_text(json.dumps({'status':'PASS_CUSTOM_PROGRAM_AND_PRINT_ROOTS_ACTUAL_GUI_RECOVERY','program_root_bound':True,'main_data_root_bound':True,'print_data_root_bound':True,'journal_consumed_after_activation':True,'default_print_root_not_used':True,'actual_installed_gui':True,'production_authorized':False},indent=2))
   assert all(s['State']=='Running' for s in c82_scm().values())
   assert {name:sha(archive/name) for name in archived}==archived
   assert after==json.loads(php_run(fingerprint,(root,)))
