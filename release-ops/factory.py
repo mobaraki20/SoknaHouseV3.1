@@ -275,6 +275,20 @@ def local_registered_build(repo, out, checkpoint, version, update=None):
                 formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
 
 
+def validate_local_clean_native_receipt_members(members):
+    'Accept the original four-file receipt plus the one pinned R14 editor screenshot.'
+    required = {'factory-build-receipt.json', 'factory-result.json', 'receipt.json', 'installed-hall.png'}
+    optional = {'schedule-editor.png'}
+    need(required <= set(members) and set(members) <= required | optional,
+         'CLEAN_NATIVE_RECEIPT_LAYOUT')
+    for screenshot in ('installed-hall.png', 'schedule-editor.png'):
+        if screenshot in members:
+            image = members[screenshot]
+            need(8 <= len(image) <= 4 * 1024 * 1024 and image[:8] == b'\x89PNG\r\n\x1a\n',
+                 'CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID')
+    return True
+
+
 def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_path, inventory, inventory_sha):
     """Resume the existing Clean composer with previously qualified Web bytes.
 
@@ -302,8 +316,7 @@ def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_pa
     need(len(rows) == 1 and rows[0].get('web_native_receipt_sha256') == receipt_sha,
          'CLEAN_OBSERVED_WEB_AND_NATIVE_RECEIPT_PIN_REQUIRED')
     members = checked_entries(receipt_raw, 'local-web-native-receipt')
-    need(set(members) == {'factory-build-receipt.json', 'factory-result.json', 'receipt.json', 'installed-hall.png'},
-         'CLEAN_NATIVE_RECEIPT_LAYOUT')
+    validate_local_clean_native_receipt_members(members)
     proof, prior, native = (json.loads(members[n]) for n in ('factory-build-receipt.json', 'factory-result.json', 'receipt.json'))
     source_sha = active['components']['local']['sha256']
     need(proof['checkpoint'] == checkpoint and proof['version'] == version and proof['web_file'] == web_path.name
