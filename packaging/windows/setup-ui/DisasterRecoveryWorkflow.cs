@@ -109,18 +109,25 @@ internal static class DisasterRecoveryWorkflow
         if(!Eq(DataRoot,DefaultDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(DefaultDataRoot,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_ROOT_CONFLICT");
         var printParent=Path.GetDirectoryName(PrintDataRoot)!;
         if(!Eq(PrintDataRoot,DefaultPrintDataRoot))Need(!WindowsOperationGate.MarkerExists(Path.Combine(printParent,"Installer","disaster-v1","current.json")),"RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT");
-        if(CustomRoots)
+        if(!Eq(ServicesRoot,DefaultServicesRoot))
+            foreach(var path in new[]{ServicesRoot,Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php")})
+                ProtectedCustomPath(path);
+        if(!Eq(DataRoot,DefaultDataRoot))
         {
-            foreach(var path in new[]{ServicesRoot,DataRoot,PrintDataRoot,Path.Combine(PrintDataRoot,"config.json"),Path.Combine(PrintDataRoot,"secret.dat"),Path.Combine(ServicesRoot,"SoknaSetupUi.exe"),Path.Combine(ServicesRoot,"payload-manifest.json"),Path.Combine(ServicesRoot,"pair-windows-services.ps1"),Path.Combine(ServicesRoot,"recovery-pairing-bridge.php"),Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
-            var legacyPrintParent=Path.GetDirectoryName(PrintDataRoot)!;
-            var legacyPrintState=Path.Combine(legacyPrintParent,"setup","windows-services-state.json");
-            if(WindowsOperationGate.MarkerExists(legacyPrintState))ProtectedCustomPath(legacyPrintState);
+            foreach(var path in new[]{DataRoot,Path.Combine(DataRoot,"setup","windows-services-state.json")})ProtectedCustomPath(path);
             foreach(var rel in new[]{"setup","runtime","Installer","Installer\\disaster-v1","Maintenance"})
             {
                 var path=Path.Combine(DataRoot,rel);
                 if(WindowsOperationGate.MarkerExists(path))ProtectedCustomPath(path);
             }
-            if(WindowsOperationGate.MarkerExists(PrintDataRoot))ProtectedCustomPath(PrintDataRoot);
+        }
+        if(!Eq(PrintDataRoot,DefaultPrintDataRoot))
+        {
+            foreach(var path in new[]{PrintDataRoot,Path.Combine(PrintDataRoot,"config.json"),Path.Combine(PrintDataRoot,"secret.dat"),Path.Combine(PrintDataRoot,"queue.db"),Path.Combine(PrintDataRoot,"health.json")})
+                if(WindowsOperationGate.MarkerExists(path))ProtectedCustomPath(path);
+            var legacyPrintParent=Path.GetDirectoryName(PrintDataRoot)!;
+            var legacyPrintState=Path.Combine(legacyPrintParent,"setup","windows-services-state.json");
+            if(WindowsOperationGate.MarkerExists(legacyPrintState))ProtectedCustomPath(legacyPrintState);
         }
     }
     internal static void ConfigureInstalledRoots()
