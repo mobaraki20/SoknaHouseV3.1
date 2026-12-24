@@ -309,7 +309,7 @@ final class RoutinePublicUpdateService
     {
         return $this->withSharedLifecycleLock(function() use ($zipPath,$actor,$requireStrictMultiBaseline) {
         $this->requireNewActivationAllowed($this->state());
-        if(PHP_VERSION_ID<80200||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
+        if(PHP_VERSION_ID<80300||!class_exists(ZipArchive::class))$this->requireEnvironment('stage',max(0,(int)@filesize($zipPath)));
         $meta=$this->verifyZip($zipPath);$m=(array)$meta['manifest'];$version=(string)$m['version'];
         $isStrict=(bool)(($m['provenance']??[])['strict_multibaseline_v1']??false);
         // An authenticated old v2 transport is still not the universal-v3 protocol.

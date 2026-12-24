@@ -62,8 +62,8 @@ final class PublicUpdatePreflight
         $apache=preg_match('~\AApache(?:/2\.4(?:\.[0-9]+)?(?:\s|$)|$)~D',$server)===1&&in_array(PHP_SAPI,['apache2handler','fpm-fcgi'],true)&&$handler['identified'];
         $lsapi=$handler['server']==='litespeed'&&$handler['handler']==='lsapi'&&$handler['identified'];
         $cacheOk=$cache['qualified']&&(!$lsapi||$cache['opcache_disabled']);
-        $qualified=PHP_VERSION_ID>=80200&&($apache||$lsapi)&&$cacheOk;
-        $reason=PHP_VERSION_ID<80200?'php_version_below_minimum':(!$cacheOk?'php_cache_unqualified':(!($apache||$lsapi)?'web_handler_unqualified':'qualified'));
+        $qualified=PHP_VERSION_ID>=80300&&($apache||$lsapi)&&$cacheOk;
+        $reason=PHP_VERSION_ID<80300?'php_version_below_minimum':(!$cacheOk?'php_cache_unqualified':(!($apache||$lsapi)?'web_handler_unqualified':'qualified'));
         return ['qualified'=>$qualified,'php_version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'server'=>$handler['server'],'handler'=>$handler['handler'],
             'opcache_disabled'=>$cache['opcache_disabled'],'preload_disabled'=>$cache['preload_disabled'],'cache_mode'=>$cache['cache_mode'],'reason'=>$reason,'scope'=>'first_hop_file_fence_only'];
     }
@@ -123,7 +123,7 @@ final class PublicUpdatePreflight
         $add=static function(string $id,?bool $ok,mixed $observed,string $required,string $reason)use(&$checks):void{
             $checks[]=['check_id'=>$id,'status'=>$ok===null?'unknown':($ok?'pass':'fail'),'observed'=>$observed,'required'=>$required,'reason'=>$reason];
         };
-        $add('php_version',PHP_VERSION_ID>=80200,PHP_VERSION,'PHP >= 8.2','نسخه PHP درخواست واقعی');
+        $add('php_version',PHP_VERSION_ID>=80300,PHP_VERSION,'PHP >= 8.3','نسخه PHP درخواست واقعی');
         $add('web_sapi',!in_array(PHP_SAPI,['cli','phpdbg','cli-server'],true),PHP_SAPI,'production web SAPI','محیط واقعی پردازش درخواست');
         foreach(self::EXTENSIONS as $ext)$add('ext_'.$ext,extension_loaded($ext),extension_loaded($ext)?'available':'missing',$ext,'افزونه ضروری PHP');
         $handler=self::handler((string)($_SERVER['SERVER_SOFTWARE']??''),PHP_SAPI);

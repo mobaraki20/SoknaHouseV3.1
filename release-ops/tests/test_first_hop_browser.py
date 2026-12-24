@@ -227,6 +227,30 @@ php_admin_value[openssl.cafile] = {cert}
                 before=tree(root);statebytes=state.read_bytes()
                 # Browser HTML is only a presentation of the same authenticated read-only result.
                 if runtime_proof:
+                    if php82_ini_drift:
+                        # Negative control: actual web SAPI is PHP 8.2. Stop before
+                        # authentication, preflight, backup, stage or product mutation.
+                        probe=doc/'scm-php-runtime-probe.php'
+                        probe.write_text('<?php header("Content-Type: application/json");echo json_encode(["php_version"=>PHP_VERSION,"sapi"=>PHP_SAPI,"server"=>$_SERVER["SERVER_SOFTWARE"]??""]);')
+                        try:
+                            q=client().get(f'https://127.0.0.1:{tls}/scm-php-runtime-probe.php',timeout=10)
+                            web_runtime=q.json()
+                        finally:
+                            probe.unlink(missing_ok=True)
+                        check('actual web PHP 8.2 runtime',q.status_code==200 and str(web_runtime.get('php_version','')).startswith('8.2.') and web_runtime.get('sapi')=='apache2handler')
+                        q=client().get(url,headers={'Accept':'application/json'},timeout=10)
+                        try: get_reply=q.json()
+                        except ValueError: get_reply={}
+                        check('first-hop GET rejects PHP 8.2 before authentication',q.status_code==503 and get_reply.get('code')=='web_runtime_unqualified' and before==tree(root) and statebytes==state.read_bytes())
+                        q=client().post(url,headers={'Accept':'application/json'},data={'action':'readiness'},timeout=10)
+                        try: post_reply=q.json()
+                        except ValueError: post_reply={}
+                        check('first-hop POST rejects PHP 8.2 before preflight',q.status_code==503 and post_reply.get('code')=='web_runtime_unqualified' and before==tree(root) and statebytes==state.read_bytes())
+                        check('PHP 8.2 rejection creates no activation marker or backup',not (storage/'routine-update-v2'/'activation.lock').exists() and statebytes==state.read_bytes() and before==tree(root))
+                        e=json.loads((target_cases/'expectations.json').read_bytes())
+                        jsonwrite(out,{'scope':'PHP82_WEB_RUNTIME_REJECTION_ONLY_NO_PRODUCT_TRANSACTION','runtime_fixture':'php82-mod-php','entry_sha256':actual_entry_sha,'package_sha256':hashlib.sha256((target_cases/'valid/qa-target.zip').read_bytes()).hexdigest(),'source_commit':e['source_commit'],'native_product_transaction_run':False,'completed':True,'release_ready':False,'passed':len(results),'checks':results,'runtime':{'qualified':False,'php_version':web_runtime['php_version'],'sapi':web_runtime['sapi'],'server':web_runtime.get('server'),'reason':'web_runtime_unqualified'},'php82_rejection':{'get_status':503,'get_code':'web_runtime_unqualified','post_status':503,'post_code':'web_runtime_unqualified','product_tree_unchanged':True,'ledger_unchanged':True,'backup_created':False},'operator_hash_transition_fixture':False,'mutation_authorized':False})
+                        print('PASS',len(results),'PHP82 web-runtime rejection controls',flush=True)
+                        return
                     hs=client();page=hs.get(url,headers={'Accept':'text/html'},timeout=10)
                     check('human first-hop page has exactly one initial action',page.status_code==200 and 'id="transition-form"' in page.text and page.text.count('<button')==1 and 'شروع یا ادامه ارتقا' in page.text)
                     reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':'0'*64,'password':PASS,'action':'inspect'},timeout=10)
@@ -235,8 +259,8 @@ php_admin_value[openssl.cafile] = {cert}
                     reply=hs.post(url,headers={'Accept':'text/html'},data={'csrf':token,'password':PASS,'action':'readiness'},timeout=30)
                     check('authenticated browser inspection exposes clear next step without mutation',reply.status_code==200 and 'value="prepare"' in reply.text and 'بررسی نصب، بسته و پیش‌نیازها موفق بود' in reply.text and before==tree(root) and statebytes==state.read_bytes())
                     r,j=post(s,url,action='runtime');rt=j.get('runtime',{})
-                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
-                    if php82_ini_drift: check('actual web PHP 8.2 runtime',str(rt.get('php_version','')).startswith('8.2.'))
+                    phpv=tuple(map(int,str(rt.get('php_version','0.0')).split('.')[:2]))
+                    check('authenticated real web runtime report',r.status_code==200 and rt.get('qualified') is True and phpv>=(8,3) and rt.get('sapi')==('fpm-fcgi' if fpm else 'apache2handler') and rt.get('opcache_disabled') is (not active_cache) and rt.get('cache_mode')==('validate_every_request' if active_cache else 'disabled') and before==tree(root) and statebytes==state.read_bytes())
                     if active_cache:
                         # Real warmed opcodes, actual production atomic replace
                         # helpers, and a request that ends just after rename.
@@ -518,7 +542,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                     errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                                     raise AssertionError((what,page.status_code,errors[:4],page.text[-700:],log.read_text()[-2500:]))
                             for i in range(2):
-                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('37w' if i==0 else '37x') if target=='3.0.0-g3.6-workspace.37u' else (('37s' if i==0 else '37t') if target=='3.0.0-g3.6-workspace.37q' else (('37o' if i==0 else '37p') if target=='3.0.0-g3.6-workspace.37m' else ('36q' if i==0 else '36r'))))+'-signed-owner-qa'
+                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('38a' if i==0 else '38b') if target=='3.0.0-g3.6-workspace.37y' else (('37w' if i==0 else '37x') if target=='3.0.0-g3.6-workspace.37u' else (('37s' if i==0 else '37t') if target=='3.0.0-g3.6-workspace.37q' else (('37o' if i==0 else '37p') if target=='3.0.0-g3.6-workspace.37m' else ('36q' if i==0 else '36r')))))+'-signed-owner-qa'
                                 dest['VERSION.txt']=(v+'\n').encode()
                                 if not operator_hash_transition: dest[trust_path]=trust(i+1)
                                 # Executable protected changes: verify the independent loader,

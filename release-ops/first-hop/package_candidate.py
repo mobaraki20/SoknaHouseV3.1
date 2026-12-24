@@ -25,7 +25,7 @@ def need(condition, message):
     if not condition: raise ValueError(message)
 
 def build(cases, source_commit, registered, handoff, candidate_code='37q'):
-    need(candidate_code in ('37q','37u'), 'invalid candidate code')
+    need(candidate_code in ('37q','37u','37y'), 'invalid candidate code')
     VERSION='3.0.0-g3.6-workspace.'+candidate_code
     ARTIFACT='SOKNA-PUBLIC-'+candidate_code.upper()+'-F10-CANDIDATE-EXACT-INPUT'
     INNER='SOKNA-PUBLIC-'+candidate_code.upper()+'-F10-UPDATE-CANDIDATE.zip'
