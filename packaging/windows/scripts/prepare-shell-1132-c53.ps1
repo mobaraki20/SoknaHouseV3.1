@@ -134,7 +134,7 @@ if($UniversalAdmission){
     CheckServicesAbsent
     & (Join-Path $PSScriptRoot 'patch-core-f10.ps1') -CorePath $coreDst
     CheckServicesAbsent
-    & (Join-Path $PSScriptRoot '..\qa\f10-packaged-core-dual-root-noop.ps1') -CoreScript $coreDst -ComponentExecutable (Join-Path $shell 'Runtime\SoknaRuntimeService.exe') -PackageVersion $nextVersion
+    & (Join-Path $PSScriptRoot '..\qa\f10-packaged-core-dual-root-noop.ps1') -CoreScript $coreDst -ComponentExecutable (Join-Path $shell '_payload\runtime\SoknaRuntimeService.exe') -PackageVersion $nextVersion
     CheckServicesAbsent
     $snapshot=Join-Path $env:RUNNER_TEMP 'f10-core-snapshot';New-Item -ItemType Directory -Force $snapshot|Out-Null
     Copy-Item -LiteralPath $coreDst -Destination (Join-Path $snapshot 'setup-windows-components-core-v5.ps1')
