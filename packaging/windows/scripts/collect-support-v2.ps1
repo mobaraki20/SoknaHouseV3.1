@@ -146,7 +146,7 @@ try {
     legacy_state_present=($null-ne$legacyState)
     legacy_state_format=[string]$legacyState.format
     legacy_state_version=[string]$legacyState.package_version
-    legacy_state_paired=if($legacyState.paired-is[bool]){$legacyState.paired}else{$null}
+    legacy_state_paired=$(if($legacyState.paired -is [bool]){$legacyState.paired}else{$null})
     legacy_state_install_root_matches_active=([string]$legacyState.install_root-and[string]$activeState.install_root-and([string]$legacyState.install_root).Equals([string]$activeState.install_root,[StringComparison]::OrdinalIgnoreCase))
     legacy_state_data_root_matches_print_parent=([string]$legacyState.data_root-and([string]$legacyState.data_root).Equals([string]$printParent,[StringComparison]::OrdinalIgnoreCase))
   })
