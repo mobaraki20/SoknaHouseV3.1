@@ -80,14 +80,14 @@ try{
  New-ItemProperty $uninstall -Name InstallLocation -Value $program -Force|Out-Null
  New-ItemProperty $uninstall -Name DisplayVersion -Value '1.1.27' -Force|Out-Null
  $before=@{}
- foreach($p in @($activeStatePath,$legacyStatePath,$runtimeConfig,$legacyRuntime,$printConfig,$printSecret)){ $before[$p]=Hash $p }
+ foreach($p in @($activeStatePath,$legacyStatePath,$runtimeConfig,$legacyRuntime,$printConfig,$printSecret,$queueDb)){ $before[$p]=Hash $p }
  $activeStateBytes=[IO.File]::ReadAllBytes($activeStatePath)
  $r=Inspect 'OK'
  Need ($r.install_root-eq$program-and$r.data_root-eq$mainData-and$r.print_data_root-eq$printData-and$r.version-eq'1.1.27'-and$r.paired-eq$true) 'DUAL_ROOT_CLASSIFICATION'
  $checks.dual_root_install_classified=$true
  Need (@($r.evidence|Where-Object{$_ -like '*Historical v1 state retained at separate PrintWorker root*'}).Count -gt 0) 'LEGACY_PRINT_STATE_NOT_RECORDED_AS_HISTORICAL'
  $checks.legacy_v1_state_retained_not_authoritative=$true
- Need (((Hash $activeStatePath)-eq$before[$activeStatePath])-and((Hash $legacyStatePath)-eq$before[$legacyStatePath])-and((Hash $runtimeConfig)-eq$before[$runtimeConfig])-and((Hash $legacyRuntime)-eq$before[$legacyRuntime])-and((Hash $printConfig)-eq$before[$printConfig])-and((Hash $printSecret)-eq$before[$printSecret])) 'READ_ONLY_ADMISSION_MUTATED_DATA'
+ Need (((Hash $activeStatePath)-eq$before[$activeStatePath])-and((Hash $legacyStatePath)-eq$before[$legacyStatePath])-and((Hash $runtimeConfig)-eq$before[$runtimeConfig])-and((Hash $legacyRuntime)-eq$before[$legacyRuntime])-and((Hash $printConfig)-eq$before[$printConfig])-and((Hash $printSecret)-eq$before[$printSecret])-and((Hash $queueDb)-eq$before[$queueDb])) 'READ_ONLY_ADMISSION_MUTATED_DATA'
  $checks.all_roots_read_only=$true
  New-Item $print32 -Force|Out-Null
  New-ItemProperty $print32 -Name DataRoot -Value (Join-Path $lab 'Wrong\print-worker') -Force|Out-Null
