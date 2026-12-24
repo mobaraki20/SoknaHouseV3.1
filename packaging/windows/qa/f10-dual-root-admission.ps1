@@ -117,7 +117,9 @@ try{
  $checks.active_state_root_mismatch_refused=$true
  [IO.File]::WriteAllBytes($activeStatePath,$activeStateBytes)
  $printSecretBytes=[byte[]](1,2,3,4,5,6,7,8);[IO.File]::WriteAllBytes($printSecret,$printSecretBytes)
- $checks.all=$checks.Count-eq8-and@($checks.Values|Where-Object{-not$_}).Count-eq0
+ $registryRoot=[string](Get-ItemProperty -Path $printKey -Name DataRoot -ErrorAction Stop).DataRoot
+ $checks.all_roots_unchanged_after_refusals=($registryRoot.Equals($printData,[StringComparison]::OrdinalIgnoreCase)-and!(Test-Path $print32)-and((Hash $activeStatePath)-eq$before[$activeStatePath])-and((Hash $legacyStatePath)-eq$before[$legacyStatePath])-and((Hash $runtimeConfig)-eq$before[$runtimeConfig])-and((Hash $legacyRuntime)-eq$before[$legacyRuntime])-and((Hash $printConfig)-eq$before[$printConfig])-and((Hash $printSecret)-eq$before[$printSecret])-and((Hash $queueDb)-eq$before[$queueDb]))
+ $checks.all=($checks.Count -eq 9 -and @($checks.Values|Where-Object{$_ -ne $true}).Count -eq 0)
  $receipt=[ordered]@{status=$(if($checks.all){'PASS_F10_DUAL_PRINT_ROOT_ADMISSION'}else{'FAIL_F10_DUAL_PRINT_ROOT_ADMISSION'});checks=$checks;fixture_only=$true;actual_install=$false;production_authorized=$false;active_root=$mainData;print_root=$printData}
  $receipt|ConvertTo-Json -Depth 8|Set-Content (Join-Path $env:RUNNER_TEMP 'f10-dual-root-admission-receipt.json') -Encoding UTF8
  Need $checks.all 'F10_CHECKS_FAILED'
