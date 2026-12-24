@@ -3,6 +3,8 @@ param(
   [Parameter(Mandatory=$true)][string]$ComponentExecutable,
   [string]$PackageVersion='1.1.34'
 )
+# Source-prototype smoke test only. This file is NOT the packaged lifecycle core.
+# Package acceptance requires the exact setup-windows-components-core-v5.ps1 extracted from the installer.
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 function Need([bool]$b,[string]$why){if(!$b){throw $why}}
@@ -141,11 +143,11 @@ try{
   $checks.services_not_stopped_or_started=$true
   $checks.all=($checks.Count-eq8-and@($checks.Values|Where-Object{-not$_}).Count-eq0)
   Need $checks.all 'CORE_NOOP_CHECKS_FAILED'
-  $receipt=[ordered]@{status='PASS_F10_CORE_DUAL_ROOT_NOOP';source='repository-source';package_version=$PackageVersion;component_file_version=$componentVersion;checks=$checks;synthetic_fixture=$true;component_actions='KEEP_ONLY';actual_component_upgrade=$false;production_authorized=$false}
+  $receipt=[ordered]@{status='PASS_F10_SOURCE_PROTOTYPE_DUAL_ROOT_NOOP_NOT_PACKAGED';source='repository-source';package_version=$PackageVersion;component_file_version=$componentVersion;checks=$checks;synthetic_fixture=$true;component_actions='KEEP_ONLY';actual_component_upgrade=$false;production_authorized=$false}
   SaveJson (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-noop-receipt.json') $receipt
   Write-Host 'PASS_F10_CORE_DUAL_ROOT_NOOP'
 }catch{
-  $receipt=[ordered]@{status='FAIL_F10_CORE_DUAL_ROOT_NOOP';error_type=$_.Exception.GetType().FullName;error=$_.Exception.Message;synthetic_fixture=$true}
+  $receipt=[ordered]@{status='FAIL_F10_SOURCE_PROTOTYPE_DUAL_ROOT_NOOP_NOT_PACKAGED';error_type=$_.Exception.GetType().FullName;error=$_.Exception.Message;synthetic_fixture=$true}
   SaveJson (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-noop-receipt.json') $receipt
   throw
 }finally{
