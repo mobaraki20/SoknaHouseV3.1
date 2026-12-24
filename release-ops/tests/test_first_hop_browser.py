@@ -445,9 +445,8 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         page=rescue.post(recover_url+'?action=login',data={'csrf':token,'password':PASS},timeout=30);assert page.status_code==200 and '?action=repair' in page.text,(page.status_code,page.text[:500])
                         token=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
                         page=rescue.post(recover_url+'?action=repair',data={'csrf':token,'confirm':'REPAIR'},timeout=30);repair_ok=page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists()
-                         if not repair_ok:
                         if not repair_ok:
-                            safe_repair=re.sub(r'(value=")[^"]+',r'\1[redacted]',page.text[:5000])
+                            safe_repair=re.sub(r'value="[^"]+"','value="[redacted]"',page.text[:5000])
                             print('RECOVERY_REPAIR_DIAGNOSTIC',page.status_code,safe_repair,flush=True)
                         check('independent exact repair from committed first-hop stage',repair_ok)
                         check('independent recovery retains exact JX host-owned resources',all(hashlib.sha256((root/n).read_bytes()).hexdigest()==v['sha256'] for n,v in preserved_runtime.items()))
