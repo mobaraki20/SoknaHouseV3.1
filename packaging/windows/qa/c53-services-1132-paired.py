@@ -349,6 +349,10 @@ r30maintenance=os.environ.get('SOKNA_F09_R30_MAINTENANCE_CUT')=='YES'
 r30mode=os.environ.get('SOKNA_F09_R30_MAINTENANCE_MODE','rollback').casefold()
 if r29forward:assert r27print and r28queue
 if r30maintenance:assert r27print and r28queue and r30mode in ('rollback','forward') and not r29forward
+if r30maintenance:
+ for path in (recovery,backup,proof):
+  assert path.is_file()
+  preserved[str(path)]=sha(path)
 if r27print:
  assert f09 and not metadata_test and composition['version']=='1.1.34'
  if r28queue and not r29forward and not r30maintenance:
@@ -735,7 +739,14 @@ if r27print:
  def inspect_print(expected):
   p=subprocess.run([str(probe/host.name),'--inspect-installation',str(installroot),'admit'],capture_output=True,timeout=120)
   r=json.loads((probe/'sokna-admission.json').read_text(encoding='utf-8-sig'))
-  print('R27_PRINT_CUT_ADMISSION',r['code'],flush=True)
+  # Record only structured proof codes; paths and raw diagnostic text stay local.
+  diagnostics=[x for x in r.get('evidence',[]) if isinstance(x,str) and re.fullmatch(r'INSTALL_[A-Z_]+(?:[0-9]+|[A-Za-z]+Exception)?',x)]
+  print('R27_PRINT_CUT_ADMISSION',r['code'],json.dumps(diagnostics),flush=True)
+  if r30maintenance:
+   rows_path=evidence/f'r30-{r30mode}-admission-observations.json'
+   rows=json.loads(rows_path.read_text()) if rows_path.exists() else []
+   rows.append(dict(expected=expected,observed=r['code'],exit_code=p.returncode,diagnostics=diagnostics))
+   rows_path.write_text(json.dumps(rows,indent=2))
   assert r['code']==expected and p.returncode==(0 if expected=='OK' else 64)
   return r
  def rollback_print():

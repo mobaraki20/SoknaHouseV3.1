@@ -102,7 +102,28 @@ try{
  }
 }
 Assert-MaintenanceSignedHealth -ExpectedVersion '0.3.29' -Attempts 30
-StateAclNeed (!(Get-SoknaMaintenanceStateAclPlan $state).Changed) 'FIXTURE_RESTART_STATE_WRITABLE'
+# The running predecessor atomically renames temporary control-plane files.
+# Retry only a disappeared file during this read-only post-restart inventory.
+# Every successful attempt must pass the complete original ACL proof.
+$verifiedAfterRestart=$false
+for($attempt=1;$attempt-le5;$attempt++){
+ try{
+  StateAclNeed (!(Get-SoknaMaintenanceStateAclPlan $state).Changed) 'FIXTURE_RESTART_STATE_WRITABLE'
+  $verifiedAfterRestart=$true
+  break
+ }catch{
+  $err=$_.Exception
+  $missing=$false
+  while($null-ne$err){
+   if($err-is[IO.FileNotFoundException]){$missing=$true;break}
+   $err=$err.InnerException
+  }
+  if(!$missing-or$attempt-eq5){throw}
+  Write-Output 'FIXTURE_POST_RESTART_INVENTORY_FILE_DISAPPEARED_RETRY'
+  Start-Sleep -Milliseconds (100*$attempt)
+ }
+}
+StateAclNeed $verifiedAfterRestart 'FIXTURE_RESTART_STATE_UNVERIFIED'
 $identityAfter=if([IO.File]::Exists($identity)){HashFile $identity}else{''}
 StateAclNeed ($identityAfter-ceq$identityBefore) 'FIXTURE_IDENTITY_CHANGED'
 StateAclNeed ((HashFile $super)-ceq'5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad' -and (HashFile $engine)-ceq'2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660' -and (HashFile $recovery)-ceq'6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69') 'FIXTURE_BINARY_CHANGED'

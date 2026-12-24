@@ -1395,8 +1395,32 @@ internal static class InstallationAdmission
                     var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "App", "Recovery", Path.GetFileName(mStage), Path.GetFileName(moved) };
                     foreach (var p in Directory.EnumerateFileSystemEntries(mparent)) RequireInitial(allowed.Contains(Path.GetFileName(p)));
                     var recovery = ReadTree(Path.Combine(mparent, "Recovery"), true);
-                    RequireInitial(recovery.rows.Length == 1 && recovery.rows[0].path == "SoknaMaintenanceRecoveryConsole.exe" &&
-                        recovery.rows[0].sha256 == Text(planned["maintenance-recovery-console"], "installed_sha256"));
+                    // Independent Recovery 013 -> 017 retains its exact backup and
+                    // immutable receipt alongside the executable. Verify them, never
+                    // delete them or mistake them for an unrelated App staging file.
+                    var recRows = recovery.rows.ToDictionary(x => x.path, StringComparer.OrdinalIgnoreCase);
+                    const string recExe = "SoknaMaintenanceRecoveryConsole.exe";
+                    const string recBackup = recExe + ".before-017";
+                    const string recReceipt = "recovery-transition-013-017.json";
+                    RequireInitial(recRows.TryGetValue(recExe, out var recPrimary) && recPrimary.kind == "file" &&
+                        recPrimary.sha256 == Text(planned["maintenance-recovery-console"], "installed_sha256"));
+                    if (recRows.Count != 1)
+                    {
+                        const string before017 = "6d3f6af078b8b7c484d03b32c5376891216c06f9ec038b12939ae26691508f69";
+                        const string after017 = "9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024";
+                        RequireInitial(recRows.Count == 3 && recPrimary!.sha256 == after017 &&
+                            recRows.TryGetValue(recBackup, out var recOld) && recOld.kind == "file" && recOld.sha256 == before017 &&
+                            recRows.TryGetValue(recReceipt, out var recProof) && recProof.kind == "file");
+                        using var rd = ReadRecoveryJson(Path.Combine(mparent, "Recovery", recReceipt));
+                        var rr = rd.RootElement;
+                        RequireInitial(Text(rr, "format") == "sokna-recovery-independent-transition-v1" &&
+                            Text(rr, "status") == "COMMITTED" && Text(rr, "before_version") == "0.1.3" &&
+                            Text(rr, "after_version") == "0.1.7" && Text(rr, "before_sha256") == before017 &&
+                            Text(rr, "after_sha256") == after017 && Text(rr, "maintenance_version") == "0.3.29" &&
+                            ExactBool(rr, "pair_unchanged", true) && ExactBool(rr, "supervisor_not_restarted", true) &&
+                            ExactBool(rr, "identity_unchanged", true) && ExactBool(rr, "historical_receipts_changed", false) &&
+                            ExactBool(rr, "acl_unchanged", true) && ExactBool(rr, "business_data_mutated", false));
+                    }
                     var mr = ms.GetProperty("registration"); var mImage = Text(mr, "image_path");
                     RequireInitial((mr.GetProperty("start").GetInt32() is 2 or 3 or 4) &&
                         Text(mr, "account").Equals("LocalSystem", StringComparison.OrdinalIgnoreCase) &&
