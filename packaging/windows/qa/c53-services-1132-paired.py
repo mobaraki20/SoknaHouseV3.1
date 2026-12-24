@@ -542,6 +542,7 @@ if f10:
   assert Path(active['print_data_root']).resolve()==default_print.resolve(),'F10_FIXTURE_ACTIVE_PRINT_BINDING'
   active['print_data_root']=str(print_data)
   state_path.write_text(json.dumps(active,ensure_ascii=False),encoding='utf-8')
+ f10_state_before=state_path.read_bytes()
  legacy_state=legacy_root/'setup/windows-services-state.json'
  legacy_state.parent.mkdir()
  legacy_state.write_text(json.dumps(dict(format='sokna-windows-services-install-state-v1',package_version='1.0.17',install_root=str(installroot),data_root=str(legacy_root),paired=True,pairing_phase='',pending_pairing_id='')),encoding='utf-8')
@@ -1238,6 +1239,14 @@ if rollback_only:
   assert all(row in keys for row in before_queue_keys)
  assert query('SELECT value FROM sokna_ci_integrated_windows.qa_preserve_marker')=='13017'
  assert local_call('status')==paired_before
+ if f10:
+  assert state_path.read_bytes()==f10_state_before,'F10_ROLLBACK_STATE_BYTES_DRIFT'
+  assert read_print_root()==reg_before and not default_print.exists(),'F10_ROLLBACK_PRINT_ROOT_BINDING_DRIFT'
+  assert sha(legacy_state)==legacy_hash,'F10_ROLLBACK_LEGACY_STATE_DRIFT'
+  core_receipt=json.loads((latest.parent/'core-intent.json').read_text(encoding='utf-8-sig'))
+  assert Path(core_receipt['print_data_root']).resolve()==print_data.resolve(),'F10_ROLLBACK_TRANSACTION_PRINT_ROOT_DRIFT'
+  assert core_receipt['legacy_print_state_sha256']==legacy_hash,'F10_ROLLBACK_TRANSACTION_LEGACY_STATE_PROOF'
+  print('PASS_F10_ROLLBACK_PRESERVES_SPLIT_ROOT_AND_LEGACY_STATE',flush=True)
  newer_heartbeat(heartbeat_before)
  assert public_query('SELECT COUNT(*) FROM sokna_c52_lab.installations')=='1'
  (evidence/'c83-print-lock-rollback.json').write_text(json.dumps(dict(status='PASS_C83_EXACT_PRINT_LOCK_ROLLBACK',target_shell_sha256=sha(shell1130),actual_exclusive_write_refusal=True,rollback_complete=True,original_startup_preserved=True,runtime_pid_preserved=True,original_print_tree_preserved=True,keys_config_media_preserved=True,queue_preserved=True,paired_identity_preserved=True,production_authorized=False),indent=2))
