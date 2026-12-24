@@ -3109,7 +3109,7 @@ jobs:
       SOKNA_C58_FIXTURE: fresh
       SOKNA_C58_OFFLINE_INPUTS: 'YES'
       SOKNA_C59_CROSS_MACHINE: source
-      SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) && 'YES' || 'NO' }}
+      SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]')) && 'YES' || 'NO' }}
     outputs:
       receipt_sha: ${{ steps.pin.outputs.receipt_sha }}
     steps:
