@@ -1195,11 +1195,18 @@ if r27print:
  if not rows:
   print('R28_RETRY_RECEIPT_MISSING',json.dumps({'new_plans':len(set(logs.glob('ins-*/wrapper-intent.json'))-old_intents),'old_source_plan_intact':True}),flush=True)
 assert rows,'1130_EXISTING_RECEIPT_MISSING'
-receipt=json.loads(max(rows,key=lambda x:x.stat().st_mtime).read_text(encoding='utf-8-sig'))
+latest=max(rows,key=lambda x:x.stat().st_mtime)
+receipt=json.loads(latest.read_text(encoding='utf-8-sig'))
+if isinstance(receipt.get('components'),list):
+ actions={x['component_id']:x['action'] for x in receipt['components']}
+else:
+ # Early rollback/refusal receipts intentionally contain no completed components;
+ # recover the planned actions from the immutable transaction plan instead.
+ plan_for_actions=json.loads((latest.parent/'update-plan.json').read_text(encoding='utf-8-sig'))
+ actions={x['component_id']:x['action'] for x in plan_for_actions['components']}
 if lock_handle is not None:
  assert k.CloseHandle(lock_handle),'C83_INJECTED_LOCK_RELEASE_FAILED'
  lock_handle=None
-actions={x['component_id']:x['action'] for x in receipt['components']}
 print('EXISTING_ACTIONS',json.dumps(actions),receipt.get('status'),receipt.get('exit_code'),flush=True)
 # Read the exact Host receipt before any assertion, export only structured allowlisted
 # codes and stage identities, never messages, paths, credentials or raw event data.
