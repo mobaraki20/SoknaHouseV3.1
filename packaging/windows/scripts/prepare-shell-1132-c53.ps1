@@ -133,7 +133,7 @@ if($UniversalAdmission){
     Need ($receipt.source_installer_sha256-ceq(Get-ExactSha $ExactExe)-and $receipt.source_shell_manifest_sha256-ceq(Get-ExactSha $mp)) 'F10_SNAPSHOT_SOURCE_PIN'
     $testedCore=Join-Path $snapshot 'setup-windows-components-core-v5.ps1'
     $testedWrapper=Join-Path $snapshot 'setup-windows-components-v4.ps1'
-    Need ((Get-ExactSha $testedCore)-ceq'b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62'-and $receipt.core_sha256-ceq(Get-ExactSha $testedCore)) 'F10_TESTED_CORE_PIN'
+    Need ((Get-ExactSha $testedCore)-ceq'65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711'-and $receipt.core_sha256-ceq(Get-ExactSha $testedCore)) 'F10_TESTED_CORE_PIN'
     Need ((Get-ExactSha $testedWrapper)-ceq'bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'-and $receipt.wrapper_sha256-ceq(Get-ExactSha $testedWrapper)-and (Get-ExactSha $wrapperDst)-ceq(Get-ExactSha $testedWrapper)) 'F10_TESTED_WRAPPER_PIN'
     $noop=Join-Path $snapshot 'f10-core-dual-root-noop-receipt.json'
     $update=Join-Path $snapshot 'f10-core-dual-root-update-receipt.json'
@@ -229,7 +229,7 @@ if($UniversalAdmission){
   Copy-Item -LiteralPath $durableQa -Destination $delivery
   if($F10Compose){Copy-Item -LiteralPath $noop,$update,(Join-Path $snapshot 'snapshot-receipt.json') -Destination $delivery}
   Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
-  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);durable_evidence_qa=$true;f10_tested_core_reused=[bool]$F10Compose;f10_snapshot_run_id=$(if($F10Compose){'51658739713'}else{$null});synthetic_core_qa_only=[bool]$F10Compose;native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);durable_evidence_qa=$true;f10_tested_core_reused=[bool]$F10Compose;f10_snapshot_run_id=$(if($F10Compose){'51661227013'}else{$null});synthetic_core_qa_only=[bool]$F10Compose;native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
   return
 }
 

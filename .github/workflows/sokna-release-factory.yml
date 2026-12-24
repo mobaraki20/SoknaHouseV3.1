@@ -3795,7 +3795,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: contains(github.event.head_commit.message, '[f10-compose]')
         with:
-          run-id: 51658739713
+          run-id: 51661227013
           name: SOKNA-F10-CORE-SNAPSHOT-ONLY
           path: f10-tested-core
           github-token: ${{ github.token }}

@@ -70,7 +70,7 @@ def c82_install():
   if F10_DUAL_ROOT:
    assert f09 and F09_CUSTOM and comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
    assert version=='1.1.35' and sha(shell)==comp['installer_sha256']
-   assert comp['core_sha256']=='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+   assert comp['core_sha256']=='65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
    assert comp['f10_tested_core_reused'] is True and comp['all_component_binaries_exact'] is True
   if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:
    expected_shell='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else '2d725914f234ce7eeb3b1925ca3391093aa5c66f79ff85379e845f1f47126989'
@@ -86,7 +86,7 @@ def c82_install():
   assert F09_CUSTOM and f09 and not DURABLE_INSTALL_ONLY
   if F10_DUAL_ROOT:
    assert comp['source']==os.environ['SOKNA_C82_BUILD_SHA'] and sha(shell)==comp['installer_sha256']
-   assert comp['core_sha256']=='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+   assert comp['core_sha256']=='65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   elif os.environ.get('SOKNA_F09_R32_RETEST')=='YES':
    assert comp['source']=='f30596dc50743002021800f24ada74e46a632788'
    assert sha(shell)=='be98a073dc72530731fe9e8d9b77615a0860d5c958be7a4bf084d61de2954c2e'
@@ -113,7 +113,7 @@ def c82_install():
    assert comp['source']=='7496e36017b08607c50d3a89ee2dc1644617aa59' and sha(shell)=='36a0eab9459c8c4b1d54fdb86700647705978f2215e5e3447b71a0b09154494d'
   if os.environ.get('SOKNA_F09_RUNTIME106_CUT')=='YES':
    assert comp['source']=='3757aada8a3254a188dba0fe55772c8a7cdcb3c5' and sha(shell)=='8c489d93265b45640a099789c83a7fd4d91b0aa5125e36151070d9bc82fdf545'
-  expected_core='b1cfe1a940f03eec1be6e0f85cd8cab11d5a1f435aa3b95bc2ea3414da7e4b62' if F10_DUAL_ROOT else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'))
+  expected_core='65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711' if F10_DUAL_ROOT else ('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if os.environ.get('SOKNA_F09_R32_RETEST')=='YES' else ('105c8a93567ab830ca2a04d0a1d293fcaea7c320dabf10b2414f984414776469' if os.environ.get('SOKNA_F09_MARKER_RETEST')=='YES' or os.environ.get('SOKNA_F09_R22_RETEST')=='YES' else '72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e'))
   assert comp['core_sha256']==expected_core
   assert comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
   native=json.loads((shell.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
@@ -1706,6 +1706,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  else:target_id=setup(target)
  assert target_id!=proof['source_id']
  data=WINDOWS_DATA;q=data/'print-worker';assert not q.exists()
+ recovery_candidates=sorted(P(os.environ['ProgramData']).glob('SOKNA*/Installer/disaster-v1/current.json'),key=lambda p:p.stat().st_mtime)
+ assert recovery_candidates,'HN5_RECOVERY_JOURNAL_NOT_FOUND'
+ journal=recovery_candidates[-1]
+ recovery_data=journal.parents[2]
+ print('C82_RECOVERY_DATA_ROOT',recovery_data.name,flush=True)
  c82=os.environ.get('SOKNA_C82_ACTIVATION')=='YES'
  if c82:
   assert hn5 and cross=='target'
@@ -1738,21 +1743,20 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  assert query(f"SELECT COUNT(*) FROM print_attempts a JOIN print_jobs j ON j.id=a.job_id WHERE a.id={old_attempt} AND a.agent_id={agent} AND j.recovery_archived_at IS NOT NULL AND a.state='reserved'",target)=='1'
  assert query("SELECT COUNT(*) FROM print_claim_requests WHERE recovery_archived_at IS NOT NULL AND response_snapshot_json IS NULL",target)=='1'
  if hn5:
-  jr=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert jr['CommitProtocol']=='sokna-bound-disaster-commit-v1' and len(jr['RestoreOperation'])==16 and jr['SourceSha']==sha(stream)
+  jr=json.loads(journal.read_text(encoding='utf-8-sig'));assert jr['CommitProtocol']=='sokna-bound-disaster-commit-v1' and len(jr['RestoreOperation'])==16 and jr['SourceSha']==sha(stream)
   (out/'hn5-bound-commit-receipt.json').write_text(json.dumps({'status':'PASS_HN5_NATIVE_GUI_BOUND_COMMIT','target_web_sha256':target_web_sha,'source_web_sha256':source_web_sha,'source_sha256':sha(stream),'transaction_id':jr['Transaction'],'restore_operation':jr['RestoreOperation'],'operational_ready':False,'production_authorized':False},indent=2))
  assert not q.exists()
- j=json.loads((data/'Installer/disaster-v1/current.json').read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
+ j=json.loads(journal.read_text(encoding='utf-8-sig'));assert j['Phase']=='local_restore_committed_pairing_pending'
  (out/'cross-machine-receipt.json').write_text(json.dumps({'status':'PASS_DISTINCT_WINDOWS_SCHEMA3_GUI_FINANCE_MEDIA','source_machine_sha256':proof['source_machine_sha256'],'target_machine_sha256':machine_pin,'distinct_machine':True,'exact_web_sha256':sha(candidate[0]),'encrypted_transfer_sha256':sha(stream),'corrupt_stream_refused':True,'source_unchanged':True,'business_fingerprints_preserved':after,'media_preserved':True,'settings_preserved':True,'target_identity_preserved':True,'agent_identity_destination_preserved':True,'old_token_invalidated':True,'old_jobs_attempts_archived':True,'old_local_queue_absent':True,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
  if os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES':
   assert hn5 and cross=='target'
-  journal=data/'Installer/disaster-v1/current.json';before_journal=sha(journal)
+  before_journal=sha(journal)
   gui('pairing-pending-proof',str(manifest))
   assert sha(journal)==before_journal and not q.exists()
   assert query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL AND destination_key='prep_shared'",target)=='2'
   assert after==json.loads(php_run(fingerprint,(root,)))
   (out/'c70-pairing-admission-receipt.json').write_text(json.dumps({'status':'PASS_NATIVE_RECOVERY_PAIRING_ADMISSION_ONLY','journal_sha256':before_journal,'journal_preserved':True,'business_fingerprints_preserved':True,'active_queue_absent':True,'old_jobs_archived':True,'scm_activation_tested':False,'native_pairing_tested':False,'operational_ready':False,'production_authorized':False},indent=2))
  if c82:
-  journal=data/'Installer/disaster-v1/current.json'
   pre=json.loads(journal.read_text(encoding='utf-8-sig'))
   archive=P(pre['ArchivePath'])
   archived={name:sha(archive/name) for name in pre['QueueFiles']}
