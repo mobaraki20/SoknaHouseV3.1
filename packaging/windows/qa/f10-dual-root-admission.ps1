@@ -81,6 +81,7 @@ try{
  New-ItemProperty $uninstall -Name DisplayVersion -Value '1.1.27' -Force|Out-Null
  $before=@{}
  foreach($p in @($activeStatePath,$legacyStatePath,$runtimeConfig,$legacyRuntime,$printConfig,$printSecret)){ $before[$p]=Hash $p }
+ $activeStateBytes=[IO.File]::ReadAllBytes($activeStatePath)
  $r=Inspect 'OK'
  Need ($r.install_root-eq$program-and$r.data_root-eq$mainData-and$r.print_data_root-eq$printData-and$r.version-eq'1.1.27'-and$r.paired-eq$true) 'DUAL_ROOT_CLASSIFICATION'
  $checks.dual_root_install_classified=$true
@@ -110,7 +111,7 @@ try{
  $state['print_data_root']=(Join-Path $lab 'Wrong\print-worker');SaveJson $activeStatePath $state
  $null=Inspect 'INSTALL_PRINT_DATA_ROOT_CONFLICT'
  $checks.active_state_root_mismatch_refused=$true
- $state.Remove('print_data_root');SaveJson $activeStatePath $state
+ [IO.File]::WriteAllBytes($activeStatePath,$activeStateBytes)
  $printSecretBytes=[byte[]](1,2,3,4,5,6,7,8);[IO.File]::WriteAllBytes($printSecret,$printSecretBytes)
  $checks.all=$checks.Count-eq8-and@($checks.Values|Where-Object{-not$_}).Count-eq0
  $receipt=[ordered]@{status=$(if($checks.all){'PASS_F10_DUAL_PRINT_ROOT_ADMISSION'}else{'FAIL_F10_DUAL_PRINT_ROOT_ADMISSION'});checks=$checks;fixture_only=$true;actual_install=$false;production_authorized=$false;active_root=$mainData;print_root=$printData}
