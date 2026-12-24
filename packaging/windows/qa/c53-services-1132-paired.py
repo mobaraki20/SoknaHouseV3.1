@@ -12,6 +12,47 @@ d=json.loads((root/'Infrastructure'/'infrastructure-state.json').read_text(encod
 assert d['last_operation']=='install'
 def ps(script):
  return subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',script],text=True).strip()
+def stop_service_settled(name):
+ assert name=='SoknaPrintWorker','UNEXPECTED_SERVICE_STOP_REQUEST'
+ script=r"""
+$ErrorActionPreference='Stop'
+$name='SoknaPrintWorker'
+$s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
+if($null-eq$s){throw 'PRINT_STOP_SERVICE_MISSING'}
+$beforeState=[string]$s.State
+$beforePid=[uint32]$s.ProcessId
+$startTicks=$null
+if($beforePid-gt0){try{$startTicks=(Get-Process -Id $beforePid -ErrorAction Stop).StartTime.ToUniversalTime().Ticks}catch{}}
+$stopError=''
+if($beforeState-ne'Stopped'){try{Stop-Service -Name $name -ErrorAction Stop}catch{$stopError=$_.Exception.GetType().Name}}
+$deadline=[DateTime]::UtcNow.AddSeconds(75)
+while([DateTime]::UtcNow-lt$deadline){
+ $s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
+ if($null-eq$s){throw 'PRINT_STOP_SERVICE_DISAPPEARED'}
+ $alive=$false
+ if($beforePid-gt0-and$null-ne$startTicks){try{$p=Get-Process -Id $beforePid -ErrorAction Stop;$alive=($p.StartTime.ToUniversalTime().Ticks-eq$startTicks)}catch{}}
+ if($s.State-eq'Stopped'-and[uint32]$s.ProcessId-eq0-and-not$alive){
+  [ordered]@{status='STOPPED';before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;old_process_alive=$alive}|ConvertTo-Json -Compress
+  exit 0
+ }
+ if($beforePid-gt0-and[uint32]$s.ProcessId-gt0-and[uint32]$s.ProcessId-ne$beforePid){
+  [ordered]@{status='PID_CHANGED';before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;old_process_alive=$alive}|ConvertTo-Json -Compress
+  exit 65
+ }
+ Start-Sleep -Milliseconds 250
+}
+$s=Get-CimInstance Win32_Service -Filter "Name='SoknaPrintWorker'"
+$alive=$false
+if($beforePid-gt0-and$null-ne$startTicks){try{$p=Get-Process -Id $beforePid -ErrorAction Stop;$alive=($p.StartTime.ToUniversalTime().Ticks-eq$startTicks)}catch{}}
+[ordered]@{status='TIMEOUT';before_state=$beforeState;before_pid=[int]$beforePid;after_state=[string]$s.State;after_pid=[int]$s.ProcessId;stop_error_type=$stopError;old_process_alive=$alive}|ConvertTo-Json -Compress
+exit 66
+"""
+ result=subprocess.run(['powershell','-NoProfile','-NonInteractive','-Command',script],text=True,capture_output=True,timeout=100)
+ if result.returncode!=0:
+  raise RuntimeError('PRINT_STOP_RECONCILIATION_FAILED '+json.dumps({'exit_code':result.returncode,'observation':result.stdout.strip().splitlines()[-1:]},sort_keys=True))
+ row=json.loads(result.stdout.strip().splitlines()[-1])
+ assert row.get('status')=='STOPPED','PRINT_STOP_RECONCILIATION_INVALID'
+ print('PRINT_STOP_RECONCILED',json.dumps(row,sort_keys=True),flush=True)
 def query(sql):
  candidates=list((root/'Infrastructure'/'MariaDB').rglob('mariadb.exe'))
  assert len(candidates)==1,'MariaDB client ambiguous'
@@ -359,7 +400,7 @@ if r27print:
   assert composition['source']=='34085a54aa76cfbbd5bbc6be3c5bd171a9d646d5' and sha(shell1130)=='e5693a3b93d4fc7ce4ec86e219957ebcd9f81583bf1aa1c0c18682dabdde5fd0' and idx['shell_manifest_sha256']=='a00c87242d03e4740f53fe9f984e9e6d688f71501a10e7fe0b6ce0653d704453'
  if os.environ.get('SOKNA_F09_R27_PRINT_RETRY')=='YES':
   assert composition['source']=='fa2324f7fca71d4f82bfbc54665fa47dbfd9875b' and sha(shell1130)=='b73794b035aedd8123d0acf8575acedbb73270ec3c86cc7c432a3ddf825bbf22' and idx['shell_manifest_sha256']=='7882900e473ed1133ab501b3196d4b07503e34f026eb5f502e1204f009294e3c'
- assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==('5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
+ assert composition['all_component_binaries_exact'] is True and composition['core_unchanged'] is False and composition['core_sha256']==('5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463' if r30maintenance else '6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') and composition['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
  assert idx['shell_manifest_sha256']==sha(shell1130.parent/'payload-manifest.json')
  native=json.loads((shell1130.parent/'durable-evidence-qa.json').read_text(encoding='utf-8-sig'))
  assert native['status']=='PASS_F09_DURABLE_EVIDENCE_NATIVE_ONLY' and all(native['checks'].values())
@@ -408,7 +449,7 @@ if r28queue:
   assert result_dp.returncode==0,'R28_QUEUE_DPAPI_FAILED'
   return result_dp.stdout.strip()
  assert ps("(Get-Service SoknaPrintWorker).Status.ToString()")=='Running'
- ps("$ErrorActionPreference='Stop'; Stop-Service SoknaPrintWorker; (Get-Service SoknaPrintWorker).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))")
+ stop_service_settled('SoknaPrintWorker')
  try:
   with sqlite3.connect(queue) as conn:
    assert conn.execute('SELECT COUNT(*) FROM local_jobs').fetchone()[0]==0
@@ -693,12 +734,13 @@ if r27print:
     except FileNotFoundError:copied=False
     if copied:core.suspend();break
     time.sleep(.002);continue
-   events=[]
-   for line in (txdir/'system-events.jsonl').read_text(encoding='utf-8-sig').splitlines():
-    try:events.append(json.loads(line))
-    except ValueError:pass
-   if maintenance_activation.exists() and any(e.get('event_name')=='component_action_completed' and e.get('component')=='maintenance' and e.get('result')=='completed' for e in events):
-    core.suspend();break
+   if maintenance_activation.exists():
+    try:
+     service=psutil.win_service_get('SoknaMaintenanceSupervisor')
+     service_pid=service.pid()
+     if service.status()=='running' and service_pid>0:
+      core.suspend();break
+    except psutil.Error:pass
    time.sleep(.002)
   else:raise RuntimeError('R30_MAINTENANCE_CUT_NOT_OBSERVED')
   try:

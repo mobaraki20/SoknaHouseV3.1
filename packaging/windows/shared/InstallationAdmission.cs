@@ -922,7 +922,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -1099,7 +1099,7 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
             Text(componentDoc.RootElement, "package_version") == "1.1.34");
@@ -1117,8 +1117,8 @@ internal static class InstallationAdmission
         // plan proof above; the Print leaf-tree strategy differs from Runtime.
         if (Exists(Path.Combine(dir, "retained-print-cut-intent.json")))
         {
-            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af") &&
-                (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
+            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463") &&
+                (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
                 Text(planned["runtime"], "action") == "KEEP" && (Text(planned["print-agent"], "action") is "UPDATE" or "REPAIR"));
             const string primary = "Service/Sokna.PrintAgent.Service.exe";
             const string prefix = "_payload/print-worker/";

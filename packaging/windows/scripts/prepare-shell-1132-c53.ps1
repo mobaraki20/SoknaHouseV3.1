@@ -118,7 +118,7 @@ if($UniversalAdmission){
   & python ./packaging/windows/scripts/patch-core-f09.py --retained-print-core $coreDst
   Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e') 'F09_RETAINED_PRINT_CORE_PIN'
   & python ./packaging/windows/scripts/patch-core-f09.py --retained-maintenance-core $coreDst
-  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'5f019aade290617510b57f6068e0810f3124732ecacd3c7ff869a19a173ba4af') 'F09_RETAINED_MAINTENANCE_CORE_PIN'
+  Need ($LASTEXITCODE-eq0-and(Get-ExactSha $coreDst)-ceq'5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463') 'F09_RETAINED_MAINTENANCE_CORE_PIN'
   & python ./packaging/windows/scripts/patch-core-f09.py --durable-wrapper $wrapperDst
   Need ($LASTEXITCODE-eq0-and(Get-ExactSha $wrapperDst)-ceq'bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8') 'F09_DURABLE_WRAPPER_PIN'
   $durableQa=Join-Path $lab 'durable-evidence-qa.json'
