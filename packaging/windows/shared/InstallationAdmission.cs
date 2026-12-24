@@ -440,6 +440,8 @@ internal static class InstallationAdmission
         RequireInitial(Text(core, "format") == "sokna-windows-core-intent-v1" &&
             Text(core, "plan_sha256") == planSha && Text(core, "mode") == Text(plan, "mode") &&
             Same(Canonical(Text(core, "install_root")), install) && Same(Canonical(Text(core, "data_root")), data) &&
+            (Text(core, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) :
+                Same(PrintDataPath(Text(core, "print_data_root")), printData)) &&
             ExactBool(core, "old_state_exists", retainedCommit) && ExactBool(core, "first_recovery_provision", !retainedCommit));
         RequireInitial(Text(wrapper, "format") == "sokna-windows-wrapper-intent-v1" &&
             Text(wrapper, "plan_sha256") == planSha && wrapper.GetProperty("legacy_snapshot").ValueKind == JsonValueKind.Null);
@@ -468,7 +470,9 @@ internal static class InstallationAdmission
             Text(marker, "package_owner") == "windows-services-packaging" && Text(marker, "package_version") == version &&
             Text(marker, "transaction_id") == tx && ExactBool(marker, "paired", retainedCommit) &&
             ExactBool(marker, "external_infrastructure_mutated", false) && ExactBool(marker, "business_data_mutated", false) &&
-            Same(Canonical(Text(marker, "install_root")), install) && Same(Canonical(Text(marker, "data_root")), data));
+            Same(Canonical(Text(marker, "install_root")), install) && Same(Canonical(Text(marker, "data_root")), data) &&
+            (Text(marker, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) :
+                Same(PrintDataPath(Text(marker, "print_data_root")), printData)));
         if (retainedCommit)
         {
             using var priorDoc = ReadRecoveryJson(beforePath);
@@ -484,7 +488,7 @@ internal static class InstallationAdmission
             // Core overlays only these lifecycle fields. All other existing
             // state, including optional pairing ID/phase, must be identical.
             var lifecycleFields = new HashSet<string>(StringComparer.Ordinal)
-            { "format", "package_owner", "package_version", "installed_at_utc", "install_root", "data_root",
+            { "format", "package_owner", "package_version", "installed_at_utc", "install_root", "data_root", "print_data_root",
               "paired", "local_base_url", "paired_at_utc", "pairing_lifecycle", "runtime_service", "print_service",
               "maintenance_service", "component_actions", "shutdown_proof", "external_infrastructure_mutated",
               "business_data_mutated", "transaction_id" };
