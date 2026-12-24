@@ -191,6 +191,13 @@ $new=@'
 function ApplyPrint($r){$script:CurrentComponent='print-agent';$script:PrintTreeCopyStarted=$false;SaveSnap
 '@
 $core=Replace-Once $core $old $new 'print-preflight-rollback-activation'
+$old=@'
+before_sha256=$oldStateSha;target_sha256=$committedStateSha
+'@
+$new=@'
+before_sha256=$oldStateSha;print_data_root=$PrintDataRoot;target_sha256=$committedStateSha
+'@
+$core=Replace-Once $core $old $new 'state-commit-intent-print-root'
 $tokens=$null;$errors=$null
 [System.Management.Automation.Language.Parser]::ParseInput($core,[ref]$tokens,[ref]$errors)|Out-Null
 if($errors.Count){throw "F10_PACKAGED_CORE_PARSE_FAILED: $($errors[0].Message)"}
