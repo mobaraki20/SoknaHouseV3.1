@@ -85,11 +85,17 @@ try{
  Remove-Item $uninstall -Force
  New-Item $printKey -Force|Out-Null
  New-ItemProperty $printKey -Name DataRoot -Value (Join-Path $wrong 'print-worker') -Force|Out-Null
- $null=Inspect $program 'admit' 'INSTALL_DATA_ROOT_CONFLICT'
+ $r=Inspect $program 'admit' 'OK'
+ Need ($r.print_data_root-eq(Join-Path $wrong 'print-worker')-and$r.data_root-eq$data) 'INDEPENDENT_PRINT_ROOT_NOT_DISCOVERED'
+ $checks.independent_print_root_discovered=$true
+ $print32='HKLM:\SOFTWARE\WOW6432Node\Sokna\Local\PrintWorker'
+ New-Item $print32 -Force|Out-Null
+ New-ItemProperty $print32 -Name DataRoot -Value (Join-Path $data 'print-worker') -Force|Out-Null
+ $null=Inspect $program 'admit' 'INSTALL_PRINT_DATA_ROOT_CONFLICT'
  $checks.print_data_conflict=$true
- Set-ItemProperty $printKey -Name DataRoot -Value (Join-Path $data 'print-worker')
+ Set-ItemProperty $print32 -Name DataRoot -Value (Join-Path $wrong 'print-worker')
  $null=Inspect $program 'admit' 'OK'
- $checks.consistent_registry_data=$true
+ $checks.consistent_registry_print_root=$true
  $maint=Join-Path $program 'Maintenance/App/SoknaMaintenanceSupervisor.exe'
  New-Item -ItemType Directory -Force (Split-Path $maint -Parent)|Out-Null
  Set-Content $maint 'synthetic never executed'
@@ -171,6 +177,6 @@ try{
  Write-Host ('PASS_F09_NATIVE_ADMISSION_ONLY '+$checks.Count)
 }finally{
  if($serviceMade){& sc.exe delete SoknaRuntime|Out-Null}
- foreach($key in @($uninstall,$printKey)){if(Test-Path $key){Remove-Item $key -Force}}
+ foreach($key in @($uninstall,$printKey,'HKLM:\SOFTWARE\WOW6432Node\Sokna\Local\PrintWorker')){if(Test-Path $key){Remove-Item $key -Force}}
  if(Test-Path $lab){Remove-Item $lab -Recurse -Force}
 }
