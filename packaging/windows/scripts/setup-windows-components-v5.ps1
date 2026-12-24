@@ -256,8 +256,8 @@ function Ensure-PrintRegistryBinding(){
   if(-not$script:printBindingNeeded){return}
   $script:printBindingChanged=$true
   New-Item -Path $script:printRegistryKey -Force|Out-Null
-  New-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -PropertyType String -Value $PrintDataRoot -Force|Out-Null
-  $readback=[string](Get-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -ErrorAction Stop).DataRoot
+  New-ItemProperty -Path $script:printRegistryKey -Name DataRoot -PropertyType String -Value $PrintDataRoot -Force|Out-Null
+  $readback=[string](Get-ItemProperty -Path $script:printRegistryKey -Name DataRoot -ErrorAction Stop).DataRoot
   if(-not$readback.Equals($PrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INSTALL_PRINT_REGISTRY_READBACK_FAILED'}
   Event 'print_data_root_binding_created' 'completed' @{binding='machine_registry_64';readback=$true}
 }
@@ -265,16 +265,16 @@ function Restore-PrintRegistryBinding(){
   if(-not$script:printBindingChanged){return}
   if($script:printRegistryValueExisted){
     if(-not(Test-Path -LiteralPath $script:printRegistryKey)){New-Item -Path $script:printRegistryKey -Force|Out-Null}
-    Set-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -Value $script:printRegistryOldValue -Force
+    Set-ItemProperty -Path $script:printRegistryKey -Name DataRoot -Value $script:printRegistryOldValue -Force
   }else{
     if(Test-Path -LiteralPath $script:printRegistryKey){
-      Remove-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -ErrorAction SilentlyContinue
+      Remove-ItemProperty -Path $script:printRegistryKey -Name DataRoot -ErrorAction SilentlyContinue
       $key=Get-Item -LiteralPath $script:printRegistryKey
       if($key.GetValueNames().Count-eq0-and$key.GetSubKeyNames().Count-eq0){Remove-Item -LiteralPath $script:printRegistryKey -Force}
     }
   }
   if($script:printRegistryValueExisted){
-    $readback=[string](Get-ItemProperty -LiteralPath $script:printRegistryKey -Name DataRoot -ErrorAction Stop).DataRoot
+    $readback=[string](Get-ItemProperty -Path $script:printRegistryKey -Name DataRoot -ErrorAction Stop).DataRoot
     if(-not$readback.Equals([string]$script:printRegistryOldValue,[StringComparison]::OrdinalIgnoreCase)){throw 'ROLLBACK_PRINT_ROOT_BINDING_FAILED'}
   }elseif(Test-Path -LiteralPath $script:printRegistryKey){
     $key=Get-Item -LiteralPath $script:printRegistryKey
