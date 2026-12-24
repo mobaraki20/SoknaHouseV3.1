@@ -1792,7 +1792,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
   except RuntimeError as err:
    c82_report_delta(db_before,db_wrong,c82_database_diagnostic(audit_hi,projection_hi))
    if 'RECOVERY_PAIRING_CHILD_REFUSED' in str(err) or 'RECOVERY_REFUSED_OR_FAILED' in str(err):
-    try:c82_child_failure_diagnostic(installed_ui)
+    try:
+     c82_child_failure_diagnostic(installed_ui)
+     child=json.loads((out/'c82-pairing-child-diagnostic.json').read_text(encoding='utf-8-sig'))
+     if any(x.get('code')=='RECOVERY_CUSTOM_UNTRUSTED_WRITER' for x in child.get('chain',[])):
+      f09_acl_diagnostic()
     except Exception as diagnostic:
      (out/'c82-pairing-child-diagnostic-failure.json').write_text(json.dumps({'type':type(diagnostic).__name__,'acceptance':False}))
    raise
