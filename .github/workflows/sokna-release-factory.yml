@@ -250,7 +250,7 @@ jobs:
 
   windows-dual-root-admission:
     name: Native Windows dual-root admission and build QA (not installation)
-    if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224'
+    if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && !contains(github.event.head_commit.message, '[f10-compose]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -3747,8 +3747,8 @@ jobs:
           if-no-files-found: error
 
   f09-compose:
-    name: Compose F09 admission and state changes using exact accepted R6 component bytes
-    if: github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-compose]')
+    name: Compose F09 or F10 admission using exact retained component bytes (QA only)
+    if: (github.ref == 'refs/heads/fix/windows-infrastructure-final-20261211' && contains(github.event.head_commit.message, '[f09-compose]')) || (github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && contains(github.event.head_commit.message, '[f10-compose]'))
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -3768,16 +3768,25 @@ jobs:
           name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
           path: exact1132
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        if: contains(github.event.head_commit.message, '[f10-compose]')
+        with:
+          run-id: 51632646606
+          name: SOKNA-F10-CORE-SNAPSHOT-ONLY
+          path: f10-tested-core
+          github-token: ${{ github.token }}
       - name: Build the changed shell, not components
         shell: pwsh
+        env:
+          F10_COMPOSE: ${{ contains(github.event.head_commit.message, '[f10-compose]') && 'YES' || 'NO' }}
         run: |
           choco install innosetup --yes --no-progress
           if($LASTEXITCODE-ne0){throw 'INNO_UNAVAILABLE'}
-          ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission
+          ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission -F10Compose:($env:F10_COMPOSE -eq 'YES')
       - uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL
-          path: ${{ runner.temp }}/f09-1134/
+          name: ${{ contains(github.event.head_commit.message, '[f10-compose]') && 'SOKNA-WINDOWS-1135-F10-QA-NOT-INSTALL' || 'SOKNA-WINDOWS-1134-F09-QA-NOT-INSTALL' }}
+          path: ${{ runner.temp }}/${{ contains(github.event.head_commit.message, '[f10-compose]') && 'f10-1135' || 'f09-1134' }}/
           if-no-files-found: error
           retention-days: 7
 

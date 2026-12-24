@@ -1,4 +1,4 @@
-param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$F10CoreSnapshot)
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$F10CoreSnapshot,[switch]$F10Compose)
 $Version=if($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
 $ExpectedExe=if($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore=if($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
@@ -8,6 +8,7 @@ $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if($env:GITHUB_ACTIONS-ne'true' -or $env:RUNNER_OS-ne'Windows' -or $env:RUNNER_ENVIRONMENT-ne'github-hosted'){throw 'DISPOSABLE_ONLY'}
+if($F10Compose-and(-not$UniversalAdmission-or$F10CoreSnapshot-or$env:GITHUB_REF-cne'refs/heads/fix/windows-dual-root-admission-20261224')){throw 'F10_COMPOSE_SCOPE'}
 function Get-ExactSha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Need([bool]$b,[string]$why){if(!$b){throw $why}}
 function CheckServicesAbsent {
@@ -86,7 +87,7 @@ CheckServicesAbsent
 
 if($UniversalAdmission){
   Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
-  $nextVersion='1.1.34'
+  $nextVersion=if($F10Compose){'1.1.35'}else{'1.1.34'}
   Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'F09_TARGET_VERSION'
   $shell=Join-Path $lab 'f09-shell';New-Item $shell -ItemType Directory|Out-Null
   $before=@{}
@@ -123,12 +124,34 @@ if($UniversalAdmission){
   Need ($LASTEXITCODE-eq0-and(Get-ExactSha $wrapperDst)-ceq'bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8') 'F09_DURABLE_WRAPPER_PIN'
   $durableQa=Join-Path $lab 'durable-evidence-qa.json'
   $nativePS=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  if($F10Compose){
+    # Use the exact core and wrapper from the successful native F10 snapshot run.
+    # This is composition only; never reinterpret the synthetic receipts as product acceptance.
+    $snapshot=(Resolve-Path -LiteralPath 'f10-tested-core').Path
+    $receipt=Get-Content (Join-Path $snapshot 'snapshot-receipt.json') -Raw|ConvertFrom-Json
+    Need ($receipt.status-ceq'PASS_F10_PACKAGED_CORE_PATCH_AND_DUAL_ROOT_NOOP_UPDATE'-and $receipt.production_authorized-eq$false) 'F10_SNAPSHOT_STATUS'
+    Need ($receipt.source_installer_sha256-ceq(Get-ExactSha $ExactExe)-and $receipt.source_shell_manifest_sha256-ceq(Get-ExactSha $mp)) 'F10_SNAPSHOT_SOURCE_PIN'
+    $testedCore=Join-Path $snapshot 'setup-windows-components-core-v5.ps1'
+    $testedWrapper=Join-Path $snapshot 'setup-windows-components-v4.ps1'
+    Need ((Get-ExactSha $testedCore)-ceq'7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f'-and $receipt.core_sha256-ceq(Get-ExactSha $testedCore)) 'F10_TESTED_CORE_PIN'
+    Need ((Get-ExactSha $testedWrapper)-ceq'bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'-and $receipt.wrapper_sha256-ceq(Get-ExactSha $testedWrapper)-and (Get-ExactSha $wrapperDst)-ceq(Get-ExactSha $testedWrapper)) 'F10_TESTED_WRAPPER_PIN'
+    $noop=Join-Path $snapshot 'f10-core-dual-root-noop-receipt.json'
+    $update=Join-Path $snapshot 'f10-core-dual-root-update-receipt.json'
+    Need ((Get-ExactSha $noop)-ceq$receipt.dual_root_noop_receipt_sha256-and (Get-ExactSha $update)-ceq$receipt.dual_root_update_receipt_sha256) 'F10_RECEIPT_HASH'
+    $n=Get-Content $noop -Raw|ConvertFrom-Json;$u=Get-Content $update -Raw|ConvertFrom-Json
+    Need ($n.status-ceq'PASS_F10_PACKAGED_CORE_DUAL_ROOT_NOOP'-and $u.status-ceq'PASS_F10_PACKAGED_CORE_DUAL_ROOT_RUNTIME_UPDATE'-and $n.checks.all-eq$true-and $u.checks.all-eq$true-and $u.source_core_sha256-ceq(Get-ExactSha $testedCore)) 'F10_RECEIPT_SCOPE'
+    Copy-Item -LiteralPath $testedCore -Destination $coreDst -Force
+    Copy-Item -LiteralPath (Join-Path $snapshot 'durable-evidence-qa.json') -Destination $durableQa
+    Need ((Get-ExactSha $coreDst)-ceq(Get-ExactSha $testedCore)) 'F10_COMPOSE_CORE_DRIFT'
+    Write-Host 'PASS_F10_REUSED_EXACT_CORE_AND_SYNTHETIC_RECEIPTS'
+  }else{
   $previousModules=$env:PSModulePath
   try{
     $env:PSModulePath=Join-Path (Split-Path $nativePS -Parent) 'Modules'
     & $nativePS -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./packaging/windows/qa/f09-durable-evidence.ps1 -CorePath $coreDst -WrapperPath $wrapperDst -ReceiptPath $durableQa
     Need ($LASTEXITCODE-eq0-and[IO.File]::Exists($durableQa)) 'F09_NATIVE_DURABLE_EVIDENCE_QA'
   }finally{$env:PSModulePath=$previousModules}
+  }
 
   if($F10CoreSnapshot){
     CheckServicesAbsent
@@ -161,7 +184,17 @@ if($UniversalAdmission){
   foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1')){
     Copy-Item (Join-Path 'packaging/windows/scripts' $name) (Join-Path $shell $name) -Force
   }
-  foreach($name in @('pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1')){
+  $parseNames=@('pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1')
+  if($F10Compose){
+    $supportMap=@{'collect-support-v2.ps1'='collect-support-v2-core.ps1';'collect-support-v3.ps1'='collect-support-v2.ps1'}
+    foreach($name in $supportMap.Keys){
+      $target=$supportMap[$name]
+      Need ($before.ContainsKey($target)) 'F10_SUPPORT_NOT_IN_BASE_MANIFEST'
+      Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $shell $target) -Force
+      $parseNames+=@($target)
+    }
+  }
+  foreach($name in $parseNames){
     $tokens=$null;$errors=$null
     $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $shell $name),[ref]$tokens,[ref]$errors)
     if($errors.Count-ne0){$errors|ForEach-Object{Write-Host $_.Message};throw 'F09_NATIVE_SCRIPT_PARSE'}
@@ -182,6 +215,7 @@ if($UniversalAdmission){
     $row.sha256=$h;$row.size=(Get-Item $p).Length
   }
   $allowed=@('SoknaSetupUi.exe','SoknaSetupHost.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','pair-windows-services.ps1','recover-retained-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1')
+  if($F10Compose){$allowed+=@('collect-support-v2-core.ps1','collect-support-v2.ps1')}
   Need ($changed.Count-eq$allowed.Count-and@($changed|Where-Object{$_-notin$allowed}).Count-eq0) 'F09_UNRELATED_DELTA'
   Need (@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'F09_UNEXPECTED_FILE'
   $m.package_version=$nextVersion;$m.source_git_sha=$env:GITHUB_SHA
@@ -191,10 +225,11 @@ if($UniversalAdmission){
   $out=Join-Path $PWD 'packaging/windows/installer/out-v4'
   $exe=Join-Path $out "SOKNA-Windows-Services-Setup-$nextVersion.exe"
   Need (Test-Path $exe -PathType Leaf) 'NEW_INSTALLER_MISSING'
-  $delivery=Join-Path $env:RUNNER_TEMP 'f09-1134';New-Item $delivery -ItemType Directory|Out-Null
+  $delivery=Join-Path $env:RUNNER_TEMP $(if($F10Compose){'f10-1135'}else{'f09-1134'});New-Item $delivery -ItemType Directory|Out-Null
   Copy-Item -LiteralPath $durableQa -Destination $delivery
+  if($F10Compose){Copy-Item -LiteralPath $noop,$update,(Join-Path $snapshot 'snapshot-receipt.json') -Destination $delivery}
   Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
-  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);durable_evidence_qa=$true;native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;new_files=@();all_component_binaries_exact=$true;core_unchanged=$false;core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);durable_evidence_qa=$true;f10_tested_core_reused=[bool]$F10Compose;f10_snapshot_run_id=$(if($F10Compose){'51632646606'}else{$null});synthetic_core_qa_only=[bool]$F10Compose;native_rebind='NOT_RUN';fresh_windows_restore='NOT_RUN';paired_upgrade='NOT_RUN';production_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
   return
 }
 
