@@ -1779,6 +1779,14 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if c82:
   assert hn5 and cross=='target'
   installed_ui=c82_install()
+  acl_rows=c82_custom_acl_snapshot(installed_ui)
+  if not isinstance(acl_rows,list): acl_rows=[acl_rows]
+  checked_roles={'data','state_file','pair_script','bridge'}
+  acl_violations=[r for r in acl_rows if r.get('role') in checked_roles and (r.get('owner_untrusted') or r.get('untrusted_writers'))]
+  acl_preflight={'status':'BLOCKED' if acl_violations else 'PASS','violations':acl_violations,'production_authorized':False}
+  (out/'c82-custom-acl-preflight.json').write_text(json.dumps(acl_preflight,indent=2))
+  print('C82_CUSTOM_ACL_PREFLIGHT '+json.dumps(acl_preflight),flush=True)
+  if acl_violations: raise RuntimeError('C82_CUSTOM_ROOT_ACL_UNTRUSTED')
   # Resolve the independent roots only from the completed installer transaction plan.
   assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACTUAL_ROOTS_UNVERIFIED'
   data=ACTUAL_DATA_ROOT;q=ACTUAL_PRINT_DATA_ROOT
