@@ -71,10 +71,12 @@ try{
   [ordered]@{component_id='print-agent';action='KEEP';target_sha256=$printHash}
  )}
  $planPath=Join-Path $tx 'plan.json';SaveJson $planPath $plan
+ $wrapperIntent=[ordered]@{format='sokna-windows-wrapper-intent-v1';transaction_id=$plan.transaction_id;correlation_id=$plan.correlation_id;plan_sha256=(Hash $planPath);core_sha256=(Hash $CoreScript);legacy_snapshot=$null}
+ SaveJson (Join-Path $tx 'wrapper-intent.json') $wrapperIntent
  $tracked=@($legacyStatePath,$legacyRuntime,$maintenanceReceipt,$printConfig,$printSecret,$queueDb,$runtimeConfig);$before=@{};foreach($p in $tracked){$before[$p]=Hash $p}
  $defaultBefore=TreeHash $defaultPrintRoot;$registryBefore=[string](Get-ItemProperty -Path $printKey -Name DataRoot).DataRoot;$printImageBefore=[string](Get-ItemProperty -LiteralPath $printServiceKey -Name ImagePath).ImagePath
  $proc=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$CoreScript,'-PlanFile',$planPath) -Wait -PassThru -NoNewWindow
- Need ($proc.ExitCode-eq0) ('CORE_UPDATE_EXIT_'+$proc.ExitCode)
+ if($proc.ExitCode-ne0){$rp=Join-Path $tx 'install-result.json';$ep=Join-Path $tx 'events.jsonl';$rt=if(Test-Path $rp){Get-Content $rp -Raw}else{'<no-result>'};$et=if(Test-Path $ep){(Get-Content $ep -Tail 12)-join ' | '}else{'<no-events>'};throw ('CORE_UPDATE_EXIT_'+$proc.ExitCode+' RESULT='+$rt+' EVENTS='+$et)}
  $result=Get-Content (Join-Path $tx 'install-result.json') -Raw|ConvertFrom-Json
  Need ($result.status-eq'completed'-and$result.exit_code-eq0) 'CORE_UPDATE_RESULT_NOT_COMPLETED'
  $after=Get-Content $activeStatePath -Raw|ConvertFrom-Json
