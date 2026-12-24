@@ -37,7 +37,8 @@ $made=@()
 $default=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'SOKNA'
 $checks=[ordered]@{}
 try{
-  Need (!(Test-Path $default)) 'DEFAULT_SOKNA_ROOT_EXISTS'
+  $defaultPrintRoot=Join-Path $default 'print-worker'
+  Need (!(Test-Path $defaultPrintRoot)) 'DEFAULT_PRINT_ROOT_EXISTS'
   Need (@(Get-Service -ErrorAction SilentlyContinue|Where-Object Name -in @('SoknaRuntime','SoknaPrintWorker','SoknaMaintenanceSupervisor')).Count-eq0) 'EXISTING_SOKNA_SERVICES'
   $componentVersion=[string][Diagnostics.FileVersionInfo]::GetVersionInfo($ComponentExecutable).FileVersion
   if($componentVersion-match'^\d+\.\d+\.\d+\.0$'){$componentVersion=$componentVersion.Substring(0,$componentVersion.Length-2)}
