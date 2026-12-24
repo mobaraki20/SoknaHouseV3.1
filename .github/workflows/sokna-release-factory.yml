@@ -3778,6 +3778,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  f10-core-snapshot:
+    name: Snapshot exact packaged F09 core for F10 port (QA only)
+    if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && contains(github.event.head_commit.message, '[f10-core-snapshot]')
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50761845732
+          name: SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL
+          path: exact1132
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract exact accepted F09 core without installation
+        shell: pwsh
+        run: |
+          & ./packaging/windows/scripts/prepare-shell-1132-c53.ps1 -UniversalAdmission -F10CoreSnapshot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-F10-CORE-SNAPSHOT-ONLY
+          path: ${{ runner.temp }}/f10-core-snapshot/
+          if-no-files-found: error
+          retention-days: 7
+
   f09-durable-install:
     name: Exact packed F09 transaction evidence on fresh Windows (${{ matrix.root }})
     needs: [f09-compose]
