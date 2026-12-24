@@ -136,12 +136,22 @@ if($UniversalAdmission){
     CheckServicesAbsent
     & (Join-Path $PSScriptRoot '..\qa\f10-packaged-core-dual-root-noop.ps1') -CoreScript $coreDst -ComponentExecutable (Join-Path $shell '_payload\runtime\SoknaRuntimeService.exe') -PackageVersion $nextVersion
     CheckServicesAbsent
+    $fixtureRoot=Join-Path $env:RUNNER_TEMP 'f10-service-fixtures';$oldSrc=Join-Path $fixtureRoot 'old-src';$newSrc=Join-Path $fixtureRoot 'new-src';$oldOut=Join-Path $fixtureRoot 'old';$newOut=Join-Path $fixtureRoot 'new'
+    New-Item -ItemType Directory -Force $oldSrc,$newSrc,$oldOut,$newOut|Out-Null
+    foreach($src in @('F10ServiceFixture.csproj','Program.cs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot ('..\qa\f10-service-fixture\'+$src)) -Destination $oldSrc;Copy-Item -LiteralPath (Join-Path $PSScriptRoot ('..\qa\f10-service-fixture\'+$src)) -Destination $newSrc}
+    & dotnet publish (Join-Path $oldSrc 'F10ServiceFixture.csproj') -c Release -r win-x64 --self-contained false -p:Version=1.0.6 -p:AssemblyVersion=1.0.6.0 -p:FileVersion=1.0.6.0 -p:InformationalVersion=1.0.6 -o $oldOut
+    if($LASTEXITCODE -ne 0){throw 'F10_OLD_SERVICE_FIXTURE_BUILD_FAILED'}
+    & dotnet publish (Join-Path $newSrc 'F10ServiceFixture.csproj') -c Release -r win-x64 --self-contained false -p:Version=1.0.7 -p:AssemblyVersion=1.0.7.0 -p:FileVersion=1.0.7.0 -p:InformationalVersion=1.0.7 -o $newOut
+    if($LASTEXITCODE -ne 0){throw 'F10_NEW_SERVICE_FIXTURE_BUILD_FAILED'}
+    & (Join-Path $PSScriptRoot '..\qa\f10-packaged-core-dual-root-update.ps1') -CoreScript $coreDst -OldRuntimeExecutable (Join-Path $oldOut 'SoknaRuntimeService.exe') -NewRuntimeExecutable (Join-Path $newOut 'SoknaRuntimeService.exe') -PrintAgentExecutable (Join-Path $shell '_payload\print-worker\Service\Sokna.PrintAgent.Service.exe') -PackageVersion $nextVersion
+    CheckServicesAbsent
     $snapshot=Join-Path $env:RUNNER_TEMP 'f10-core-snapshot';New-Item -ItemType Directory -Force $snapshot|Out-Null
     Copy-Item -LiteralPath $coreDst -Destination (Join-Path $snapshot 'setup-windows-components-core-v5.ps1')
     Copy-Item -LiteralPath $wrapperDst -Destination (Join-Path $snapshot 'setup-windows-components-v4.ps1')
     Copy-Item -LiteralPath $durableQa -Destination $snapshot
     Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-noop-receipt.json') -Destination $snapshot
-    [ordered]@{status='PASS_F10_PACKAGED_CORE_PATCH_AND_DUAL_ROOT_NOOP';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;dual_root_noop_receipt_sha256=(Get-ExactSha (Join-Path $snapshot 'f10-core-dual-root-noop-receipt.json'));services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
+    Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'f10-core-dual-root-update-receipt.json') -Destination $snapshot
+    [ordered]@{status='PASS_F10_PACKAGED_CORE_PATCH_AND_DUAL_ROOT_NOOP_UPDATE';source_installer_sha256=(Get-ExactSha $ExactExe);source_shell_manifest_sha256=(Get-ExactSha $mp);core_sha256=(Get-ExactSha $coreDst);wrapper_sha256=(Get-ExactSha $wrapperDst);core_bytes=(Get-Item $coreDst).Length;wrapper_bytes=(Get-Item $wrapperDst).Length;dual_root_noop_receipt_sha256=(Get-ExactSha (Join-Path $snapshot 'f10-core-dual-root-noop-receipt.json'));dual_root_update_receipt_sha256=(Get-ExactSha (Join-Path $snapshot 'f10-core-dual-root-update-receipt.json'));services_mutated=$false;production_authorized=$false}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $snapshot 'snapshot-receipt.json') -Encoding UTF8
     return
   }
 
