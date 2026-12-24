@@ -155,13 +155,6 @@ $CurrentComponent='-';$CurrentPhase='Commit';Assert-PrintDataRootUnchanged;New-I
 '@
 $core=Replace-Once $core $old $new 'precommit-print-root-fence'
 $old=@'
-$CurrentComponent='—';$CurrentPhase='Preflight';$Applied=New-Object Collections.Generic.List[string];$Snapshots=@{}
-'@
-$new=@'
-$CurrentComponent='—';$CurrentPhase='Preflight';$Applied=New-Object Collections.Generic.List[string];$Snapshots=@{};$script:PrintTreeCopyStarted=$false
-'@
-$core=Replace-Once $core $old $new 'print-copy-state-init'
-$old=@'
   foreach($file in $items){
     $rel=$file.FullName.Substring($prefix.Length);$dest=Join-Path $dst $rel
     if(Test-Path -LiteralPath $dest -PathType Leaf){
@@ -185,62 +178,19 @@ $new=@'
 '@
 $core=Replace-Once $core $old $new 'print-copy-mutation-boundary'
 $old=@'
-function SaveSnap([string]$id,[string]$root,[string]$svcName){$dst=Join-Path $Backup $id;$before=Owned-TreeHash $root;$ex=Snapshot $root $dst;if($ex-and(Owned-TreeHash $dst)-ne$before){throw "SNAPSHOT_HASH_MISMATCH: $id"};$svc=$(if($svcName){Service-Info $svcName}else{$null});$Snapshots[$id]=[pscustomobject]@{Root=$root;Backup=$dst;Existed=$ex;BeforeHash=$before;Service=$svcName;WasInstalled=$(if($svc){[bool]$svc.Installed}else{$false});WasRunning=$(if($svc){[bool]$svc.WasRunning}else{$false})}}
+$s=$Snapshots[$id];if($id-eq'print-agent'-and(Prop $s 'PrintCut' '')-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'print-registration-intent.json'))){
 '@
 $new=@'
-function SaveSnap([string]$id,[string]$root,[string]$svcName){$dst=Join-Path $Backup $id;$before=Owned-TreeHash $root;$ex=Snapshot $root $dst;if($ex-and(Owned-TreeHash $dst)-ne$before){throw "SNAPSHOT_HASH_MISMATCH: $id"};$svc=$(if($svcName){Service-Info $svcName}else{$null});$Snapshots[$id]=[pscustomobject]@{Root=$root;Backup=$dst;BeforeHash=$before;Service=$svcName;WasInstalled=$(if($svc){[bool]$svc.Installed}else{$false});WasRunning=$(if($svc){[bool]$svc.WasRunning}else{$false});ImagePath=$(if($svc){[string]$svc.ImagePath}else{''})}}
-'@
-$core=Replace-Once $core $old $new 'print-original-registration-snapshot'
-$old=@'
-function Restore([string]$id){if(-not$Snapshots.ContainsKey($id)){return};$s=$Snapshots[$id];if($s.Service){Delete-Svc $s.Service $s.Root};if($id-eq'print-agent'){Restore-PrintTree $s.Backup $s.Root $s.Existed $s.BeforeHash}else{if(Test-Path $s.Root){Remove-Item $s.Root -Recurse -Force};if($s.Existed){Copy-Item $s.Backup $s.Root -Recurse -Force}};if((Owned-TreeHash $s.Root)-ne$s.BeforeHash){throw "ROLLBACK_FILE_READBACK_FAILED: $id"};if($s.WasInstalled-and$s.Existed){switch($id){'runtime'{Create-Svc 'SoknaRuntime' (Runtime-Cmd $runtimeExe $runtimeCfg) 'SOKNA Runtime' $s.WasRunning;if($s.WasRunning){Start-Svc 'SoknaRuntime'}};'print-agent'{Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;if($s.WasRunning){Start-Svc 'SoknaPrintWorker'}};'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' (Simple-Cmd $maintExe) 'SOKNA Maintenance Supervisor' $true;if($s.WasRunning){Start-Svc 'SoknaMaintenanceSupervisor'}}}};$after=$(if($s.Service){Service-Info $s.Service}else{$null});if($s.WasInstalled-and(-not$after.Installed-or([bool]$after.WasRunning-ne[bool]$s.WasRunning))){throw "ROLLBACK_SERVICE_READBACK_FAILED: $id"};if(-not$s.WasInstalled-and$after-and$after.Installed){throw "ROLLBACK_UNEXPECTED_SERVICE: $id"}}
-'@
-$new=@'
-function Restore([string]$id){
- if(-not$Snapshots.ContainsKey($id)){return}
- $s=$Snapshots[$id]
- # A lock/ACL refusal occurs before the Print Agent copy loop. In that case the
- # original files and service registration are already intact: reuse them and
- # restart only the service instead of deleting/recreating a healthy service.
- if($id-eq'print-agent' -and $s.Existed -and $s.WasInstalled -and -not$script:PrintTreeCopyStarted){
-  $before=Service-Info $s.Service
-  if(-not$before.Installed -or [string]$before.ImagePath -ine [string]$s.ImagePath){throw 'ROLLBACK_PRINT_ORIGINAL_REGISTRATION_CHANGED'}
-  if($s.WasRunning -and -not$before.WasRunning){Start-Svc $s.Service}
-  $after=Service-Info $s.Service
-  if(-not$after.Installed -or [string]$after.ImagePath -ine [string]$s.ImagePath -or [bool]$after.WasRunning -ne [bool]$s.WasRunning){throw 'ROLLBACK_PRINT_SERVICE_READBACK_FAILED'}
-  Event 'print_rollback_original_registration_preserved' 'completed' @{proof='preflight-rejected-before-copy';file_tree_mutation_started=$false;service_registration_reused=$true}
-  return
- }
- if($s.Service){Delete-Svc $s.Service $s.Root}
- if($id-eq'print-agent'){Restore-PrintTree $s.Backup $s.Root $s.Existed $s.BeforeHash}
- else{if(Test-Path $s.Root){Remove-Item $s.Root -Recurse -Force};if($s.Existed){Copy-Item $s.Backup $s.Root -Recurse -Force}}
- if((Owned-TreeHash $s.Root)-ne$s.BeforeHash){throw "ROLLBACK_FILE_READBACK_FAILED: $id"}
- if($s.WasInstalled-and$s.Existed){
-  switch($id){
-   'runtime'{Create-Svc 'SoknaRuntime' (Runtime-Cmd $runtimeExe $runtimeCfg) 'SOKNA Runtime' $s.WasRunning;if($s.WasRunning){Start-Svc 'SoknaRuntime'}}
-   'print-agent'{Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;if($s.WasRunning){Start-Svc 'SoknaPrintWorker'}}
-   'maintenance'{Create-Svc 'SoknaMaintenanceSupervisor' (Simple-Cmd $maintExe) 'SOKNA Maintenance Supervisor' $true;if($s.WasRunning){Start-Svc 'SoknaMaintenanceSupervisor'}}
-  }
- }
- $after=$(if($s.Service){Service-Info $s.Service}else{$null})
- if($s.WasInstalled-and(-not$after.Installed-or([bool]$after.WasRunning-ne[bool]$s.WasRunning))){throw "ROLLBACK_SERVICE_READBACK_FAILED: $id"}
- if(-not$s.WasInstalled-and$after-and$after.Installed){throw "ROLLBACK_UNEXPECTED_SERVICE: $id"}
-}
+$s=$Snapshots[$id];if($id-eq'print-agent'-and$s.Existed-and$s.WasInstalled-and$null-ne$s.PrintFence-and-not$script:PrintTreeCopyStarted-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'print-registration-intent.json'))){Restore-PrintStartup $s;Event 'print_rollback_original_registration_preserved' 'completed' @{proof='preflight-rejected-before-copy';file_tree_mutation_started=$false;service_registration_reused=$true};return};if($id-eq'print-agent'-and(Prop $s 'PrintCut' '')-and-not(Test-Path -LiteralPath (Join-Path $TxDir 'print-registration-intent.json'))){
 '@
 $core=Replace-Once $core $old $new 'print-preflight-rollback-reuses-registration'
 $old=@'
-function ApplyPrint($r){$script:CurrentComponent='print-agent';SaveSnap 'print-agent' $printRoot 'SoknaPrintWorker';$Applied.Add('print-agent');$script:CurrentPhase='Service stop';Event 'component_action_started' 'started' @{action=$r.Action};if((Service-Info 'SoknaPrintWorker').Installed){Stop-Svc 'SoknaPrintWorker' $printRoot};$script:CurrentPhase='Files';$source=(Split-Path (Split-Path $r.TargetPath -Parent) -Parent);Copy-PrintTreeInPlace $source $printRoot;if((Sha $printExe)-ne$r.TargetHash){throw 'Print Agent hash verification failed.'};$script:CurrentPhase='Service registration';Delete-Svc 'SoknaPrintWorker' $printRoot;Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;$script:CurrentPhase='Health verification';Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}}
+function ApplyPrint($r){$script:CurrentComponent='print-agent';SaveSnap
 '@
 $new=@'
-function ApplyPrint($r){$script:CurrentComponent='print-agent';SaveSnap 'print-agent' $printRoot 'SoknaPrintWorker';$Applied.Add('print-agent');$script:PrintTreeCopyStarted=$false;$script:CurrentPhase='Service stop';Event 'component_action_started' 'started' @{action=$r.Action};if((Service-Info 'SoknaPrintWorker').Installed){Stop-Svc 'SoknaPrintWorker' $printRoot};$script:CurrentPhase='Files';$source=(Split-Path (Split-Path $r.TargetPath -Parent) -Parent);Copy-PrintTreeInPlace $source $printRoot;if((Sha $printExe)-ne$r.TargetHash){throw 'Print Agent hash verification failed.'};$script:CurrentPhase='Service registration';Delete-Svc 'SoknaPrintWorker' $printRoot;Create-Svc 'SoknaPrintWorker' (Simple-Cmd $printExe) 'SOKNA Print Worker' $true;$script:CurrentPhase='Health verification';Start-Svc 'SoknaPrintWorker';Event 'component_action_completed' 'completed' @{action=$r.Action;after_sha256=(Sha $printExe);shutdown_proof='service-status+process-exit+owned-process-exit';replacement='owned_root_in_place_acl_preflight'}}
+function ApplyPrint($r){$script:CurrentComponent='print-agent';$script:PrintTreeCopyStarted=$false;SaveSnap
 '@
 $core=Replace-Once $core $old $new 'print-preflight-rollback-activation'
-$old=@'
-before_sha256=$oldStateSha;target_sha256=$committedStateSha
-'@
-$new=@'
-before_sha256=$oldStateSha;print_data_root=$PrintDataRoot;target_sha256=$committedStateSha
-'@
-$core=Replace-Once $core $old $new 'state-commit-intent-print-root'
 $tokens=$null;$errors=$null
 [System.Management.Automation.Language.Parser]::ParseInput($core,[ref]$tokens,[ref]$errors)|Out-Null
 if($errors.Count){throw "F10_PACKAGED_CORE_PARSE_FAILED: $($errors[0].Message)"}
