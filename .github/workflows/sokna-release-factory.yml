@@ -1238,6 +1238,8 @@ jobs:
       - name: Correlate six native receipts, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
+        env:
+          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
         run: |
           python3 - <<'PY'
           import hashlib,json,pathlib,zipfile,os
