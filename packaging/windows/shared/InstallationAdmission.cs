@@ -444,9 +444,14 @@ internal static class InstallationAdmission
                 Same(PrintDataPath(Text(core, "print_data_root")), printData)) &&
             ExactBool(core, "old_state_exists", retainedCommit) && ExactBool(core, "first_recovery_provision", !retainedCommit));
         RequireInitial(Text(wrapper, "format") == "sokna-windows-wrapper-intent-v1" &&
-            Text(wrapper, "plan_sha256") == planSha && wrapper.GetProperty("legacy_snapshot").ValueKind == JsonValueKind.Null);
+            Text(wrapper, "plan_sha256") == planSha &&
+            (Text(wrapper, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) :
+                Same(PrintDataPath(Text(wrapper, "print_data_root")), printData)) &&
+            wrapper.GetProperty("legacy_snapshot").ValueKind == JsonValueKind.Null);
         RequireInitial(Text(commit, "format") == "sokna-windows-state-commit-intent-v1" &&
-            Text(commit, "before_sha256") == Text(core, "old_state_sha256"));
+            Text(commit, "before_sha256") == Text(core, "old_state_sha256") &&
+            (Text(commit, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) :
+                Same(PrintDataPath(Text(commit, "print_data_root")), printData)));
         RequireInitial(!Exists(Path.Combine(txdir, "lifecycle-child-result.json")));
         var beforePath = Path.Combine(txdir, @"rollback\windows-services-state.before.json");
         if (retainedCommit)
