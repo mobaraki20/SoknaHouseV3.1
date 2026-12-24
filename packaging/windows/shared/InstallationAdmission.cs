@@ -1025,7 +1025,7 @@ internal static class InstallationAdmission
         var plan = pd.RootElement; var corr = Text(plan, "correlation_id");
         RequireInitial(Text(plan, "format") == "sokna-windows-install-plan-v3" && plan.GetProperty("schema_version").GetInt32() == 3 &&
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
-            Text(plan, "mode") == "install" && Text(plan, "package_version") == "1.1.34" &&
+            Text(plan, "mode") == "install" && (Text(plan, "package_version") is "1.1.34" or "1.1.35") &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
             (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
@@ -1048,7 +1048,7 @@ internal static class InstallationAdmission
         }
         using var manifest = ReadRecoveryJson(ProgramFile("payload-manifest.json"));
         RequireInitial(Text(manifest.RootElement, "format") == "sokna-windows-services-shell-v3" &&
-            Text(manifest.RootElement, "package_version") == "1.1.34");
+            Text(manifest.RootElement, "package_version") == Text(plan, "package_version"));
         var files = manifest.RootElement.GetProperty("files").EnumerateArray().ToDictionary(x => Text(x, "path"),
             x => (Size: x.GetProperty("size").GetInt64(), Sha: Text(x, "sha256")), StringComparer.OrdinalIgnoreCase);
         RequireInitial(files.Count == 36);
@@ -1058,10 +1058,10 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "ead0d0ee4c30f0edf7ad1e78405a8aa8677f1b786c2277120a4f2ed02d06e46a" or "5acf3ecaa837030bc1d059dc0b063ae1250e03724bae84ca373bad9ebd917f40" or "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
-            Text(componentDoc.RootElement, "package_version") == "1.1.34");
+            Text(componentDoc.RootElement, "package_version") == Text(plan, "package_version"));
         var component = componentDoc.RootElement.GetProperty("components").EnumerateArray().ToDictionary(x => Text(x, "component_id"));
         var planned = plan.GetProperty("components").EnumerateArray().ToDictionary(x => Text(x, "component_id"));
         var ids = new[] { "runtime", "print-agent", "maintenance", "maintenance-update-engine", "maintenance-recovery-console" };
@@ -1205,7 +1205,7 @@ internal static class InstallationAdmission
         using var pd = ReadRecoveryJson(planPath); var plan = pd.RootElement; var corr = Text(plan, "correlation_id");
         RequireInitial(Text(plan, "format") == "sokna-windows-install-plan-v3" && plan.GetProperty("schema_version").GetInt32() == 3 &&
             Text(plan, "transaction_id") == tx && Regex.IsMatch(corr, "^corr-[a-f0-9]{32}$") &&
-            (Text(plan, "mode") is "install" or "repair") && Text(plan, "package_version") == "1.1.34" &&
+            (Text(plan, "mode") is "install" or "repair") && (Text(plan, "package_version") is "1.1.34" or "1.1.35") &&
             Same(Canonical(Text(plan, "install_root")), install) && Same(Canonical(Text(plan, "shell_root")), install) &&
             Same(Canonical(Text(plan, "data_root")), data) &&
             (Text(plan, "print_data_root").Length == 0 ? Same(printData, ResolvePrintDataRoot(data)) : Same(PrintDataPath(Text(plan, "print_data_root")), printData)));
@@ -1230,7 +1230,7 @@ internal static class InstallationAdmission
         }
         using var manifest = ReadRecoveryJson(ProgramFile("payload-manifest.json"));
         RequireInitial(Text(manifest.RootElement, "format") == "sokna-windows-services-shell-v3" &&
-            Text(manifest.RootElement, "package_version") == "1.1.34");
+            Text(manifest.RootElement, "package_version") == Text(plan, "package_version"));
         var files = manifest.RootElement.GetProperty("files").EnumerateArray().ToDictionary(x => Text(x, "path"),
             x => (Size: x.GetProperty("size").GetInt64(), Sha: Text(x, "sha256")), StringComparer.OrdinalIgnoreCase);
         RequireInitial(files.Count == 36);
@@ -1240,10 +1240,10 @@ internal static class InstallationAdmission
             RequireInitial(new FileInfo(p).Length == row.Size && RecoveryHash(p) == row.Sha);
         }
         var coreSha = files["setup-windows-components-core-v5.ps1"].Sha;
-        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463"));
+        RequireInitial(coreSha == Text(w, "core_sha256") && (coreSha is "72fbeda1b5734e082b6fb637ae01f88b66ab12b2519bb91182e507803ef43b1e" or "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f"));
         using var componentDoc = ReadRecoveryJson(ProgramFile("windows-services-component-manifest-v2.json"));
         RequireInitial(Text(componentDoc.RootElement, "format") == "sokna-windows-component-manifest-v2" &&
-            Text(componentDoc.RootElement, "package_version") == "1.1.34");
+            Text(componentDoc.RootElement, "package_version") == Text(plan, "package_version"));
         var components = componentDoc.RootElement.GetProperty("components").EnumerateArray().ToDictionary(x => Text(x, "component_id"));
         var planned = plan.GetProperty("components").EnumerateArray().ToDictionary(x => Text(x, "component_id"));
         var ids = new[] { "runtime", "print-agent", "maintenance", "maintenance-update-engine", "maintenance-recovery-console" };
@@ -1258,8 +1258,8 @@ internal static class InstallationAdmission
         // plan proof above; the Print leaf-tree strategy differs from Runtime.
         if (Exists(Path.Combine(dir, "retained-print-cut-intent.json")))
         {
-            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463") &&
-                (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
+            RequireInitial((coreSha is "6497fc17defe9478f8a6929650caa133d3f89082f050c4dc9aa936c2d64a926e" or "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f") &&
+                (!maintenanceCut || coreSha is "f8564a1b72591783e0f1de09c42f1da41a610ec0401b468d8d1decfb90cad643" or "5e742874b484a28b4f845cfc331c981ad2cf09f815fd57573425197747138463" or "7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f") && !Exists(Path.Combine(dir, "retained-runtime-cut-intent.json")) &&
                 Text(planned["runtime"], "action") == "KEEP" && (Text(planned["print-agent"], "action") is "UPDATE" or "REPAIR"));
             const string primary = "Service/Sokna.PrintAgent.Service.exe";
             const string prefix = "_payload/print-worker/";
