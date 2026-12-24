@@ -1723,6 +1723,7 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if c82:
   assert hn5 and cross=='target'
   installed_ui=c82_install()
+  # Resolve the independent roots only from the completed installer transaction plan.
   assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACTUAL_ROOTS_UNVERIFIED'
   data=ACTUAL_DATA_ROOT;q=ACTUAL_PRINT_DATA_ROOT
   if os.environ.get('SOKNA_F09_ACL_ONLY')=='YES':
