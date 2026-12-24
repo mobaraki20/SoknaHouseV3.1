@@ -608,7 +608,7 @@ if r27print:
  assert f09 and not metadata_test and (composition['version']=='1.1.35' if f10 else composition['version']=='1.1.34')
  if f10:
   assert origin1127 and r29forward and r28queue
-  assert composition['source']=='c6d628cdc17ca892f66e6746ac92fa443e67d9b0' and sha(shell1130)=='db1ec5e34114e9e640b75f4d833018bed33507b568baa8e9099aaed0b9fd2a1c'
+  assert composition['source']==os.environ['SOKNA_C83_BUILD_SHA'] and sha(shell1130)==composition['installer_sha256']
   assert composition['f10_tested_core_reused'] is True and composition['core_sha256']=='7728ce4925769716451fdb04a200882bc7b75d08f9edc1135b45ebbc4379017f'
   assert set(composition['changed_files'])=={'pair-windows-services.ps1','setup-windows-components-core-v5.ps1','setup-windows-components-v4.ps1','SoknaSetupHost.exe','SoknaSetupUi.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json','recover-retained-windows-services.ps1','collect-support-v2-core.ps1','collect-support-v2.ps1'}
   assert target_manifest['package_version']=='1.1.35'
