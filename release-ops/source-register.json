@@ -865,10 +865,35 @@
         "base_local_tree": "975189f64179023cf457f87e6bdc32f15cc9b4f4",
         "local_source_tree": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
         "changed_files": [
+          "database/migrations/0101_local_followups_marketing_subscribers.sql",
+          "public/assets/catalog-workspace.js",
+          "public/assets/guest-content-workspace.js",
+          "public/assets/marketing-workspace.js",
+          "public/assets/product-ui.css",
+          "public/assets/reports-workspace.js",
+          "public/assets/scds/guest.css",
+          "public/assets/scds/guest.js",
+          "public/assets/staff-app/data-panels.js",
           "public/assets/staff-app/preparation-workspace.js",
-          "src/Domain/Preparation/PreparationService.php"
+          "public/assets/subscribers-workspace.js",
+          "public/guest-content/api.php",
+          "public/guest-content/index.php",
+          "public/marketing/index.php",
+          "public/subscribers/api.php",
+          "public/waiter/api.php",
+          "resources/local-managed-files-v1.json",
+          "resources/shared-staff-ui/reports-workspace.php",
+          "resources/shared-staff-ui/subscribers-workspace.php",
+          "src/Domain/Finance/FinanceWorkspaceService.php",
+          "src/Domain/GuestLan/GuestLanPageRenderer.php",
+          "src/Domain/Integrations/SubscriberService.php",
+          "src/Domain/Marketing/MarketingService.php",
+          "src/Domain/Preparation/PreparationService.php",
+          "src/Domain/PublicEdge/PublicProjectionBuilder.php",
+          "src/Domain/Reporting/ReportingService.php",
+          "src/Domain/Sellables/CatalogAdminService.php"
         ],
-        "unchanged_files": 636,
+        "unchanged_files": 611,
         "migrations_unchanged": 101,
         "migrations_added": 0,
         "migrations_removed": 0,
@@ -886,7 +911,12 @@
         "cumulative_r14_delta": 27,
         "cumulative_r14_migrations_unchanged": 100,
         "cumulative_r14_migrations_added": 1,
-        "parent_local_tree": "319256559b86873b16d08b3e725a5bbc40229641"
+        "parent_local_tree": "319256559b86873b16d08b3e725a5bbc40229641",
+        "preview_delta": [
+          "public/assets/staff-app/preparation-workspace.js",
+          "src/Domain/Preparation/PreparationService.php"
+        ],
+        "preview_unchanged_files": 636
       },
       "sources": {
         "local": {
