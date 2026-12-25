@@ -343,12 +343,32 @@ jobs:
               if($LASTEXITCODE-ne0){throw 'C07_NATIVE_NONZERO'}
             } catch {
               if(Test-Path $log){
-                $codes=[regex]::Matches((Get-Content $log -Raw),'\b(?:R277_NATIVE_[A-Z0-9_]+|LOCAL_[A-Z0-9_]+|U01_[A-Z0-9_]+|QUARANTINE_[A-Z0-9_]+|C07_[A-Z0-9_]+|error CS[0-9]{4})\b')|ForEach-Object {$_.Value}|Select-Object -Unique
+                $raw=Get-Content $log -Raw
+                $codes=[regex]::Matches($raw,'\b(?:R277_NATIVE_[A-Z0-9_]+|LOCAL_[A-Z0-9_]+|U01_[A-Z0-9_]+|QUARANTINE_[A-Z0-9_]+|C07_[A-Z0-9_]+|error CS[0-9]{4})\b')|ForEach-Object {$_.Value}|Select-Object -Unique
                 if($codes){Write-Host ('SAFE_FAILURE_CODES '+($codes -join ','))}
+                $selected=@($raw -split [Environment]::NewLine | Where-Object { $_ -match '(?i)(error|exception|fail|exit|assert|R277|LOCAL_|U01_|QUARANTINE|C07_|fatal|mismatch|not found)' } | Select-Object -Last 80)
+                if($selected.Count-eq0){$selected=@($raw -split [Environment]::NewLine | Select-Object -Last 35)}
+                $safe=@($selected | ForEach-Object { $_ -replace '(?i)(password|token|secret|signature|authorization|connectionstring)(\s*[:=]\s*)\S+','$1$2[REDACTED]' -replace '(?i)\b[a-f0-9]{64}\b','[SHA256]' -replace '[A-Z]:\\a\\[^ ]+','[CI_PATH]' })
+                Set-Content (Join-Path $env:RUNNER_TEMP 'native-failure-summary.txt') $safe
+                Write-Host ('NATIVE_FAILURE_SUMMARY '+($safe -join ' | '))
               }
               throw 'C07_NATIVE_COMPONENT_FAILED'
             }
           } finally {Pop-Location}
+      - name: Preserve sanitized native failure diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $p=Join-Path $env:RUNNER_TEMP 'native-failure-summary.txt'
+          if(!(Test-Path $p)){Set-Content $p 'NATIVE_FAILURE_SUMMARY_NOT_WRITTEN'}
+          Write-Host (Get-Content $p -Raw)
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: SCM-OPS-LOCAL-R15C-HH-NATIVE-FAILURE-DIAGNOSTIC
+          path: \${{ runner.temp }}/native-failure-summary.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Validate both exact same-run receipts
         shell: pwsh
         run: |
