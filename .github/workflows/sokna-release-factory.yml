@@ -355,18 +355,32 @@ jobs:
               throw 'C07_NATIVE_COMPONENT_FAILED'
             }
           } finally {Pop-Location}
-      - name: Preserve sanitized native failure diagnostics
+      - name: Stage sanitized native failure diagnostics
         if: failure()
         shell: pwsh
         run: |
-          $p=Join-Path $env:RUNNER_TEMP 'native-failure-summary.txt'
-          if(!(Test-Path $p)){Set-Content $p 'NATIVE_FAILURE_SUMMARY_NOT_WRITTEN'}
-          Write-Host (Get-Content $p -Raw)
+          $dest=Join-Path $env:GITHUB_WORKSPACE 'native-diagnostics'
+          New-Item -ItemType Directory -Force $dest|Out-Null
+          $items=@(
+            (Join-Path $env:RUNNER_TEMP 'native-failure-summary.txt'),
+            (Join-Path $env:RUNNER_TEMP 'native-private.log'),
+            (Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'),
+            (Join-Path $env:RUNNER_TEMP 'maintenance-source-provenance.json'),
+            (Join-Path $env:RUNNER_TEMP 'maintenance-source-receipt.json'),
+            (Join-Path $env:RUNNER_TEMP 'matrix-receipt.json'),
+            (Join-Path $env:RUNNER_TEMP 'controlled-envelope-receipt.json'),
+            (Join-Path $env:GITHUB_WORKSPACE 'c07-root/qa/checkpoint61/prepare_current_quarantined.py'),
+            (Join-Path $env:GITHUB_WORKSPACE 'c07-root/native-src/qa/sokna-r186/R186Harness.cs'),
+            (Join-Path $env:GITHUB_WORKSPACE 'c07-root/native-src/qa/sokna-r186/R186Harness.csproj'),
+            (Join-Path $env:GITHUB_WORKSPACE 'c07-root/native-src/windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj')
+          )
+          foreach($p in $items){if(Test-Path $p){Copy-Item $p $dest -Force}}
+          Get-ChildItem $dest -File|ForEach-Object{Write-Host ('DIAGNOSTIC_FILE '+$_.Name+' '+$_.Length)}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: SCM-OPS-LOCAL-R15C-HH-NATIVE-FAILURE-DIAGNOSTIC
-          path: \${{ runner.temp }}/native-failure-summary.txt
+          path: native-diagnostics/
           if-no-files-found: error
           retention-days: 30
       - name: Validate both exact same-run receipts
