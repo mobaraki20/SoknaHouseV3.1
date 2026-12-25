@@ -364,7 +364,7 @@ try:
 
                 # Execute the exact banner navigation block from the packaged guest.js
                 # against a minimal RTL carousel fixture; no duplicated test implementation.
-                guest_source=(web/'assets/scds/guest.js').read_text(encoding='utf-8')
+                guest_source=(web/'public/assets/scds/guest.js').read_text(encoding='utf-8')
                 banner_start=guest_source.index("qa('[data-sg-banner-rail]')")
                 banner_end=guest_source.index("  document.addEventListener('keydown'",banner_start)
                 banner_block=guest_source[banner_start:banner_end]
@@ -385,7 +385,7 @@ try:
                 <style>.sg-marketing-strip__rail{display:flex;direction:rtl;overflow:auto;width:300px}.sg-marketing-strip__item{display:block;flex:0 0 300px;height:40px}</style>"""
                 page.goto(base+'/login.php')
                 page.set_content(banner_html)
-                page.add_script_tag(content="const qa=(selector,scope=document)=>Array.from(scope.querySelectorAll(selector));\n"+banner_block)
+                page.add_script_tag(content="HTMLElement.prototype.scrollIntoView=function(){};\nconst qa=(selector,scope=document)=>Array.from(scope.querySelectorAll(selector));\n"+banner_block)
                 rail=page.locator('[data-sg-banner-rail]')
                 expect(rail).to_be_visible()
                 section=page.locator('.sg-marketing-strip')
