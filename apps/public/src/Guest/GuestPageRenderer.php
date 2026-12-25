@@ -100,9 +100,9 @@ foreach ($categories as $category) {
 usort($featuredItems,static function(array $a,array $b):int {
     $ap=(int)($a['featured_position']??1000000000);
     $bp=(int)($b['featured_position']??1000000000);
-    return $ap<=>$bp;
+    return ($ap<=>$bp) ?: ((int)($a['id']??0)<=>(int)($b['id']??0));
 });
-$featuredItems=array_slice($featuredItems,0,5);
+
         $menus = $this->menus($snapshot);
         $selectedMenuKey = (string)($catalog['menu_key'] ?? '');
         $acceptance = $this->orderAcceptance($availability);
@@ -195,6 +195,7 @@ $featuredItems=array_slice($featuredItems,0,5);
                 'image'=>$this->mediaUrl($installationId,$source,$manifest,$mediaBase),'image_alt'=>$this->mediaAlt($source,$manifest,(string)($item['name']??'')),'image_focal'=>$this->mediaFocal($source,$manifest),
             ];
         }
+        $featuredItems=array_values(array_filter($featuredItems,fn(array $candidate):bool=>$this->featuredScheduleEligible($candidate,$clientItems)));
         $pwaEnabled = !array_key_exists('pwa_enabled',$settings) || (bool)$settings['pwa_enabled'];
         $analyticsEnabled = !array_key_exists('analytics_enabled',$settings) || (bool)$settings['analytics_enabled'];
         $canonicalUrl = $this->safeExternalUrl((string)($settings['app_canonical_url'] ?? ''));
@@ -235,7 +236,7 @@ $featuredItems=array_slice($featuredItems,0,5);
             . '</head><body class="sg-body ' . ($table !== null ? 'sg-mode-table' : 'sg-mode-public') . ($themeBodyClasses!==''?' '.self::e($themeBodyClasses):'') . '">'
             . '<div class="sg-app" data-sg-app'
             . ' data-bundle-savings-display="' . self::e(is_string($settings['bundle_savings_display']??null)&&in_array($settings['bundle_savings_display'],['price','percent','amount','none'],true)?$settings['bundle_savings_display']:'price') . '"'
-            . ' data-installation-id="' . self::e($installationId) . '"'
+            . ' data-installation-id="' . self::e($installationId) . '" data-schedule-menu-key="' . self::e((string)($catalog['selected_menu_key']??'main')) . '"'
             . ' data-transport-mode="' . self::e($transportMode) . '"'
             . ' data-table-token="' . self::e($tableToken) . '"'
             . ' data-session-token="' . self::e((string)($session['token'] ?? '')) . '"'
@@ -294,6 +295,7 @@ $featuredItems=array_slice($featuredItems,0,5);
         }
 
         $html .= '<main class="sg-main">';
+        $html .= $this->campaignStripHtml($campaigns,$installationId,$manifest,$mediaBase);
         $searchIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>';
         $closeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
         $html .= '<section id="sg-menu-search" class="sg-search" data-sg-search-zone aria-label="جست‌وجوی منو"><div class="sg-search-panel">'
@@ -336,23 +338,9 @@ $featuredItems=array_slice($featuredItems,0,5);
             // Each rendered category rail is independently sticky; menu chooser is not. 
         }
 
-        $campaignHtml='';$featuredHtml='';$catalogHtml='';
-        if ($campaigns !== []) {
-            $campaignHtml .= '<section class="sg-marketing" aria-label="پیشنهاد این روزها">';
-            foreach ($campaigns as $campaign) {
-                if (!is_array($campaign)) continue;
-                $headline = trim((string)($campaign['headline'] ?? $campaign['title'] ?? ''));
-                if ($headline === '') continue;
-                $source=trim((string)($campaign['cover_image_path']??''));$image=$this->mediaUrl($installationId,$source,$manifest,$mediaBase);$alt=$this->mediaAlt($source,$manifest,$headline);
-                $campaignHtml .= '<article class="sg-promo-card'.($image!==''?' has-media':'').'">';
-                if($image!=='')$campaignHtml.='<div class="sg-promo-media"><img class="'.self::e($this->mediaPositionClasses($source,$manifest)).'" src="'.self::e($image).'" loading="lazy" decoding="async" alt="'.self::e($alt).'"></div>';
-                $campaignHtml.='<div class="sg-promo-copy"><span>پیشنهاد این روزها</span><h2>' . self::e($headline) . '</h2>';
-                $body = trim((string)($campaign['body'] ?? ''));
-                if ($body !== '') $campaignHtml .= '<p>' . self::e($body) . '</p>';
-                $campaignHtml .= '</div></article>';
-            }
-            $campaignHtml .= '</section>';
-        }
+        $campaignHtml='';
+
+
 
         if ($featuredItems !== []) {
             $featuredTitle=$this->copy($copy,'featured_title','پیشنهادهای کافه');
@@ -360,13 +348,13 @@ $featuredItems=array_slice($featuredItems,0,5);
             if($featuredSubtitle==='انتخاب‌های ویژه کافه'||$featuredSubtitle===$featuredTitle)$featuredSubtitle='';
             $featuredHtml .= '<section class="sg-featured" aria-labelledby="sgFeaturedTitle"><header>' . ($featuredSubtitle!==''?'<span>'.self::e($featuredSubtitle).'</span>':'') . '<strong id="sgFeaturedTitle">' . self::e($featuredTitle) . '</strong></header><div class="sg-featured-rail-shell"><div class="sg-featured-rail" data-sg-rail="featured">';
             foreach ($featuredItems as $item) {
-                $id=(int)($item['id']??0);$name=trim((string)($item['name']??''));$description=trim((string)($item['description']??''));$price=max(0,(int)($item['price']??0));$source=(string)($item['image_path']??'');$image=$this->mediaUrl($installationId,$source,$manifest,$mediaBase);$alt=$this->mediaAlt($source,$manifest,$name);$itemState=$clientItems[(string)$id]??[];$itemOrderAvailable=!empty($itemState['order_available']);$choiceComponents=array_values(array_filter((array)($itemState['bundle_components']??[]),static fn(array $c):bool=>(string)($c['mode']??'')==='choice'));$needsChoice=!empty($item['display_family'])||(!empty($itemState['is_bundle'])&&$choiceComponents!==[]);
-                $featuredHtml .= '<article class="sg-featured-card' . (!empty($item['available']) ? '' : ' is-unavailable') . '" data-sg-featured-item data-item-id="' . $id . '"><button type="button" class="sg-featured-hit" data-sg-open-detail="' . $id . '" aria-label="دیدن جزئیات ' . self::e($name) . '"></button><div class="sg-featured-media">';
+                $id=(int)($item['id']??0);$name=trim((string)($item['name']??''));$description=trim((string)($item['description']??''));$price=max(0,(int)($item['price']??0));$source=(string)($item['image_path']??'');$image=$this->mediaUrl($installationId,$source,$manifest,$mediaBase);$alt=$this->mediaAlt($source,$manifest,$name);$itemState=$clientItems[(string)$id]??[];$familyState=$this->familyAvailability($item,$itemState,$clientItems);$itemOrderAvailable=$familyState['order_available'];$itemCatalogAvailable=$familyState['catalog_available'];$displayPrice=$this->displayPrice($item,$itemState,$clientItems);$price=!empty($item['display_family'])?$price:max(0,(int)($itemState['price']??$price));$choiceComponents=array_values(array_filter((array)($itemState['bundle_components']??[]),static fn(array $c):bool=>(string)($c['mode']??'')==='choice'));$needsChoice=!empty($item['display_family'])||(!empty($itemState['is_bundle'])&&$choiceComponents!==[]);
+                $featuredHtml .= '<article class="sg-featured-card' . ($familyState['available'] ? '' : ' is-unavailable') . '" data-sg-featured-item data-item-id="' . $id . '" data-featured-category="'.self::e((string)($item['category_id']??$item['category_name']??'0')).'" data-featured-position="'.(int)($item['featured_position']??1000000000).'" hidden aria-hidden="true"><button type="button" class="sg-featured-hit" data-sg-open-detail="' . $id . '" aria-label="دیدن جزئیات ' . self::e($name) . '"></button><div class="sg-featured-media">';
                 if($image!=='')$featuredHtml.='<img class="'.self::e($this->mediaPositionClasses($source,$manifest)).'" src="'.self::e($image).'" loading="lazy" decoding="async" alt="'.self::e($alt).'">';else $featuredHtml.='<span class="sg-featured-placeholder" aria-hidden="true">س</span>';
                 $featuredHtml .= '</div><div class="sg-featured-copy"><span class="sg-featured-badge">' . self::e($this->copy($copy,'featured_badge','ویژه')) . '</span><small>' . self::e(self::faDigits((string)($item['category_name']??''))) . '</small><h3>'.self::e(self::faDigits($name!==''?$name:'آیتم منو')).'</h3>';
                 if($description!==''&&self::lower($description)!==self::lower($name))$featuredHtml.='<p>'.self::e(self::faDigits($description)).'</p>';
-                $featuredHtml.='<div class="sg-featured-meta"><strong>'.(!empty($item['display_family'])?'از '.self::money($price):self::money($price)).'</strong>';if(!empty($itemState['is_bundle']))$featuredHtml.='<span class="sg-bundle-badge">ترکیب</span>';
-                if($orderUiEligible&&!empty($itemState['catalog_available'])){
+                $featuredHtml.='<div class="sg-featured-meta">';if($displayPrice!=='')$featuredHtml.='<strong>'.self::e($displayPrice).'</strong>';if(!empty($itemState['is_bundle']))$featuredHtml.='<span class="sg-bundle-badge">ترکیب</span>';
+                if($orderUiEligible&&$itemCatalogAvailable){
                     $disabled=($orderPolicyReady&&$itemOrderAvailable)?'':' disabled';
                     if($needsChoice)$featuredHtml.='<button type="button" class="sg-choice-cta" data-sg-open-detail="'.$id.'"'.$disabled.'>انتخاب</button>';else $featuredHtml.='<div class="sg-item-order-controls" data-sg-item-controls="'.$id.'"><div class="sg-quantity" data-sg-quantity="'.$id.'"><button type="button" data-sg-qty-dec="'.$id.'" aria-label="کم کردن"'.$disabled.'>−</button><output data-sg-qty-value="'.$id.'">۰</output><button type="button" data-sg-qty-inc="'.$id.'" aria-label="افزودن"'.$disabled.'><span aria-hidden="true">+</span><span class="sg-add-label">افزودن</span></button></div></div>';
                 }
@@ -404,7 +392,7 @@ $featuredItems=array_slice($featuredItems,0,5);
                     $image = $this->mediaUrl($installationId, $source, $manifest, $mediaBase);
                     $imageAlt = $this->mediaAlt($source, $manifest, $name);
 
-                    $itemState=$clientItems[(string)$id]??[];$itemOrderAvailable=!empty($itemState['order_available']);$choiceComponents=array_values(array_filter((array)($itemState['bundle_components']??[]),static fn(array $c):bool=>(string)($c['mode']??'')==='choice'));$needsChoice=!empty($item['display_family'])||(!empty($itemState['is_bundle'])&&$choiceComponents!==[]);
+                    $itemState=$clientItems[(string)$id]??[];$familyState=$this->familyAvailability($item,$itemState,$clientItems);$available=$familyState['available'];$itemCatalogAvailable=$familyState['catalog_available'];$itemOrderAvailable=$familyState['order_available'];$price=!empty($item['display_family'])?$price:max(0,(int)($itemState['price']??$price));$choiceComponents=array_values(array_filter((array)($itemState['bundle_components']??[]),static fn(array $c):bool=>(string)($c['mode']??'')==='choice'));$needsChoice=!empty($item['display_family'])||(!empty($itemState['is_bundle'])&&$choiceComponents!==[]);
                     $catalogHtml .= '<article id="sg-item-' . $id . '" class="sg-item' . (!$available ? ' is-unavailable' : (!$itemOrderAvailable && $orderUiEligible ? ' is-service-paused' : '')) . '" data-sg-item data-item-id="' . $id . '" data-search="' . self::e(self::lower($search)) . '"><button type="button" class="sg-item-hit" data-sg-open-detail="' . $id . '" aria-label="دیدن جزئیات ' . self::e($name) . '"></button>';
                     if ($image !== '') {
                         $catalogHtml .= '<img class="sg-item-media ' . self::e($this->mediaPositionClasses($source,$manifest)) . '" src="' . self::e($image) . '" loading="lazy" decoding="async" alt="' . self::e($imageAlt) . '">';
@@ -413,10 +401,10 @@ $featuredItems=array_slice($featuredItems,0,5);
                     }
                     $catalogHtml .= '<div class="sg-item-copy"><div><h3>' . self::e(self::faDigits($name !== '' ? $name : 'آیتم منو')) . '</h3>';
                     if ($description !== '') $catalogHtml .= '<p>' . self::e(self::faDigits($description)) . '</p>';
-                    $catalogPrice=(!empty($item['display_family']))?$price:max(0,(int)($itemState['price']??$price));
-                    $catalogHtml .= '</div><div class="sg-item-meta"><strong>' . (!empty($item['display_family'])?'از '.self::money($price):self::money($catalogPrice)) . '</strong>';if(!empty($itemState['is_bundle']))$catalogHtml.='<span class="sg-bundle-badge">ترکیب</span>';
+                    $catalogPrice=$this->displayPrice($item,$itemState,$clientItems);
+                    $catalogHtml .= '</div><div class="sg-item-meta">';if($catalogPrice!=='')$catalogHtml.='<strong>'.self::e($catalogPrice).'</strong>';if(!empty($itemState['is_bundle']))$catalogHtml.='<span class="sg-bundle-badge">ترکیب</span>';
 
-                    if ($orderUiEligible && !empty($itemState['catalog_available'])) {
+                    if ($orderUiEligible && $itemCatalogAvailable) {
                         $disabled=($orderPolicyReady&&$itemOrderAvailable)?'':' disabled';
                         if($needsChoice)$catalogHtml .= '<div class="sg-item-order-controls" data-sg-item-controls="' . $id . '"><button type="button" class="sg-choice-cta" data-sg-open-detail="' . $id . '"' . $disabled . '>انتخاب</button>';else $catalogHtml .= '<div class="sg-item-order-controls" data-sg-item-controls="' . $id . '"><div class="sg-quantity" data-sg-quantity="' . $id . '" aria-label="تعداد ' . self::e($name) . '">'
                             . '<button type="button" data-sg-qty-dec="' . $id . '" aria-label="کم کردن"' . $disabled . '>−</button>'
@@ -537,6 +525,77 @@ $featuredItems=array_slice($featuredItems,0,5);
     }
 
     /** @return list<string> */
+    private function familyAvailability(array $item,array $itemState,array $clientItems): array
+    {
+        if(empty($item['display_family'])){
+            $available=array_key_exists('available',$itemState)?(bool)$itemState['available']:!empty($item['available']);
+            $catalogAvailable=array_key_exists('catalog_available',$itemState)?(bool)$itemState['catalog_available']:$available;
+            return ['available'=>$available,'catalog_available'=>$catalogAvailable,'order_available'=>!empty($itemState['order_available'])];
+        }
+        $members=(array)($item['family_members']??$item['variant_members']??[]);
+        if($members===[])$members=[['item_id'=>(int)($item['id']??0),'available'=>!empty($item['available'])]];
+        $available=false;$catalogAvailable=false;$orderAvailable=false;
+        foreach($members as $member){
+            if(!is_array($member))continue;$id=(int)($member['item_id']??$member['id']??0);if($id<1)continue;
+            $state=$clientItems[(string)$id]??[];
+            $memberAvailable=array_key_exists('available',$state)?(bool)$state['available']:!empty($member['available']);
+            $memberCatalog=array_key_exists('catalog_available',$state)?(bool)$state['catalog_available']:$memberAvailable;
+            $available=$available||$memberAvailable;$catalogAvailable=$catalogAvailable||$memberCatalog;$orderAvailable=$orderAvailable||!empty($state['order_available']);
+        }
+        return ['available'=>$available,'catalog_available'=>$catalogAvailable,'order_available'=>$orderAvailable];
+    }
+
+    private function featuredScheduleEligible(array $item,array $clientItems): bool
+    {
+        $members=!empty($item['display_family'])?(array)($item['family_members']??$item['variant_members']??[]):[];
+        if($members===[])$members=[['item_id'=>(int)($item['id']??0),'available'=>!empty($item['available'])]];
+        foreach($members as $member){
+            if(!is_array($member))continue;$id=(int)($member['item_id']??$member['id']??0);if($id<1)continue;
+            $state=$clientItems[(string)$id]??[];
+            $scheduleOpen=!array_key_exists('schedule_open',$state)||(bool)$state['schedule_open'];
+            $scheduleVisible=!array_key_exists('schedule_visible',$state)||(bool)$state['schedule_visible'];
+            $available=array_key_exists('available',$state)?(bool)$state['available']:!empty($member['available']);
+            if($scheduleOpen&&$scheduleVisible&&$available)return true;
+        }
+        return false;
+    }
+
+    private function displayPrice(array $item,array $itemState,array $clientItems): string
+    {
+        if(empty($item['display_family']))return self::money(max(0,(int)($itemState['price']??$item['price']??0)));
+        $prices=[];$members=(array)($item['family_members']??$item['variant_members']??[]);
+        if($members===[])$members=[['item_id'=>(int)($item['id']??0),'price'=>$item['price']??0,'available'=>!empty($item['available'])]];
+        foreach($members as $member){
+            if(!is_array($member))continue;$id=(int)($member['item_id']??$member['id']??0);if($id<1)continue;
+            $state=$clientItems[(string)$id]??[];
+            if(array_key_exists('schedule_open',$state)&&empty($state['schedule_open']))continue;
+            if(array_key_exists('schedule_visible',$state)&&empty($state['schedule_visible']))continue;
+            if(array_key_exists('available',$state)&&empty($state['available']))continue;
+            $raw=$state['price']??$member['price']??null;if(!is_numeric($raw))continue;
+            $prices[]=max(0,(int)$raw);
+        }
+        if($prices===[])return '';
+        $min=min($prices);$max=max($prices);if($min===$max)return self::money($min);
+        $minLabel=preg_replace('/\s*تومان$/u','',self::money($min))??self::money($min);
+        return $minLabel.' تا '.self::money($max);
+    }
+
+    private function campaignStripHtml(array $campaigns,string $installationId,array $manifest,string $mediaBase): string
+    {
+        $items=[];
+        foreach(array_slice($campaigns,0,3) as $campaign){
+            if(!is_array($campaign))continue;$headline=trim((string)($campaign['headline']??$campaign['name']??''));if($headline==='')continue;
+            $source=trim((string)($campaign['cover_image_path']??''));$image=$source!==''?$this->mediaUrl($installationId,$source,$manifest,$mediaBase):'';
+            $target=$this->safeCampaignTarget((string)($campaign['target_url']??''));$tag=$target!==''?'a':'div';
+            $external=str_starts_with($target,'https://');$attrs=$target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"':''):'';
+            $items[]='<'.$tag.' class="sg-marketing-strip__item"'.$attrs.' aria-label="'.self::e($headline).'">';
+            if($image!=='')$items[]='<img src="'.self::e($image).'" loading="lazy" decoding="async" alt="">';
+            $items[]='<span class="sg-marketing-strip__title">'.self::e(self::faDigits($headline)).'</span></'.$tag.'>';
+        }
+        if($items===[])return '';
+        return '<section class="sg-marketing-strip" aria-label="پیشنهادهای سکنا"><div class="sg-marketing-strip__rail" data-sg-banner-rail>'.implode('',$items).'</div></section>';
+    }
+
     private function composition(array $presentation): array
     {
         $theme=is_array($presentation['theme']??null)?$presentation['theme']:[];$format=(string)($theme['format']??'sokna-guest-theme-v1');
@@ -754,6 +813,16 @@ $featuredItems=array_slice($featuredItems,0,5);
     private function plainSetting(array $settings,string $key,string $fallback,int $max=500): string
     {
         $value=trim((string)($settings[$key]??''));if($value==='')return $fallback;if(str_contains($value,'<')||str_contains($value,'>'))return $fallback;return function_exists('mb_substr')?mb_substr($value,0,$max,'UTF-8'):substr($value,0,$max);
+    }
+
+    private function safeCampaignTarget(string $target): string
+    {
+        $target=trim($target);if($target===''||strlen($target)>500||preg_match('/[\\x00-\\x20\\x7f]/',$target))return '';
+        if(preg_match('/^#[A-Za-z][A-Za-z0-9._:-]{0,100}$/D',$target))return $target;
+        if(str_starts_with($target,'/')&&!str_starts_with($target,'//')&&!str_contains($target,'\\'))return $target;
+        $parts=parse_url($target);
+        if(!is_array($parts)||($parts['scheme']??'')!=='https'||empty($parts['host'])||isset($parts['user'])||isset($parts['pass']))return '';
+        return $target;
     }
 
     private function safeExternalUrl(string $value): string
