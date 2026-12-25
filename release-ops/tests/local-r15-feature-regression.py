@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Source-only regression assertions for Local R15. No install or database mutation."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+prep = read("apps/local/src/Domain/Preparation/PreparationService.php")
+assert "closeOldOrderFollowups" in prep
+assert "order_preparation_adjustment_followups" in prep
+assert "preparation_ack_status_preserved'=>'pending'" in prep
+assert "ORDER BY o.created_at DESC,o.id DESC" in prep
+assert "can_manage_carryover" in prep
+
+for path in (
+    "apps/local/public/assets/staff-app/preparation-workspace.js",
+    "apps/public/assets/staff-app/preparation-workspace.js",
+):
+    source = read(path)
+    assert "carryover" in source and "روزهای قبل" in source
+    assert "String(b.created_at" in source
+
+reports = read("apps/local/src/Domain/Reporting/ReportingService.php")
+assert "ORDER BY net_sales DESC,l.item_id_snapshot" in reports
+assert not re.search(r"ORDER BY net_sales DESC,l\.item_id_snapshot LIMIT 20", reports)
+archive = read("apps/public/src/Http/PublicReportArchiveRange.php")
+assert "'top_items'=>$top" in archive and "array_slice($top,0,20)" not in archive
+for path in (
+    "apps/local/public/assets/reports-workspace.js",
+    "apps/public/assets/reports-workspace.js",
+    "apps/local/resources/shared-staff-ui/reports-workspace.php",
+    "apps/public/resources/shared-staff-ui/reports-workspace.php",
+):
+    assert "data-top-pager" in read(path)
+
+subscribers = read("apps/local/src/Domain/Integrations/SubscriberService.php")
+assert "public function archive(" in subscribers and "public function restore(" in subscribers
+assert "subscriber_balance_not_zero" in subscribers and "balanceTx($subscriberId)" in subscribers
+finance = read("apps/local/src/Domain/Finance/FinanceWorkspaceService.php")
+assert "archived_at IS NOT NULL" in finance and "'archived_count'" in finance
+assert "archived_at IS NULL" in finance
+assert "archived" in read("apps/local/resources/shared-staff-ui/subscribers-workspace.php")
+for path in ("apps/local/public/assets/staff-app/data-panels.js","apps/public/assets/staff-app/data-panels.js"):
+    assert "sc-subscriber-row" in read(path)
+
+marketing = read("apps/local/src/Domain/Marketing/MarketingService.php")
+assert "target_url" in marketing and "LIMIT 3" in marketing and "targetUrl(" in marketing
+assert "invalid_target_url" in marketing
+assert "name=\"target_url\"" in read("apps/local/public/marketing/index.php")
+
+catalog = read("apps/local/src/Domain/Sellables/CatalogAdminService.php")
+assert "category-aware round-robin" in catalog
+assert "count+$additional>5" not in catalog
+catalog_ui = read("apps/local/public/assets/catalog-workspace.js")
+assert "در هر بار باز شدن منوی مهمان" in catalog_ui
+assert "حداکثر ۵ آیتم ویژه" not in catalog_ui
+
+for path in (
+    "apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php",
+    "apps/public/src/Guest/GuestPageRenderer.php",
+):
+    source = read(path)
+    assert "campaignStripHtml" in source and "safeCampaignTarget" in source
+    assert "featuredScheduleEligible" in source and "displayPrice" in source
+    assert "data-featured-category" in source and "data-featured-position" in source
+    assert "array_slice($featuredItems,0,5)" not in source
+    assert "از '.self::money" not in source
+    assert "data-schedule-menu-key" in source
+
+for path in ("apps/local/public/assets/scds/guest.js","apps/public/assets/scds/guest.js"):
+    source = read(path)
+    assert "selectFeaturedItems" in source and "last_by_category" in source
+    assert "applyFeaturedRotation" in source
+migration = read("apps/local/database/migrations/0101_local_followups_marketing_subscribers.sql")
+assert "order_preparation_adjustment_followups" in migration
+assert "archived_at" in migration and "target_url" in migration
+
+print("PASS: Local R15 source contracts, archive safety, report paging, campaign links, featured rotation, and price-range rendering.")

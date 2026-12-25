@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-feature-regression')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -36,6 +36,65 @@ jobs:
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
           PY
+  local-r15-feature-regression:
+    name: Local R15 feature regression (source-only, not install)
+    needs: select
+    if: needs.select.outputs.route == 'local-r15-feature-regression'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring,pdo_mysql
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: PHP syntax checks for changed Local and Public surfaces
+        run: |
+          set -euo pipefail
+          for file in \
+            apps/local/src/Domain/Preparation/PreparationService.php \
+            apps/local/public/waiter/api.php \
+            apps/local/src/Domain/Reporting/ReportingService.php \
+            apps/public/src/Http/PublicReportArchiveRange.php \
+            apps/local/src/Domain/Integrations/SubscriberService.php \
+            apps/local/src/Domain/Finance/FinanceWorkspaceService.php \
+            apps/local/public/subscribers/api.php \
+            apps/local/src/Domain/Marketing/MarketingService.php \
+            apps/local/public/marketing/index.php \
+            apps/local/src/Domain/Sellables/CatalogAdminService.php \
+            apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php \
+            apps/public/src/Guest/GuestPageRenderer.php \
+            apps/local/resources/shared-staff-ui/reports-workspace.php \
+            apps/public/resources/shared-staff-ui/reports-workspace.php \
+            apps/local/resources/shared-staff-ui/subscribers-workspace.php; do
+            php -l "$file"
+          done
+      - name: JavaScript syntax checks
+        run: |
+          set -euo pipefail
+          for file in \
+            apps/local/public/assets/staff-app/preparation-workspace.js \
+            apps/public/assets/staff-app/preparation-workspace.js \
+            apps/local/public/assets/reports-workspace.js \
+            apps/public/assets/reports-workspace.js \
+            apps/local/public/assets/subscribers-workspace.js \
+            apps/local/public/assets/staff-app/data-panels.js \
+            apps/public/assets/staff-app/data-panels.js \
+            apps/local/public/assets/marketing-workspace.js \
+            apps/local/public/assets/catalog-workspace.js \
+            apps/local/public/assets/scds/guest.js \
+            apps/public/assets/scds/guest.js; do
+            node --check "$file"
+          done
+      - name: Local feature contract regression
+        run: python3 release-ops/tests/local-r15-feature-regression.py
+      - name: Featured rotation fairness tests
+        run: node release-ops/tests/local-r15-featured-rotation.test.cjs
   public-clean:
     name: Independent Public Clean source build (QA only)
     needs: select
