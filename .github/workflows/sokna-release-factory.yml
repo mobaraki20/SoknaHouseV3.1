@@ -165,6 +165,29 @@ jobs:
           run-id: 50436874404
           github-token: ${{ github.token }}
           path: c07-root/c76-proof
+      - name: Stage exact prerequisite dependency lock for native bridge
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          $matches=@(Get-ChildItem exact-prereq -Recurse -File -Filter 'release-lock.json')
+          if($matches.Count-ne1){throw 'EXACT_PREREQUISITE_LOCK_NOT_UNIQUE'}
+          $helper=Join-Path $env:RUNNER_TEMP 'helper'
+          New-Item -ItemType Directory -Force $helper|Out-Null
+          $dest=Join-Path $helper 'QA-release-lock.json'
+          Copy-Item $matches[0].FullName $dest -Force
+          $sha=(Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($sha-cne'b621cdbfbc75746b2d6a6477d3816f3c452bb6214cbd855cf00cd9f134b63754'){throw 'EXACT_PREREQUISITE_LOCK_SHA_MISMATCH'}
+          $lock=Get-Content $dest -Raw|ConvertFrom-Json
+          foreach($pin in @(
+            @{dependency='php';version='8.5.13';sha='792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475'},
+            @{dependency='mariadb';version='11.4.14';sha='a5ce9558d2af6fd960185719a2b0659a2dd9dc91ef0ef772d22b7ce241a72c3c'},
+            @{dependency='apache';version='2.4.72-261209-vs18-x64';sha='12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2'}
+          )){
+            $item=@($lock.artifacts|Where-Object dependency -eq $pin.dependency)
+            if($item.Count-ne1 -or $item[0].version-cne$pin.version -or $item[0].sha256-cne$pin.sha){throw ('EXACT_PREREQUISITE_DEPENDENCY_PIN_MISMATCH_'+$pin.dependency)}
+          }
+          Write-Host ('PASS exact Prerequisites dependency lock staged; SHA256 '+$sha)
       - name: Pin exact 0.3.31 source subtree and published executable bytes
         shell: pwsh
         working-directory: c07-root
@@ -367,6 +390,7 @@ jobs:
           New-Item -ItemType Directory -Force $dest|Out-Null
           $items=@(
             (Join-Path $env:RUNNER_TEMP 'native-failure-summary.txt'),
+            (Join-Path $env:RUNNER_TEMP 'seed-free-bridge-failure.txt'),
             (Join-Path $env:RUNNER_TEMP 'native-private.log'),
             (Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'),
             (Join-Path $env:RUNNER_TEMP 'maintenance-source-provenance.json'),
@@ -379,6 +403,9 @@ jobs:
             (Join-Path $env:GITHUB_WORKSPACE 'c07-root/native-src/windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj')
           )
           foreach($p in $items){if(Test-Path $p){Copy-Item $p $dest -Force}}
+          $lab=Get-ChildItem $env:RUNNER_TEMP -Directory -Filter 'sokna-r301-native-*'|Sort-Object LastWriteTime -Descending|Select-Object -First 1
+          if($lab){foreach($n in @('mariadb-stdout.log','mariadb-stderr.log','msi-extract.log')){$p=Join-Path $lab.FullName $n;if(Test-Path $p){Copy-Item $p $dest -Force}}}
+          if($lab){$p=Join-Path $lab.FullName 'local-machine/apache-error.log';if(Test-Path $p){Copy-Item $p $dest -Force}}
           Get-ChildItem $dest -File|ForEach-Object{Write-Host ('DIAGNOSTIC_FILE '+$_.Name+' '+$_.Length)}
       - uses: actions/upload-artifact@v4
         if: failure()
