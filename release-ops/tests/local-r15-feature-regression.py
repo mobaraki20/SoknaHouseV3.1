@@ -59,6 +59,8 @@ marketing = read("apps/local/src/Domain/Marketing/MarketingService.php")
 assert "target_url" in marketing and "LIMIT 3" in marketing and "targetUrl(" in marketing
 assert "invalid_target_url" in marketing
 assert "name=\"target_url\"" in read("apps/local/public/marketing/index.php")
+api = read("apps/local/public/subscribers/api.php")
+assert "دسترسی به آرشیو مشتریان مجاز نیست" in api and "دسترسی به پرونده آرشیوشده مجاز نیست" in api
 
 assert "category-aware round-robin" in catalog
 assert "featuredCandidateIds" in catalog and "featured_candidate_ids" in catalog
@@ -69,6 +71,9 @@ assert "private function featuredOrderSnapshot()" in projection
 assert "count+$additional>5" not in catalog
 catalog_ui = read("apps/local/public/assets/catalog-workspace.js")
 assert "function featuredItemsSorted()" in catalog_ui and "snap.featured_order" in catalog_ui
+assert "featured_family_id" in catalog_ui and "snap.variant_families" in catalog_ui
+assert "function featuredLimitInfo()" in catalog_ui and "پنج مورد واجد شرایط" in catalog_ui
+assert "function renderOrderDialog()" in catalog_ui and "function openOrdering(kind)" in catalog_ui
 
 assert "حداکثر ۵ آیتم ویژه" not in catalog_ui
 
