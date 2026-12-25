@@ -88,7 +88,7 @@ final class GuestPageRenderer
         // Projected item/station availability is a hard UI gate only while the
         // projection is fresh.  When it is stale we fall back to the published
         // catalogue and let Local validate the write at commit time.
-        $categories = $this->categoriesWithItems($catalog, $availability, $modelFresh);
+        $categories = $this->categoriesWithItems($catalog, $availability, $modelFresh, (array)($snapshot['featured_order']??[]));
 $featuredItems = [];
 foreach ($categories as $category) {
     foreach ((array)($category['items'] ?? []) as $item) {
@@ -690,14 +690,14 @@ usort($featuredItems,static function(array $a,array $b):int {
         ];
     }
 
-    private function categoriesWithItems(array $catalog, array $availability, bool $availabilityFresh): array
+    private function categoriesWithItems(array $catalog, array $availability, bool $availabilityFresh, array $featuredOrder=[]): array
     {
         $availabilityItems = is_array($availability['items'] ?? null) ? $availability['items'] : [];
         $categories = [];
         foreach ((array)($catalog['categories'] ?? []) as $raw) {
             if (!is_array($raw)) continue;$id=(int)($raw['id']??0);$raw['id']=$id;$raw['items']=[];$categories[$id]=$raw;
         }
-        $all=array_values(array_filter((array)($catalog['items']??[]),'is_array'));$byId=[];foreach($all as $r){$id=(int)($r['id']??0);if($id>0)$byId[$id]=$r;}
+        $all=array_values(array_filter((array)($catalog['items']??[]),'is_array'));$byId=[];foreach($all as $r){$id=(int)($r['id']??0);if($id>0)$byId[$id]=$r;}$featuredOrderMap=array_flip(array_values(array_unique(array_filter(array_map('intval',$featuredOrder),static fn(int $id):bool=>$id>0))));
         $itemAvailable=static function(array $row)use($availabilityItems,$byId,$availabilityFresh):bool{
             $id=(int)($row['id']??0);$live=is_array($availabilityItems[(string)$id]??null)?$availabilityItems[(string)$id]:[];$catalogAvailable=!empty($row['available']);$available=$availabilityFresh&&array_key_exists('available',$live)?(bool)$live['available']:$catalogAvailable;if(!$available)return false;
             $bundle=is_array($row['bundle']??null)?$row['bundle']:null;if($bundle===null)return true;$hasChoice=false;$choiceAvailable=false;
@@ -706,12 +706,12 @@ usort($featuredItems,static function(array $a,array $b):int {
         };
         $seenFamilies=[];
         foreach($all as $raw){
-            $id=(int)($raw['id']??0);$categoryId=(int)($raw['category_id']??0);$raw['catalog_available']=!empty($raw['available']);$raw['available']=$itemAvailable($raw);$raw['id']=$id;$raw['category_id']=$categoryId;
+            $id=(int)($raw['id']??0);$categoryId=(int)($raw['category_id']??0);$raw['catalog_available']=!empty($raw['available']);$raw['available']=$itemAvailable($raw);$raw['id']=$id;$raw['category_id']=$categoryId;$raw['featured_position']=$featuredOrderMap[$id]??1000000000;
             $familyId=(int)($raw['variant_family_id']??0);
             if($familyId>0){
                 if(isset($seenFamilies[$familyId]))continue;$seenFamilies[$familyId]=true;$members=[];$prices=[];$familyAvailable=false;$labels=[];
                 $familyCatalogAvailable=false;foreach((array)($raw['variant_members']??[]) as $m){if(!is_array($m))continue;$mid=(int)($m['item_id']??0);$member=is_array($byId[$mid]??null)?$byId[$mid]:[];if($member===[])continue;$ma=$itemAvailable($member);$mca=!empty($member['available']);$members[]=['item_id'=>$mid,'label'=>(string)($m['label']??$member['variant_label']??''),'available'=>$ma,'catalog_available'=>$mca,'price'=>(int)($member['price']??0)];$labels[]=(string)($m['label']??'');$prices[]=(int)($member['price']??0);if($ma)$familyAvailable=true;if($mca)$familyCatalogAvailable=true;}
-                if($members===[])continue;$raw['name']=(string)($raw['variant_family_name']??$raw['name']??'');$fd=trim((string)($raw['variant_family_description']??''));if($fd!=='')$raw['description']=$fd;$raw['price']=$prices===[]?(int)($raw['price']??0):min($prices);$raw['available']=$familyAvailable;$raw['catalog_available']=$familyCatalogAvailable;$raw['display_family']=true;$raw['family_members']=$members;$raw['family_labels']=array_values(array_filter($labels,static fn(string $v):bool=>$v!==''));$raw['featured']=!empty($raw['variant_family_featured'])||!empty($raw['featured']);
+                if($members===[])continue;$raw['name']=(string)($raw['variant_family_name']??$raw['name']??'');$fd=trim((string)($raw['variant_family_description']??''));if($fd!=='')$raw['description']=$fd;$raw['price']=$prices===[]?(int)($raw['price']??0):min($prices);$raw['available']=$familyAvailable;$raw['catalog_available']=$familyCatalogAvailable;$raw['display_family']=true;$raw['family_members']=$members;$raw['family_labels']=array_values(array_filter($labels,static fn(string $v):bool=>$v!==''));$raw['featured']=!empty($raw['variant_family_featured'])||!empty($raw['featured']);$familyPosition=PHP_INT_MAX;foreach((array)($raw['variant_members']??[]) as $featuredMember){$featuredMemberId=(int)($featuredMember['item_id']??0);if(isset($featuredOrderMap[$featuredMemberId]))$familyPosition=min($familyPosition,(int)$featuredOrderMap[$featuredMemberId]);}if($familyPosition!==PHP_INT_MAX)$raw['featured_position']=$familyPosition;
             }
             if(!isset($categories[$categoryId]))$categories[$categoryId]=['id'=>$categoryId,'name'=>(string)($raw['category_name']??'سایر'),'items'=>[]];$categories[$categoryId]['items'][]=$raw;
         }

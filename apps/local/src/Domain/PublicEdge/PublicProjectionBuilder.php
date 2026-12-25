@@ -141,7 +141,7 @@ final class PublicProjectionBuilder
         $presentation=$this->guestContent?->publishedPresentation();
         if(is_array($presentation)&&array_key_exists('menu_groups_visible',$presentation)&&$presentation['menu_groups_visible']===false){[$menuList,$catalogs]=$this->flattenGuestCatalogs($menuList,$catalogs);}
         $tables=array_map(fn($r)=>['id'=>(int)$r['id'],'name'=>(string)$r['name'],'code'=>(string)$r['code'],'token'=>(string)$r['access_token']],$this->pdo->query('SELECT id,name,code,access_token FROM cafe_tables WHERE active=1 ORDER BY sort_order,id')->fetchAll(PDO::FETCH_ASSOC));
-        $snapshot=['format'=>'sokna-guest-snapshot-v1','cafe_name'=>$this->setting('cafe.name','SOKNA'),'features'=>['table_sessions_enabled'=>true],'tables'=>$tables,'menus'=>$menuList,'catalogs'=>$catalogs];
+        $snapshot=['format'=>'sokna-guest-snapshot-v1','cafe_name'=>$this->setting('cafe.name','SOKNA'),'features'=>['table_sessions_enabled'=>true],'tables'=>$tables,'menus'=>$menuList,'catalogs'=>$catalogs,'featured_order'=>$this->featuredOrderSnapshot()];
         if($this->guestContent!==null){$snapshot['presentation']=is_array($presentation)?$presentation:$this->guestContent->publishedPresentation();$identity=$this->guestContent->publishedIdentityProjection();$snapshot['identity']=$identity['snapshot'];foreach((array)$identity['manifest'] as $source=>$meta)$manifest[(string)$source]=(array)$meta;}
         if($this->marketing!==null){
             $marketing=$this->marketing->publicFeed();
@@ -778,6 +778,21 @@ final class PublicProjectionBuilder
     private function model(string $key,array $payload,string $at): array{$payload=\Sokna\Shared\IranTime::transport($payload);return ['format'=>'sokna-remote-read-v1','model_key'=>$key,'source_version'=>self::hash($payload),'generated_at'=>$at,'payload'=>$payload];}
     private function caps(int $id): array{$q=$this->pdo->prepare('SELECT capability FROM user_capabilities WHERE user_id=? AND enabled=1');$q->execute([$id]);return array_map('strval',$q->fetchAll(PDO::FETCH_COLUMN));}
     private function areas(int $id): array{$q=$this->pdo->prepare("SELECT area_key FROM user_preparation_areas WHERE user_id=? AND area_key IN ('kitchen','bar')");$q->execute([$id]);return array_map('strval',$q->fetchAll(PDO::FETCH_COLUMN));}
+    private function featuredOrderSnapshot(): array
+    {
+        $stored=json_decode($this->setting('catalog.featured.order','[]'),true);
+        $stored=is_array($stored)?array_values(array_unique(array_filter(array_map('intval',$stored),static fn(int $id):bool=>$id>0))):[];
+        $items=$this->pdo->query("SELECT i.id,c.sort_order category_sort,i.sort_order candidate_sort,0 candidate_kind FROM items i JOIN categories c ON c.id=i.category_id WHERE i.featured=1 AND i.lifecycle_status<>'retired' AND NOT EXISTS(SELECT 1 FROM item_variant_members m JOIN item_variant_families f ON f.id=m.family_id AND f.active=1 WHERE m.item_id=i.id)")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $families=$this->pdo->query("SELECT m.item_id id,c.sort_order category_sort,f.sort_order candidate_sort,1 candidate_kind FROM item_variant_families f JOIN categories c ON c.id=f.category_id JOIN item_variant_members m ON m.family_id=f.id JOIN items i ON i.id=m.item_id AND i.lifecycle_status<>'retired' WHERE f.active=1 AND (f.featured=1 OR EXISTS(SELECT 1 FROM item_variant_members mx JOIN items ix ON ix.id=mx.item_id AND ix.lifecycle_status<>'retired' WHERE mx.family_id=f.id AND ix.featured=1)) AND NOT EXISTS(SELECT 1 FROM item_variant_members m2 JOIN items i2 ON i2.id=m2.item_id AND i2.lifecycle_status<>'retired' WHERE m2.family_id=f.id AND (m2.sort_order<m.sort_order OR (m2.sort_order=m.sort_order AND m2.item_id<m.item_id)))")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $rows=array_merge($items,$families);
+        usort($rows,static fn(array $a,array $b):int=>((int)$a['category_sort']<=>(int)$b['category_sort'])?:((int)$a['candidate_sort']<=>(int)$b['candidate_sort'])?:((int)$a['candidate_kind']<=>(int)$b['candidate_kind'])?:((int)$a['id']<=>(int)$b['id']));
+        $current=[];foreach($rows as $row){$id=(int)$row['id'];if($id>0&&!in_array($id,$current,true))$current[]=$id;}
+        $eligible=array_fill_keys($current,true);$ordered=[];
+        foreach($stored as $id)if(isset($eligible[$id])){$ordered[]=$id;unset($eligible[$id]);}
+        foreach($current as $id)if(isset($eligible[$id])){$ordered[]=$id;unset($eligible[$id]);}
+        return $ordered;
+    }
+
     private function setting(string $k,string $d=''): string{$q=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');$q->execute([$k]);$v=$q->fetchColumn();return $v===false?$d:(string)$v;}
     private function settingBool(string $k,bool $d): bool{$v=strtolower(trim($this->setting($k,$d?'1':'0')));return in_array($v,['1','true','yes','on'],true);}
     private function rows(string $sql): array{return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC)?:[];}
