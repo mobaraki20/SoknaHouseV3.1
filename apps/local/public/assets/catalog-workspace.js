@@ -179,12 +179,12 @@ function featuredItemsSorted(){
  for(const family of snap.variant_families||[]){
   const members=[...(family.members||[])].sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||Number(a.item_id)-Number(b.item_id));
   for(const member of members)memberFamilyIds.add(Number(member.item_id));
-  const isFeatured=!!family.featured||members.some(member=>!!byId.get(Number(member.item_id))?.featured);if(!isFeatured)continue;
+  const isFeatured=Number(family.featured)===1||family.featured===true||members.some(member=>Number(byId.get(Number(member.item_id))?.featured)===1||byId.get(Number(member.item_id))?.featured===true);if(!isFeatured)continue;
   const representative=members.find(member=>byId.has(Number(member.item_id)));if(!representative)continue;
   const id=Number(representative.item_id),source=byId.get(id);
   candidates.set(id,{...source,name:family.name||source.name,featured:true,featured_family:true,featured_family_id:Number(family.id),sellable_kind_label:'خانواده سایز/مدل'});
  }
- for(const item of all)if(item.featured&&!memberFamilyIds.has(Number(item.id)))candidates.set(Number(item.id),item);
+ for(const item of all)if((Number(item.featured)===1||item.featured===true)&&!memberFamilyIds.has(Number(item.id)))candidates.set(Number(item.id),item);
  const order=[...(snap.featured_order||[]).map(Number).filter(id=>candidates.has(id))];
  for(const id of candidates.keys())if(!order.includes(id))order.push(id);
  return order.map(id=>candidates.get(id));
