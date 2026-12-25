@@ -545,7 +545,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ needs.select.outputs.route == 'local-r15-web-clean' && 'SCM-OPS-LOCAL-R15-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r14-web-clean' && 'SCM-OPS-LOCAL-R14-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r13-web-clean' && 'SCM-OPS-LOCAL-R13-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r11-web-clean' && 'SCM-OPS-LOCAL-R11-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r6-web-clean' && 'SCM-OPS-LOCAL-R6-WEB-CLEAN-RECEIPT-ONLY' || 'SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY'))) }}
+          name: ${{ needs.select.outputs.route == 'local-r15-web-clean' && 'SCM-OPS-LOCAL-R15-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r14-web-clean' && 'SCM-OPS-LOCAL-R14-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r13-web-clean' && 'SCM-OPS-LOCAL-R13-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r11-web-clean' && 'SCM-OPS-LOCAL-R11-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r6-web-clean' && 'SCM-OPS-LOCAL-R6-WEB-CLEAN-RECEIPT-ONLY' || 'SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY')))) }}
           path: ${{ runner.temp }}/c81-web-clean-receipt/
           if-no-files-found: warn
           retention-days: 90
