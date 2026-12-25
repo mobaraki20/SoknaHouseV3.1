@@ -3,5 +3,5 @@
   "production_authorized": false,
   "route": "local-r15-feature-regression",
   "checkpoint": "SCM-OPS-LOCAL-R15-FEATURES-20261225",
-  "source_tree": "c065c7c863ba60d2da8344ccaca8bf1084e702e5"
+  "source_tree": "911671f894e94744d9564778f8e7c85edfc4e13d"
 }

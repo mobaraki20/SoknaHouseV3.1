@@ -53,6 +53,11 @@ assert "name=\"target_url\"" in read("apps/local/public/marketing/index.php")
 
 catalog = read("apps/local/src/Domain/Sellables/CatalogAdminService.php")
 assert "category-aware round-robin" in catalog
+assert "featuredCandidateIds" in catalog and "featured_candidate_ids" in catalog
+assert "count+$additional>5" not in catalog
+projection = read("apps/local/src/Domain/PublicEdge/PublicProjectionBuilder.php")
+assert "'featured_order'=>$this->featuredOrderSnapshot()" in projection
+assert "private function featuredOrderSnapshot()" in projection
 assert "count+$additional>5" not in catalog
 catalog_ui = read("apps/local/public/assets/catalog-workspace.js")
 assert "در هر بار باز شدن منوی مهمان" in catalog_ui
@@ -68,6 +73,7 @@ for path in (
     assert "catalogAvailable" in source and "scheduleOpen" in source
     assert "data-sg-open-events" in source
     assert "data-featured-category" in source and "data-featured-position" in source
+    assert "featuredOrderMap" in source and "familyPosition" in source
     assert "array_slice($featuredItems,0,5)" not in source
     assert "از '.self::money" not in source
     assert "data-schedule-menu-key" in source
@@ -77,6 +83,7 @@ for path in ("apps/local/public/assets/scds/guest.js","apps/public/assets/scds/g
     assert "selectFeaturedItems" in source and "last_by_category" in source
     assert "applyFeaturedRotation" in source
     assert "document.addEventListener('click'" in source
+    assert "featuredRotationSignature" in source
 migration = read("apps/local/database/migrations/0101_local_followups_marketing_subscribers.sql")
 assert "order_preparation_adjustment_followups" in migration
 assert "archived_at" in migration and "target_url" in migration

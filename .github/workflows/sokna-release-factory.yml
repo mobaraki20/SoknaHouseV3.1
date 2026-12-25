@@ -65,6 +65,7 @@ jobs:
             apps/local/src/Domain/Finance/FinanceWorkspaceService.php \
             apps/local/public/subscribers/api.php \
             apps/local/src/Domain/Marketing/MarketingService.php \
+            apps/local/src/Domain/PublicEdge/PublicProjectionBuilder.php \
             apps/local/public/marketing/index.php \
             apps/local/src/Domain/Sellables/CatalogAdminService.php \
             apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php \
