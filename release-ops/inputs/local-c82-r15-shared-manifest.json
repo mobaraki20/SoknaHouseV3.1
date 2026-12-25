@@ -245,8 +245,8 @@
     },
     {
       "local_path": "public/assets/staff-app/preparation-workspace.js",
-      "local_sha256": "ba0904003f74fba0303033749e24820f122d993f33231d0a696eb932bbdb114d",
-      "local_size_bytes": 24558,
+      "local_sha256": "2819ff15d377eab4e3772fad66184daa8bed97ddd892a0ef6c257a05611db75a",
+      "local_size_bytes": 24711,
       "owner": "public-action-readiness-preparation",
       "public_path": "assets/staff-app/preparation-workspace.js",
       "public_sha256": "11b21b43ff19b6e6420a37a66ad8537502b6b8e3607a0e48bd6f41d45dd9771f",

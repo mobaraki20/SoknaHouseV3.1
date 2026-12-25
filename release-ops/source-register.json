@@ -852,6 +852,86 @@
           }
         }
       }
+    },
+    "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Cumulative Local R15C source-only correction: preparation followup closeout now requires an order completed by final checkout and a table session closed with ended_reason=checkout. No release, field or installation authority.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225",
+        "base_commit": "94bda9a2aed195b2fa767866f9fd0094c4fd1fb6",
+        "base_local_tree": "975189f64179023cf457f87e6bdc32f15cc9b4f4",
+        "local_source_tree": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
+        "changed_files": [
+          "public/assets/staff-app/preparation-workspace.js",
+          "src/Domain/Preparation/PreparationService.php"
+        ],
+        "unchanged_files": 636,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/local-c82-r15-shared-manifest.json",
+        "shared_manifest_sha256": "ba4c978bd681f2063cee6b6fe95e838a35f1b5f90b755ff779303a21d2236b17",
+        "shared_common_files": 24,
+        "shared_host_exceptions": 13,
+        "cumulative_r14_delta": 27,
+        "cumulative_r14_migrations_unchanged": 100,
+        "cumulative_r14_migrations_added": 1,
+        "parent_local_tree": "319256559b86873b16d08b3e725a5bbc40229641"
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-SCM-OPS-C82-R15C-SOFTWARE-ONLY.zip",
+          "zip_sha256": "e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916",
+          "source_tree_sha256": "14dfc41d75eb709d1d405aa395af2ff3511d35741c83855d74ea6fde9e9bf19d",
+          "file_count": 638,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "52596ffea9625e0bd7ac7affd4ab91a1551a7385"
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+          "source_tree_sha256": "69b2271612daf92beb726ce87ab5c06d15835e4d9ac17233f5135807a3c2a160",
+          "file_count": 266,
+          "migration_count": 13,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6",
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+              "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "f9dd89a0c9a39a9e6d1689f4996243256954f868c2725f076f555ab688bdd57d",
+                "resources/release-identity-v1.json": "2142711d66ced97278fc79512aa44d0c59b16227b753745ea7288b249c1e914a"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
+              }
+            },
+            "public-update": {
+              "package_sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+              "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "251f4a9af8bead8bf0eee4159cbed885eadecc9940458b528344569eba4545fe",
+                "resources/release-identity-v1.json": "dce20c4fa52abdacd81fdaa694149e9a60354df44722e701e3c65f1ac89d9d29"
+              },
+              "generated": {}
+            }
+          }
+        }
+      }
     }
   }
 }
