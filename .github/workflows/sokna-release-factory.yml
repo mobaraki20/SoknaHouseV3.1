@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15-feature-regression','local-r15b-incremental')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15-feature-regression','local-r15b-incremental','local-clean-receipt-layout')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -36,6 +36,20 @@ jobs:
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
           PY
+  local-clean-receipt-layout:
+    name: Local Clean native receipt layout regression (no package build)
+    needs: select
+    if: needs.select.outputs.route == 'local-clean-receipt-layout'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test legacy, R14, and exact R15B receipt layouts plus fail-closed cases
+        run: python3 release-ops/tests/test_local_clean_receipt_layout.py
   local-r15-feature-regression:
     name: Local R15 feature regression (source-only, not install)
     needs: select
