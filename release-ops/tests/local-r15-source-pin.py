@@ -138,7 +138,7 @@ def main() -> None:
         if old_blobs.get(p) != local_blobs.get(p)
     )
     unchanged = sum(1 for p, oid in old_blobs.items() if local_blobs.get(p) == oid)
-    if len(changed) != 23 or "database/migrations/0101_local_followups_marketing_subscribers.sql" not in changed:
+    if len(changed) != 24 or "database/migrations/0101_local_followups_marketing_subscribers.sql" not in changed:
         raise ValueError("UNEXPECTED_R15_DELTA")
     migration_changes = [p for p in changed if p.startswith("database/migrations/") and p.endswith(".sql")]
 
