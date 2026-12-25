@@ -282,12 +282,12 @@ def local_registered_build(repo, out, checkpoint, version, update=None):
 
 
 def validate_local_clean_native_receipt_members(members):
-    'Accept the original four-file receipt plus the one pinned R14 editor screenshot.'
+    'Accept the original four-file receipt plus known pinned editor and guest preview screenshots.'
     required = {'factory-build-receipt.json', 'factory-result.json', 'receipt.json', 'installed-hall.png'}
-    optional = {'schedule-editor.png'}
+    optional = {'schedule-editor.png', 'guest-theme-preview.png'}
     need(required <= set(members) and set(members) <= required | optional,
          'CLEAN_NATIVE_RECEIPT_LAYOUT')
-    for screenshot in ('installed-hall.png', 'schedule-editor.png'):
+    for screenshot in ('installed-hall.png', 'schedule-editor.png', 'guest-theme-preview.png'):
         if screenshot in members:
             image = members[screenshot]
             need(8 <= len(image) <= 4 * 1024 * 1024 and image[:8] == b'\x89PNG\r\n\x1a\n',

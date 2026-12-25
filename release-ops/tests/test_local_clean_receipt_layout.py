@@ -31,4 +31,8 @@ assert factory.validate_local_clean_native_receipt_members(r14) is True
 rejects(dict(BASE, **{"unexpected.txt": b"x"}), "CLEAN_NATIVE_RECEIPT_LAYOUT")
 rejects(dict(BASE, **{"schedule-editor.png": b"not-a-png"}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
 rejects({k:v for k,v in BASE.items() if k != "receipt.json"}, "CLEAN_NATIVE_RECEIPT_LAYOUT")
-print("PASS local clean native receipt layout: 5/5")
+# Exact R15B admin guest preview screenshot is the only new accepted name.
+assert factory.validate_local_clean_native_receipt_members(dict(BASE, **{"guest-theme-preview.png": PNG})) is True
+rejects(dict(BASE, **{"guest-theme-preview.png": b"not-a-png"}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
+rejects(dict(BASE, **{"guest-theme-preview.png": PNG + bytes(4 * 1024 * 1024)}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
+print("PASS local clean native receipt layout: 8/8")
