@@ -547,9 +547,8 @@ public function saveMenu(array $data,array $actor): array
 
     private function assertFeaturedRoomTx(int $additional=1): void
     {
-        $ids=$this->pdo->query("SELECT id FROM items WHERE featured=1 AND lifecycle_status<>'retired' FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
-        if(count($ids?:[])+$additional>5)
-            throw new CatalogAdminException('featured_limit','حداکثر ۵ آیتم ویژه قابل انتخاب است. یکی از ویژه‌های فعلی را غیرفعال کن.',409);
+        // Featured candidates are not capped. The guest renderer rotates five
+        // eligible items per menu opening using category-aware round-robin.
     }
 
     private function setItemTagsTx(int $itemId,array $tagIds): void{$this->pdo->prepare('DELETE FROM item_tags WHERE item_id=?')->execute([$itemId]);if($tagIds===[])return;$ph=implode(',',array_fill(0,count($tagIds),'?'));$q=$this->pdo->prepare("SELECT id FROM catalog_tags WHERE id IN($ph) AND active=1 FOR UPDATE");$q->execute($tagIds);$found=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));sort($found);$expected=$tagIds;sort($expected);if($found!==$expected)throw new CatalogAdminException('tag_missing','یکی از برچسب‌های انتخاب‌شده معتبر نیست.',422);$ins=$this->pdo->prepare('INSERT INTO item_tags(item_id,tag_id) VALUES(?,?)');foreach($tagIds as $tagId)$ins->execute([$itemId,$tagId]);}
