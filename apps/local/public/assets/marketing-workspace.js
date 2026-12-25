@@ -20,14 +20,30 @@ async function post(data){const j=await req(api,{method:'POST',body:JSON.stringi
 function cell(tr,label,v){const td=document.createElement('td');td.dataset.label=label;const value=document.createElement('bdi');value.textContent=esc(v);td.append(value);tr.append(td)}
 function mediaByKey(key){return mediaCache.get(String(key))||(snap.media||[]).find(m=>String(m.media_key)===String(key))||null}
 function rememberMedia(m){if(!m||typeof m.media_key!=='string'||!m.media_key)return;mediaCache.set(m.media_key,m);if(mediaCache.size>160){for(const k of mediaCache.keys()){if(k!==pickerSelectedKey&&k!==coverKey('campaign')&&k!==coverKey('event')){mediaCache.delete(k);break}}}}
-function mediaUrl(key){return key?`${mediaBase}?key=${encodeURIComponent(key)}&variant=card`:''}
-function makeImage(key,label){const img=document.createElement('img');img.alt=label;img.addEventListener('error',()=>{const span=document.createElement('span');span.className='sc-muted';span.textContent='تصویر در دسترس نیست';img.replaceWith(span)},{once:true});img.src=mediaUrl(key);return img}
+function mediaUrl(key,variant='card'){return key?mediaBase+'?key='+encodeURIComponent(key)+'&variant='+(variant==='master'?'master':'card'):''}
+function makeImage(key,label,variant='card'){const img=document.createElement('img');img.alt=label;img.addEventListener('error',()=>{const span=document.createElement('span');span.className='sc-muted';span.textContent='تصویر در دسترس نیست';img.replaceWith(span)},{once:true});img.src=mediaUrl(key,variant);return img}
 function normalize(v){return String(v??'').toLocaleLowerCase('fa').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,x=>String(x.charCodeAt(0)-(x.charCodeAt(0)>=1776?1776:1632))).replace(/\s+/g,' ').trim()}
 function mediaLabel(m){return String(m?.alt_text||m?.original_name||'تصویر')}
 function coverForm(kind){return $(`[data-${kind}-form]`)}
 function coverKey(kind){return String(coverForm(kind)?.elements?.cover_media_key?.value||'')}
 function setCoverKey(kind,key){const f=coverForm(kind);if(!f?.elements?.cover_media_key)return;const next=String(key||'');if(f.elements.cover_media_key.value!==next){f.elements.cover_media_key.value=next;I?.markDirty?.(f)}renderCover(kind)}
-function renderCover(kind){const key=coverKey(kind),m=mediaByKey(key),box=$(`[data-${kind}-cover-preview]`),clear=$(`[data-clear-cover="${kind}"]`);if(!box)return;box.replaceChildren();if(!m){const p=document.createElement('div');p.className='sc-marketing-cover-empty';p.textContent=key?'تصویر فعلی تا انتخاب یا حذف صریح حفظ می‌شود.':'بدون تصویر';if(key)box.append(makeImage(key,'کاور فعلی'));box.append(p);if(clear)clear.hidden=!key;return}const img=makeImage(m.media_key,mediaLabel(m));const copy=document.createElement('div');const strong=document.createElement('strong');strong.textContent=mediaLabel(m);const small=document.createElement('small');small.textContent=m.original_name||m.media_key;small.dir='auto';copy.append(strong,small);box.append(img,copy);if(clear)clear.hidden=false}
+function renderCover(kind){
+ const key=coverKey(kind),m=mediaByKey(key),box=$('[data-'+kind+'-cover-preview]'),clear=$('[data-clear-cover="'+kind+'"]');if(!box)return;
+ box.classList.toggle('is-campaign-cover',kind==='campaign');box.replaceChildren();
+ if(!m){
+  const p=document.createElement('div');p.className='sc-marketing-cover-empty';p.textContent=key?'تصویر فعلی تا انتخاب یا حذف صریح حفظ می‌شود.':'بدون تصویر';
+  if(key){box.append(makeImage(key,'کاور فعلی',kind==='campaign'?'master':'card'));if(kind==='campaign'){const warning=document.createElement('small');warning.className='sc-marketing-ratio-warning';warning.textContent='ابعاد تصویر در دسترس نیست؛ پیش‌نمایش بدون برش پنهان است.';box.append(warning);}}
+  box.append(p);if(clear)clear.hidden=!key;return;
+ }
+ const img=makeImage(m.media_key,mediaLabel(m),kind==='campaign'?'master':'card'),copy=document.createElement('div');
+ const strong=document.createElement('strong');strong.textContent=mediaLabel(m);
+ const small=document.createElement('small');small.textContent=m.original_name||m.media_key;small.dir='auto';copy.append(strong,small);
+ if(kind==='campaign'){
+  const width=Number(m.width_px),height=Number(m.height_px),ratio=width>0&&height>0?width/height:NaN;
+  if(!Number.isFinite(ratio)||Math.abs(ratio-5)>.35){const warning=document.createElement('small');warning.className='sc-marketing-ratio-warning';warning.textContent=Number.isFinite(ratio)?'نسبت تصویر '+width+'×'+height+' حدود '+ratio.toFixed(2)+':۱ است؛ نوار مهمان ۵:۱ است. تصویر در پیش‌نمایش بدون کشیدگی و برش پنهان نمایش داده می‌شود. برای پرشدن کامل نوار، نسخه افقی ۱۲۰۰×۲۴۰ مناسب است.':'ابعاد تصویر مشخص نیست؛ پیش‌نمایش را پیش از ذخیره بررسی کن.';copy.append(warning);}
+ }
+ box.append(img,copy);if(clear)clear.hidden=false;
+}
 function render(){for(const kind of ['campaign','event']){
  const body=$(`[data-${kind}-list]`),page=snap[kind+'_page'],rows=snap[kind+'s'];body.replaceChildren();
  const count=$(`[data-list-count="${kind}"]`),prev=$(`[data-list-prev="${kind}"]`),next=$(`[data-list-next="${kind}"]`);

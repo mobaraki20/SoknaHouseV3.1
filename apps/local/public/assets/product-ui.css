@@ -7438,3 +7438,9 @@ body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row.is-selected
 .sc-subscriber-row__balance{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;white-space:nowrap}
 .sc-subscriber-row__balance .sc-money{font-size:.75rem;font-weight:750}
 @media(max-width:560px){body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row{padding:8px 9px;gap:7px}.sc-subscriber-row__balance{gap:4px}.sc-subscriber-row__balance .sc-badge{font-size:.62rem;padding:2px 5px}}
+
+/* Campaign cover preview mirrors the narrow guest strip without hiding image crops. */
+.sc-marketing-cover-preview.is-campaign-cover{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:7px;min-block-size:0}
+.sc-marketing-cover-preview.is-campaign-cover>img{inline-size:100%;block-size:auto;aspect-ratio:5/1;object-fit:contain;border-radius:9px;background:var(--sc-surface-raised)}
+.sc-marketing-cover-preview.is-campaign-cover>div{min-inline-size:0}
+.sc-marketing-ratio-warning{display:block;margin-block-start:5px;color:var(--sc-muted);font-size:.72rem;line-height:1.6}

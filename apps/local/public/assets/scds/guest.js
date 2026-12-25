@@ -396,6 +396,41 @@
     if (event.target.closest('[data-sg-close-layer]')) closeLayer('cancel');
   });
   document.addEventListener('click',(event)=>{const button=event.target.closest('[data-sg-open-events]');if(!button)return;event.preventDefault();openLayer(q('[data-sg-events-modal]'),button)});
+  qa('[data-sg-banner-rail]').forEach((rail)=>{
+    const section=rail.closest('.sg-marketing-strip'),slides=Array.from(rail.querySelectorAll('[data-sg-banner-slide]'));
+    if(!section||slides.length<2)return;
+    const controls=section.querySelector('[data-sg-banner-controls]'),dots=Array.from(controls?.querySelectorAll('[data-sg-banner-index]')||[]);
+    const previous=controls?.querySelector('[data-sg-banner-prev]'),next=controls?.querySelector('[data-sg-banner-next]');
+    let active=0,scrollFrame=0;
+    const setActive=(value,scroll=false)=>{
+      active=Math.max(0,Math.min(slides.length-1,Math.trunc(Number(value)||0)));
+      section.dataset.activeBannerIndex=String(active);
+      dots.forEach((dot,index)=>{if(index===active)dot.setAttribute('aria-current','true');else dot.removeAttribute('aria-current');});
+      if(previous)previous.disabled=active===0;
+      if(next)next.disabled=active===slides.length-1;
+      if(scroll&&typeof slides[active].scrollIntoView==='function'){
+        const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true;
+        slides[active].scrollIntoView({behavior:reduced?'auto':'smooth',block:'nearest',inline:'start'});
+      }
+    };
+    const syncFromScroll=()=>{
+      scrollFrame=0;const bounds=rail.getBoundingClientRect(),center=bounds.left+bounds.width/2;let nearest=0,distance=Infinity;
+      slides.forEach((slide,index)=>{const rect=slide.getBoundingClientRect(),d=Math.abs(rect.left+rect.width/2-center);if(d<distance){distance=d;nearest=index;}});
+      setActive(nearest,false);
+    };
+    rail.addEventListener('scroll',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(syncFromScroll);},{passive:true});
+    rail.addEventListener('keydown',(event)=>{
+      if(event.key==='Home'){event.preventDefault();setActive(0,true);return;}
+      if(event.key==='End'){event.preventDefault();setActive(slides.length-1,true);return;}
+      if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+      event.preventDefault();const rtl=window.getComputedStyle(rail).direction==='rtl';
+      const delta=event.key==='ArrowRight'?(rtl?-1:1):(rtl?1:-1);setActive(active+delta,true);
+    });
+    previous?.addEventListener('click',()=>setActive(active-1,true));
+    next?.addEventListener('click',()=>setActive(active+1,true));
+    dots.forEach((dot,index)=>dot.addEventListener('click',()=>setActive(index,true)));
+    setActive(0,false);
+  });
   document.addEventListener('keydown', (event) => {
     if (!currentLayer) return;
     if (event.key === 'Escape') { event.preventDefault(); closeLayer('escape'); return; }
@@ -990,9 +1025,11 @@ const applyFeaturedRotation=()=>{
       members.forEach((member)=>{
         const option=document.createElement(hasOrderContext?'button':'div');option.className='sg-detail-option'+(hasOrderContext?'':' sg-detail-option--static');
         if(hasOrderContext){option.type='button';option.disabled=!member.order_available;option.dataset.sgVariantItem=String(member.id);}
-        const name=document.createElement('span');name.textContent=faDigits(member.variant_label||member.name);
+        const copy=document.createElement('span');copy.className='sg-detail-option-copy';
+        const name=document.createElement('span');name.textContent=faDigits(member.variant_label||member.name);copy.append(name);
+        if(member.available===false||(hasOrderContext&&!member.order_available)){const state=document.createElement('small');state.className='sg-detail-option-status';state.textContent=member.available===false?'ناموجود':'فعلاً قابل سفارش نیست';copy.append(state);}
         const price=document.createElement('small');price.textContent=formatMoney(member.price);
-        option.append(name,price);if(!hasOrderContext){const saving=itemSavingRows(member);if(saving)writeSavingPrice(price,saving,'option');}if(hasOrderContext&&Number(detailSelectedItemId)===Number(member.id))option.classList.add('is-selected');row.append(option);
+        option.append(copy,price);if(!hasOrderContext){const saving=itemSavingRows(member);if(saving)writeSavingPrice(price,saving,'option');}if(hasOrderContext&&Number(detailSelectedItemId)===Number(member.id))option.classList.add('is-selected');row.append(option);
       });detailOptions.append(row);
     }
     if(fixedParts.length){
@@ -1023,7 +1060,7 @@ const applyFeaturedRotation=()=>{
     if(resetDraft&&detailSelectedItemId>0&&familyMembers(item).length)detailDraftQty=Math.max(1,Number(lineFor(detailSelectedItemId,0)?.quantity||1));
     const members=familyMembers(item),selected=members.length?itemMap.get(Number(detailSelectedItemId)):item;const displayName=members.length?(item.variant_family_name||item.name):item.name;const displayDescription=members.length?(item.variant_family_description||item.description):item.description;
     if(detailMedia){detailMedia.replaceChildren();const mediaItem=selected||item;detailModal?.querySelector('.sg-item-detail-card')?.classList.toggle('sg-item-detail-card--no-media',!mediaItem.image);if(mediaItem.image){const img=document.createElement('img');img.src=mediaItem.image;img.alt=mediaItem.image_alt||displayName||'';if(mediaItem.image_focal){const x=Math.round(Math.max(0,Math.min(1,Number(mediaItem.image_focal.x??.5)))*100),y=Math.round(Math.max(0,Math.min(1,Number(mediaItem.image_focal.y??.5)))*100);img.classList.add(`sg-focal-x-${x}`,`sg-focal-y-${y}`);}const zoom=document.createElement('button');zoom.type='button';zoom.className='sg-detail-image-zoom';zoom.dataset.sgImageZoom='';zoom.setAttribute('aria-label','نمایش کامل تصویر '+String(displayName||''));zoom.append(img);const hint=document.createElement('span');hint.className='sg-detail-image-zoom-hint';hint.textContent='نمایش کامل تصویر';zoom.append(hint);zoom.addEventListener('click',()=>openImageViewer(img.currentSrc||img.src,img.alt,zoom));img.addEventListener('error',()=>{if(zoom.isConnected)zoom.replaceWith(mediaPlaceholder());},{once:true});detailMedia.append(zoom);}else detailMedia.append(mediaPlaceholder());}
-    detailTitle&&(detailTitle.textContent=faDigits(displayName||'آیتم منو'));detailPrice&&(detailPrice.textContent=(members.length&&!detailSelectedItemId)?`از ${formatMoney(Math.min(...members.map(m=>Number(m.price||0))))}`:formatMoney(detailDraftUnitPrice??item.price));detailDescription&&(detailDescription.textContent=faDigits(displayDescription||''));detailQty&&(detailQty.textContent=numberFa(detailDraftQty));
+    detailTitle&&(detailTitle.textContent=faDigits(displayName||'آیتم منو'));if(detailPrice){const needsVariantSelection=members.length>0&&!detailSelectedItemId;detailPrice.hidden=needsVariantSelection;detailPrice.textContent=needsVariantSelection?'':formatMoney(detailDraftUnitPrice??item.price);}detailDescription&&(detailDescription.textContent=faDigits(displayDescription||''));detailQty&&(detailQty.textContent=numberFa(detailDraftQty));
     const selectedItem=members.length?itemMap.get(Number(detailSelectedItemId)):item;const selectedBundle=detailBundleItem(item),choices=bundleChoices(selectedBundle),choiceRequired=Boolean(selectedBundle?.is_bundle&&choices.length);const selectedChoice=choices.find(c=>Number(c.item_id)===Number(detailBundleChoiceItemId||0));const selectionReady=(!members.length||detailSelectedItemId>0)&&(!choiceRequired||Boolean(selectedChoice?.order_available));const canAdd=hasOrderContext&&unsafeAllowed()&&orderingEnabled&&selectionReady&&Boolean((selectedItem||item).order_available);
     if(detailControls)detailControls.hidden=!hasOrderContext;const detailFooter=q('.sg-item-detail-footer',detailModal);if(detailFooter)detailFooter.hidden=!hasOrderContext;if(detailAdd){const existingLine=lineFor(detailSelectedItemId||item.id,item.is_bundle?detailBundleChoiceItemId:0);detailAdd.hidden=!hasOrderContext;detailAdd.disabled=!canAdd;detailAdd.textContent=members.length&&!detailSelectedItemId?'ابتدا یک گزینه انتخاب کن':(choiceRequired&&!detailBundleChoiceItemId?'ابتدا یک گزینه انتخاب کن':(existingLine?'به‌روزرسانی سبد':'افزودن به سفارش'));}
     if(detailNoteWrap)detailNoteWrap.hidden=!hasOrderContext||!selectionReady;if(detailNote){const noteKey=cartLineKey(detailSelectedItemId||item.id,item.is_bundle?detailBundleChoiceItemId:0);if(resetDraft||detailNote.dataset.sgDraftNoteKey!==noteKey){const existing=lineFor(detailSelectedItemId||item.id,item.is_bundle?detailBundleChoiceItemId:0);detailNote.value=existing?.note||'';detailNote.dataset.sgDraftNoteKey=noteKey;}}

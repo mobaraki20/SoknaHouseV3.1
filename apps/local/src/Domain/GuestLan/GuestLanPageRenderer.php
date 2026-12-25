@@ -578,18 +578,30 @@ usort($featuredItems,static function(array $a,array $b):int {
 
     private function campaignStripHtml(array $campaigns,string $installationId,array $manifest,string $mediaBase): string
     {
-        $items=[];
+        $slides=[];$indicators=[];
         foreach(array_slice($campaigns,0,3) as $campaign){
-            if(!is_array($campaign))continue;$headline=trim((string)($campaign['headline']??$campaign['name']??''));if($headline==='')continue;
-            $source=trim((string)($campaign['cover_image_path']??''));$image=$source!==''?$this->mediaUrl($installationId,$source,$manifest,$mediaBase):'';
-            $target=$this->safeCampaignTarget((string)($campaign['target_url']??''));$isEventsTarget=$target==='#sg-events';$tag=$target!==''?($isEventsTarget?'button':'a'):'div';
-            $external=str_starts_with($target,'https://');$attrs=$isEventsTarget?' type="button" data-sg-open-events':($target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"':''):'');
-            $items[]='<'.$tag.' class="sg-marketing-strip__item"'.$attrs.' aria-label="'.self::e($headline).'">';
-            if($image!=='')$items[]='<img src="'.self::e($image).'" loading="lazy" decoding="async" alt="">';
-            $items[]='<span class="sg-marketing-strip__title">'.self::e(self::faDigits($headline)).'</span></'.$tag.'>';
+            if(!is_array($campaign))continue;
+            $headline=trim((string)($campaign['headline']??$campaign['name']??''));
+            if($headline==='')continue;
+            $source=trim((string)($campaign['cover_image_path']??''));
+            $image=$source!==''?$this->mediaUrl($installationId,$source,$manifest,$mediaBase):'';
+            $target=$this->safeCampaignTarget((string)($campaign['target_url']??''));
+            $isEventsTarget=$target==='#sg-events';$tag=$target!==''?($isEventsTarget?'button':'a'):'div';
+            $external=str_starts_with($target,'https://');
+            $attrs=$isEventsTarget?' type="button" data-sg-open-events':($target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"'):'');
+            $index=count($slides)+1;
+            $slide='<'.$tag.' class="sg-marketing-strip__item" data-sg-banner-slide'.$attrs.' aria-label="'.self::e($headline).'">';
+            if($image!=='')$slide.='<img src="'.self::e($image).'" loading="lazy" decoding="async" alt="">';
+            $slide.='<span class="sg-marketing-strip__title">'.self::e(self::faDigits($headline)).'</span></'.$tag.'>';
+            $slides[]=$slide;
+            $indicators[]='<button type="button" class="sg-marketing-strip__dot" data-sg-banner-index="'.($index-1).'" aria-label="نمایش پیشنهاد '.self::faDigits((string)$index).'"'.($index===1?' aria-current="true"':'').'></button>';
         }
-        if($items===[])return '';
-        return '<section class="sg-marketing-strip" aria-label="پیشنهادهای سکنا"><div class="sg-marketing-strip__rail" data-sg-banner-rail>'.implode('',$items).'</div></section>';
+        if($slides===[])return '';
+        $count=count($slides);$controls='';
+        if($count>1){
+            $controls='<div class="sg-marketing-strip__controls" data-sg-banner-controls role="group" aria-label="کنترل پیشنهادها"><button type="button" data-sg-banner-prev aria-label="پیشنهاد قبلی" disabled>›</button><div class="sg-marketing-strip__indicators">'.implode('',$indicators).'</div><button type="button" data-sg-banner-next aria-label="پیشنهاد بعدی">‹</button></div>';
+        }
+        return '<section class="sg-marketing-strip" role="region" aria-roledescription="carousel" aria-label="پیشنهادهای سکنا"><div class="sg-marketing-strip__rail" data-sg-banner-rail tabindex="'.($count>1?'0':'-1').'" aria-label="پیشنهادهای تصویری" aria-keyshortcuts="ArrowLeft ArrowRight Home End">'.implode('',$slides).'</div>'.$controls.'</section>';
     }
 
     private function composition(array $presentation): array

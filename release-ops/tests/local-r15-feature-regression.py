@@ -70,6 +70,11 @@ assert "'featured_order'=>$this->featuredOrderSnapshot()" in projection
 assert "private function featuredOrderSnapshot()" in projection
 assert "count+$additional>5" not in catalog
 catalog_ui = read("apps/local/public/assets/catalog-workspace.js")
+assert "guest_schedule_view" in catalog and "guestScheduleView()" in catalog
+assert "featuredScheduleContext" in catalog_ui and "featuredCandidateStatus" in catalog_ui
+assert "اکنون در دست‌کم یک منوی فعال قابل نمایش" in catalog_ui
+assert "خارج از ساعت سرو" in catalog_ui and "پنهان از مهمان" in catalog_ui and "ناموجود" in catalog_ui
+
 assert "function featuredItemsSorted()" in catalog_ui and "snap.featured_order" in catalog_ui
 assert "featured_family_id" in catalog_ui and "snap.variant_families" in catalog_ui
 assert "function featuredLimitInfo()" in catalog_ui and "پنج مورد واجد شرایط" in catalog_ui
@@ -104,4 +109,18 @@ assert "archived_at" in migration and "target_url" in migration
 
 for path in ("apps/local/public/assets/scds/guest.css","apps/public/assets/scds/guest.css"):
     assert "block-size:clamp(48px,12vw,60px)" in read(path)
+guest_renderer = read("apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php")
+guest_js = read("apps/local/public/assets/scds/guest.js")
+guest_css = read("apps/local/public/assets/scds/guest.css")
+marketing_js = read("apps/local/public/assets/marketing-workspace.js")
+product_css = read("apps/local/public/assets/product-ui.css")
+assert "data-sg-banner-controls" in guest_renderer and "data-sg-banner-index" in guest_renderer
+assert "aria-roledescription=\"carousel\"" in guest_renderer and "data-sg-banner-prev" in guest_renderer and "data-sg-banner-next" in guest_renderer
+assert "ArrowLeft" in guest_js and "ArrowRight" in guest_js and "scrollIntoView" in guest_js
+assert "setInterval" not in guest_js
+assert ".sg-marketing-strip__controls" in guest_css and "object-fit:contain" in guest_css
+assert "variant==='master'?'master':'card'" in marketing_js and "width_px" in marketing_js and "height_px" in marketing_js
+assert "sc-marketing-ratio-warning" in marketing_js and ".sc-marketing-cover-preview.is-campaign-cover" in product_css
+assert "ناموجود" in guest_js and "detailPrice.hidden=needsVariantSelection" in guest_js
+
 print("PASS: Local R15 source contracts, archive safety, report paging, compact campaign links, featured rotation, and price-range rendering.")

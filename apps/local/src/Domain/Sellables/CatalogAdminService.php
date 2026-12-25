@@ -7,6 +7,7 @@ use PDO;
 use PDOException;
 use Sokna\Local\Core\IdentityRepository;
 use Sokna\Local\Domain\Inventory\InventoryOrderService;
+use Sokna\Local\Domain\Orders\OrderCatalogService;
 use Throwable;
 
 final class CatalogAdminService
@@ -92,6 +93,7 @@ final class CatalogAdminService
             'archived_items'=>$archivedItems,
             'archive_counts'=>['items'=>count($archivedItems),'categories'=>count($archivedCategories)],
             'featured_order'=>$this->featuredOrderSnapshot(),
+            'guest_schedule_view'=>(new OrderCatalogService($this->pdo))->guestScheduleView(),
             'variant_families'=>$families,
             'suggestions'=>$suggestions,
             'bundles'=>$bundles,
