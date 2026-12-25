@@ -3317,8 +3317,8 @@ jobs:
       SOKNA_C82_ACTIVATION: ${{ (contains(github.event.head_commit.message, '[c82-activation]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]'))) && 'YES' || 'NO' }}
       SOKNA_C82_TARGET_ONLY: ${{ (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]') || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') || contains(github.event.head_commit.message, '[f10-c70-retest]'))) && 'YES' || 'NO' }}
       SOKNA_C82_BUILD_SHA: ${{ contains(github.event.head_commit.message, '[f10-c70-retest]') && '3b75a993864a8d3c045b76b04fdc91d4470506bf' || contains(github.event.head_commit.message, '[f09-r32-c70-retest]') && 'f30596dc50743002021800f24ada74e46a632788' || contains(github.event.head_commit.message, '[f09-integrated-1032]') && '3757aada8a3254a188dba0fe55772c8a7cdcb3c5' || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]')) && (contains(github.event.head_commit.message, '[f09-custom-recovery]') && (contains(github.event.head_commit.message, '[f09-compose]') && github.sha || '6122850a41df0062cce33e3a097844cdbebed9a6') || '9b3bd9968bdb0b1b8da5f751d75c5026c615adce') || (contains(github.event.head_commit.message, '[c81-compose]') && github.sha || '383545a73b983bbef8570ad52566be14ec2a9efd') }}
-      SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && github.run_id || contains(github.event.head_commit.message, '[f09-custom-recovery]') && '51015751859' || (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '50745759567' || github.run_id }}
-      SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.outputs.receipt_sha || contains(github.event.head_commit.message, '[f09-custom-recovery]') && '17e3b4352ca888f5bf3f4f1b2b18b886521b57ad6588c62448e8affb91fcfc34' || (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
+      SOKNA_C59_CROSS_SOURCE_RUN_ID: ${{ contains(github.event.head_commit.message, '[f10-retained-source]') && '51701779531' || contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && github.run_id || contains(github.event.head_commit.message, '[f09-custom-recovery]') && '51015751859' || (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '50745759567' || github.run_id }}
+      SOKNA_C70_SOURCE_RECEIPT_SHA256: ${{ contains(github.event.head_commit.message, '[f10-retained-source]') && 'bc3f61e57d9c406300bb4fe5aa8e154790eff38ed62862ef12572494271cc6f4' || contains(github.event.head_commit.message, '[c70-hn5-pairing-admission]') && needs.c70-pairing-source.outputs.receipt_sha || contains(github.event.head_commit.message, '[f09-custom-recovery]') && '17e3b4352ca888f5bf3f4f1b2b18b886521b57ad6588c62448e8affb91fcfc34' || (contains(github.event.head_commit.message, '[c82-target-only]') || (contains(github.event.head_commit.message, '[f09-recovery]') || contains(github.event.head_commit.message, '[f09-custom-recovery]'))) && '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7' || needs.c70-pairing-source.outputs.receipt_sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -3362,10 +3362,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/jobs/157503002015' | ConvertFrom-Json
-          if($LASTEXITCODE-ne0-or$r.run_id-ne51015751859-or$r.conclusion-ne'success'){throw 'F09_SOURCE_JOB_UNVERIFIED'}
-          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17528766543' | ConvertFrom-Json
-          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51015751859-or$a.name-ne'SCM-OPS-C70-SYNTHETIC-TRANSFER-NOT-OPERATOR-DATA'-or$a.digest-ne'sha256:85e747a34f08dcef8a31d74b41a7267180450ea8a44017a8c690b6adf71cf54e'){throw 'F09_SOURCE_TRANSFER_UNVERIFIED'}
+          if($env:SOKNA_C59_CROSS_SOURCE_RUN_ID-eq'51701779531'){
+            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/jobs/159824666635' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0-or$r.run_id-ne51701779531-or$r.conclusion-ne'success'){throw 'F10_SOURCE_JOB_UNVERIFIED'}
+            $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17815184346' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51701779531-or$a.name-ne'SCM-OPS-C70-SYNTHETIC-TRANSFER-NOT-OPERATOR-DATA'-or$a.digest-ne'sha256:5a556f741eb7d07c2e68c4a1a8458cd311c7868bfa4d92e33863cb7b6fc332f8'){throw 'F10_SOURCE_TRANSFER_UNVERIFIED'}
+          }else{
+            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/jobs/157503002015' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0-or$r.run_id-ne51015751859-or$r.conclusion-ne'success'){throw 'F09_SOURCE_JOB_UNVERIFIED'}
+            $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17528766543' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51015751859-or$a.name-ne'SCM-OPS-C70-SYNTHETIC-TRANSFER-NOT-OPERATOR-DATA'-or$a.digest-ne'sha256:85e747a34f08dcef8a31d74b41a7267180450ea8a44017a8c690b6adf71cf54e'){throw 'F09_SOURCE_TRANSFER_UNVERIFIED'}
+          }
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}

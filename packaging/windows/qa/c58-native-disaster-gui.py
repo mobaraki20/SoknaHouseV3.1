@@ -291,6 +291,28 @@ def c82_install():
       print('INSTALL_EVENT_SUMMARY',json.dumps(event_rows[-30:],ensure_ascii=True),flush=True)
     except Exception as exc:print('INSTALL_LOG_PARSE_FAILED',type(exc).__name__,flush=True)
   bootstrap_summary()
+  # A disposable runner may reproduce a pre-core refusal once using the
+  # exact original plan and installed host to capture a symbolic reason.
+  # This is diagnostic only; the original GUI failure remains a failure.
+  if F10_DUAL_ROOT and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted':
+   try:
+    import re
+    plans=sorted(userlogs.glob('*/update-plan.json'),key=lambda p:p.stat().st_mtime)
+    if plans:
+     pp=plans[-1];pr=json.loads(pp.read_text(encoding='utf-8-sig'));tx=pr['transaction_id']
+     assert re.fullmatch(r'ins-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{10}',tx)
+     assert P(pr['install_root']).resolve()==WINDOWS_PROGRAM.resolve() and pr['package_version']==TARGET_VERSION
+     sd=P(pr['data_root'])/'Installer'/'logs'/tx
+     assert not sd.exists(),'DIAGNOSTIC_TRANSACTION_EXISTS'
+     host=WINDOWS_PROGRAM/'SoknaSetupHost.exe'
+     assert host.is_file()
+     q=subprocess.run([str(host),'--plan-file',str(pp)],capture_output=True,timeout=90)
+     combined=(q.stdout+q.stderr).decode('utf-8',errors='replace')
+     codes=sorted(set(re.findall(r'\b(?:DATA_ROOT|INSTALL|LIFECYCLE|WINDOWS_OPERATION|RECOVERY|PAIRING)_[A-Z0-9_]{3,110}\b',combined)))
+     evidence={'result':'DIAGNOSTIC_ONLY','exit_code':q.returncode,'codes':codes,'original_gui_failed':True,'production_authorized':False}
+     (out/'f10-fresh-host-refusal.json').write_text(json.dumps(evidence,indent=2))
+     print('F10_FRESH_HOST_REFUSAL '+json.dumps(evidence),flush=True)
+   except Exception as exc:print('F10_FRESH_HOST_DIAGNOSTIC_FAILED',type(exc).__name__,flush=True)
   raise AssertionError('INSTALL_RESULT_MISSING')
  receipt_path=max(rows,key=lambda x:x.stat().st_mtime)
  receipt=json.loads(receipt_path.read_text(encoding='utf-8-sig'))
@@ -1742,8 +1764,11 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if hn5:
   expected_receipt='3b3ad931babb162d09ee2dd0c3bddba253cee94a3aa26c5efe4fca871617965a'
   if os.environ.get('SOKNA_C82_TARGET_ONLY')=='YES' and source_run!=os.environ['GITHUB_RUN_ID']:
-   assert source_run==('51015751859' if F09_CUSTOM else '50745759567')
-   expected_receipt='17e3b4352ca888f5bf3f4f1b2b18b886521b57ad6588c62448e8affb91fcfc34' if F09_CUSTOM else '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
+   if F10_DUAL_ROOT and source_run=='51701779531':
+    expected_receipt='bc3f61e57d9c406300bb4fe5aa8e154790eff38ed62862ef12572494271cc6f4'
+   else:
+    assert source_run==('51015751859' if F09_CUSTOM else '50745759567')
+    expected_receipt='17e3b4352ca888f5bf3f4f1b2b18b886521b57ad6588c62448e8affb91fcfc34' if F09_CUSTOM else '333a4555e5283a111347c0e76134df59ff56672bba5127e0521cf7bf00e640b7'
    assert os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']==expected_receipt
   elif os.environ.get('SOKNA_C70_PAIRING_PROOF')=='YES' and source_run==os.environ['GITHUB_RUN_ID']:
    expected_receipt=os.environ['SOKNA_C70_SOURCE_RECEIPT_SHA256']
