@@ -699,7 +699,7 @@ body.sg-body:not(.sg-v-featured-spotlight):not(.sg-v-featured-grid) .sg-featured
 .sg-marketing-strip{inline-size:100%;margin:0 0 9px;overflow:hidden}
 .sg-marketing-strip__rail{display:flex;gap:7px;inline-size:100%;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
 .sg-marketing-strip__rail::-webkit-scrollbar{display:none}
-.sg-marketing-strip__item{position:relative;isolation:isolate;display:block;flex:0 0 100%;block-size:clamp(56px,16vw,76px);min-block-size:56px;max-block-size:76px;overflow:hidden;border-radius:11px;background:var(--sg-brand,var(--sg-accent,#315b4c));color:#fff;text-decoration:none;scroll-snap-align:start}
+.sg-marketing-strip__item{position:relative;isolation:isolate;display:block;flex:0 0 100%;block-size:clamp(48px,12vw,60px);min-block-size:48px;max-block-size:60px;overflow:hidden;border-radius:11px;background:var(--sg-brand,var(--sg-accent,#315b4c));color:#fff;text-decoration:none;scroll-snap-align:start}
 .sg-marketing-strip__item img{position:absolute;inset:0;z-index:-1;inline-size:100%;block-size:100%;object-fit:cover}
 .sg-marketing-strip__item:before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,rgba(0,0,0,.08),rgba(0,0,0,.58))}
 .sg-marketing-strip__title{position:absolute;z-index:1;inset-inline-start:13px;inset-block-start:50%;max-inline-size:88%;overflow:hidden;transform:translateY(-50%);color:#fff;font-size:clamp(12px,3.2vw,16px);font-weight:750;text-overflow:ellipsis;white-space:nowrap}

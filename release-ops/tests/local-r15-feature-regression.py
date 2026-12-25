@@ -65,6 +65,8 @@ for path in (
     source = read(path)
     assert "campaignStripHtml" in source and "safeCampaignTarget" in source
     assert "featuredScheduleEligible" in source and "displayPrice" in source
+    assert "catalogAvailable" in source and "scheduleOpen" in source
+    assert "data-sg-open-events" in source
     assert "data-featured-category" in source and "data-featured-position" in source
     assert "array_slice($featuredItems,0,5)" not in source
     assert "از '.self::money" not in source
@@ -74,8 +76,11 @@ for path in ("apps/local/public/assets/scds/guest.js","apps/public/assets/scds/g
     source = read(path)
     assert "selectFeaturedItems" in source and "last_by_category" in source
     assert "applyFeaturedRotation" in source
+    assert "document.addEventListener('click'" in source
 migration = read("apps/local/database/migrations/0101_local_followups_marketing_subscribers.sql")
 assert "order_preparation_adjustment_followups" in migration
 assert "archived_at" in migration and "target_url" in migration
 
-print("PASS: Local R15 source contracts, archive safety, report paging, campaign links, featured rotation, and price-range rendering.")
+for path in ("apps/local/public/assets/scds/guest.css","apps/public/assets/scds/guest.css"):
+    assert "block-size:clamp(48px,12vw,60px)" in read(path)
+print("PASS: Local R15 source contracts, archive safety, report paging, compact campaign links, featured rotation, and price-range rendering.")
