@@ -534,9 +534,9 @@ public function saveMenu(array $data,array $actor): array
     }
 
 
-    /** An explicit five-slot policy: no sixth item can be silently hidden.
-     * Serializing via the existing featured-order setting prevents concurrent editors
-     * from independently observing one remaining slot. Requires an active transaction.
+    /** Serialize featured-order edits through the existing setting row. The number of
+     * configured candidates is unlimited; the guest menu rotates five per opening.
+     * Requires an active transaction.
      */
     private function lockFeaturedSlotsTx(): void
     {
