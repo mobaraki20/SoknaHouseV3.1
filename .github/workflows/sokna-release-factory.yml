@@ -362,6 +362,10 @@ jobs:
           $env:SOKNA_QA_PACKAGE_SHA=(Get-FileHash $env:SOKNA_MATRIX_TARGET_ZIP -Algorithm SHA256).Hash.ToLowerInvariant()
           if($env:SOKNA_QA_PACKAGE_SHA-eq'73cf2f8189662b243d3ca33457e28e67c8368d62cd5dbc82306c8a177670c20b'){throw 'C77_CONTROLLED_PACKAGE_HASH_NOT_REBOUND'}
           Write-Host ('C77_CONTROLLED_PACKAGE_HASH_BOUND '+$env:SOKNA_QA_PACKAGE_SHA.Substring(0,12))
+          $env:GITHUB_WORKSPACE=(Resolve-Path .).Path
+          $bootstrap=Join-Path $env:GITHUB_WORKSPACE 'qa/checkpoint59/bootstrap.php'
+          if(!(Test-Path $bootstrap)){throw 'C07_REFERENCE_BOOTSTRAP_MISSING_AFTER_ROOT_BIND'}
+          Write-Host 'C07_REFERENCE_ROOT_BOUND'
           Push-Location native-src
           try {
             $log=Join-Path $env:RUNNER_TEMP 'native-private.log'
