@@ -123,7 +123,7 @@
   const scheduleVisible = item => Boolean(item) && item.schedule_visible!==false && item.snapshot_from_order!==true && item.draft_only!==true;
   const renderedScheduleVersion = root.dataset.scheduleViewVersion || '';
   let appliedScheduleVersion = renderedScheduleVersion, scheduleClosedByView = new Set(renderedScheduleVersion?catalogRows.filter(i=>i.schedule_open===false).map(i=>Number(i.id)):[]), scheduleNoticeVersion='';
-let appliedAvailabilityVersion = String(root.dataset.guestItemAvailabilityVersion||'');
+  let appliedAvailabilityVersion = String(root.dataset.guestItemAvailabilityVersion||'');
   const cart = new Map();
   let editingOrder = null;
   let quoteSeq = 0;
@@ -925,8 +925,8 @@ const applyFeaturedRotation=()=>{
     if(!members.length)return '';
     const prices=[];
     for(const member of members){
-      if(typeof member.available!=='boolean'||typeof member.order_available!=='boolean'||typeof member.schedule_open!=='boolean'||typeof member.schedule_visible!=='boolean')return '';
-      if(member.catalog_available===false||!member.available||!member.order_available||!member.schedule_open||!member.schedule_visible)continue;
+      if(typeof member.available!=='boolean'||typeof member.schedule_open!=='boolean'||typeof member.schedule_visible!=='boolean')return '';
+      if(member.catalog_available===false||!member.available||!member.schedule_open||!member.schedule_visible)continue;
       if(!Number.isSafeInteger(member.price)||member.price<0)return '';
       prices.push(member.price);
     }

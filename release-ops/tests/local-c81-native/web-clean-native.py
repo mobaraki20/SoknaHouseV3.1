@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import subprocess
 import time
 import urllib.request
@@ -40,14 +41,20 @@ profiles = {
     'local-r13-web-clean': ('SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223', '3.0.0-g6.2-workspace.232r13qa-qa', 'LOCAL-232R13QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '9ecf34c327f6b3f80c74495130e017610fd87c29935840853befbab7bfd0034f', '7e55fe7da9d4bc65dc1e45cf8c47ae468818450235dabe95d251f8861f17fb7c', 'PASS_EXACT_R13_WEB_QA_BROWSER_SETUP_SCOPE'),
     'local-r14-web-clean': ('SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224', '3.0.0-g6.2-workspace.232r14qa-qa', 'LOCAL-232R14QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '58ff375d66eb911776aa1c164995a6c536194bc66819e3dc1ddbbf6f6eef2a44', '6d83ca2c825e544cb36f9bb63869d7b653e40d9a5abf56c199572b7816d86699', 'PASS_EXACT_R14_WEB_QA_BROWSER_SETUP_SCOPE'),
 }
-if request['route'] == 'local-r15-web-clean':
-    checkpoint = 'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225'
-    version = '3.0.0-g6.2-workspace.232r15qa-qa'
-    filename = 'LOCAL-232R15QA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+if request['route'] in ('local-r15-web-clean', 'local-r16-web-clean'):
+    if request['route'] == 'local-r15-web-clean':
+        checkpoint = 'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225'
+        version = '3.0.0-g6.2-workspace.232r15qa-qa'
+        filename = 'LOCAL-232R15QA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+        pass_status = 'PASS_EXACT_R15_WEB_QA_BROWSER_SETUP_SCOPE'
+    else:
+        checkpoint = 'SCM-OPS-LOCAL-C82-R16-SOFTWARE-ONLY-20261225'
+        version = '3.0.0-g6.2-workspace.232r16qa-qa'
+        filename = 'LOCAL-232R16QA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+        pass_status = 'PASS_EXACT_R16_WEB_QA_BROWSER_SETUP_SCOPE'
     source_register = json.loads((P(__file__).resolve().parents[2] / 'source-register.json').read_text())
     source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
     digest = None
-    pass_status = 'PASS_EXACT_R15_WEB_QA_BROWSER_SETUP_SCOPE'
 else:
     checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
 assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
@@ -55,9 +62,9 @@ assert request['checkpoint'] == checkpoint == proof['checkpoint'] and proof['ver
 assert proof['source_sha256'] == result['source_sha256'] == source_digest
 archive = build / 'web-qa' / filename
 check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_QA_NOT_INSTALL' and result['production_authorized'] is False, 'factory_full_clean_still_blocked')
-if request['route'] == 'local-r15-web-clean':
-    check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_r15_web_filename')
-    check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_r15_source_zip_sha256')
+if request['route'] in ('local-r15-web-clean', 'local-r16-web-clean'):
+    check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_local_web_filename')
+    check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_local_source_zip_sha256')
     digest = proof['web_sha256']
 check(H(archive.read_bytes()) == digest == proof['web_sha256'] == result['web_qa_sha256'], 'exact_preexisting_QA_web_bytes')
 check(proof['functional_source_drift'] == 0 and proof['native_acceptance'] == 'NOT_RUN' and proof['production_authorized'] is False and proof['operator_authorized'] is False, 'original_proof_not_promoted')
@@ -67,7 +74,7 @@ web = root / 'Web'
 web.mkdir(parents=True)
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
-    expected_files = 640 if request['route'] == 'local-r15-web-clean' else 639
+    expected_files = 640 if request['route'] in ('local-r15-web-clean', 'local-r16-web-clean') else 639
     check(len(names) == len(set(names)) == expected_files and z.testzip() is None and all(not P(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names), 'exact_safe_managed_file_archive')
     check(not any(n in names for n in ('resources/H297_MENU_PRODUCT_MODEL_V2.json','config.php','install.lock')), 'no_private_or_installed_state')
     pins = {n: H(z.read(n)) for n in names}
@@ -76,7 +83,7 @@ with zipfile.ZipFile(archive) as z:
     check(set(inv['files']) == set(names) and ident['version'] == version and ident['source']['managed_file_count'] == len(names), 'packaged_metadata_identity')
     z.extractall(web)
 expected_migrations = sorted(P(n).stem for n in pins if n.startswith('database/migrations/') and n.endswith('.sql'))
-expected_migration_count = 101 if request['route'] == 'local-r15-web-clean' else 100
+expected_migration_count = 101 if request['route'] in ('local-r15-web-clean', 'local-r16-web-clean') else 100
 check(len(expected_migrations) == expected_migration_count, 'exact_migration_catalog')
 base = 'http://127.0.0.1:18087'
 proc = None
@@ -133,6 +140,55 @@ try:
             expect(page.locator('[data-table-id]').first).to_be_visible()
             check(page.locator('[data-table-id]').count() >= 2, 'installed_owner_login_and_hall')
             page.screenshot(path=str(out/'installed-hall.png'))
+            if request['route'] == 'local-r16-web-clean':
+                # Build a real two-member variant family using the canonical Local catalog services.
+                # The guest page then receives stock and order-acceptance changes through its existing Local watch.
+                seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$a=$p->query("SELECT id,role FROM users WHERE username='c81-clean-owner'")->fetch(PDO::FETCH_ASSOC);$s=$core->catalogAdmin();$m=(int)$s->saveMenu(['name'=>'R16 Live Price Menu','status'=>'active','daily_start'=>'00:00','daily_end'=>'23:59'],$a)['id'];$cat=(int)$s->saveCategory(['name'=>'R16 Live Price Category','audience'=>'both','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$small=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R16 Live Price Small','price'=>12000,'lifecycle_status'=>'active','available'=>true,'guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];$large=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R16 Live Price Large','price'=>24000,'lifecycle_status'=>'active','available'=>true,'guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];$family=$s->saveVariantFamily(['name'=>'R16 Live Price Family','category_id'=>$cat,'featured'=>false,'members'=>[['item_id'=>$small,'label'=>'کوچک','sort_order'=>10],['item_id'=>$large,'label'=>'بزرگ','sort_order'=>20]]],$a);echo json_encode(['small_item_id'=>$small,'large_item_id'=>$large,'family_id'=>(int)$family['id']]);'''
+                family_fixture = json.loads(subprocess.check_output(['php','-r',seed,str(root)],timeout=60))
+                page.goto(base+'/menu/')
+                guest_root=page.locator('[data-sg-app]')
+                expect(guest_root).to_be_visible(timeout=60000)
+                family_price=page.locator('[data-sg-family-price="'+str(family_fixture['small_item_id'])+'"]')
+                expect(family_price).to_have_count(1,timeout=60000)
+                expect(family_price).to_be_visible(timeout=60000)
+                expect(family_price).to_contain_text('تا')
+                def price_digits(value):
+                    table=str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789')
+                    return ''.join(ch for ch in str(value).translate(table) if ch.isdigit())
+                initial_price=price_digits(family_price.inner_text())
+                check('12000' in initial_price and '24000' in initial_price,'guest_family_initial_price_range_uses_both_available_variants')
+
+                search=page.locator('[data-sg-search]')
+                search.fill('R16 Live Price Small')
+                search_results=page.locator('[data-sg-search-results]')
+                expect(search_results).to_be_visible(timeout=30000)
+                search_card=page.locator('[data-sg-search-result-list] [data-item-id="'+str(family_fixture['small_item_id'])+'"]')
+                expect(search_card).to_be_visible(timeout=30000)
+                search_price=search_card.locator('b')
+                expect(search_price).to_contain_text('تا')
+                check('12000' in price_digits(search_price.inner_text()) and '24000' in price_digits(search_price.inner_text()),'guest_search_family_price_range_matches_catalog')
+
+                stock_update = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$p=sokna_local_bootstrap($c)->database();$q=$p->prepare('UPDATE items SET available=0 WHERE id=?');$q->execute([(int)$argv[2]]);echo json_encode(['updated'=>$q->rowCount()]);'''
+                subprocess.check_output(['php','-r',stock_update,str(root),str(family_fixture['large_item_id'])],timeout=30)
+                expect(family_price).not_to_contain_text('تا',timeout=25000)
+                expect(search_price).not_to_contain_text('تا',timeout=25000)
+                check(price_digits(family_price.inner_text())=='12000','guest_catalog_price_recalculates_after_live_variant_stock_change')
+                check(price_digits(search_price.inner_text())=='12000','guest_search_price_recalculates_after_live_variant_stock_change')
+
+                pause_orders = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$p=sokna_local_bootstrap($c)->database();$p->exec("INSERT INTO settings(setting_key,setting_value) VALUES('orders_accepting.kitchen','0') ON DUPLICATE KEY UPDATE setting_value='0'");echo 'ok';'''
+                subprocess.check_output(['php','-r',pause_orders,str(root)],timeout=30)
+                expect(search_card).to_have_class(re.compile('.*is-service-paused.*'),timeout=25000)
+                check(price_digits(family_price.inner_text())=='12000','guest_price_remains_visible_when_order_intake_paused')
+
+                restore = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$p=sokna_local_bootstrap($c)->database();$q=$p->prepare('UPDATE items SET available=1 WHERE id=?');$q->execute([(int)$argv[2]]);$p->exec("INSERT INTO settings(setting_key,setting_value) VALUES('orders_accepting.kitchen','1') ON DUPLICATE KEY UPDATE setting_value='1'");echo json_encode(['restored'=>$q->rowCount()]);'''
+                subprocess.check_output(['php','-r',restore,str(root),str(family_fixture['large_item_id'])],timeout=30)
+                expect(family_price).to_contain_text('تا',timeout=25000)
+                expect(search_price).to_contain_text('تا',timeout=25000)
+                restored_price=price_digits(family_price.inner_text())
+                check('12000' in restored_price and '24000' in restored_price,'guest_family_price_range_restores_after_stock_and_acceptance_recovery')
+                page.screenshot(path=str(out/'guest-family-price-live-update.png'))
+                receipt['http_guest_family_price_range_and_live_availability_tested']=True
+                save()
             if request['route'] == 'local-r11-web-clean':
                 # Real authenticated form, actual HTTP POST and fresh DB-backed readback.
                 # No intercepted requests, forced checkbox state or simulated publication.

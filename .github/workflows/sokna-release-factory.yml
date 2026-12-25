@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15-feature-regression')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15-feature-regression','local-r16-web-clean','local-r16-feature-regression')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -37,9 +37,9 @@ jobs:
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
           PY
   local-r15-feature-regression:
-    name: Local R15 feature regression (source-only, not install)
+    name: Local R15/R16 cumulative feature regression (source-only, not install)
     needs: select
-    if: needs.select.outputs.route == 'local-r15-feature-regression' || needs.select.outputs.route == 'local-r15-web-clean'
+    if: needs.select.outputs.route == 'local-r15-feature-regression' || needs.select.outputs.route == 'local-r15-web-clean' || needs.select.outputs.route == 'local-r16-feature-regression' || needs.select.outputs.route == 'local-r16-web-clean'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,7 @@ jobs:
             apps/local/public/marketing/index.php \
             apps/local/src/Domain/Sellables/CatalogAdminService.php \
             apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php \
+            apps/local/src/Domain/GuestLan/GuestLanGatewayService.php \
             apps/public/src/Guest/GuestPageRenderer.php \
             apps/local/resources/shared-staff-ui/reports-workspace.php \
             apps/public/resources/shared-staff-ui/reports-workspace.php \
@@ -95,8 +96,21 @@ jobs:
           done
       - name: Local feature contract regression
         run: python3 release-ops/tests/local-r15-feature-regression.py
+      - name: Local R16 guest family price and live availability contracts
+        run: python3 release-ops/tests/local-r16-guest-availability-regression.py
       - name: Featured rotation fairness tests
         run: node release-ops/tests/local-r15-featured-rotation.test.cjs
+      - name: Calculate exact R16 source and shared UI pins
+        if: needs.select.outputs.route == 'local-r16-feature-regression'
+        run: python3 release-ops/tests/local-r16-source-pin.py --out "$RUNNER_TEMP/r16-source-registration"
+      - name: Preserve R16 source registration material
+        if: needs.select.outputs.route == 'local-r16-feature-regression'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R16-SOURCE-REGISTRATION
+          path: ${{ runner.temp }}/r16-source-registration/
+          if-no-files-found: error
+          retention-days: 30
       - name: Calculate exact R15 source and shared UI pins
         if: needs.select.outputs.route == 'local-r15-feature-regression'
         run: python3 release-ops/tests/local-r15-source-pin.py --out "$RUNNER_TEMP/r15-source-registration"
@@ -492,7 +506,7 @@ jobs:
   local-c81-web-clean:
     name: Exact registered Local Web QA ZIP browser clean setup
     needs: select
-    if: needs.select.outputs.route == 'local-c81-web-clean' || needs.select.outputs.route == 'local-r6-web-clean' || needs.select.outputs.route == 'local-r11-web-clean' || needs.select.outputs.route == 'local-r13-web-clean' || needs.select.outputs.route == 'local-r14-web-clean' || needs.select.outputs.route == 'local-r15-web-clean'
+    if: needs.select.outputs.route == 'local-c81-web-clean' || needs.select.outputs.route == 'local-r6-web-clean' || needs.select.outputs.route == 'local-r11-web-clean' || needs.select.outputs.route == 'local-r13-web-clean' || needs.select.outputs.route == 'local-r14-web-clean' || needs.select.outputs.route == 'local-r15-web-clean' || needs.select.outputs.route == 'local-r16-web-clean'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -525,13 +539,13 @@ jobs:
           import json, pathlib
           q=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
           assert q['scope']=='QA_ONLY_NOT_INSTALL' and q['production_authorized'] is False
-          profiles={'local-c81-web-clean':('SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221','e6ca69b5cfd80a0dcbf83d57638bd37806373c94'),'local-r6-web-clean':('SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222','f55f4d6677cd8f9f0c5840a70bcfdd739345f37c'),'local-r11-web-clean':('SCM-OPS-LOCAL-C82-R11-SOFTWARE-ONLY-20261223','03d9130a99b5dc6fa8fbf1fce5eae0bcac75b69a'),'local-r13-web-clean':('SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223','369c438e9c124a3459e921bf1bc19e0be53212cc'),'local-r14-web-clean':('SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224','55dad757bbef8a4aecccc2f627a5a77b5eb221ed'),'local-r15-web-clean':('SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225','975189f64179023cf457f87e6bdc32f15cc9b4f4')}
+          profiles={'local-c81-web-clean':('SCM-OPS-LOCAL-C81-SOFTWARE-ONLY-20261221','e6ca69b5cfd80a0dcbf83d57638bd37806373c94'),'local-r6-web-clean':('SCM-OPS-LOCAL-C82-R6-SOFTWARE-ONLY-20261222','f55f4d6677cd8f9f0c5840a70bcfdd739345f37c'),'local-r11-web-clean':('SCM-OPS-LOCAL-C82-R11-SOFTWARE-ONLY-20261223','03d9130a99b5dc6fa8fbf1fce5eae0bcac75b69a'),'local-r13-web-clean':('SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223','369c438e9c124a3459e921bf1bc19e0be53212cc'),'local-r14-web-clean':('SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224','55dad757bbef8a4aecccc2f627a5a77b5eb221ed'),'local-r15-web-clean':('SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225','975189f64179023cf457f87e6bdc32f15cc9b4f4'),'local-r16-web-clean':('SCM-OPS-LOCAL-C82-R16-SOFTWARE-ONLY-20261225','55f8e8bed71a982ecc4900c68afba09ea9afa156')}
           assert (q['checkpoint'],q['source_tree'])==profiles[q['route']]
           PY
           mkdir -p "$RUNNER_TEMP/c81-web-clean-receipt"
           rc=0
           CHECKPOINT=$(python -c "import json;print(json.load(open('release-ops/factory-request.json'))['checkpoint'])")
-          VERSION=$(python -c "import json;print({'local-c81-web-clean':'3.0.0-g6.2-workspace.232cqa-qa','local-r6-web-clean':'3.0.0-g6.2-workspace.232r6qa-qa','local-r11-web-clean':'3.0.0-g6.2-workspace.232r11qa-qa','local-r13-web-clean':'3.0.0-g6.2-workspace.232r13qa-qa','local-r14-web-clean':'3.0.0-g6.2-workspace.232r14qa-qa','local-r15-web-clean':'3.0.0-g6.2-workspace.232r15qa-qa'}[json.load(open('release-ops/factory-request.json'))['route']])")
+          VERSION=$(python -c "import json;print({'local-c81-web-clean':'3.0.0-g6.2-workspace.232cqa-qa','local-r6-web-clean':'3.0.0-g6.2-workspace.232r6qa-qa','local-r11-web-clean':'3.0.0-g6.2-workspace.232r11qa-qa','local-r13-web-clean':'3.0.0-g6.2-workspace.232r13qa-qa','local-r14-web-clean':'3.0.0-g6.2-workspace.232r14qa-qa','local-r15-web-clean':'3.0.0-g6.2-workspace.232r15qa-qa','local-r16-web-clean':'3.0.0-g6.2-workspace.232r16qa-qa'}[json.load(open('release-ops/factory-request.json'))['route']])")
           python release-ops/factory.py --route local-clean --checkpoint "$CHECKPOINT" --version "$VERSION" --out "$RUNNER_TEMP/c81-web-factory" || rc=$?
           test "$rc" -eq 2
           cp "$RUNNER_TEMP/c81-web-factory/factory-result.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-result.json"
@@ -545,7 +559,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ needs.select.outputs.route == 'local-r15-web-clean' && 'SCM-OPS-LOCAL-R15-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r14-web-clean' && 'SCM-OPS-LOCAL-R14-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r13-web-clean' && 'SCM-OPS-LOCAL-R13-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r11-web-clean' && 'SCM-OPS-LOCAL-R11-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r6-web-clean' && 'SCM-OPS-LOCAL-R6-WEB-CLEAN-RECEIPT-ONLY' || 'SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY')))) }}
+          name: ${{ needs.select.outputs.route == 'local-r16-web-clean' && 'SCM-OPS-LOCAL-R16-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r15-web-clean' && 'SCM-OPS-LOCAL-R15-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r14-web-clean' && 'SCM-OPS-LOCAL-R14-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r13-web-clean' && 'SCM-OPS-LOCAL-R13-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r11-web-clean' && 'SCM-OPS-LOCAL-R11-WEB-CLEAN-RECEIPT-ONLY' || (needs.select.outputs.route == 'local-r6-web-clean' && 'SCM-OPS-LOCAL-R6-WEB-CLEAN-RECEIPT-ONLY' || 'SCM-OPS-LOCAL-C81-WEB-CLEAN-RECEIPT-ONLY')))) }}
           path: ${{ runner.temp }}/c81-web-clean-receipt/
           if-no-files-found: warn
           retention-days: 90

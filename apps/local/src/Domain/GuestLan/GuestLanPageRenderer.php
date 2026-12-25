@@ -571,8 +571,10 @@ usort($featuredItems,static function(array $a,array $b):int {
         foreach($members as $member){
             if(!is_array($member))continue;$id=(int)($member['item_id']??$member['id']??0);if($id<1)continue;
             $state=$clientItems[(string)$id]??[];
-            if(!is_array($state)||!array_key_exists('schedule_open',$state)||!array_key_exists('schedule_visible',$state)||!array_key_exists('available',$state)||!array_key_exists('order_available',$state))return '';
-            if(empty($state['schedule_open'])||empty($state['schedule_visible'])||empty($state['available'])||empty($state['order_available']))continue;
+            if(!is_array($state))return '';
+            if(array_key_exists('schedule_open',$state)&&empty($state['schedule_open']))continue;
+            if(array_key_exists('schedule_visible',$state)&&empty($state['schedule_visible']))continue;
+            if(array_key_exists('available',$state)&&empty($state['available']))continue;
             if(array_key_exists('catalog_available',$state)&&empty($state['catalog_available']))continue;
             $raw=$state['price']??$member['price']??null;if(!is_numeric($raw))continue;
             $prices[]=max(0,(int)$raw);

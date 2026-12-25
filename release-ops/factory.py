@@ -200,6 +200,9 @@ def public_update(repo, out, inputs, checkpoint, version):
 
 LOCAL_BUILDER = 'release-ops/qa-local-public-field-ux-20261202/local-231hf-private-pair/build_local_qa_pair.py'
 LOCAL_SHARED_PINS = {
+    'SCM-OPS-LOCAL-C82-R16-SOFTWARE-ONLY-20261225': (
+        'release-ops/inputs/local-c82-r15-shared-manifest.json',
+        'f7ee40ab7ffecb86d68f4f83fb88208c593d68c7e5570f1797bdf489df1601b1'),
     'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225': (
         'release-ops/inputs/local-c82-r15-shared-manifest.json',
         'f7ee40ab7ffecb86d68f4f83fb88208c593d68c7e5570f1797bdf489df1601b1'),
