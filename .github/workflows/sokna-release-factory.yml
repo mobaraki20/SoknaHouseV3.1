@@ -4003,3 +4003,149 @@ jobs:
           path: ${{ runner.temp }}/c58-native-receipt/
           if-no-files-found: warn
 
+  drive-transfer-1136:
+    name: Prepare Google Drive sized exact 1.1.36 installer parts (non-install)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && contains(github.event.head_commit.message, '[drive-transfer-only]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify source run and exact artifact identity
+        env:
+          GH_TOKEN: \${{ github.token }}
+        shell: pwsh
+        run: |
+          $run=gh api "repos/\${{ github.repository }}/actions/runs/51720741158" | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$run.head_sha-ne'524d70a63905a58522b40b2aedeca8568096755c'-or$run.conclusion-ne'success'){throw 'DRIVE_SOURCE_RUN_IDENTITY_MISMATCH'}
+          $a=gh api "repos/\${{ github.repository }}/actions/artifacts/17823333108" | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51720741158-or$a.name-ne'SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL'-or$a.digest-ne'sha256:0b3448bc850f53993deddb659a8a3c74e5a09f535c54b1e333f4c38d160f4a3b'){throw 'DRIVE_SOURCE_ARTIFACT_IDENTITY_MISMATCH'}
+      - name: Download exact successful 1.1.36 composition
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL
+          path: out/source
+          repository: \${{ github.repository }}
+          run-id: 51720741158
+          github-token: \${{ github.token }}
+      - name: Verify installer bytes and split below Drive transfer limit
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          src=pathlib.Path("out/source/SOKNA-Windows-Services-Setup-1.1.36.exe")
+          manifest=json.loads(pathlib.Path("out/source/INSTALLER_BUILD.json").read_text())
+          expected="23abd21c9923f55113f05807d87b13f9e39df1af8efffb238fcf2efa0d3eb7e6"
+          assert manifest["package_version"]=="1.1.36"
+          assert manifest["distributable_sha256"]==expected
+          assert manifest["distributable_size_bytes"]==280713123
+          h=hashlib.sha256()
+          with src.open("rb") as f:
+              for block in iter(lambda:f.read(8*1024*1024),b""): h.update(block)
+          assert h.hexdigest()==expected, "EXACT_INSTALLER_SHA256_MISMATCH"
+          out=pathlib.Path("out/drive-parts");out.mkdir(parents=True,exist_ok=True)
+          chunk=85*1024*1024
+          part_hashes=[]
+          with src.open("rb") as f:
+              for i in range(1,5):
+                  remaining=min(chunk,src.stat().st_size-(i-1)*chunk)
+                  if remaining<=0: break
+                  p=out/f"SOKNA-Windows-Services-Setup-1.1.36.exe.part{i}"
+                  ph=hashlib.sha256()
+                  with p.open("wb") as dst:
+                      while remaining:
+                          b=f.read(min(4*1024*1024,remaining))
+                          if not b: raise RuntimeError("SOURCE_TRUNCATED")
+                          dst.write(b);ph.update(b);remaining-=len(b)
+                  part_hashes.append((p.name,p.stat().st_size,ph.hexdigest()))
+          assert len(part_hashes)==4
+          assert sum(x[1] for x in part_hashes)==src.stat().st_size
+          (out/"Join-SOKNA-Windows-Services-1.1.36.cmd").write_text(r"""@echo off
+          setlocal
+          cd /d "%~dp0"
+          set "OUT=SOKNA-Windows-Services-Setup-1.1.36.exe"
+          if exist "%OUT%" (
+            echo Output already exists. Rename or move it first.
+            pause
+            exit /b 2
+          )
+          for %%N in (1 2 3 4) do if not exist "%OUT%.part%%N" goto missing
+          copy /b "%OUT%.part1"+"%OUT%.part2"+"%OUT%.part3"+"%OUT%.part4" "%OUT%" >nul
+          if errorlevel 1 goto failed
+          for /f "skip=1 tokens=*" %%H in ('certutil -hashfile "%OUT%" SHA256') do (
+            set "HASH=%%H"
+            goto verify
+          )
+          :verify
+          set "HASH=%HASH: =%"
+          if /i not "%HASH%"=="23abd21c9923f55113f05807d87b13f9e39df1af8efffb238fcf2efa0d3eb7e6" goto bad
+          echo Installer assembled and SHA-256 verified successfully.
+          echo %HASH%
+          pause
+          exit /b 0
+          :missing
+          echo Download all four .part files into this folder.
+          pause
+          exit /b 4
+          :failed
+          echo Assembly failed.
+          if exist "%OUT%" del "%OUT%"
+          pause
+          exit /b 5
+          :bad
+          del "%OUT%"
+          echo SHA-256 mismatch. Output deleted.
+          pause
+          exit /b 3
+          """,encoding="utf-8")
+          (out/"README-SOKNA-1.1.36.txt").write_text(
+              "SOKNA Windows Services 1.1.36\n\n"
+              "Download all four .part files and Join-SOKNA-Windows-Services-1.1.36.cmd into the same folder.\n"
+              "Double-click the CMD file. It joins the parts into SOKNA-Windows-Services-Setup-1.1.36.exe and verifies SHA-256.\n\n"
+              "Expected SHA-256: "+expected+"\n\n"
+              "Do not run before creating and verifying a valid backup.\n",encoding="utf-8")
+          (out/"SHA256.txt").write_text(
+              "Installer SHA256 "+expected+"\n"+
+              "\n".join(f"{n} {size} {sha}" for n,size,sha in part_hashes)+"\n",encoding="utf-8")
+          print(json.dumps({"installer_sha256":expected,"size":src.stat().st_size,"parts":part_hashes},indent=2))
+          PY
+      - name: Upload Drive part 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1136-DRIVE-PART-1
+          path: out/drive-parts/SOKNA-Windows-Services-Setup-1.1.36.exe.part1
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload Drive part 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1136-DRIVE-PART-2
+          path: out/drive-parts/SOKNA-Windows-Services-Setup-1.1.36.exe.part2
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload Drive part 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1136-DRIVE-PART-3
+          path: out/drive-parts/SOKNA-Windows-Services-Setup-1.1.36.exe.part3
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload Drive part 4
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1136-DRIVE-PART-4
+          path: out/drive-parts/SOKNA-Windows-Services-Setup-1.1.36.exe.part4
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload assembly instructions and hash manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-WINDOWS-1136-DRIVE-JOINER
+          path: |
+            out/drive-parts/Join-SOKNA-Windows-Services-1.1.36.cmd
+            out/drive-parts/README-SOKNA-1.1.36.txt
+            out/drive-parts/SHA256.txt
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
