@@ -65,13 +65,20 @@ final class SubscriberService
         $actor=$this->assertAdmin($user);$name=self::clip(trim((string)($data['name']??'')),160);$mobile=trim((string)($data['mobile']??''));if(strlen($mobile)>128)throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل معتبر نیست.',422);
         $normalized=self::normalizeMobile($mobile);$active=(bool)($data['active']??true);
         if($subscriberId<1||$name==='')throw new IntegrationException('invalid_subscriber','اطلاعات مشتری معتبر نیست.',422);
-        $archived=$this->pdo->prepare('SELECT archived_at FROM subscribers WHERE id=?');$archived->execute([$subscriberId]);$archiveRow=$archived->fetch(PDO::FETCH_ASSOC);if(!is_array($archiveRow))throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);if($archiveRow['archived_at']!==null)throw new IntegrationException('subscriber_archived','ابتدا مشتری را از آرشیو خارج کنید.',409);
-        if(!preg_match('/^09\d{9}$/D',$normalized))throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل باید به شکل 09xxxxxxxxx باشد.',422);
+        if(!preg_match('/^09\\d{9}$/D',$normalized))throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل باید به شکل 09xxxxxxxxx باشد.',422);
         $mobile=$normalized;
-        $stmt=$this->pdo->prepare('UPDATE subscribers SET name=?,mobile=?,mobile_normalized=?,active=?,updated_by_user_id=? WHERE id=?');
-        $stmt->execute([$name,$mobile,$normalized,$active?1:0,(int)$actor['id'],$subscriberId]);
-        if($stmt->rowCount()===0){$check=$this->pdo->prepare('SELECT id FROM subscribers WHERE id=?');$check->execute([$subscriberId]);if($check->fetchColumn()===false)throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);}
-        return ['id'=>$subscriberId,'name'=>$name,'mobile'=>$mobile,'active'=>$active];
+        $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
+        try{
+            // Serialize edits with archive/restore; an unlocked pre-check can race
+            // with archive and update a record after it has left the active list.
+            $archived=$this->pdo->prepare('SELECT id,archived_at FROM subscribers WHERE id=? FOR UPDATE');$archived->execute([$subscriberId]);$archiveRow=$archived->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($archiveRow))throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);
+            if($archiveRow['archived_at']!==null)throw new IntegrationException('subscriber_archived','ابتدا مشتری را از آرشیو خارج کنید.',409);
+            $stmt=$this->pdo->prepare('UPDATE subscribers SET name=?,mobile=?,mobile_normalized=?,active=?,updated_by_user_id=? WHERE id=? AND archived_at IS NULL');
+            $stmt->execute([$name,$mobile,$normalized,$active?1:0,(int)$actor['id'],$subscriberId]);
+            if($ownsTransaction)$this->pdo->commit();
+            return ['id'=>$subscriberId,'name'=>$name,'mobile'=>$mobile,'active'=>$active];
+        }catch(\\Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
 
     public function archive(int $subscriberId,array $user): array
@@ -137,7 +144,7 @@ final class SubscriberService
         $this->requireTx();
         if(!in_array($entryType,['invoice','payment','invoice_reversal','payment_reversal'],true))
             throw new IntegrationException('invalid_entry_type','نوع سند مشتری معتبر نیست.',422);
-        $subscriberStmt=$this->pdo->prepare('SELECT id,name,active FROM subscribers WHERE id=? FOR UPDATE');
+        $subscriberStmt=$this->pdo->prepare('SELECT id,name,active,archived_at FROM subscribers WHERE id=? FOR UPDATE');
         $subscriberStmt->execute([$subscriberId]);$subscriber=$subscriberStmt->fetch(PDO::FETCH_ASSOC);
         if(!is_array($subscriber))throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);
         $idempotencyKey=self::clip(trim((string)$idempotencyKey),190)?:null;
@@ -150,6 +157,7 @@ final class SubscriberService
                 return $this->ledgerResult($existing,$subscriber,true);
             }
         }
+        if($subscriber['archived_at']!==null)throw new IntegrationException('subscriber_archived','ابتدا مشتری را از آرشیو خارج کنید.',409);
         $current=$this->balanceTx($subscriberId);$next=$current+$amountDelta;
         if($next<0)throw new IntegrationException('balance_underflow','مبلغ پرداخت از مانده حساب بیشتر است.',409);
         if($entryType==='invoice'&&(int)$subscriber['active']!==1)throw new IntegrationException('subscriber_inactive','این مشتری غیرفعال است.',409);

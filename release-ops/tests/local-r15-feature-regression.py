@@ -39,6 +39,14 @@ for path in (
 subscribers = read("apps/local/src/Domain/Integrations/SubscriberService.php")
 assert "public function archive(" in subscribers and "public function restore(" in subscribers
 assert "subscriber_balance_not_zero" in subscribers and "balanceTx($subscriberId)" in subscribers
+assert "SELECT id,name,active,archived_at FROM subscribers WHERE id=? FOR UPDATE" in subscribers
+assert "subscriber['archived_at']!==null" in subscribers and "subscriber_archived" in subscribers
+assert "SELECT id,archived_at FROM subscribers WHERE id=? FOR UPDATE" in subscribers
+assert "WHERE id=? AND archived_at IS NULL" in subscribers
+for method, following in (("retireItem", "restoreItem"), ("restoreItem", "retireCategory")):
+    body = catalog[catalog.index(f"public function {method}("):catalog.index(f"public function {following}(", catalog.index(f"public function {method}("))]
+    assert "$this->lockFeaturedSlotsTx();" in body
+
 finance = read("apps/local/src/Domain/Finance/FinanceWorkspaceService.php")
 assert "archived_at IS NOT NULL" in finance and "'archived_count'" in finance
 assert "archived_at IS NULL" in finance
@@ -60,6 +68,8 @@ assert "'featured_order'=>$this->featuredOrderSnapshot()" in projection
 assert "private function featuredOrderSnapshot()" in projection
 assert "count+$additional>5" not in catalog
 catalog_ui = read("apps/local/public/assets/catalog-workspace.js")
+assert "function featuredItemsSorted()" in catalog_ui and "snap.featured_order" in catalog_ui
+
 assert "در هر بار باز شدن منوی مهمان" in catalog_ui
 assert "حداکثر ۵ آیتم ویژه" not in catalog_ui
 
