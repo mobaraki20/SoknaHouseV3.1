@@ -1,5 +1,39 @@
 (() => {
   'use strict';
+  const selectFeaturedItems=(rows,state={},random=Math.random)=>{
+    const source=Array.isArray(rows)?rows:[];
+    const byCategory=new Map();
+    for(const row of source){
+      const id=Number(row&&row.id),position=Number(row&&row.position);
+      if(!Number.isSafeInteger(id)||id<1)continue;
+      const key=String(row.category??'0');
+      if(!byCategory.has(key))byCategory.set(key,[]);
+      byCategory.get(key).push({id,position:Number.isFinite(position)?position:999999999});
+    }
+    const groups=Array.from(byCategory.entries()).map(([key,items])=>({key,items:items.sort((a,b)=>a.position-b.position||a.id-b.id)})).sort((a,b)=>a.items[0].position-b.items[0].position||a.key.localeCompare(b.key));
+    if(!groups.length)return {selected:[],state:{v:1,next_category_index:0,last_by_category:{}}};
+    const lastByCategory={...(state&&state.last_by_category&&typeof state.last_by_category==='object'?state.last_by_category:{})};
+    const rawStart=Number(state&&state.next_category_index||0),start=((Number.isFinite(rawStart)?Math.trunc(rawStart):0)%groups.length+groups.length)%groups.length;
+    const order=groups.slice(start).concat(groups.slice(0,start)),selected=[],used=new Set();
+    const randomIndex=max=>{const value=Number(random());return Math.floor(Math.min(0.999999,Math.max(0,Number.isFinite(value)?value:0))*max)};
+    const choose=group=>{
+      const items=group.items;if(!items.length)return null;
+      const previous=Number(lastByCategory[group.key]||0);let startIndex=items.findIndex(item=>item.id===previous);
+      startIndex=startIndex<0?randomIndex(items.length):(startIndex+1)%items.length;
+      for(let offset=0;offset<items.length;offset++){const item=items[(startIndex+offset)%items.length];if(used.has(item.id))continue;used.add(item.id);lastByCategory[group.key]=item.id;return item;}
+      return null;
+    };
+    const maxRounds=Math.max(...groups.map(group=>group.items.length));
+    for(let round=0;round<maxRounds&&selected.length<5;round++){
+      let added=false;
+      for(const group of order){if(selected.length>=5)break;const item=choose(group);if(item){selected.push(item);added=true;}}
+      if(!added)break;
+    }
+    selected.sort((a,b)=>a.position-b.position||a.id-b.id);
+    return {selected,state:{v:1,next_category_index:(start+1)%groups.length,last_by_category:lastByCategory}};
+  };
+  if(typeof window!=='undefined')window.SoknaFeaturedRotation=Object.freeze({select:selectFeaturedItems});
+
 
   const root = document.querySelector('[data-sg-app]');
   if (!root) return;
@@ -437,8 +471,20 @@
   const noResults = q('[data-sg-no-results]');
   const menuCards = qa('[data-sg-item]');
   const categories = qa('.sg-category');
-  const featured = q('.sg-featured');
+  const featured = q('.sg-featured');let featuredRotationSignature=null;
+const applyFeaturedRotation=()=>{
+ if(!featured||!window.SoknaFeaturedRotation)return;
+ const cards=qa('[data-sg-featured-item]',featured),rows=cards.map(card=>({id:Number(card.dataset.itemId),category:String(card.dataset.featuredCategory||'0'),position:Number(card.dataset.featuredPosition||999999999)})).filter(row=>Number.isSafeInteger(row.id)&&row.id>0);
+ const signature=rows.map(row=>row.id).sort((a,b)=>a-b).join(',');if(signature===featuredRotationSignature)return;featuredRotationSignature=signature;
+ const key='sokna:featured-rotation:v1:'+String(root.dataset.installationId||'')+':'+String(root.dataset.scheduleMenuKey||'main');let state={};
+ try{state=JSON.parse(window.localStorage.getItem(key)||'{}')}catch{}
+ const result=window.SoknaFeaturedRotation.select(rows,state),selected=new Set(result.selected.map(item=>String(item.id)));
+ cards.forEach(card=>{const show=selected.has(String(card.dataset.itemId));card.hidden=!show;card.setAttribute('aria-hidden',show?'false':'true')});
+ featured.hidden=selected.size===0;
+ try{window.localStorage.setItem(key,JSON.stringify(result.state))}catch{}
+};
   const categoryLinks = qa('[data-sg-category-link]');
+  applyFeaturedRotation();
   const revealCategoryLink = (link) => {
     const nav = link?.closest?.('.sg-category-nav');
     if (!nav) return;
@@ -515,7 +561,7 @@
     const hasQuery=needle!=='';
     root.classList.toggle('sg-search-active',hasQuery);
     searchZone?.classList.toggle('is-engaged',hasQuery);
-    if(!hasQuery){if(searchResults)searchResults.hidden=true;if(searchCount)searchCount.textContent='';menuCards.forEach(card=>card.hidden=false);categories.forEach(category=>category.hidden=false);if(featured)featured.hidden=false;return;}
+    if(!hasQuery){if(searchResults)searchResults.hidden=true;if(searchCount)searchCount.textContent='';menuCards.forEach(card=>card.hidden=false);categories.forEach(category=>category.hidden=false);if(featured)featured.hidden=!featured.querySelector('[data-sg-featured-item]:not([hidden])');return;}
     const matches=searchCatalogCards().filter(item=>guestSearchMatches(item,needle));
     menuCards.forEach((card)=>{card.hidden=!matches.some(item=>Number(item.id)===Number(card.dataset.itemId));});categories.forEach((category)=>{category.hidden=category.querySelectorAll('[data-sg-item]:not([hidden])').length===0;});if(featured)featured.hidden=true;
     if(searchResults)searchResults.hidden=false;if(searchCount)searchCount.textContent=`${numberFa(matches.length)} نتیجه`;
