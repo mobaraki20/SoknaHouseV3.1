@@ -43,11 +43,11 @@ assert "SELECT id,name,active,archived_at FROM subscribers WHERE id=? FOR UPDATE
 assert "subscriber['archived_at']!==null" in subscribers and "subscriber_archived" in subscribers
 assert "SELECT id,archived_at FROM subscribers WHERE id=? FOR UPDATE" in subscribers
 assert "WHERE id=? AND archived_at IS NULL" in subscribers
+catalog = read("apps/local/src/Domain/Sellables/CatalogAdminService.php")
 for method, following in (("retireItem", "restoreItem"), ("restoreItem", "retireCategory")):
     body = catalog[catalog.index(f"public function {method}("):catalog.index(f"public function {following}(", catalog.index(f"public function {method}("))]
     assert "$this->lockFeaturedSlotsTx();" in body
 
-catalog = read("apps/local/src/Domain/Sellables/CatalogAdminService.php")
 finance = read("apps/local/src/Domain/Finance/FinanceWorkspaceService.php")
 assert "archived_at IS NOT NULL" in finance and "'archived_count'" in finance
 assert "archived_at IS NULL" in finance
