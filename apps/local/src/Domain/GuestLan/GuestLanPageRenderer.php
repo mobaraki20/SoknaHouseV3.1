@@ -588,7 +588,7 @@ usort($featuredItems,static function(array $a,array $b):int {
             $target=$this->safeCampaignTarget((string)($campaign['target_url']??''));
             $isEventsTarget=$target==='#sg-events';$tag=$target!==''?($isEventsTarget?'button':'a'):'div';
             $external=str_starts_with($target,'https://');
-            $attrs=$isEventsTarget?' type="button" data-sg-open-events':($target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"'):'');
+            $attrs=$isEventsTarget?' type="button" data-sg-open-events':($target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"':''):'');
             $index=count($slides)+1;
             $slide='<'.$tag.' class="sg-marketing-strip__item" data-sg-banner-slide'.$attrs.' aria-label="'.self::e($headline).'">';
             if($image!=='')$slide.='<img src="'.self::e($image).'" loading="lazy" decoding="async" alt="">';
