@@ -25,6 +25,7 @@ for path in (
     source = read(path)
     assert "carryover" in source and "روزهای قبل" in source
     assert "String(b.created_at" in source
+    assert "String(b.created_at||'').localeCompare(String(a.created_at||''))" in source
 
 reports = read("apps/local/src/Domain/Reporting/ReportingService.php")
 assert "ORDER BY net_sales DESC,l.item_id_snapshot" in reports
