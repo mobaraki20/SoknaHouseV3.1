@@ -200,7 +200,7 @@ jobs:
           shutil.rmtree(dest)
           shutil.copytree(base,dest)
           proof={'source_commit':source_commit,'binary_build_commit':build_commit,'source_subtree_git_tree':source_tree,'binary_build_subtree_git_tree':build_tree,'exact_source_bytes':True,'fixed_pair_input_verified':True,'build_receipt_run_id':48760477434,'supervisor_sha256':pairs['SoknaMaintenanceSupervisor.exe'],'engine_sha256':pairs['SoknaMaintenanceUpdateEngine.exe']}
-          P(os.environ['RUNNER_TEMP'],'maintenance-source-provenance.json').write_text(json.dumps(proof,indent=2)+'\\n',encoding='utf-8')
+          P(os.environ['RUNNER_TEMP'],'maintenance-source-provenance.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
           print('PASS exact 0.3.31 maintenance component source subtree and both published EXE hashes pinned')
           '@ | Set-Content "$env:RUNNER_TEMP/verify-maint0331.py" -Encoding utf8NoBOM
           python "$env:RUNNER_TEMP/verify-maint0331.py"
