@@ -442,7 +442,16 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data,
         $expectedArchive=Join-Path (Join-Path $dir $tx) 'print-worker'
         if(-not$expectedArchive.Equals([string]$j.ArchivePath,[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_QUEUE_ARCHIVE_CONFLICT'}
         Assert-PairingLocalPath $expectedArchive
-        if(Test-Path -LiteralPath $expectedArchive){Assert-PairingPrivateAcl (Split-Path $expectedArchive -Parent) $true}
+        if(Test-Path -LiteralPath $expectedArchive){
+            if(-not(Test-Path -LiteralPath $expectedArchive -PathType Container)){throw 'RECOVERY_QUEUE_ARCHIVE_CONFLICT'}
+            $archiveParent=Split-Path $expectedArchive -Parent
+            Assert-RecoveryCustomPath $archiveParent
+            $archiveAcl=Get-Acl -LiteralPath $archiveParent
+            if(-not$archiveAcl.AreAccessRulesProtected){throw 'RECOVERY_PRIVATE_ACL_REQUIRED'}
+            foreach($r in $archiveAcl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+                if($r.AccessControlType-eq'Allow'-and$r.IdentityReference.Value-notin$trusted){throw 'RECOVERY_PRIVATE_ACL_UNTRUSTED'}
+            }
+        }
         elseif($null-ne$j.QueueFiles-and@($j.QueueFiles.PSObject.Properties).Count-ne0){throw 'RECOVERY_QUEUE_ARCHIVE_MISSING'}
     }
     foreach($name in @('SoknaApache','SoknaMaintenanceSupervisor','SoknaPrintAgent6')){
