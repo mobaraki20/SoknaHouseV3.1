@@ -250,7 +250,7 @@ jobs:
 
   windows-dual-root-admission:
     name: Native Windows dual-root admission and build QA (not installation)
-    if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && !contains(github.event.head_commit.message, '[f10-compose]') && !contains(github.event.head_commit.message, '[f10-paired]')
+    if: github.ref == 'refs/heads/fix/windows-dual-root-admission-20261224' && !contains(github.event.head_commit.message, '[f10-compose]') && !contains(github.event.head_commit.message, '[f10-paired]') && !contains(github.event.head_commit.message, '[drive-transfer-only]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -4010,21 +4010,21 @@ jobs:
     steps:
       - name: Verify source run and exact artifact identity
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $run=gh api "repos/\${{ github.repository }}/actions/runs/51720741158" | ConvertFrom-Json
+          $run=gh api "repos/${{ github.repository }}/actions/runs/51720741158" | ConvertFrom-Json
           if($LASTEXITCODE-ne0-or$run.head_sha-ne'524d70a63905a58522b40b2aedeca8568096755c'-or$run.conclusion-ne'success'){throw 'DRIVE_SOURCE_RUN_IDENTITY_MISMATCH'}
-          $a=gh api "repos/\${{ github.repository }}/actions/artifacts/17823333108" | ConvertFrom-Json
+          $a=gh api "repos/${{ github.repository }}/actions/artifacts/17823333108" | ConvertFrom-Json
           if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51720741158-or$a.name-ne'SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL'-or$a.digest-ne'sha256:0b3448bc850f53993deddb659a8a3c74e5a09f535c54b1e333f4c38d160f4a3b'){throw 'DRIVE_SOURCE_ARTIFACT_IDENTITY_MISMATCH'}
       - name: Download exact successful 1.1.36 composition
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL
           path: out/source
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 51720741158
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
       - name: Verify installer bytes and split below Drive transfer limit
         shell: bash
         run: |
