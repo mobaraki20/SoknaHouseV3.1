@@ -230,24 +230,61 @@ jobs:
           $programDataBefore=Test-Path $programData
           $serviceBefore=@(Get-Service -Name 'SoknaMaintenanceSupervisor' -ErrorAction SilentlyContinue).Count
           $proc=$null
+          $unauthStatus=0
+          $unauthCode=''
           $httpStatus=0
           $health=$null
+          $client=$null
           try{
             $proc=Start-Process -FilePath $supervisor -ArgumentList @('--data-root',$dataRoot,'--port',"$port") -WorkingDirectory $fixed -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $handler=[System.Net.Http.HttpClientHandler]::new()
+            $handler.UseProxy=$false
+            $client=[System.Net.Http.HttpClient]::new($handler)
+            $client.Timeout=[TimeSpan]::FromSeconds(5)
+            $uri="http://127.0.0.1:$port/v1/health"
             for($i=0;$i-lt45;$i++){
               if($proc.HasExited){throw 'MAINTENANCE_SUPERVISOR_EXITED_DURING_STARTUP'}
               try{
-                $response=Invoke-WebRequest -Uri "http://127.0.0.1:$port/v1/health" -UseBasicParsing -TimeoutSec 2
-                $httpStatus=[int]$response.StatusCode
-                if($httpStatus-eq200){$health=$response.Content|ConvertFrom-Json}
-              }catch{
-                if($_.Exception.Response -and $_.Exception.Response.StatusCode){$httpStatus=[int]$_.Exception.Response.StatusCode.value__}
-              }
-              if($httpStatus-eq200 -and $health -and $health.data.loopback_only-eq$true -and $health.data.database_mutation_enabled-eq$false){break}
+                $unsigned=$client.GetAsync($uri).GetAwaiter().GetResult()
+                $unauthStatus=[int]$unsigned.StatusCode
+                $unsignedBody=$unsigned.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                if($unauthStatus-eq401){$unauthCode=($unsignedBody|ConvertFrom-Json).code}
+                $unsigned.Dispose()
+              }catch{}
+              if($unauthStatus-eq401 -and $unauthCode-eq'AUTH_HEADERS_INVALID'){break}
               Start-Sleep -Seconds 1
             }
-            if($httpStatus-ne200 -or !$health -or $health.data.loopback_only-ne$true -or $health.data.database_mutation_enabled-ne$false){throw ('MAINTENANCE_SUPERVISOR_HTTP_SMOKE_FAILED_'+$httpStatus)}
+            if($unauthStatus-ne401 -or $unauthCode-ne'AUTH_HEADERS_INVALID'){throw ('MAINTENANCE_SUPERVISOR_UNSIGNED_REQUEST_NOT_REJECTED_'+$unauthStatus)}
+            $keyText=[IO.File]::ReadAllText((Join-Path $dataRoot 'secrets/recovery-console.key')).Trim()
+            $key=[Convert]::FromBase64String($keyText)
+            if($key.Length-ne32){throw 'MAINTENANCE_SUPERVISOR_TEMP_KEY_INVALID'}
+            $timestamp=[DateTimeOffset]::UtcNow.ToString('O',[Globalization.CultureInfo]::InvariantCulture)
+            $nonce=([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16))).ToLowerInvariant()
+            $bodyHash='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+            $canonical=@('GET','/v1/health','1.0',$timestamp,$nonce,$bodyHash) -join "`n"
+            $hmac=[Security.Cryptography.HMACSHA256]::new($key)
+            try{$signature=([Convert]::ToHexString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($canonical)))).ToLowerInvariant()}finally{$hmac.Dispose()}
+            $signed=[System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get,$uri)
+            foreach($header in @(
+              @('X-Sokna-Maintenance-Protocol','1.0'),
+              @('X-Sokna-Timestamp',$timestamp),
+              @('X-Sokna-Nonce',$nonce),
+              @('X-Sokna-Key-Id','recovery-console'),
+              @('X-Sokna-Body-SHA256',$bodyHash),
+              @('X-Sokna-Signature',$signature)
+            )){
+              if(!$signed.Headers.TryAddWithoutValidation($header[0],$header[1])){throw 'MAINTENANCE_SUPERVISOR_HMAC_HEADER_FAILED'}
+            }
+            $response=$client.SendAsync($signed).GetAwaiter().GetResult()
+            $httpStatus=[int]$response.StatusCode
+            $body=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            $health=$body|ConvertFrom-Json
+            $response.Dispose()
+            $signed.Dispose()
+            if($httpStatus-ne200 -or !$health.ok -or $health.code-ne'OK' -or $health.data.loopback_only-ne$true -or $health.data.database_mutation_enabled-ne$false -or !$health.data.supervisor_version.StartsWith('0.3.31')){throw ('MAINTENANCE_SUPERVISOR_SIGNED_HEALTH_FAILED_'+$httpStatus)}
           }finally{
+            if($client){$client.Dispose()}
+
             if($proc -and !$proc.HasExited){Stop-Process -Id $proc.Id -Force;try{$proc.WaitForExit(10000)}catch{}}
           }
           $serviceAfter=@(Get-Service -Name 'SoknaMaintenanceSupervisor' -ErrorAction SilentlyContinue).Count
@@ -271,7 +308,10 @@ jobs:
             supervisor_file_version=$supervisorVersion
             engine_help_exit_code=$helpExit
             engine_help_version='0.3.31'
+            supervisor_unauthenticated_status=$unauthStatus
+            supervisor_unauthenticated_code=$unauthCode
             supervisor_http_status=$httpStatus
+            supervisor_authenticated_health_read=$true
             supervisor_loopback_only=$true
             supervisor_database_mutation_enabled=$false
             supervisor_data_root_disposable=$true
@@ -284,7 +324,7 @@ jobs:
             public_mutation_performed=$false
             distribution_authorized=$false
             production_authorized=$false
-            binary_test_scope='Both exact EXEs launched; UpdateEngine --help and Supervisor temporary-root HTTP auth boundary only; no install, Stage, Activate, or database mutation.'
+            binary_test_scope='Both exact published EXEs launched; UpdateEngine --help passed; Supervisor rejected unsigned GET with AUTH_HEADERS_INVALID and accepted a valid recovery-console HMAC GET with loopback-only health and DB mutation disabled; no install, Stage, Activate, or database mutation.'
           }
           $receipt|ConvertTo-Json -Depth 12|Set-Content "$env:RUNNER_TEMP/maintenance-source-receipt.json" -Encoding utf8
           Write-Host 'PASS both exact 0.3.31 executables launched without installation or machine mutation'
@@ -320,7 +360,7 @@ jobs:
           $e=Get-Content "$env:RUNNER_TEMP/controlled-envelope-receipt.json" -Raw|ConvertFrom-Json
           $p=Get-Content "$env:RUNNER_TEMP/maintenance-source-receipt.json" -Raw|ConvertFrom-Json
           if($x.status-ne'PASS' -or $x.origin-ne'HH' -or $x.origin_tree_sha256-cne'538140946bf88eef3cca9450941866890550013b05b18858545c77d98edc9af6' -or $x.fault-ne'none' -or $x.phase-ne'COMMITTED' -or $x.migrations-ne100 -or !$x.disposable_only -or !$x.independent_restore -or !$x.account_rows_unchanged -or !$x.restored_account_rows_unchanged -or !$x.financial_rows_unchanged -or !$x.media_witness_unchanged -or !$x.normal_print_queue_unchanged -or !$x.package_admission_tested -or !$x.actual_panel_activation_tested -or $x.component_bridge_only -or $x.distribution_authorized -or $e.distribution_authorized){throw 'HH_NATIVE_BRIDGE_RECEIPT_INVALID'}
-          if($p.status-ne'PASS_EXACT_0331_SOURCE_AND_BINARY_SMOKE' -or !$p.fixed_pair_input_verified -or !$p.published_exe_binary_tested -or !$p.exact_source_bytes -or $p.maintenance_version-ne'0.3.31' -or $p.supervisor_http_status-ne200 -or !$p.supervisor_loopback_only -or $p.supervisor_database_mutation_enabled -or $p.distribution_authorized -or $p.fixed_engine_sha256-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04' -or $p.fixed_supervisor_sha256-cne'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'){throw 'MAINTENANCE_SOURCE_RECEIPT_INVALID'}
+          if($p.status-ne'PASS_EXACT_0331_SOURCE_AND_BINARY_SMOKE' -or !$p.fixed_pair_input_verified -or !$p.published_exe_binary_tested -or !$p.exact_source_bytes -or $p.maintenance_version-ne'0.3.31' -or $p.supervisor_unauthenticated_status-ne401 -or $p.supervisor_unauthenticated_code-ne'AUTH_HEADERS_INVALID' -or $p.supervisor_http_status-ne200 -or !$p.supervisor_authenticated_health_read -or !$p.supervisor_loopback_only -or $p.supervisor_database_mutation_enabled -or $p.distribution_authorized -or $p.fixed_engine_sha256-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04' -or $p.fixed_supervisor_sha256-cne'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'){throw 'MAINTENANCE_SOURCE_RECEIPT_INVALID'}
           Write-Host 'PASS same-run HH origin matrix + exact Maintenance source/binary receipt; QA only, no distribution authorization'
       - uses: actions/upload-artifact@v4
         if: success()
