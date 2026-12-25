@@ -8,6 +8,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
+inventory = read("apps/local/resources/local-managed-files-v1.json")
+assert "database/migrations/0101_local_followups_marketing_subscribers.sql" in inventory
+
 prep = read("apps/local/src/Domain/Preparation/PreparationService.php")
 assert "closeOldOrderFollowups" in prep
 assert "order_preparation_adjustment_followups" in prep

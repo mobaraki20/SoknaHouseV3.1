@@ -40,12 +40,25 @@ profiles = {
     'local-r13-web-clean': ('SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223', '3.0.0-g6.2-workspace.232r13qa-qa', 'LOCAL-232R13QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '9ecf34c327f6b3f80c74495130e017610fd87c29935840853befbab7bfd0034f', '7e55fe7da9d4bc65dc1e45cf8c47ae468818450235dabe95d251f8861f17fb7c', 'PASS_EXACT_R13_WEB_QA_BROWSER_SETUP_SCOPE'),
     'local-r14-web-clean': ('SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224', '3.0.0-g6.2-workspace.232r14qa-qa', 'LOCAL-232R14QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '58ff375d66eb911776aa1c164995a6c536194bc66819e3dc1ddbbf6f6eef2a44', '6d83ca2c825e544cb36f9bb63869d7b653e40d9a5abf56c199572b7816d86699', 'PASS_EXACT_R14_WEB_QA_BROWSER_SETUP_SCOPE'),
 }
-checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
+if request['route'] == 'local-r15-web-clean':
+    checkpoint = 'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225'
+    version = '3.0.0-g6.2-workspace.232r15qa-qa'
+    filename = 'LOCAL-232R15QA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+    source_register = json.loads((P(__file__).resolve().parents[2] / 'source-register.json').read_text())
+    source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
+    digest = None
+    pass_status = 'PASS_EXACT_R15_WEB_QA_BROWSER_SETUP_SCOPE'
+else:
+    checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
 assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
 assert request['checkpoint'] == checkpoint == proof['checkpoint'] and proof['version'] == version
 assert proof['source_sha256'] == result['source_sha256'] == source_digest
 archive = build / 'web-qa' / filename
 check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_QA_NOT_INSTALL' and result['production_authorized'] is False, 'factory_full_clean_still_blocked')
+if request['route'] == 'local-r15-web-clean':
+    check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_r15_web_filename')
+    check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_r15_source_zip_sha256')
+    digest = proof['web_sha256']
 check(H(archive.read_bytes()) == digest == proof['web_sha256'] == result['web_qa_sha256'], 'exact_preexisting_QA_web_bytes')
 check(proof['functional_source_drift'] == 0 and proof['native_acceptance'] == 'NOT_RUN' and proof['production_authorized'] is False and proof['operator_authorized'] is False, 'original_proof_not_promoted')
 receipt.update(web_sha256=digest, target=proof['target'], source_sha256=proof['source_sha256'])
@@ -54,7 +67,8 @@ web = root / 'Web'
 web.mkdir(parents=True)
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
-    check(len(names) == len(set(names)) == 639 and z.testzip() is None and all(not P(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names), 'exact_safe_639_file_archive')
+    expected_files = 640 if request['route'] == 'local-r15-web-clean' else 639
+    check(len(names) == len(set(names)) == expected_files and z.testzip() is None and all(not P(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names), 'exact_safe_managed_file_archive')
     check(not any(n in names for n in ('resources/H297_MENU_PRODUCT_MODEL_V2.json','config.php','install.lock')), 'no_private_or_installed_state')
     pins = {n: H(z.read(n)) for n in names}
     inv = json.loads(z.read('resources/local-managed-files-v1.json'))
@@ -62,7 +76,8 @@ with zipfile.ZipFile(archive) as z:
     check(set(inv['files']) == set(names) and ident['version'] == version and ident['source']['managed_file_count'] == len(names), 'packaged_metadata_identity')
     z.extractall(web)
 expected_migrations = sorted(P(n).stem for n in pins if n.startswith('database/migrations/') and n.endswith('.sql'))
-check(len(expected_migrations) == 100, 'catalog_100')
+expected_migration_count = 101 if request['route'] == 'local-r15-web-clean' else 100
+check(len(expected_migrations) == expected_migration_count, 'exact_migration_catalog')
 base = 'http://127.0.0.1:18087'
 proc = None
 try:
