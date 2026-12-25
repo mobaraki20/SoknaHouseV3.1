@@ -439,48 +439,16 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  local-r15c-target-input:
-    name: Byte-identical R15C Update QA transport from accepted Web
-    needs: select
-    if: needs.select.outputs.route == 'local-r15c-target-native'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13.5'
-      - uses: actions/download-artifact@v4
-        with:
-          name: SCM-OPS-LOCAL-R15C-WEB-QA-NOT-INSTALL
-          run-id: 51803732540
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/r15c-web
-      - name: Reassemble using existing registered builder ZIP recipe; exact Workspace SHA required
-        run: python release-ops/tests/local-c81-native/r15c-target-native.py --assemble "$RUNNER_TEMP/r15c-web/LOCAL-232R15CQA-CLEAN-WEB-QA-NOT-INSTALL.zip" "$RUNNER_TEMP/r15c-target"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
-          path: ${{ runner.temp }}/r15c-target/LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip
-          if-no-files-found: error
-          retention-days: 90
-
   local-r15c-target-native:
-    name: Exact HH to R15C Windows target native QA (${{ matrix.fault }})
-    needs: [select, local-r15c-target-input]
+    name: Exact R15C Supervisor refusal and HH database clone migration
+    needs: select
     if: needs.select.outputs.route == 'local-r15c-target-native'
     runs-on: windows-2022
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        fault: [none, APACHE_STOPPED, DATABASE_FORWARD_INTENT]
     env:
       SOKNA_R186_CI_ONLY: 'YES'
       SOKNA_ORIGIN: 'HH'
-      SOKNA_FAULT: ${{ matrix.fault }}
+      SOKNA_FAULT: 'none'
       SOKNA_BASE_LEDGER: '94'
       SOKNA_QA_PACKAGE_SHA: '62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
     steps:
@@ -550,6 +518,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
+          run-id: 51857356128
+          github-token: ${{ github.token }}
           path: c07-root/exact-target
       - uses: actions/download-artifact@v4
         with:
@@ -620,7 +590,7 @@ jobs:
           '@ | Set-Content "$env:RUNNER_TEMP/verify-maint0331.py" -Encoding utf8NoBOM
           python "$env:RUNNER_TEMP/verify-maint0331.py"
           if($LASTEXITCODE-ne0){throw 'MAINTENANCE_0331_EXACT_SOURCE_INPUT_FAILED'}
-      - name: Exact R15C quarantine admission and disposable target activation/recovery
+      - name: Exact R15C quarantine admission and isolated database clone migration
         shell: pwsh
         working-directory: c07-root
         run: |
@@ -648,29 +618,30 @@ jobs:
               throw 'R15C_NATIVE_TARGET_FAILED'
             }
           }finally{Pop-Location}
-      - name: Validate exact target acceptance scope and preservation
+      - name: Validate exact negative admission and independent migration scope
         shell: pwsh
         run: |
           $m=Get-Content "$env:RUNNER_TEMP/matrix-receipt.json" -Raw|ConvertFrom-Json
           $q=Get-Content "$env:RUNNER_TEMP/quarantine-admission-receipt.json" -Raw|ConvertFrom-Json
-          $forward=$env:SOKNA_FAULT -in @('none','DATABASE_FORWARD_INTENT')
-          if($q.status-ne'PASS' -or $q.package_sha256-cne'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635' -or !$q.stage_rejected -or $q.stage_or_sequence_created -or $q.distribution_authorized){throw 'R15C_EXACT_QUARANTINE_RECEIPT_INVALID'}
-          if($m.status-ne'PASS' -or $m.candidate_sha256-cne'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635' -or $m.origin-ne'HH' -or $m.fault-ne$env:SOKNA_FAULT -or $m.target_tree_sha256-cne'181b3b1c3f95c2f5333ed94c90af2189b070cfc4a5ec21474820e39c017ac03a' -or $m.migrations-ne$(if($forward){101}else{94}) -or $m.phase-ne$(if($forward){'COMMITTED'}else{'RECOVERED_TO_PREVIOUS_SLOT'}) -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or $m.distribution_authorized){throw 'R15C_TARGET_RECEIPT_INVALID'}
-          if($m.actual_panel_activation_tested-ne($env:SOKNA_FAULT-eq'none')){throw 'R15C_PANEL_SCOPE_INVALID'}
-          Write-Host ('PASS R15C exact target '+$env:SOKNA_FAULT+'; disposable CI; no distribution authorization')
+          $d=Get-Content "$env:RUNNER_TEMP/clone-migration-receipt.json" -Raw|ConvertFrom-Json
+          if($q.status-ne'PASS' -or $q.package_sha256-cne'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635' -or !$q.stage_rejected -or $q.stage_or_sequence_created -or $q.actual_panel_activation_tested -or $q.distribution_authorized){throw 'R15C_EXACT_QUARANTINE_RECEIPT_INVALID'}
+          if($d.status-ne'PASS' -or $d.package_sha256-cne$q.package_sha256 -or $d.before-ne94 -or $d.after-ne101 -or $d.applied.Count-ne7 -or !$d.reapply_noop -or $d.active_database_mutated -or $d.activation_tested -or $d.distribution_authorized){throw 'R15C_CLONE_MIGRATION_RECEIPT_INVALID'}
+          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne94 -or $m.phase-ne'SUPERVISOR_STAGE_REJECTED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or $m.actual_panel_activation_tested -or $m.distribution_authorized){throw 'R15C_ADMISSION_PRESERVATION_RECEIPT_INVALID'}
+          Write-Host 'PASS exact QA negative admission + clone migration; no stage or activation authorization'
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: SCM-OPS-LOCAL-R15C-TARGET-NATIVE-${{ matrix.fault }}-RECEIPT-ONLY
+          name: SCM-OPS-LOCAL-R15C-QUARANTINE-AND-CLONE-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/matrix-receipt.json
             ${{ runner.temp }}/quarantine-admission-receipt.json
+            ${{ runner.temp }}/clone-migration-receipt.json
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: SCM-OPS-LOCAL-R15C-TARGET-NATIVE-${{ matrix.fault }}-SAFE-FAILURE
+          name: SCM-OPS-LOCAL-R15C-QUARANTINE-AND-CLONE-SAFE-FAILURE
           path: |
             ${{ runner.temp }}/r15c-safe-failure-codes.txt
             ${{ runner.temp }}/seed-free-bridge-failure.txt

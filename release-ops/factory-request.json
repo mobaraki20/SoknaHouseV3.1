@@ -4,5 +4,5 @@
   "route": "local-r15c-target-native",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
   "source_tree": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
-  "qa_revision": "r15c-exact-qa-admission-panel-and-two-recovery-boundaries-v1"
+  "qa_revision": "r15c-exact-quarantine-and-isolated-clone-v2-reuse-transport"
 }

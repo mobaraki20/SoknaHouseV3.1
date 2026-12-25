@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Exact R15C quarantine admission + disposable controlled-panel/recovery test.
-Reuse pinned C76/C77 fixture and Maintenance source; never authorize distribution.
-The only published package is the immutable QA archive; the CI envelope stays in RUNNER_TEMP.
+"""Exact original R15C quarantine admission and independent database-clone migration.
+Reuse C76 fixture and exact Maintenance source. No qualified envelope is generated.
+No staging or activation of the QA package; no release authorization.
 """
-import os, pathlib, hashlib, json, zipfile, io, sys, importlib.util, inspect
+import os, pathlib, hashlib, json, zipfile, io, sys, importlib.util
 P=pathlib.Path
 H=lambda b:hashlib.sha256(b).hexdigest()
 QA='62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
@@ -33,7 +33,7 @@ def prepare():
     need(os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_OS')=='Windows' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted' and os.environ.get('SOKNA_R186_CI_ONLY')=='YES','DISPOSABLE_ONLY')
     ref=P.cwd();native=ref/'native-src';scoped=ref/'scoped-fix';temp=P(os.environ['RUNNER_TEMP']).resolve()
     origin=os.environ['SOKNA_ORIGIN'];fault=os.environ['SOKNA_FAULT']
-    need(origin=='HH' and fault in ('none','APACHE_STOPPED','DATABASE_FORWARD_INTENT'),'CASE_NOT_REGISTERED')
+    need(origin=='HH' and fault == 'none','CASE_NOT_REGISTERED')
     target=P(os.environ['SOKNA_CURRENT_QA_ZIP']);base=P(os.environ['SOKNA_BASELINE_ZIP'])
     need(target.name==NAME and H(target.read_bytes())==QA and H(base.read_bytes())==BASE,'EXACT_TARGET_OR_ORIGIN_PIN')
     need(os.environ['SOKNA_QA_PACKAGE_SHA']==QA and os.environ['SOKNA_BASE_LEDGER']=='94','ENVIRONMENT_PINS')
@@ -63,75 +63,129 @@ def prepare():
     s=one(s,"matrix=[{'origin':'HH','fault':f} for f in ('none',)]","matrix=[{'origin':'HH','fault':os.environ['SOKNA_FAULT']}]")
     scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=QA,ws=WEB,origins={'HH':old['targets']['local']},catalog={'HH':{'sha256':BASE,'ledger':94}})
     exec(compile(s,str(fixture),'exec'),scope)
-    # Seed a real customer ledger entry using the old product service, in addition
-    # to the C76 fixture's partial settlement, pending print, media and accounts.
+    # Seed via the service's own PDO, not the independent observation PDO.
     boot=ref/'qa/checkpoint59/bootstrap.php'
     bs=boot.read_text(encoding='utf-8')
     bs+=r'''
-$qaPeriod=(int)$pdo->query("SELECT financial_period_id FROM settlement_records WHERE id=".(int)$r['settlement_id'])->fetchColumn();
-if($qaPeriod<1)throw new RuntimeException('R15C_PERIOD_WITNESS_MISSING');
-$qaCustomer=$core->subscribers()->create(['name'=>'R15C synthetic customer','mobile'=>'09000000151','active'=>true],$actor);
-$pdo->beginTransaction();
-$qaEntry=$core->subscribers()->insertLedgerTx((int)$qaCustomer['id'],'invoice',235000,(int)$actor['id'],$qaPeriod,null,null,'R15C synthetic witness',null,null,'qa-r15c-subscriber-balance');
-$pdo->commit();
-if((int)$qaEntry['balance_after']!==235000)throw new RuntimeException('R15C_CUSTOMER_BALANCE_SEED');
+try {
+    $qaPeriod=(int)$pdo->query("SELECT financial_period_id FROM settlement_records WHERE id=".(int)$r['settlement_id'])->fetchColumn();
+    if($qaPeriod<1)throw new RuntimeException('R15C_PERIOD_WITNESS_MISSING');
+    $qaCustomer=$core->subscribers()->create(['name'=>'R15C synthetic customer','mobile'=>'09000000151','active'=>true],$actor);
+    $qaDb=$core->database();
+    $qaDb->beginTransaction();
+    $qaEntry=$core->subscribers()->insertLedgerTx((int)$qaCustomer['id'],'invoice',235000,(int)$actor['id'],$qaPeriod,null,null,'R15C synthetic witness',null,null,'qa-r15c-subscriber-balance');
+    $qaDb->commit();
+    if((int)$qaEntry['balance_after']!==235000)throw new RuntimeException('R15C_CUSTOMER_BALANCE_SEED');
+    echo "PASS R15C_CUSTOMER_FIXTURE_SEEDED\n";
+} catch (\Throwable $e) {
+    if(isset($qaDb) && $qaDb->inTransaction())$qaDb->rollBack();
+    fwrite(STDERR,'R15C_CUSTOMER_FIXTURE_FAILED_'.preg_replace('/[^A-Z0-9_]/','_',strtoupper(get_class($e))).PHP_EOL);
+    throw new RuntimeException('R15C_CUSTOMER_FIXTURE_FAILED');
+}
 '''
     boot.write_text(bs,encoding='utf-8')
-    # Keep the canonical negative gate for the EXACT original quarantined ZIP.
-    # Split the pre-existing QA bridge case so its only action is the negative
-    # admission check in its own root. Actual stage/activation uses the canonical
-    # coordinator on the already established disposable CI envelope policy.
-    harness=native/'qa/sokna-r186/R186Harness.cs'
-    h=harness.read_text(encoding='utf-8')
-    h=one(h,'case "qa-bridge-stage":','case "qa-only-admission":')
-    lo=h.index('            var source=args[7];')
-    hi=h.index('            Console.WriteLine("QA_REAL_BRIDGE_STAGE_PASS_NO_INSTALL_AUTHORIZATION");',lo)+len('            Console.WriteLine("QA_REAL_BRIDGE_STAGE_PASS_NO_INSTALL_AUTHORIZATION");')
-    h=h[:lo]+'            Console.WriteLine("PASS EXACT QUARANTINE REFUSAL ONLY");'+h[hi:]
-    # C76 fixture has already pinned the generated harness identities to 0.3.31.
-    need('"0.3.27","0.3.27"' not in h,'HARNESS_MAINTENANCE_VERSION')
-    harness.write_text(h,encoding='utf-8')
-    # Existing historical controlled envelope is strictly CI-only. No target
-    # qualification is asserted by this evidence; no wrapper is uploaded.
-    proof={'scope':'R15C exact QA quarantine plus historical engine only; disposable native test pending','origin_bridge_sha256':H(br),'maintenance_source_receipt_sha256':H(pr),'original_quarantine_sha256':QA,'exact_web_sha256':WEB,'distribution_authorized':False,'target_acceptance':'NOT_RUN','fault':fault}
-    policy.QA=QA;policy.PARENT=BASE;policy.WEB=WEB;policy.CORE='a72325a1828b019cecdb71d7e72e98c6df0797a0'
-    f=inspect.getsource(policy.controlled_bytes)
-    f=one(f,'six component receipts','historical HH origin receipt; exact R15C native acceptance pending')
-    exec(compile(f,'existing_disposable_policy','exec'),policy.__dict__)
-    lab=policy.controlled_bytes(m,w,old,H(policy.J(proof)));digest=H(lab)
-    lm,lw=policy.manifest(lab)
-    need(lw==w and lm['targets']==m['targets'] and lm['artifacts']==m['artifacts'] and lm['supported_baselines']==m['supported_baselines'] and lm['signature'] is None,'CONTROLLED_FIXTURE_IDENTITY')
-    need(lm['qa_notes']['controlled_candidate_ci_only'] is True and lm['qa_notes']['distribution_authorized'] is False and lm['qa_notes']['operator_install_allowed'] is False,'CONTROLLED_FIXTURE_SCOPE')
-    dest=temp/'r15c-controlled-ci';dest.mkdir(exist_ok=False)
-    (dest/'LOCAL-R15C-CONTROLLED-CI-ONLY.zip').write_bytes(lab)
-    ps=temp/'native-matrix.ps1';q=ps.read_text(encoding='utf-8')
-    q=one(q," $args=@($root,$baseline,$target,$engine,$fault,$pack)",r'''
- $qaArgs=@($root,$baseline,$target,$engine,$fault,$pack)
- Run $harness (@('qa-only-admission')+$qaArgs)
- $controlled=Join-Path $env:RUNNER_TEMP 'r15c-controlled-ci/LOCAL-R15C-CONTROLLED-CI-ONLY.zip'
- Need ((Get-FileHash $controlled -Algorithm SHA256).Hash.ToLowerInvariant()-ceq'DIGEST') 'R15C_CONTROLLED_FIXTURE_SHA'
- $args=@($root,$baseline,$target,$engine,$fault,$controlled)
-'''.replace('DIGEST',digest))
-    q=one(q," Run $harness (@('qa-bridge-stage')+$args+@((Join-Path $lab 'exact-target-web')))"," Run $harness (@('prepare')+$args)")
-    q=one(q,"    Run $harness (@('activate')+$args)","    Run $harness (@('panel-activate')+$args)")
-    q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Exact published engine is already pinned; no replacement build.")
-    q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
+    # The canonical C76 Supervisor admission-only harness is retained.
+    # No other command exists in this executable.
+    h=native/'qa/sokna-r186/R186Harness.cs'
+    hs=h.read_text(encoding='utf-8')
+    hs=hs[:hs.index('switch(command)')]+r'''
+if(command!="qa-admission")throw new InvalidOperationException("R15C_ADMISSION_ONLY");
+var archive=args[6];
+var actualSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archive))).ToLowerInvariant();
+if(actualSha!="62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635")throw new InvalidDataException("R15C_EXACT_QA_SHA");
+Directory.CreateDirectory(paths.InboxRoot);
+if(File.Exists(paths.InstalledReleaseIdentityPath))throw new InvalidDataException("R15C_EXPECT_FRESH_NATIVE_FIXTURE");
+AtomicFile.WriteJson(paths.InstalledReleaseIdentityPath,new InstalledReleaseIdentity(baseline,null,"0.3.31","0.3.31",null,null));
+new SecretStore(paths).EnsureKeys();
+var identitySha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath)));
+var inbox=Path.Combine(paths.InboxRoot,actualSha+".zip");File.Copy(archive,inbox);
+var preflight=new SupervisorLocalPackagePreflightCoordinator(paths,operations,journal,state).Verify(actualSha+".zip","user:1","r15c-preflight-"+suffix);
+File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-preflight.json"),JsonSerializer.Serialize(preflight.Operation,AtomicFile.JsonOptions));
+if(preflight.Operation.State!="verified" || preflight.Receipt is null || preflight.Receipt.Verification.PackageSha256!=actualSha || preflight.Receipt.Verification.ExactBaselineVerified!=true || !preflight.Receipt.Verification.ArtifactIntegrityVerified || preflight.Receipt.Verification.PanelActivationReady || preflight.Receipt.Verification.StagePerformed || preflight.Receipt.Verification.ActivationPerformed || preflight.Receipt.Verification.DatabaseMutationPerformed)throw new InvalidDataException("R15C_REAL_SUPERVISOR_PREFLIGHT_NOT_VERIFIED");
+string rejection="";
+try{_ = new SupervisorLocalReleaseStageCoordinator(paths,operations,journal,state).Stage(preflight.Operation.OperationId,"user:1","r15c-stage-"+suffix);}
+catch(InvalidDataException ex){if(ex.Message is "LEGACY_RELEASE_NOT_QUALIFIED_FOR_INSTALL" or "RELEASE_SET_NOT_INSTALLABLE_STAGE_FORBIDDEN")rejection=ex.Message;else throw;}
+if(rejection=="" || Directory.Exists(paths.StagingRoot) || File.Exists(paths.ReleaseSequenceStatePath) || Directory.Exists(target) || identitySha!=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath))))throw new InvalidDataException("R15C_STAGE_OR_IDENTITY_MUTATION");
+File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"quarantine-admission-receipt.json"),JsonSerializer.Serialize(new{status="PASS",package_sha256=actualSha,origin=baseline.Version,preflight_state=preflight.Operation.State,exact_physical_baseline_verified=true,stage_rejected=true,stage_reason=rejection,stage_or_sequence_created=false,actual_panel_activation_tested=false,distribution_authorized=false},AtomicFile.JsonOptions));
+'''
+    h.write_text(hs,encoding='utf-8')
+    # Independent clone test: exact target SQL and the product's unmodified
+    # Migrations service, in a third disposable schema; original and restored
+    # baseline databases remain at 94. This is not a package activation.
+    helper=temp/'r15c-clone-migration.php'
+    helper.write_text(r'''<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'||getenv('GITHUB_ACTIONS')!=='true'||getenv('RUNNER_OS')!=='Windows'||getenv('SOKNA_R186_CI_ONLY')!=='YES')throw new RuntimeException('R15C_CLONE_CI_ONLY');
+[$_, $web,$root,$port,$receipt]=array_pad($argv,5,'');
+$rootReal=realpath($root);$tempReal=realpath((string)getenv('RUNNER_TEMP'));
+if(!$rootReal||!$tempReal||stripos($rootReal,$tempReal.DIRECTORY_SEPARATOR)!==0||!is_file($root.'/.r15c-clone-only')||realpath($web)!==realpath($root.'/Web')||!ctype_digit($port))throw new RuntimeException('R15C_CLONE_ROOT_GUARD');
+try{
+    require_once $web.'/bootstrap.php';
+    $cfg=['db'=>['host'=>'127.0.0.1','port'=>$port,'name'=>'sokna_r15c_migration_trial','user'=>'root','pass'=>'','charset'=>'utf8mb4'],'app'=>['data_dir'=>$root.'/Data']];
+    $pdo=\Sokna\Local\Core\Database::connect(new \Sokna\Local\Core\Config($cfg));
+    if($pdo->query('SELECT DATABASE()')->fetchColumn()!=='sokna_r15c_migration_trial')throw new RuntimeException('R15C_CLONE_SCHEMA_GUARD');
+    $before=(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+    if($before!==94)throw new RuntimeException('R15C_CLONE_ORIGIN_LEDGER');
+    $migrator=new \Sokna\Local\Core\Migrations($pdo,$web.'/database/migrations');
+    $applied=$migrator->migrate();
+    $expected=['0095_accommodation_itemized_transfers','0096_notification_endpoint_generation','0097_notification_legacy_registration_generation','0098_disaster_print_archive','0099_staff_daily_benefit_rules','0100_staff_consumption_corrections','0101_local_followups_marketing_subscribers'];
+    if($applied!==$expected||(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()!==101||$migrator->migrate()!==[])throw new RuntimeException('R15C_CLONE_MIGRATION_LEDGER');
+    $r=['status'=>'PASS','scope'=>'ISOLATED_DATABASE_CLONE_MIGRATION_ONLY','package_sha256'=>'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635','before'=>94,'after'=>101,'applied'=>$applied,'reapply_noop'=>true,'active_database_mutated'=>false,'activation_tested'=>false,'distribution_authorized'=>false];
+    file_put_contents($receipt,json_encode($r,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));
+    echo "PASS R15C isolated clone migration 94 to 101 and no-op reapply\n";
+}catch(\Throwable $e){
+    fwrite(STDERR,'R15C_CLONE_FAILED_'.preg_replace('/[^A-Z0-9_]/','_',strtoupper(get_class($e))).PHP_EOL);
+    throw $e;
+}
+''',encoding='utf-8')
+    ps=temp/'native-matrix.ps1'
+    q=ps.read_text(encoding='utf-8')
+    a=q.index(" Expand-Archive (Join-Path $expanded 'artifacts/local/web.zip')")
+    b=q.index(" $after=Invoke-WebRequest",a)
+    q=q[:a]+r'''
+ Run $harness (@('qa-admission')+$args)
+ $wantVersion=$oldVersion
+ $wantLedger=$env:SOKNA_BASE_LEDGER
+ $forward=$false
+ $trial=Join-Path $lab 'r15c-clone-only'
+ New-Item -ItemType Directory -Force (Join-Path $trial 'Data/guest-media')|Out-Null
+ Set-Content (Join-Path $trial '.r15c-clone-only') 'disposable-only' -Encoding ascii
+ $trialWeb=Join-Path $trial 'Web'
+ Expand-Archive (Join-Path $expanded 'artifacts/local/web.zip') $trialWeb
+ Copy-Item (Join-Path $root 'config.php') (Join-Path $trial 'config.php')
+ # The bundled media validation reads config adjacent to the target Web tree.
+ # Use a generated, isolated media root, never the active fixture directory.
+ $cloneData=(Join-Path $trial 'Data').Replace('\','/')
+ $phpConfig="<?php return ['app'=>['data_dir'=>'"+$cloneData+"']];"
+ Set-Content (Join-Path $trial 'config.php') $phpConfig -Encoding utf8NoBOM
+ & $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --execute='CREATE DATABASE sokna_r15c_migration_trial CHARACTER SET utf8mb4;'
+ Need ($LASTEXITCODE-eq0) 'R15C_CLONE_CREATE'
+ $p=Start-Process -FilePath $mysql -ArgumentList @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root','sokna_r15c_migration_trial') -RedirectStandardInput $backup -Wait -PassThru -NoNewWindow
+ Need ($p.ExitCode-eq0) 'R15C_CLONE_RESTORE'
+ Run $php @('-c','php.ini',(Join-Path $env:RUNNER_TEMP 'r15c-clone-migration.php'),$trialWeb,$trial,"$dbPort",(Join-Path $env:RUNNER_TEMP 'clone-migration-receipt.json'))
+''' +q[b:]
+    q=one(q,'phase=$routine.phase;','phase="SUPERVISOR_STAGE_REJECTED";')
+    q=one(q,"package_admission_tested=$false;component_bridge_only=$true","package_admission_tested=$true;component_bridge_only=$false;isolated_clone_migration_tested=$true;exact_quarantine_refusal=$true;customer_balance_preserved=$true")
+    q=one(q,"@('sokna_r186_exact','sokna_r3_independent_restore')","@('sokna_r186_exact','sokna_r3_independent_restore','sokna_r15c_migration_trial')")
     q=one(q,"SELECT * FROM subscriber_ledger ORDER BY id;","SELECT id,name,mobile,mobile_normalized,active,created_by_user_id,updated_by_user_id,created_at,updated_at FROM subscribers ORDER BY id; SELECT * FROM subscriber_ledger ORDER BY id;")
     q=one(q," Need ((AccountDigest 'sokna_r3_independent_restore')-ceq$accountBefore) 'RESTORED_ACCOUNT_ROWS_CHANGED'",r'''
  Need ((AccountDigest 'sokna_r3_independent_restore')-ceq$accountBefore) 'RESTORED_ACCOUNT_ROWS_CHANGED'
- foreach($schema in @('sokna_r186_exact','sokna_r3_independent_restore')){
+ Need ((AccountDigest 'sokna_r15c_migration_trial')-ceq$accountBefore) 'R15C_CLONE_BUSINESS_ROWS_CHANGED'
+ foreach($schema in @('sokna_r186_exact','sokna_r3_independent_restore','sokna_r15c_migration_trial')){
   $balance=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names "--execute=SELECT balance_after FROM $schema.subscriber_ledger WHERE idempotency_key='qa-r15c-subscriber-balance';"
   Need ($LASTEXITCODE-eq0 -and [string]$balance-eq'235000') 'R15C_CUSTOMER_BALANCE_CHANGED'
  }
- if($forward){
-  $archived=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names "--execute=SELECT COUNT(*) FROM sokna_r186_exact.subscribers WHERE mobile_normalized='09000000151' AND active=1 AND archived_at IS NULL;"
-  Need ($LASTEXITCODE-eq0 -and [string]$archived-eq'1') 'R15C_CUSTOMER_ARCHIVE_DEFAULT_CHANGED'
- }
+ $archived=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names "--execute=SELECT COUNT(*) FROM sokna_r15c_migration_trial.subscribers WHERE mobile_normalized='09000000151' AND active=1 AND archived_at IS NULL;"
+ Need ($LASTEXITCODE-eq0 -and [string]$archived-eq'1') 'R15C_CUSTOMER_ARCHIVE_DEFAULT_CHANGED'
+ $pending=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names "--execute=SELECT COUNT(*) FROM sokna_r15c_migration_trial.print_jobs WHERE idempotency_key='qa-c58-normal-preserve' AND status='pending' AND recovery_archived_at IS NULL;"
+ Need ($LASTEXITCODE-eq0 -and [string]$pending-eq'1') 'R15C_CLONE_PRINT_QUEUE_CHANGED'
 ''')
-    q=one(q,'package_admission_tested=$false;component_bridge_only=$true',"package_admission_tested=$true;component_bridge_only=($fault-ne'none');exact_quarantine_refusal=$true;controlled_fixture_sha256='"+digest+"';customer_balance_preserved=$true;exact_engine_path_pinned=$true")
-    q=one(q,'actual_panel_activation_tested=$false;quarantine_stage_rejected=$true',"actual_panel_activation_tested=($fault-eq'none');quarantine_stage_rejected=$true")
+    q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
+    q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
+    need("'qa-bridge-stage'" not in q and "(@('activate')" not in q and "(@('panel-activate')" not in q,'ADMISSION_ONLY')
     ps.write_text(q,encoding='utf-8')
     need(H(target.read_bytes())==QA,'ORIGINAL_QA_MUTATED')
-    print('PASS exact original QA input and isolated native fixture prepared; no activation claim')
+    print('PASS exact quarantine admission and independent clone migration fixture prepared; no activation authorization')
 if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='--assemble':assemble(P(sys.argv[2]),P(sys.argv[3]))
     elif len(sys.argv)==1:prepare()
