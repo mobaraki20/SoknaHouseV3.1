@@ -1,7 +1,8 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r15-feature-regression",
+  "route": "local-r15b-web-clean",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225",
-  "qa_revision": "r15b-preview-only-pin"
+  "source_tree": "319256559b86873b16d08b3e725a5bbc40229641",
+  "qa_revision": "r15b-exact-preview-native-acceptance"
 }

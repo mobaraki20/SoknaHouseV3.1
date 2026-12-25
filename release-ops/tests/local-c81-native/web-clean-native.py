@@ -40,7 +40,14 @@ profiles = {
     'local-r13-web-clean': ('SCM-OPS-LOCAL-C82-R13-SOFTWARE-ONLY-20261223', '3.0.0-g6.2-workspace.232r13qa-qa', 'LOCAL-232R13QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '9ecf34c327f6b3f80c74495130e017610fd87c29935840853befbab7bfd0034f', '7e55fe7da9d4bc65dc1e45cf8c47ae468818450235dabe95d251f8861f17fb7c', 'PASS_EXACT_R13_WEB_QA_BROWSER_SETUP_SCOPE'),
     'local-r14-web-clean': ('SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224', '3.0.0-g6.2-workspace.232r14qa-qa', 'LOCAL-232R14QA-CLEAN-WEB-QA-NOT-INSTALL.zip', '58ff375d66eb911776aa1c164995a6c536194bc66819e3dc1ddbbf6f6eef2a44', '6d83ca2c825e544cb36f9bb63869d7b653e40d9a5abf56c199572b7816d86699', 'PASS_EXACT_R14_WEB_QA_BROWSER_SETUP_SCOPE'),
 }
-if request['route'] == 'local-r15-web-clean':
+if request['route'] == 'local-r15b-web-clean':
+    checkpoint = 'SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225'
+    version = '3.0.0-g6.2-workspace.232r15bqa-qa'
+    filename = 'LOCAL-232R15BQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+    source_digest = 'bbe2510fa6a7b9f70ab1add02520380f2cf38c8732b4fb1ec1b36769050bf92f'
+    digest = None
+    pass_status = 'PASS_EXACT_R15B_WEB_QA_PREVIEW_SCOPE'
+elif request['route'] == 'local-r15-web-clean':
     checkpoint = 'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225'
     version = '3.0.0-g6.2-workspace.232r15qa-qa'
     filename = 'LOCAL-232R15QA-CLEAN-WEB-QA-NOT-INSTALL.zip'
@@ -55,7 +62,7 @@ assert request['checkpoint'] == checkpoint == proof['checkpoint'] and proof['ver
 assert proof['source_sha256'] == result['source_sha256'] == source_digest
 archive = build / 'web-qa' / filename
 check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_QA_NOT_INSTALL' and result['production_authorized'] is False, 'factory_full_clean_still_blocked')
-if request['route'] == 'local-r15-web-clean':
+if request['route'] in ('local-r15-web-clean','local-r15b-web-clean'):
     check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_r15_web_filename')
     check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_r15_source_zip_sha256')
     digest = proof['web_sha256']
@@ -67,7 +74,7 @@ web = root / 'Web'
 web.mkdir(parents=True)
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
-    expected_files = 640 if request['route'] == 'local-r15-web-clean' else 639
+    expected_files = 640 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean') else 639
     check(len(names) == len(set(names)) == expected_files and z.testzip() is None and all(not P(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names), 'exact_safe_managed_file_archive')
     check(not any(n in names for n in ('resources/H297_MENU_PRODUCT_MODEL_V2.json','config.php','install.lock')), 'no_private_or_installed_state')
     pins = {n: H(z.read(n)) for n in names}
@@ -76,7 +83,7 @@ with zipfile.ZipFile(archive) as z:
     check(set(inv['files']) == set(names) and ident['version'] == version and ident['source']['managed_file_count'] == len(names), 'packaged_metadata_identity')
     z.extractall(web)
 expected_migrations = sorted(P(n).stem for n in pins if n.startswith('database/migrations/') and n.endswith('.sql'))
-expected_migration_count = 101 if request['route'] == 'local-r15-web-clean' else 100
+expected_migration_count = 101 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean') else 100
 check(len(expected_migrations) == expected_migration_count, 'exact_migration_catalog')
 base = 'http://127.0.0.1:18087'
 proc = None
@@ -418,6 +425,32 @@ try:
                 expect(page.locator('[data-sg-banner-index="0"]')).to_have_attribute('aria-current','true')
                 page.screenshot(path=str(out/'guest-banner-manual-controls.png'))
                 receipt['guest_banner_manual_rtl_keyboard_tested']=True
+                save()
+            if request['route'] == 'local-r15b-web-clean':
+                # New preview-only native coverage. Prior archive/preparation and report/rail
+                # fixture checks remain scoped to R15; only setup and changed surfaces repeat.
+                seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$a=$p->query("SELECT id,role FROM users WHERE username='c81-clean-owner'")->fetch(PDO::FETCH_ASSOC);$s=$core->catalogAdmin();$m=(int)$s->saveMenu(['name'=>'R15B Preview Menu','status'=>'active'],$a)['id'];$cat=(int)$s->saveCategory(['name'=>'R15B Sizes','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$members=[];foreach([[100000,false],[235000,true],[290000,true]] as $i=>$pair){$id=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R15B Size '.($i+1),'price'=>$pair[0],'available'=>$pair[1],'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];$members[]=['item_id'=>$id,'label'=>'Size '.($i+1)];}$s->saveVariantFamily(['name'=>'R15B Family','category_id'=>$cat,'featured'=>true,'members'=>$members],$a);for($i=0;$i<6;$i++){$cid=(int)$s->saveCategory(['name'=>'R15B Category '.$i,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$s->saveItem(['category_id'=>$cid,'name'=>'R15B Special '.$i,'price'=>18000,'available'=>true,'featured'=>true,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a);}$core->marketing()->saveCampaign(['name'=>'R15B Campaign','headline'=>'R15B Real Campaign','status'=>'active','public_visible'=>true,'request_id'=>'r15b-preview-campaign-'.bin2hex(random_bytes(6))],$a);echo json_encode(['menu_id'=>$m]);'''
+                fixture=json.loads(subprocess.check_output(['php','-r',seed,str(root)],timeout=60))
+                page.goto(base+'/guest-content/')
+                ready=page.locator('[data-guest-content]')
+                expect(ready).to_have_attribute('data-content-ready','true',timeout=60000)
+                api_reply=page.request.get(base+'/guest-content/api.php?action=preview_catalog')
+                catalog=api_reply.json()['catalog']
+                check(api_reply.ok and len(catalog['variant_families'])==1 and len(catalog['featured_order'])>=7 and any(x['headline']=='R15B Real Campaign' for x in catalog['campaigns']),'actual_preview_api_uses_real_catalog_and_campaign')
+                selector=page.locator('[data-theme-preview-menu]')
+                selector.select_option(str(fixture['menu_id']))
+                frame=page.frame_locator('[data-theme-preview]')
+                family=frame.locator('.sg-catalog .sg-item').filter(has_text='R15B Family')
+                expect(family).to_have_count(1,timeout=60000)
+                expect(family.locator('.sg-item-meta>strong')).to_have_text('۲۳۵٬۰۰۰ تا ۲۹۰٬۰۰۰ تومان')
+                check(family.locator('.sg-item-meta>strong').inner_text()=='۲۳۵٬۰۰۰ تا ۲۹۰٬۰۰۰ تومان','actual_preview_family_only_real_price_range')
+                check(frame.locator('.sg-catalog .sg-item').filter(has_text='R15B Size 1').count()==0,'actual_preview_no_duplicate_size_card')
+                expect(frame.locator('.sg-featured-card')).to_have_count(5,timeout=60000)
+                check(frame.locator('.sg-featured-card').count()==5,'actual_preview_five_featured_cards')
+                expect(frame.locator('.sg-marketing-strip__title')).to_have_text('R15B Real Campaign')
+                check(frame.locator('.sg-promo-card').count()==0 and frame.locator('.sg-marketing-strip__item').count()==1,'actual_preview_compact_real_campaign_not_placeholder')
+                page.screenshot(path=str(out/'guest-theme-preview.png'))
+                receipt['http_guest_preview_tested']=True
                 save()
             browser.close()
         # Read only the disposable database ledger through the real PDO connection.

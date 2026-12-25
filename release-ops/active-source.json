@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-active-source-v1",
-  "active_checkpoint": "SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225",
+  "active_checkpoint": "SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225",
   "source_only": true,
   "production_installable": false,
   "development_only": true,
@@ -8,11 +8,11 @@
   "owner_approval_for_release": false,
   "components": {
     "local": {
-      "file": "SOKNA-LOCAL-SCM-OPS-C82-R15-SOFTWARE-ONLY.zip",
-      "sha256": "2c0acfbdc2e06aad3ee5400d248a5c564963bda6494116b77d13bd5df11b2bb8",
+      "file": "SOKNA-LOCAL-SCM-OPS-C82-R15B-SOFTWARE-ONLY.zip",
+      "sha256": "bbe2510fa6a7b9f70ab1add02520380f2cf38c8732b4fb1ec1b36769050bf92f",
       "files": 638,
       "migrations": 101,
-      "git_tree_sha": "975189f64179023cf457f87e6bdc32f15cc9b4f4"
+      "git_tree_sha": "319256559b86873b16d08b3e725a5bbc40229641"
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
