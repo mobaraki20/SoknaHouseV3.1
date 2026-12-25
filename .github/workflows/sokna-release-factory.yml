@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15-feature-regression')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15-feature-regression','local-r15b-incremental')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -597,5 +597,70 @@ jobs:
         with:
           name: SCM-OPS-LOCAL-R9-VENDOR-RUNTIME-RECEIPT-ONLY
           path: ${{ runner.temp }}/vendor-runtime-receipt/
+          if-no-files-found: warn
+          retention-days: 90
+  local-r15b-incremental:
+    name: Exact R15B additive migration on populated previous Local schema
+    needs: select
+    if: needs.select.outputs.route == 'local-r15b-incremental'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, gd, curl, zip, sodium
+          coverage: none
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15B-WEB-QA-NOT-INSTALL
+          run-id: 51779360306
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15b-exact
+      - name: Validate exact inputs and run the existing migration engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/r15b-incremental"
+          mkdir -p "$ROOT/Web" "$ROOT/Target" "$RUNNER_TEMP/r15b-incremental-receipt"
+          test "$(git rev-parse 785490db5f0610ebfe053b9edcde75d1c0e855c3:apps/local)" = '55dad757bbef8a4aecccc2f627a5a77b5eb221ed'
+          git archive 785490db5f0610ebfe053b9edcde75d1c0e855c3:apps/local | tar -xf - -C "$ROOT/Web"
+          python3 - <<'PY'
+          import pathlib,hashlib,zipfile,os
+          r=pathlib.Path(os.environ['RUNNER_TEMP']); root=r/'r15b-incremental'
+          p=r/'r15b-exact/LOCAL-232R15BQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='20affbd42c050c45ac743413482871186f534d543efb72e39637b9d6497a9fed'
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist(); assert len(names)==len(set(names))==640 and z.testzip() is None
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names)
+              assert not any(n in names for n in ('resources/H297_MENU_PRODUCT_MODEL_V2.json','config.php','install.lock'))
+              old=sorted((root/'Web/database/migrations').glob('*.sql')); assert len(old)==100
+              assert all(p.read_bytes()==z.read('database/migrations/'+p.name) for p in old)
+              assert len([n for n in names if n.startswith('database/migrations/') and n.endswith('.sql')])==101
+              z.extractall(root/'Target')
+          PY
+          test ! -f "$ROOT/Web/resources/H297_MENU_PRODUCT_MODEL_V2.json"
+          php -l release-ops/tests/local-c81-native/local-r15b-incremental.php
+          php release-ops/tests/local-c81-native/local-r15b-incremental.php "$ROOT" "$ROOT/Web" seed | tee "$RUNNER_TEMP/r15b-incremental-receipt/seed.json"
+          php release-ops/tests/local-c81-native/local-r15b-incremental.php "$ROOT" "$ROOT/Target" migrate | tee "$RUNNER_TEMP/r15b-incremental-receipt/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-R15B-INCREMENTAL-MIGRATION-RECEIPT-ONLY
+          path: ${{ runner.temp }}/r15b-incremental-receipt/
           if-no-files-found: warn
           retention-days: 90
