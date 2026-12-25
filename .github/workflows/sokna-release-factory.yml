@@ -45,6 +45,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -96,6 +97,15 @@ jobs:
         run: python3 release-ops/tests/local-r15-feature-regression.py
       - name: Featured rotation fairness tests
         run: node release-ops/tests/local-r15-featured-rotation.test.cjs
+      - name: Calculate exact R15 source and shared UI pins
+        run: python3 release-ops/tests/local-r15-source-pin.py --out "$RUNNER_TEMP/r15-source-registration"
+      - name: Preserve R15 source registration material
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15-SOURCE-REGISTRATION
+          path: ${{ runner.temp }}/r15-source-registration/
+          if-no-files-found: error
+          retention-days: 30
   public-clean:
     name: Independent Public Clean source build (QA only)
     needs: select
