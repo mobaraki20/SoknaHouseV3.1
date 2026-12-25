@@ -1522,6 +1522,7 @@ const applyFeaturedRotation=()=>{
       const visible=new Set(lists.flatMap(ids=>Array.isArray(ids)?ids.map(Number):[]));
       applyGuestSchedule(body.guest_schedule_closed_ids);
       itemMap.forEach((item,id)=>{item.schedule_visible=visible.has(id);if(item.schedule_open===false){item.order_available=false;item.unavailable_message='این آیتم در زمان سرو فعلی قابل سفارش نیست.';}});
+      if(body.guest_order_acceptance&&typeof body.guest_order_acceptance==='object')setItemAvailability(body.guest_order_acceptance);
       const openKeys=new Set(body.guest_schedule_open_menu_keys.map(String));
       const links=qa('a[data-schedule-menu-key]',root);links.forEach(link=>link.hidden=!openKeys.has(link.dataset.scheduleMenuKey));const picker=q('.sg-menu-picker-shell');if(picker){picker.hidden=links.every(link=>link.hidden);if(!openKeys.has(root.dataset.scheduleMenuKey)){const summary=q('summary',picker);if(summary?.firstChild?.nodeType===3)summary.firstChild.textContent='منوهای فعلی';}}
       renderScheduleVisibility();
@@ -1536,6 +1537,24 @@ const applyFeaturedRotation=()=>{
     if(scheduleNoticeVersion!==version){scheduleNoticeVersion=version;toast('زمان سرو تغییر کرده است. اقلام خارج از زمان مخفی شدند؛ سبد شما حفظ شده و منو پس از پایان کارتان تازه می‌شود.');}
     return false;
   };
+  const applyGuestAvailability=(body)=>{
+    const version=typeof body.guest_item_availability_version==='string'?body.guest_item_availability_version:'';
+    const rows=body.guest_item_availability,acceptance=body.guest_order_acceptance;
+    if(!version||!rows||typeof rows!=='object'||Array.isArray(rows)||!acceptance||typeof acceptance!=='object'||version===appliedAvailabilityVersion)return false;
+    itemMap.forEach((item,id)=>{
+      if(item.snapshot_from_order===true||item.draft_only===true)return;
+      const state=rows[String(id)];
+      item.available=Boolean(state&&state.available===true);
+      if(Array.isArray(item.bundle_components))item.bundle_components.forEach(component=>{
+        const componentState=rows[String(component.item_id||0)];
+        component.available=Boolean(componentState&&componentState.available===true);
+      });
+    });
+    appliedAvailabilityVersion=version;
+    setItemAvailability(acceptance);
+    return true;
+  };
+
   let projectionCursor='',projectionWatchStopped=false,projectionWatchRunning=false,projectionWatchGeneration=0,projectionWatchAbort=null;
   const refreshProjectedGuestState=async()=>{
     if(document.hidden)return;
@@ -1552,7 +1571,7 @@ const applyFeaturedRotation=()=>{
       while(!projectionWatchStopped&&!document.hidden&&generation===projectionWatchGeneration){
         const controller=typeof AbortController!=='undefined'?new AbortController():null;projectionWatchAbort=controller;
         try{
-          const body=apiOk(await postJson(endpoints.changes,{cursor:projectionCursor,wait_ms:9000},12000,controller?{signal:controller.signal}:{}),'');
+          const body=apiOk(await postJson(endpoints.changes,{cursor:projectionCursor,wait_ms:9000,availability_version:appliedAvailabilityVersion},12000,controller?{signal:controller.signal}:{}),'');
           if(generation!==projectionWatchGeneration||projectionWatchStopped||document.hidden)break;
           const nextState=body.stale===true?'stale':'fresh',recovering=nextState==='fresh'&&connectivityState!=='fresh';
           if(recovering&&tableToken){if(body.last_sync_at){lastSyncAt=String(body.last_sync_at);root.dataset.lastSyncAt=lastSyncAt;}await refreshContext();}else{setConnectivityState(nextState,body.last_sync_at||lastSyncAt);}
@@ -1560,6 +1579,7 @@ const applyFeaturedRotation=()=>{
           projectionCursor=next||projectionCursor;
           const scheduleChanged=typeof body.guest_schedule_view_version==='string'&&body.guest_schedule_view_version!==appliedScheduleVersion;
           if(applyScheduledView(body))return;
+          applyGuestAvailability(body);
           try{root.dispatchEvent(new CustomEvent('sokna:guest-watch-meta',{detail:body.watch||{}}));}catch(_){}
           if((changed||scheduleChanged)&&tableToken)await refreshProjectedGuestState();
           else{const retry=Math.max(0,Math.min(1500,Number(body.watch?.retry_after_ms||0)));if(retry)await new Promise(resolve=>globalThis.setTimeout(resolve,retry));}
