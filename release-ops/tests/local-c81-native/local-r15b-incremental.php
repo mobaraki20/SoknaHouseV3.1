@@ -21,7 +21,7 @@ if($phase==='seed'){
     need(count($versions())===100,'origin_100_migrations');
     $actor=$p->query("SELECT id,role FROM users WHERE username='r15b-owner'")->fetch(PDO::FETCH_ASSOC);need(is_array($actor),'fixture_owner');
     $id=(int)$actor['id'];$sub=(int)$core->subscribers()->create(['name'=>'Synthetic retained balance','mobile'=>'09000000001','active'=>true],$actor)['id'];
-    $period=(int)$p->query('SELECT id FROM financial_periods ORDER BY id LIMIT 1')->fetchColumn();need($period>0,'fixture_financial_period');
+    $p->beginTransaction();$period=(int)$core->financialPeriodIdentity()->forDateTx($core->businessClock()->assignment()['business_date'],$id)['id'];$p->commit();need($period>0,'fixture_financial_period');
     $p->prepare('INSERT INTO subscriber_ledger(subscriber_id,financial_period_id,entry_type,amount_delta,balance_after,actor_user_id,idempotency_key) VALUES(?,?,?,?,?,?,?)')->execute([$sub,$period,'invoice',235000,235000,$id,'r15b-fixture-invoice']);
     $campaign=$core->marketing()->saveCampaign(['name'=>'R15 retained campaign','headline'=>'Existing breakfast','status'=>'active','public_visible'=>true,'request_id'=>bin2hex(random_bytes(16))],$actor);
     $menu=(int)$core->catalogAdmin()->saveMenu(['name'=>'R15 fixture menu','status'=>'active','daily_start'=>'00:00','daily_end'=>'23:59'],$actor)['id'];

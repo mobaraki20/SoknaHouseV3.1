@@ -4,5 +4,5 @@
   "route": "local-r15b-incremental",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225",
   "source_tree": "319256559b86873b16d08b3e725a5bbc40229641",
-  "qa_revision": "r15b-incremental-0101-populated-r14-exact-existing-web"
+  "qa_revision": "r15b-incremental-0101-populated-r14-create-financial-period-through-service"
 }
