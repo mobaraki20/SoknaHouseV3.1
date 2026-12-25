@@ -588,8 +588,8 @@ usort($featuredItems,static function(array $a,array $b):int {
         foreach(array_slice($campaigns,0,3) as $campaign){
             if(!is_array($campaign))continue;$headline=trim((string)($campaign['headline']??$campaign['name']??''));if($headline==='')continue;
             $source=trim((string)($campaign['cover_image_path']??''));$image=$source!==''?$this->mediaUrl($installationId,$source,$manifest,$mediaBase):'';
-            $target=$this->safeCampaignTarget((string)($campaign['target_url']??''));$tag=$target!==''?'a':'div';
-            $external=str_starts_with($target,'https://');$attrs=$target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"':''):'';
+            $target=$this->safeCampaignTarget((string)($campaign['target_url']??''));$isEventsTarget=$target==='#sg-events';$tag=$target!==''?($isEventsTarget?'button':'a'):'div';
+            $external=str_starts_with($target,'https://');$attrs=$isEventsTarget?' type="button" data-sg-open-events':($target!==''?' href="'.self::e($target).'"'.($external?' target="_blank" rel="noopener noreferrer"'):'');
             $items[]='<'.$tag.' class="sg-marketing-strip__item"'.$attrs.' aria-label="'.self::e($headline).'">';
             if($image!=='')$items[]='<img src="'.self::e($image).'" loading="lazy" decoding="async" alt="">';
             $items[]='<span class="sg-marketing-strip__title">'.self::e(self::faDigits($headline)).'</span></'.$tag.'>';

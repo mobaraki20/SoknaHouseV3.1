@@ -704,3 +704,5 @@ body.sg-body:not(.sg-v-featured-spotlight):not(.sg-v-featured-grid) .sg-featured
 .sg-marketing-strip__item:before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,rgba(0,0,0,.08),rgba(0,0,0,.58))}
 .sg-marketing-strip__title{position:absolute;z-index:1;inset-inline-start:13px;inset-block-start:50%;max-inline-size:88%;overflow:hidden;transform:translateY(-50%);color:#fff;font-size:clamp(12px,3.2vw,16px);font-weight:750;text-overflow:ellipsis;white-space:nowrap}
 .sg-featured-card[hidden],.sg-featured[hidden]{display:none!important}
+
+.sg-marketing-strip__item{border:0;padding:0;font:inherit;text-align:start;cursor:pointer}
