@@ -265,16 +265,12 @@ jobs:
             $hmac=[Security.Cryptography.HMACSHA256]::new($key)
             try{$signature=([Convert]::ToHexString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($canonical)))).ToLowerInvariant()}finally{$hmac.Dispose()}
             $signed=[System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get,$uri)
-            foreach($header in @(
-              @('X-Sokna-Maintenance-Protocol','1.0'),
-              @('X-Sokna-Timestamp',$timestamp),
-              @('X-Sokna-Nonce',$nonce),
-              @('X-Sokna-Key-Id','recovery-console'),
-              @('X-Sokna-Body-SHA256',$bodyHash),
-              @('X-Sokna-Signature',$signature)
-            )){
-              if(!$signed.Headers.TryAddWithoutValidation($header[0],$header[1])){throw 'MAINTENANCE_SUPERVISOR_HMAC_HEADER_FAILED'}
-            }
+            $signed.Headers.TryAddWithoutValidation('X-Sokna-Maintenance-Protocol','1.0')|Out-Null
+            $signed.Headers.TryAddWithoutValidation('X-Sokna-Timestamp',$timestamp)|Out-Null
+            $signed.Headers.TryAddWithoutValidation('X-Sokna-Nonce',$nonce)|Out-Null
+            $signed.Headers.TryAddWithoutValidation('X-Sokna-Key-Id','recovery-console')|Out-Null
+            $signed.Headers.TryAddWithoutValidation('X-Sokna-Body-SHA256',$bodyHash)|Out-Null
+            $signed.Headers.TryAddWithoutValidation('X-Sokna-Signature',$signature)|Out-Null
             $response=$client.SendAsync($signed).GetAwaiter().GetResult()
             $httpStatus=[int]$response.StatusCode
             $body=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
