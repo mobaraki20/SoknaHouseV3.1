@@ -144,7 +144,7 @@ def main() -> None:
     expected_delta = ["public/assets/staff-app/preparation-workspace.js", "src/Domain/Preparation/PreparationService.php"]
     if r15c_delta != expected_delta:
         raise ValueError("UNEXPECTED_R15C_DELTA:" + repr(r15c_delta))
-    if len(changed) != 29 or "database/migrations/0101_local_followups_marketing_subscribers.sql" not in changed:
+    if len(changed) != 27 or "database/migrations/0101_local_followups_marketing_subscribers.sql" not in changed:
         raise ValueError("UNEXPECTED_R15C_CUMULATIVE_DELTA")
     migration_changes = [p for p in changed if p.startswith("database/migrations/") and p.endswith(".sql")]
 
