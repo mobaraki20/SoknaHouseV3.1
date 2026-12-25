@@ -335,6 +335,10 @@ jobs:
           python scoped-fix/release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/local-c77-232b-positive-native.py
           if($LASTEXITCODE-ne0){throw 'C07_NATIVE_PREP_FAILED'}
           $env:SOKNA_MATRIX_TARGET_ZIP=Join-Path $env:RUNNER_TEMP 'controlled-panel-private/LOCAL-232B-CONTROLLED-NATIVE-LAB-ONLY.zip'
+          if(!(Test-Path $env:SOKNA_MATRIX_TARGET_ZIP)){throw 'C77_CONTROLLED_PACKAGE_MISSING'}
+          $env:SOKNA_QA_PACKAGE_SHA=(Get-FileHash $env:SOKNA_MATRIX_TARGET_ZIP -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($env:SOKNA_QA_PACKAGE_SHA-eq'73cf2f8189662b243d3ca33457e28e67c8368d62cd5dbc82306c8a177670c20b'){throw 'C77_CONTROLLED_PACKAGE_HASH_NOT_REBOUND'}
+          Write-Host ('C77_CONTROLLED_PACKAGE_HASH_BOUND '+$env:SOKNA_QA_PACKAGE_SHA.Substring(0,12))
           Push-Location native-src
           try {
             $log=Join-Path $env:RUNNER_TEMP 'native-private.log'
