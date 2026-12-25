@@ -27,7 +27,7 @@ final class PreparationService
             return ['success'=>true,'permissions'=>$this->permissionPayload($context),'orders'=>[],'cancellations'=>[]];
         }
 
-        $projection=$this->readProjection($visible);
+        $projection=$this->readProjection($visible,true);
         foreach($projection['orders'] as &$order){
             foreach($order['areas'] as &$area){
                 $area['actionable']=$order['status']!=='cancelled'&&in_array($area['area'],$context['actionable_areas'],true);
@@ -51,7 +51,7 @@ final class PreparationService
         return $this->readProjection(PreparationAccessService::AREAS);
     }
 
-    private function readProjection(array $visible): array
+    private function readProjection(array $visible,bool $includeAccountClosure=false): array
     {
         $assignment=$this->clock->assignment();
         $businessDate=$assignment['business_date'];
@@ -61,8 +61,10 @@ final class PreparationService
         $end=(new \DateTimeImmutable($start,new \DateTimeZone('Asia/Tehran')))->modify('+1 day')->format('Y-m-d H:i:s');
         $ordersStmt=$this->pdo->prepare(
             "SELECT o.id,o.table_id,o.order_context,o.status,o.business_order_number,o.business_date,o.created_at,t.name table_name,
-                    sc.consumer_personnel_id,sc.consumer_name_snapshot,w.created_at cancelled_at
+                    sc.consumer_personnel_id,sc.consumer_name_snapshot,w.created_at cancelled_at,
+                    ts.status table_session_status,ts.ended_reason table_session_ended_reason
              FROM orders o
+             LEFT JOIN table_sessions ts ON ts.id=o.session_id
              LEFT JOIN cafe_tables t ON t.id=o.table_id
              LEFT JOIN staff_consumptions sc ON sc.order_id=o.id
              LEFT JOIN whole_order_cancellations w ON w.order_id=o.id
@@ -166,13 +168,19 @@ final class PreparationService
                 ];
             }
             if($areas===[])continue;
-            $out[]=[
+            $entry=[
                 'id'=>$orderId,'order_number'=>(int)$order['business_order_number'],'order_context'=>(string)($order['order_context']??'table_service'),
                 'table_id'=>$order['table_id']===null?null:(int)$order['table_id'],'table_name'=>$this->displayContext($order),
                 'consumer_personnel_id'=>$order['consumer_personnel_id']===null?null:(int)$order['consumer_personnel_id'],'consumer_name'=>(string)($order['consumer_name_snapshot']??''),
                 'status'=>(string)$order['status'],'business_date'=>(string)$order['business_date'],'created_at'=>(string)$order['created_at'],
                 'adjustment_only'=>$carryover,'areas'=>$areas,
             ];
+            if($includeAccountClosure){
+                $entry['account_closed']=(string)$order['status']==='completed'
+                    &&(string)($order['table_session_status']??'')==='closed'
+                    &&(string)($order['table_session_ended_reason']??'')==='checkout';
+            }
+            $out[]=$entry;
         }
         return ['orders'=>$out,'cancellations'=>$cancellations];
     }
@@ -321,13 +329,30 @@ final class PreparationService
             if(!is_array($actor)||empty($context['is_admin']))throw new PreparationException('forbidden','فقط مدیر می‌تواند پیگیری اصلاحات قدیمی را ببندد.',403);
             $orderId=(int)($data['order_id']??0);if($orderId<1)throw new PreparationException('invalid_order','سفارش معتبر نیست.',422);
             $reason=trim((string)($data['reason']??''));
-            if($reason===''||!preg_match('//u',$reason)||strlen($reason)>900)throw new PreparationException('invalid_reason','ثبت علت بستن پیگیری الزامی است.',422);
-            $orderStmt=$this->pdo->prepare('SELECT id,status,business_date FROM orders WHERE id=? FOR UPDATE');
+            $reasonLength=preg_match_all('/./us',$reason);
+            if($reason===''||$reasonLength===false||$reasonLength>300)throw new PreparationException('invalid_reason','ثبت علت بستن پیگیری الزامی است و باید حداکثر ۳۰۰ نویسه باشد.',422);
+
+            // Match SettlementService lock order: session first, then its orders.
+            // "accounted" is not a closed account; only a completed order whose
+            // table session ended through final checkout is eligible.
+            $sessionLookup=$this->pdo->prepare('SELECT session_id FROM orders WHERE id=?');
+            $sessionLookup->execute([$orderId]);$sessionValue=$sessionLookup->fetchColumn();
+            if($sessionValue===false)throw new PreparationException('order_not_found','سفارش پیدا نشد.',404);
+            $sessionId=$sessionValue===null?0:(int)$sessionValue;
+            if($sessionId<1)throw new PreparationException('order_account_not_closed','وضعیت بسته‌شدن حساب سفارش قطعی نیست؛ پیگیری باید باز بماند.',409);
+            $sessionStmt=$this->pdo->prepare('SELECT id,status,ended_reason FROM table_sessions WHERE id=? FOR UPDATE');
+            $sessionStmt->execute([$sessionId]);$session=$sessionStmt->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($session))throw new PreparationException('order_account_not_closed','نشست حساب سفارش پیدا نشد؛ پیگیری باید باز بماند.',409);
+
+            $orderStmt=$this->pdo->prepare('SELECT id,status,business_date,session_id FROM orders WHERE id=? FOR UPDATE');
             $orderStmt->execute([$orderId]);$order=$orderStmt->fetch(PDO::FETCH_ASSOC);
             if(!is_array($order))throw new PreparationException('order_not_found','سفارش پیدا نشد.',404);
             $currentBusinessDate=(string)($this->clock->assignment()['business_date']??'');
             if((string)$order['business_date']>=$currentBusinessDate)throw new PreparationException('order_not_old','فقط پیگیری سفارش‌های روزهای قبل قابل بستن است.',409);
-            if(!in_array((string)$order['status'],['accounted','completed'],true))throw new PreparationException('order_not_closed','سفارش هنوز مختومه نیست و پیگیری آن نباید بسته شود.',409);
+            if((int)($order['session_id']??0)!==$sessionId||(string)$order['status']!=='completed'
+                ||(string)$session['status']!=='closed'||(string)$session['ended_reason']!=='checkout')
+                throw new PreparationException('order_account_not_closed','حساب سفارش هنوز به‌طور قطعی بسته نشده است؛ پیگیری باید باز بماند.',409);
+
             $pending=$this->pdo->prepare("SELECT a.id FROM order_item_adjustments a WHERE a.order_id=? AND a.preparation_ack_status='pending' AND a.area_key IN('bar','kitchen') AND NOT EXISTS(SELECT 1 FROM order_preparation_adjustment_followups f WHERE f.adjustment_id=a.id) ORDER BY a.id ASC FOR UPDATE");
             $pending->execute([$orderId]);$ids=array_map('intval',$pending->fetchAll(PDO::FETCH_COLUMN)?:[]);
             if($ids===[]){
@@ -338,7 +363,8 @@ final class PreparationService
             $insert=$this->pdo->prepare('INSERT INTO order_preparation_adjustment_followups(adjustment_id,order_id,reason,actor_user_id) VALUES(?,?,?,?)');
             foreach($ids as $adjustmentId)$insert->execute([$adjustmentId,$orderId,$reason,(int)$actor['id']]);
             $this->audit('preparation.adjustment_followup_closed_without_ack','order',$orderId,$actor,[
-                'business_date'=>(string)$order['business_date'],'adjustment_ids'=>$ids,'reason'=>$reason,
+                'business_date'=>(string)$order['business_date'],'session_id'=>$sessionId,'account_closed'=>true,
+                'adjustment_ids'=>$ids,'reason'=>$reason,
                 'preparation_ack_status_preserved'=>'pending','followup_status'=>'closed_without_ack',
             ]);
             if($ownsTransaction)$this->pdo->commit();

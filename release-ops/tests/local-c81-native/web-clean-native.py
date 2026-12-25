@@ -47,6 +47,14 @@ if request['route'] == 'local-r15b-web-clean':
     source_digest = 'bbe2510fa6a7b9f70ab1add02520380f2cf38c8732b4fb1ec1b36769050bf92f'
     digest = '20affbd42c050c45ac743413482871186f534d543efb72e39637b9d6497a9fed'
     pass_status = 'PASS_EXACT_R15B_WEB_QA_PREVIEW_SCOPE'
+elif request['route'] == 'local-r15c-web-clean':
+    checkpoint = 'SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225'
+    version = '3.0.0-g6.2-workspace.232r15cqa-qa'
+    filename = 'LOCAL-232R15CQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+    source_register = json.loads((P(__file__).resolve().parents[2] / 'source-register.json').read_text())
+    source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
+    digest = None
+    pass_status = 'PASS_EXACT_R15C_WEB_QA_PREPARATION_GUARD_SCOPE'
 elif request['route'] == 'local-r15-web-clean':
     checkpoint = 'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225'
     version = '3.0.0-g6.2-workspace.232r15qa-qa'
@@ -62,7 +70,7 @@ assert request['checkpoint'] == checkpoint == proof['checkpoint'] and proof['ver
 assert proof['source_sha256'] == result['source_sha256'] == source_digest
 archive = build / 'web-qa' / filename
 check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_QA_NOT_INSTALL' and result['production_authorized'] is False, 'factory_full_clean_still_blocked')
-if request['route'] in ('local-r15-web-clean','local-r15b-web-clean'):
+if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean'):
     check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_r15_web_filename')
     check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_r15_source_zip_sha256')
     if digest is None:
@@ -75,7 +83,7 @@ web = root / 'Web'
 web.mkdir(parents=True)
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
-    expected_files = 640 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean') else 639
+    expected_files = 640 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean') else 639
     check(len(names) == len(set(names)) == expected_files and z.testzip() is None and all(not P(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names), 'exact_safe_managed_file_archive')
     check(not any(n in names for n in ('resources/H297_MENU_PRODUCT_MODEL_V2.json','config.php','install.lock')), 'no_private_or_installed_state')
     pins = {n: H(z.read(n)) for n in names}
@@ -84,7 +92,7 @@ with zipfile.ZipFile(archive) as z:
     check(set(inv['files']) == set(names) and ident['version'] == version and ident['source']['managed_file_count'] == len(names), 'packaged_metadata_identity')
     z.extractall(web)
 expected_migrations = sorted(P(n).stem for n in pins if n.startswith('database/migrations/') and n.endswith('.sql'))
-expected_migration_count = 101 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean') else 100
+expected_migration_count = 101 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean') else 100
 check(len(expected_migrations) == expected_migration_count, 'exact_migration_catalog')
 base = 'http://127.0.0.1:18087'
 proc = None
@@ -252,7 +260,7 @@ try:
                 page.screenshot(path=str(out/'schedule-editor.png'))
                 receipt['http_schedule_editor_tested']=True
                 save()
-            if request['route'] == 'local-r15-web-clean':
+            if request['route'] in ('local-r15-web-clean','local-r15c-web-clean'):
                 # Real owner UI archive/restore flow plus the canonical ledger-write guard.
                 page.goto(base+'/subscribers/')
                 workspace=page.locator('[data-subscriber-workspace]')
@@ -307,26 +315,35 @@ try:
 
                 # Manager-only closeout of an old preparation follow-up. The adjustment
                 # remains pending; only the separate follow-up is closed.
-                prep_seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$u=$p->prepare('SELECT id,role FROM users WHERE username=?');$u->execute(['c81-clean-owner']);$actor=$u->fetch(PDO::FETCH_ASSOC);$menu=(int)$core->catalogAdmin()->saveMenu(['name'=>'R15 Followup Breakfast','status'=>'active','daily_start'=>'00:00','daily_end'=>'23:59'],$actor)['id'];$cat=(int)$core->catalogAdmin()->saveCategory(['name'=>'R15 Followup Category','audience'=>'both','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$menu]],$actor)['id'];$item=(int)$core->catalogAdmin()->saveItem(['category_id'=>$cat,'name'=>'R15 Followup Item','price'=>18000,'lifecycle_status'=>'active','available'=>true,'guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$menu],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$actor)['id'];$clock=$core->businessClock()->assignment();$oldAt=(new DateTimeImmutable($clock['business_date'].' 12:00:00',new DateTimeZone('Asia/Tehran')))->modify('-1 day')->format('Y-m-d H:i:s');$order=$core->orders()->commit(['client_token'=>'r15-followup-order-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','occurred_at'=>$oldAt,'items'=>[['id'=>$item,'quantity'=>1,'fulfillment_mode'=>'dine_in','note'=>'']]]);$adj=$p->prepare('INSERT INTO order_item_adjustments(request_id,order_id,order_item_id,area_key,from_quantity,to_quantity,delta_quantity,preparation_claimed_before,preparation_ack_status,inventory_quantity_delta,inventory_effect,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');$adj->execute(['r15-followup-adjustment-'.bin2hex(random_bytes(6)),(int)$order['order_id'],(int)$order['lines'][0]['order_item_id'],'kitchen',1,2,1,1,'pending',0,'preserve_consumption_after_claim',(int)$actor['id']]);$adjustmentId=(int)$p->lastInsertId();$older=$core->orders()->commit(['client_token'=>'r15-preparation-older-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','items'=>[['id'=>$item,'quantity'=>1,'fulfillment_mode'=>'dine_in','note'=>'']]]);$newer=$core->orders()->commit(['client_token'=>'r15-preparation-newer-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','items'=>[['id'=>$item,'quantity'=>2,'fulfillment_mode'=>'dine_in','note'=>'']]]);$p->prepare('UPDATE orders SET created_at=DATE_SUB(NOW(),INTERVAL 2 MINUTE) WHERE id=?')->execute([(int)$older['order_id']]);$p->prepare('UPDATE orders SET created_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?')->execute([(int)$newer['order_id']]);echo json_encode(['order_id'=>(int)$order['order_id'],'adjustment_id'=>$adjustmentId,'business_date'=>$order['business_date'],'current_business_date'=>$clock['business_date'],'older_order_id'=>(int)$older['order_id'],'newer_order_id'=>(int)$newer['order_id'],'older_business_date'=>$older['business_date'],'newer_business_date'=>$newer['business_date']]);'''
+                prep_seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$u=$p->prepare('SELECT id,role FROM users WHERE username=?');$u->execute(['c81-clean-owner']);$actor=$u->fetch(PDO::FETCH_ASSOC);$menu=(int)$core->catalogAdmin()->saveMenu(['name'=>'R15C Followup Breakfast','status'=>'active','daily_start'=>'00:00','daily_end'=>'23:59'],$actor)['id'];$cat=(int)$core->catalogAdmin()->saveCategory(['name'=>'R15C Followup Category','audience'=>'both','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$menu]],$actor)['id'];$item=(int)$core->catalogAdmin()->saveItem(['category_id'=>$cat,'name'=>'R15C Followup Item','price'=>18000,'lifecycle_status'=>'active','available'=>true,'guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$menu],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$actor)['id'];$clock=$core->businessClock()->assignment();$oldAt=(new DateTimeImmutable($clock['business_date'].' 12:00:00',new DateTimeZone('Asia/Tehran')))->modify('-1 day')->format('Y-m-d H:i:s');$makeOld=function(string $token,bool $close) use($core,$p,$actor,$item,$oldAt):array{$order=$core->orders()->commit(['client_token'=>$token.'-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','occurred_at'=>$oldAt,'items'=>[['id'=>$item,'quantity'=>1,'fulfillment_mode'=>'dine_in','note'=>'']]]);$q=$p->prepare('SELECT session_id FROM orders WHERE id=?');$q->execute([(int)$order['order_id']]);$sessionId=(int)$q->fetchColumn();if($sessionId<1)throw new RuntimeException('FOLLOWUP_FIXTURE_SESSION_MISSING');if($close){$p->prepare("UPDATE orders SET status='completed' WHERE id=?")->execute([(int)$order['order_id']]);$p->prepare("INSERT INTO order_status_history(order_id,from_status,to_status,actor_user_id) VALUES(?,'accounted','completed',?)")->execute([(int)$order['order_id'],(int)$actor['id']]);$p->prepare("UPDATE table_sessions SET status='closed',live_table_guard=NULL,closed_by_user_id=?,ended_reason='checkout',ended_at=NOW() WHERE id=?")->execute([(int)$actor['id'],$sessionId]);}$adj=$p->prepare('INSERT INTO order_item_adjustments(request_id,order_id,order_item_id,area_key,from_quantity,to_quantity,delta_quantity,preparation_claimed_before,preparation_ack_status,inventory_quantity_delta,inventory_effect,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');$adj->execute([$token.'-adjustment-'.bin2hex(random_bytes(6)),(int)$order['order_id'],(int)$order['lines'][0]['order_item_id'],'kitchen',1,2,1,1,'pending',0,'preserve_consumption_after_claim',(int)$actor['id']]);return ['order_id'=>(int)$order['order_id'],'adjustment_id'=>(int)$p->lastInsertId(),'session_id'=>$sessionId,'business_date'=>$order['business_date']];};$open=$makeOld('r15c-followup-open',false);$closed=$makeOld('r15c-followup-closed',true);$older=$core->orders()->commit(['client_token'=>'r15c-preparation-older-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','items'=>[['id'=>$item,'quantity'=>1,'fulfillment_mode'=>'dine_in','note'=>'']]]);$newer=$core->orders()->commit(['client_token'=>'r15c-preparation-newer-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','items'=>[['id'=>$item,'quantity'=>2,'fulfillment_mode'=>'dine_in','note'=>'']]]);$p->prepare('UPDATE orders SET created_at=DATE_SUB(NOW(),INTERVAL 2 MINUTE) WHERE id=?')->execute([(int)$older['order_id']]);$p->prepare('UPDATE orders SET created_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?')->execute([(int)$newer['order_id']]);echo json_encode(['open_order_id'=>$open['order_id'],'open_adjustment_id'=>$open['adjustment_id'],'open_business_date'=>$open['business_date'],'closed_order_id'=>$closed['order_id'],'closed_adjustment_id'=>$closed['adjustment_id'],'closed_business_date'=>$closed['business_date'],'current_business_date'=>$clock['business_date'],'older_order_id'=>(int)$older['order_id'],'newer_order_id'=>(int)$newer['order_id'],'older_business_date'=>$older['business_date'],'newer_business_date'=>$newer['business_date']]);''' 
                 prep_fixture=json.loads(subprocess.check_output(['php','-r',prep_seed,str(root)],timeout=60))
-                check(prep_fixture['business_date'] < prep_fixture['current_business_date'],'old_business_date_followup_fixture')
+                check(prep_fixture['open_business_date'] < prep_fixture['current_business_date'] and prep_fixture['closed_business_date'] < prep_fixture['current_business_date'],'old_business_date_followup_fixtures')
                 page.goto(base+'/waiter/')
                 prep_root=page.locator('[data-preparation-workspace]')
                 expect(prep_root).to_be_visible(timeout=60000)
                 page.locator('[data-preparation-tab="carryover"]').click()
-                prep_card=page.locator('[data-preparation-order="'+str(prep_fixture['order_id'])+'"]')
-                expect(prep_card).to_be_visible(timeout=60000)
-                close_button=prep_card.locator('[data-preparation-action="close-old:'+str(prep_fixture['order_id'])+'"]')
+                open_card=page.locator('[data-preparation-order="'+str(prep_fixture['open_order_id'])+'"]')
+                closed_card=page.locator('[data-preparation-order="'+str(prep_fixture['closed_order_id'])+'"]')
+                expect(open_card).to_be_visible(timeout=60000)
+                expect(closed_card).to_be_visible(timeout=60000)
+                expect(open_card.locator('[data-preparation-action^="close-old:"]')).to_have_count(0)
+                expect(open_card).to_contain_text('حساب هنوز بسته نشده؛ پیگیری باز می‌ماند.')
+                check(True,'open_account_followup_stays_visible_without_close_action')
+                guard = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$u=$p->prepare('SELECT id,role FROM users WHERE username=?');$u->execute(['c81-clean-owner']);$actor=$u->fetch(PDO::FETCH_ASSOC);$blocked=false;try{$core->preparation()->closeOldOrderFollowups(['order_id'=>(int)$argv[2],'reason'=>'آزمون جلوگیری از بستن حساب باز'],$actor);}catch(Throwable $e){$blocked=property_exists($e,'httpStatus')&&(int)$e->httpStatus===409;}$q=$p->prepare('SELECT COUNT(*) FROM order_preparation_adjustment_followups WHERE adjustment_id=?');$q->execute([(int)$argv[3]]);echo json_encode(['blocked'=>$blocked,'followups'=>(int)$q->fetchColumn()]);'''
+                guard_state=json.loads(subprocess.check_output(['php','-r',guard,str(root),str(prep_fixture['open_order_id']),str(prep_fixture['open_adjustment_id'])],timeout=30))
+                check(guard_state['blocked'] is True and guard_state['followups']==0,'open_followup_backend_guard_409')
+                close_button=closed_card.locator('[data-preparation-action="close-old:'+str(prep_fixture['closed_order_id'])+'"]')
                 expect(close_button).to_be_visible()
                 expect(close_button).to_be_enabled()
                 page.once('dialog',lambda dialog:dialog.accept())
                 with page.expect_response(lambda res: '/waiter/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='close_old_followups',timeout=90000) as ev:
                     close_button.click()
-                closed=ev.value
-                check(closed.ok and closed.json().get('success') is True and closed.json().get('closed_count')==1 and closed.json().get('status')=='closed_without_ack','actual_manager_close_old_preparation_followup')
-                expect(prep_card).to_have_count(0,timeout=60000)
+                closed_response=ev.value
+                check(closed_response.ok and closed_response.json().get('success') is True and closed_response.json().get('closed_count')==1 and closed_response.json().get('status')=='closed_without_ack','actual_manager_close_old_preparation_followup')
+                expect(closed_card).to_have_count(0,timeout=60000)
+                expect(open_card).to_be_visible()
                 prep_readback = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$p=sokna_local_bootstrap($c)->database();$q=$p->prepare('SELECT f.reason,f.actor_user_id,a.preparation_ack_status,a.acknowledged_by_user_id,a.acknowledged_at FROM order_preparation_adjustment_followups f JOIN order_item_adjustments a ON a.id=f.adjustment_id WHERE f.adjustment_id=?');$q->execute([(int)$argv[2]]);echo json_encode($q->fetch(PDO::FETCH_ASSOC));'''
-                prep_state=json.loads(subprocess.check_output(['php','-r',prep_readback,str(root),str(prep_fixture['adjustment_id'])],timeout=30))
+                prep_state=json.loads(subprocess.check_output(['php','-r',prep_readback,str(root),str(prep_fixture['closed_adjustment_id'])],timeout=30))
                 check(bool(prep_state['reason']) and int(prep_state['actor_user_id'])>0 and prep_state['preparation_ack_status']=='pending' and prep_state['acknowledged_by_user_id'] is None and prep_state['acknowledged_at'] is None,'followup_close_preserves_pending_acknowledgement')
                 page.screenshot(path=str(out/'preparation-carryover-close.png'))
                 receipt['http_preparation_carryover_close_tested']=True

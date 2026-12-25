@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 R14_COMMIT = "785490db5f0610ebfe053b9edcde75d1c0e855c3"
 R14_LOCAL_TREE = "55dad757bbef8a4aecccc2f627a5a77b5eb221ed"
 R14_SHARED = ROOT / "release-ops/inputs/local-c82-r11-shared-manifest.json"
-SOURCE_FILE = "SOKNA-LOCAL-SCM-OPS-C82-R15B-SOFTWARE-ONLY.zip"
-CHECKPOINT = "SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225"
-R15_LOCAL_TREE = "975189f64179023cf457f87e6bdc32f15cc9b4f4"
+SOURCE_FILE = "SOKNA-LOCAL-SCM-OPS-C82-R15C-SOFTWARE-ONLY.zip"
+CHECKPOINT = "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225"
+R15B_LOCAL_TREE = "319256559b86873b16d08b3e725a5bbc40229641"
 H = lambda value: hashlib.sha256(value).hexdigest()
 
 
@@ -139,12 +139,13 @@ def main() -> None:
         if old_blobs.get(p) != local_blobs.get(p)
     )
     unchanged = sum(1 for p, oid in old_blobs.items() if local_blobs.get(p) == oid)
-    _, _, prior_blobs = tree_bytes(R15_LOCAL_TREE)
-    preview_delta = sorted(p for p in set(prior_blobs) | set(local_blobs) if prior_blobs.get(p) != local_blobs.get(p))
-    if preview_delta != ["public/assets/guest-content-workspace.js", "public/guest-content/api.php", "public/guest-content/index.php"]:
-        raise ValueError("UNEXPECTED_R15B_DELTA:" + repr(preview_delta))
-    if len(changed) != 27 or "database/migrations/0101_local_followups_marketing_subscribers.sql" not in changed:
-        raise ValueError("UNEXPECTED_R15_DELTA")
+    _, _, prior_blobs = tree_bytes(R15B_LOCAL_TREE)
+    r15c_delta = sorted(p for p in set(prior_blobs) | set(local_blobs) if prior_blobs.get(p) != local_blobs.get(p))
+    expected_delta = ["public/assets/staff-app/preparation-workspace.js", "src/Domain/Preparation/PreparationService.php"]
+    if r15c_delta != expected_delta:
+        raise ValueError("UNEXPECTED_R15C_DELTA:" + repr(r15c_delta))
+    if len(changed) != 29 or "database/migrations/0101_local_followups_marketing_subscribers.sql" not in changed:
+        raise ValueError("UNEXPECTED_R15C_CUMULATIVE_DELTA")
     migration_changes = [p for p in changed if p.startswith("database/migrations/") and p.endswith(".sql")]
 
     digest = H("".join(
@@ -160,9 +161,9 @@ def main() -> None:
     pin = {
         "checkpoint": CHECKPOINT,
         "base_commit": R14_COMMIT,
-        "parent_checkpoint": "SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225",
-        "parent_local_tree": R15_LOCAL_TREE,
-        "preview_delta": preview_delta,
+        "parent_checkpoint": "SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225",
+        "parent_local_tree": R15B_LOCAL_TREE,
+        "preview_delta": r15c_delta,
         "base_local_tree": R14_LOCAL_TREE,
         "local_git_tree_sha": local_tree,
         "public_git_tree_sha": public_tree,
@@ -187,9 +188,9 @@ def main() -> None:
     (args.out / "local-r15-source-pin.json").write_text(
         json.dumps(pin, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8"
     )
-    print("BEGIN_R15_SOURCE_PIN")
+    print("BEGIN_R15C_SOURCE_PIN")
     print(json.dumps(pin, ensure_ascii=False, sort_keys=True, indent=2))
-    print("END_R15_SOURCE_PIN")
+    print("END_R15C_SOURCE_PIN")
     print("BEGIN_R15_SHARED_MANIFEST")
     print(manifest_bytes.decode("utf-8"), end="")
     print("END_R15_SHARED_MANIFEST")

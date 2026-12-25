@@ -118,7 +118,7 @@ jobs:
         if: needs.select.outputs.route == 'local-r15-feature-regression'
         uses: actions/upload-artifact@v4
         with:
-          name: SCM-OPS-LOCAL-R15B-SOURCE-REGISTRATION
+          name: SCM-OPS-LOCAL-R15C-SOURCE-REGISTRATION
           path: ${{ runner.temp }}/r15-source-registration/
           if-no-files-found: error
           retention-days: 30

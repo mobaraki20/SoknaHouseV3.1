@@ -17,6 +17,16 @@ assert "order_preparation_adjustment_followups" in prep
 assert "preparation_ack_status_preserved'=>'pending'" in prep
 assert "ORDER BY o.created_at DESC,o.id DESC" in prep
 assert "can_manage_carryover" in prep
+assert "table_session_status" in prep and "table_session_ended_reason" in prep
+assert "account_closed" in prep
+close_method = prep[prep.index("public function closeOldOrderFollowups"):prep.index("public function acknowledgeAdjustment")]
+assert "$order['status']!=='completed'" in close_method
+assert "$session['status']!=='closed'" in close_method and "$session['ended_reason']!=='checkout'" in close_method
+assert "order_account_not_closed" in close_method
+
+local_preparation_ui = read("apps/local/public/assets/staff-app/preparation-workspace.js")
+assert "order.account_closed===true" in local_preparation_ui
+assert "حساب هنوز بسته نشده؛ پیگیری باز می‌ماند." in local_preparation_ui
 
 for path in (
     "apps/local/public/assets/staff-app/preparation-workspace.js",
@@ -129,4 +139,4 @@ assert "sc-marketing-ratio-warning" in marketing_js and ".sc-marketing-cover-pre
 assert ".sc-featured-status--ready" in product_css
 assert "ناموجود" in guest_js and "detailPrice.hidden=needsVariantSelection" in guest_js
 
-print("PASS: Local R15 source contracts, archive safety, report paging, compact campaign links, featured rotation, and price-range rendering.")
+print("PASS: Local R15C source contracts, closed-account preparation followups, archive safety, report paging, compact campaign links, featured rotation, and price-range rendering.")
