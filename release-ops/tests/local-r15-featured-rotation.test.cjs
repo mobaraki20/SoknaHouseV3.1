@@ -26,3 +26,33 @@ assert.equal(new Set(third.selected.map(x=>x.id)).size,5,'no duplicate item is s
 const fewer=selector(rows.slice(0,3),{},random);
 assert.equal(fewer.selected.length,3,'fewer than five candidates are all shown');
 console.log('PASS: five-slot limit, category rotation, within-category fairness, manager ordering, no duplicates, and short lists.');
+
+/* Preview adapter: execute the exact admin helper with the already loaded guest selector. */
+const previewSource=fs.readFileSync('apps/local/public/assets/guest-content-workspace.js','utf8');
+const previewStart=previewSource.indexOf('  function previewDisplayRows(');
+const previewEnd=previewSource.indexOf('  function previewGuestMarkup()',previewStart);
+assert.ok(previewStart>0&&previewEnd>previewStart);
+const preview={
+  previewCatalog:{featured_order:[10,4,5,6,7,8,9],variant_families:[{id:1,name:'Family',featured:true,members:[{item_id:10,label:'Small'},{item_id:11,label:'Medium'},{item_id:12,label:'Large'},{item_id:13,label:'Closed'}]}],campaigns:[]},
+  window:{SoknaFeaturedRotation:{select:selector}},
+  previewAttr:s=>String(s).replace(/[&<>"']/g,'_'),
+  previewMediaMarkup:(row,placeholder)=>row.image_path?'<img src="test">':placeholder
+};
+vm.createContext(preview);vm.runInContext(previewSource.slice(previewStart,previewEnd),preview);
+const row=(id,price,available=true)=>({id,price,available,featured:true,category_id:id>=10?1:id,name:'Item '+id});
+const previewRows=preview.previewDisplayRows([row(10,100,false),row(11,235000),row(12,290000),...Array.from({length:6},(_,i)=>row(4+i,1000+i))]);
+assert.equal(previewRows.length,7);
+assert.equal(preview.previewCardPrice(previewRows[0]),'۲۳۵٬۰۰۰ تا ۲۹۰٬۰۰۰ تومان');
+assert.equal(previewRows[0].name,'Family');assert.equal(previewRows[0].featured_position,0);
+assert.equal(preview.previewCardPrice(preview.previewDisplayRows([row(10,100,false),row(11,235000)])[0]),'۲۳۵٬۰۰۰ تومان');
+assert.equal(preview.previewCardPrice(preview.previewDisplayRows([row(10,235000),row(11,235000)])[0]),'۲۳۵٬۰۰۰ تومان');
+assert.equal(preview.previewCardPrice(preview.previewDisplayRows([row(10,100,false),row(11,null)])[0]),'');
+assert.equal(preview.previewCardPrice(row(6,350000)),'۳۵۰٬۰۰۰ تومان');
+const previewSelected=preview.previewFeaturedRows(previewRows);
+assert.equal(previewSelected.length,5);assert.equal(previewSelected[0].id,10);
+assert.equal(preview.previewFeaturedRows(preview.previewDisplayRows([row(10,100,false),row(11,200,false),row(4,200)])).length,1);
+assert.equal(preview.previewCampaignMarkup(),'');
+preview.previewCatalog.campaigns=[{headline:'Now <today>',cover_image_path:'media:cover'},{headline:'Second'},{headline:'Third'},{headline:'Fourth'}];
+const previewBanner=preview.previewCampaignMarkup();
+assert.match(previewBanner,/sg-marketing-strip__rail/);assert.match(previewBanner,/Now _today_/);assert.match(previewBanner,/<img/);assert.match(previewBanner,/sg-marketing-strip__controls/);assert.doesNotMatch(previewBanner,/Fourth|sg-promo-card/);
+console.log('PASS: read-only preview family ranges, featured selector integration and compact campaign strip.');
