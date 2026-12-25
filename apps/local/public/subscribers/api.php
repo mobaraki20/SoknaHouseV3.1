@@ -15,6 +15,8 @@ try{
     if($action==='payment')WebAction::json(['success'=>true,'result'=>$core->subscriberAccounts()->payment($data,$user)]);
     if($action==='create')WebAction::json(['success'=>true,'result'=>$core->subscribers()->create($data,$user)]);
     if($action==='update')WebAction::json(['success'=>true,'result'=>$core->subscribers()->update((int)($data['subscriber_id']??0),$data,$user)]);
+if($action==='archive')WebAction::json(['success'=>true,'result'=>$core->subscribers()->archive((int)($data['subscriber_id']??0),$user)]);
+if($action==='restore')WebAction::json(['success'=>true,'result'=>$core->subscribers()->restore((int)($data['subscriber_id']??0),$user)]);
     if($action==='reverse_payment')WebAction::json(['success'=>true,'result'=>$core->subscriberAccounts()->reversePayment($data,$user)]);
     WebAction::json(['success'=>false,'code'=>'invalid_action','message'=>'عملیات معتبر نیست.'],422);
 }catch(\Throwable $e){if(property_exists($e,'httpStatus'))WebAction::knownFailure($e);error_log('subscriber web action: '.$e->getMessage());WebAction::json(['success'=>false,'code'=>'internal_error','message'=>'عملیات حساب مشتری انجام نشد.'],500);}

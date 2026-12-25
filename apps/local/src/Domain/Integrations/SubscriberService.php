@@ -65,6 +65,7 @@ final class SubscriberService
         $actor=$this->assertAdmin($user);$name=self::clip(trim((string)($data['name']??'')),160);$mobile=trim((string)($data['mobile']??''));if(strlen($mobile)>128)throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل معتبر نیست.',422);
         $normalized=self::normalizeMobile($mobile);$active=(bool)($data['active']??true);
         if($subscriberId<1||$name==='')throw new IntegrationException('invalid_subscriber','اطلاعات مشتری معتبر نیست.',422);
+        $archived=$this->pdo->prepare('SELECT archived_at FROM subscribers WHERE id=?');$archived->execute([$subscriberId]);$archiveRow=$archived->fetch(PDO::FETCH_ASSOC);if(!is_array($archiveRow))throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);if($archiveRow['archived_at']!==null)throw new IntegrationException('subscriber_archived','ابتدا مشتری را از آرشیو خارج کنید.',409);
         if(!preg_match('/^09\d{9}$/D',$normalized))throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل باید به شکل 09xxxxxxxxx باشد.',422);
         $mobile=$normalized;
         $stmt=$this->pdo->prepare('UPDATE subscribers SET name=?,mobile=?,mobile_normalized=?,active=?,updated_by_user_id=? WHERE id=?');
@@ -73,10 +74,48 @@ final class SubscriberService
         return ['id'=>$subscriberId,'name'=>$name,'mobile'=>$mobile,'active'=>$active];
     }
 
+    public function archive(int $subscriberId,array $user): array
+    {
+        $actor=$this->assertAdmin($user);if($subscriberId<1)throw new IntegrationException('invalid_subscriber','مشتری معتبر نیست.',422);
+        $this->pdo->beginTransaction();
+        try{
+            $lock=$this->pdo->prepare('SELECT id,archived_at FROM subscribers WHERE id=? FOR UPDATE');$lock->execute([$subscriberId]);$row=$lock->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($row))throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);
+            if($row['archived_at']!==null){$this->pdo->commit();return ['id'=>$subscriberId,'archived'=>true,'duplicate'=>true];}
+            $balance=$this->balanceTx($subscriberId);
+            if($balance!==0)throw new IntegrationException('subscriber_balance_not_zero','برای آرشیو، مانده حساب مشتری باید دقیقاً صفر باشد.',409);
+            $update=$this->pdo->prepare('UPDATE subscribers SET active=0,archived_at=UTC_TIMESTAMP(),updated_by_user_id=? WHERE id=? AND archived_at IS NULL');
+            $update->execute([(int)$actor['id'],$subscriberId]);
+            $this->auditArchive($actor,'subscriber.archive',$subscriberId,['balance'=>0,'history_preserved'=>true]);
+            $this->pdo->commit();return ['id'=>$subscriberId,'archived'=>true,'duplicate'=>false];
+        }catch(\Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+    }
+
+    public function restore(int $subscriberId,array $user): array
+    {
+        $actor=$this->assertAdmin($user);if($subscriberId<1)throw new IntegrationException('invalid_subscriber','مشتری معتبر نیست.',422);
+        $this->pdo->beginTransaction();
+        try{
+            $lock=$this->pdo->prepare('SELECT id,archived_at FROM subscribers WHERE id=? FOR UPDATE');$lock->execute([$subscriberId]);$row=$lock->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($row))throw new IntegrationException('subscriber_not_found','مشتری پیدا نشد.',404);
+            if($row['archived_at']===null){$this->pdo->commit();return ['id'=>$subscriberId,'archived'=>false,'duplicate'=>true];}
+            $update=$this->pdo->prepare('UPDATE subscribers SET active=1,archived_at=NULL,updated_by_user_id=? WHERE id=? AND archived_at IS NOT NULL');
+            $update->execute([(int)$actor['id'],$subscriberId]);
+            $this->auditArchive($actor,'subscriber.restore',$subscriberId,['history_preserved'=>true]);
+            $this->pdo->commit();return ['id'=>$subscriberId,'archived'=>false,'duplicate'=>false];
+        }catch(\Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+    }
+
+    private function auditArchive(array $actor,string $action,int $subscriberId,array $details): void
+    {
+        $q=$this->pdo->prepare('INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)');
+        $q->execute([(int)$actor['id'],$action,'subscriber',(string)$subscriberId,json_encode($details,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)]);
+    }
+
     public function search(string $query,int $limit=20): array
     {
         $query=trim($query);$limit=max(1,min(50,$limit));if($query==='')return [];
-        $select="SELECT s.*,COALESCE((SELECT l.balance_after FROM subscriber_ledger l WHERE l.subscriber_id=s.id ORDER BY l.id DESC LIMIT 1),0) balance,(SELECT MAX(l3.created_at) FROM subscriber_ledger l3 WHERE l3.subscriber_id=s.id) last_activity FROM subscribers s WHERE s.active=1";
+        $select="SELECT s.*,COALESCE((SELECT l.balance_after FROM subscriber_ledger l WHERE l.subscriber_id=s.id ORDER BY l.id DESC LIMIT 1),0) balance,(SELECT MAX(l3.created_at) FROM subscriber_ledger l3 WHERE l3.subscriber_id=s.id) last_activity FROM subscribers s WHERE s.active=1 AND s.archived_at IS NULL";
         if(self::isMobileSearch($query)){
             $mobile=self::normalizeMobile($query);if(strlen($mobile)<3)return [];
             $stmt=$this->pdo->prepare($select." AND s.mobile_normalized LIKE ? ORDER BY (s.mobile_normalized=?) DESC,(s.mobile_normalized LIKE ?) DESC,s.name,s.id LIMIT {$limit}");

@@ -7425,3 +7425,16 @@ body[data-page="staff-consumption"] .sc-staff-account-ledger .sc-table-wrap,body
 @media(max-width:620px){body[data-page="staff-consumption"] .sc-staff-account-actions{grid-template-columns:minmax(0,1fr)}}
 
 body[data-page="catalog"] .sc-catalog-menu-counts{display:block;margin-block-start:4px;line-height:1.55;white-space:normal}
+
+/* Compact customer directory: dense, scannable rows with explicit account state. */
+body[data-page="subscribers"] .sc-subscriber-list{display:grid;gap:0}
+body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row{inline-size:100%;min-block-size:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 11px;border:0;border-block-end:1px solid var(--sc-page-rule);border-radius:0;background:transparent;color:inherit;text-align:start;font:inherit;cursor:pointer;box-shadow:none}
+body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row:last-child{border-block-end:0}
+body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row:hover{background:color-mix(in srgb,var(--sc-accent-soft) 25%,transparent)}
+body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row.is-selected{background:var(--sc-accent-soft);box-shadow:inset -3px 0 0 var(--sc-accent)}
+.sc-subscriber-row__identity{display:grid;gap:2px;min-inline-size:0}
+.sc-subscriber-row__identity strong{font-size:.8rem;line-height:1.45;overflow-wrap:anywhere}
+.sc-subscriber-row__identity small{font-size:.68rem;line-height:1.4;color:var(--sc-muted)}
+.sc-subscriber-row__balance{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;white-space:nowrap}
+.sc-subscriber-row__balance .sc-money{font-size:.75rem;font-weight:750}
+@media(max-width:560px){body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row{padding:8px 9px;gap:7px}.sc-subscriber-row__balance{gap:4px}.sc-subscriber-row__balance .sc-badge{font-size:.62rem;padding:2px 5px}}

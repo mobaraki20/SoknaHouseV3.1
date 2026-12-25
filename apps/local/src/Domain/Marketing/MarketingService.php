@@ -8,7 +8,7 @@ final class MarketingService
     public function __construct(private readonly PDO $pdo){}
     private function listSpec(string $kind): array
     {
-        if($kind==='campaign')return ['marketing_campaigns','id,campaign_key,name,headline,body,status,public_visible,starts_at,ends_at,updated_at','updated_at DESC,id DESC',"CONCAT_WS(' ',name,headline,body)"];
+        if($kind==='campaign')return ['marketing_campaigns','id,campaign_key,name,headline,body,target_url,status,public_visible,starts_at,ends_at,updated_at','updated_at DESC,id DESC',"CONCAT_WS(' ',name,headline,body)"];
         if($kind==='event')return ['marketing_events','id,event_key,title,description,status,public_visible,starts_at,ends_at,capacity,location_label,updated_at','starts_at DESC,id DESC',"CONCAT_WS(' ',title,description,location_label)"];
         throw new \LogicException('Unknown marketing list');
     }
@@ -76,16 +76,16 @@ final class MarketingService
     }
     public function saveCampaign(array $input,array $actor): array
     {
-        $this->admin($actor);$id=max(0,(int)($input['id']??0));$name=$this->text($input['name']??'',160,'نام کمپین');$headline=$this->text($input['headline']??'',200,'عنوان کمپین');$body=$this->optional($input['body']??'',5000);$status=$this->choice((string)($input['status']??'draft'),['draft','scheduled','active','paused','completed','archived']);$visible=!empty($input['public_visible'])?1:0;$starts=$this->date($input['starts_at']??null);$ends=$this->date($input['ends_at']??null);if($status==='scheduled'&&$starts===null)throw new MarketingException('missing_start','زمان شروع کمپین زمان‌بندی‌شده لازم است.',422);if($starts!==null&&$ends!==null&&$ends<=$starts)throw new MarketingException('invalid_window','پایان کمپین باید بعد از شروع باشد.',422);$mediaKey=$this->mediaKey($input['cover_media_key']??'');$uid=(int)$actor['id'];
+        $this->admin($actor);$id=max(0,(int)($input['id']??0));$name=$this->text($input['name']??'',160,'نام کمپین');$headline=$this->text($input['headline']??'',200,'عنوان کمپین');$body=$this->optional($input['body']??'',5000);$targetUrl=$this->targetUrl($input['target_url']??'');$status=$this->choice((string)($input['status']??'draft'),['draft','scheduled','active','paused','completed','archived']);$visible=!empty($input['public_visible'])?1:0;$starts=$this->date($input['starts_at']??null);$ends=$this->date($input['ends_at']??null);if($status==='scheduled'&&$starts===null)throw new MarketingException('missing_start','زمان شروع کمپین زمان‌بندی‌شده لازم است.',422);if($starts!==null&&$ends!==null&&$ends<=$starts)throw new MarketingException('invalid_window','پایان کمپین باید بعد از شروع باشد.',422);$mediaKey=$this->mediaKey($input['cover_media_key']??'');$uid=(int)$actor['id'];
         $this->pdo->beginTransaction();
         try{
-            $action='marketing.campaign.save';$receipt=\Sokna\Local\Core\ManualMutationReceipt::begin($this->pdo,$uid,$action,$input,[$id,(string)($input['edit_token']??''),$name,$headline,$body,$status,$visible,$starts,$ends,$mediaKey]);
+            $action='marketing.campaign.save';$receipt=\Sokna\Local\Core\ManualMutationReceipt::begin($this->pdo,$uid,$action,$input,[$id,(string)($input['edit_token']??''),$name,$headline,$body,$targetUrl,$status,$visible,$starts,$ends,$mediaKey]);
             if(($receipt['result']??null)!==null){$this->pdo->commit();return $receipt['result'];}
-            if($id>0){$this->guardEdit('campaign',$id,$input);$q=$this->pdo->prepare('UPDATE marketing_campaigns SET name=?,headline=?,body=?,status=?,public_visible=?,starts_at=?,ends_at=?,updated_by_user_id=? WHERE id=?');$q->execute([$name,$headline,$body,$status,$visible,$starts,$ends,$uid,$id]);if($q->rowCount()===0&&!$this->exists('marketing_campaigns',$id))throw new MarketingException('not_found','کمپین پیدا نشد.',404);}
-            else{$key='cmp_'.bin2hex(random_bytes(10));$q=$this->pdo->prepare('INSERT INTO marketing_campaigns(campaign_key,name,headline,body,status,public_visible,starts_at,ends_at,created_by_user_id,updated_by_user_id) VALUES(?,?,?,?,?,?,?,?,?,?)');$q->execute([$key,$name,$headline,$body,$status,$visible,$starts,$ends,$uid,$uid]);$id=(int)$this->pdo->lastInsertId();}
+            if($id>0){$this->guardEdit('campaign',$id,$input);$q=$this->pdo->prepare('UPDATE marketing_campaigns SET name=?,headline=?,body=?,target_url=?,status=?,public_visible=?,starts_at=?,ends_at=?,updated_by_user_id=? WHERE id=?');$q->execute([$name,$headline,$body,$targetUrl,$status,$visible,$starts,$ends,$uid,$id]);if($q->rowCount()===0&&!$this->exists('marketing_campaigns',$id))throw new MarketingException('not_found','کمپین پیدا نشد.',404);}
+            else{$key='cmp_'.bin2hex(random_bytes(10));$q=$this->pdo->prepare('INSERT INTO marketing_campaigns(campaign_key,name,headline,body,target_url,status,public_visible,starts_at,ends_at,created_by_user_id,updated_by_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)');$q->execute([$key,$name,$headline,$body,$targetUrl,$status,$visible,$starts,$ends,$uid,$uid]);$id=(int)$this->pdo->lastInsertId();}
             $this->syncCoverReference('campaign',$id,$mediaKey);
-            $this->audit($uid,'marketing.campaign.save','campaign',(string)$id,['status'=>$status,'public_visible'=>$visible,'cover_media_key'=>$mediaKey]);
-            $result=['id'=>$id,'cover_media_key'=>$mediaKey];\Sokna\Local\Core\ManualMutationReceipt::store($this->pdo,$uid,$action,$receipt,$result);$this->pdo->commit();return $result;
+            $this->audit($uid,'marketing.campaign.save','campaign',(string)$id,['status'=>$status,'public_visible'=>$visible,'cover_media_key'=>$mediaKey,'target_url'=>$targetUrl]);
+            $result=['id'=>$id,'cover_media_key'=>$mediaKey,'target_url'=>$targetUrl];\Sokna\Local\Core\ManualMutationReceipt::store($this->pdo,$uid,$action,$receipt,$result);$this->pdo->commit();return $result;
         }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
     public function saveEvent(array $input,array $actor): array
@@ -104,7 +104,7 @@ final class MarketingService
     }
     public function publicFeed(): array
     {
-        $campaigns=$this->pdo->query("SELECT c.campaign_key,c.headline AS name,c.headline,c.body,c.starts_at,c.ends_at,(SELECT a.media_key FROM guest_media_references r JOIN guest_media_assets a ON a.id=r.media_id AND a.active=1 WHERE r.owner_type='campaign' AND r.owner_id=CAST(c.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AND r.slot_key='cover' LIMIT 1) cover_media_key FROM marketing_campaigns c WHERE c.public_visible=1 AND c.status IN ('scheduled','active') AND ((c.status='active' AND c.starts_at IS NULL) OR c.starts_at<=UTC_TIMESTAMP()) AND (c.ends_at IS NULL OR c.ends_at>UTC_TIMESTAMP()) ORDER BY COALESCE(c.starts_at,'1970-01-01') DESC,c.id DESC LIMIT 12")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $campaigns=$this->pdo->query("SELECT c.campaign_key,c.headline AS name,c.headline,c.body,c.target_url,c.starts_at,c.ends_at,(SELECT a.media_key FROM guest_media_references r JOIN guest_media_assets a ON a.id=r.media_id AND a.active=1 WHERE r.owner_type='campaign' AND r.owner_id=CAST(c.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AND r.slot_key='cover' LIMIT 1) cover_media_key FROM marketing_campaigns c WHERE c.public_visible=1 AND c.status IN ('scheduled','active') AND ((c.status='active' AND c.starts_at IS NULL) OR c.starts_at<=UTC_TIMESTAMP()) AND (c.ends_at IS NULL OR c.ends_at>UTC_TIMESTAMP()) ORDER BY COALESCE(c.starts_at,'1970-01-01') DESC,c.id DESC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC)?:[];
         $events=$this->pdo->query("SELECT e.event_key,e.title,e.description,e.starts_at,e.ends_at,e.capacity,e.location_label,(SELECT a.media_key FROM guest_media_references r JOIN guest_media_assets a ON a.id=r.media_id AND a.active=1 WHERE r.owner_type='event' AND r.owner_id=CAST(e.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AND r.slot_key='cover' LIMIT 1) cover_media_key FROM marketing_events e WHERE e.public_visible=1 AND e.status IN ('scheduled','active') AND (e.starts_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY) OR e.ends_at>UTC_TIMESTAMP() OR (e.status='active' AND e.ends_at IS NULL)) AND (e.ends_at IS NULL OR e.ends_at>UTC_TIMESTAMP()) ORDER BY e.starts_at ASC,e.id ASC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC)?:[];
         foreach($campaigns as &$row){$key=trim((string)($row['cover_media_key']??''));$row['cover_image_path']=$key!==''?'media:'.$key:'';unset($row['cover_media_key']);}unset($row);
         foreach($events as &$row){$key=trim((string)($row['cover_media_key']??''));$row['cover_image_path']=$key!==''?'media:'.$key:'';unset($row['cover_media_key']);}unset($row);
@@ -127,6 +127,16 @@ final class MarketingService
         $capacity=(int)$text;
         if ($capacity < 1 || $capacity > 2147483647) throw new MarketingException('invalid_capacity','ظرفیت رویداد باید یک عدد صحیح مثبت باشد.',422);
         return $capacity;
+    }
+    private function targetUrl(mixed $value): ?string
+    {
+        $value=trim((string)$value);if($value==='')return null;
+        if(strlen($value)>500||preg_match('/[\\x00-\\x20\\x7f]/',$value))throw new MarketingException('invalid_target_url','پیوند کمپین معتبر نیست.',422);
+        if(preg_match('/^#[A-Za-z][A-Za-z0-9._:-]{0,100}$/D',$value))return $value;
+        if(str_starts_with($value,'/')&&!str_starts_with($value,'//')&&!str_contains($value,'\\'))return $value;
+        $parts=parse_url($value);
+        if(!is_array($parts)||($parts['scheme']??'')!=='https'||empty($parts['host'])||isset($parts['user'])||isset($parts['pass']))throw new MarketingException('invalid_target_url','پیوند باید مسیر داخلی امن یا نشانی HTTPS باشد.',422);
+        return $value;
     }
     private function mediaKey(mixed $v): string{$v=trim((string)$v);if($v==='')return '';if(preg_match('/^[A-Za-z0-9_-]{3,80}$/D',$v)!==1)throw new MarketingException('invalid_media_key','شناسه تصویر معتبر نیست.',422);return $v;}
     private function admin(array $u): void{if((string)($u['role']??'')!=='admin')throw new MarketingException('forbidden','این عملیات فقط برای مدیر فعال است.',403);}

@@ -253,11 +253,11 @@ final class FinanceWorkspaceService
 
     public function subscriberSummary(): array
     {
-        $sql="SELECT COUNT(*) total_count,SUM(active=1) active_count,
-                    COALESCE(SUM(GREATEST(COALESCE((SELECT l.balance_after FROM subscriber_ledger l WHERE l.subscriber_id=s.id ORDER BY l.id DESC LIMIT 1),0),0)),0) receivable_total
+        $sql="SELECT SUM(s.archived_at IS NULL) total_count,SUM(s.active=1 AND s.archived_at IS NULL) active_count,SUM(s.archived_at IS NOT NULL) archived_count,
+                    COALESCE(SUM(CASE WHEN s.archived_at IS NULL THEN GREATEST(COALESCE((SELECT l.balance_after FROM subscriber_ledger l WHERE l.subscriber_id=s.id ORDER BY l.id DESC LIMIT 1),0),0) ELSE 0 END),0) receivable_total
              FROM subscribers s";
         $row=$this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC)?:[];
-        return ['total_count'=>(int)($row['total_count']??0),'active_count'=>(int)($row['active_count']??0),'receivable_total'=>(int)($row['receivable_total']??0)];
+        return ['total_count'=>(int)($row['total_count']??0),'active_count'=>(int)($row['active_count']??0),'archived_count'=>(int)($row['archived_count']??0),'receivable_total'=>(int)($row['receivable_total']??0)];
     }
 
     public function subscriberDirectory(string $query='',string $status='all',bool $debtOnly=false,int $limit=50): array
@@ -268,9 +268,9 @@ final class FinanceWorkspaceService
     public function subscriberDirectoryPage(string $query='',string $status='all',bool $debtOnly=false,int $limit=50,int $offset=0): array
     {
         $limit=max(1,min(100,$limit));$offset=max(0,$offset);$query=trim($query);
-        if(!in_array($status,['all','active','inactive'],true))$status='all';
+        if(!in_array($status,['all','active','inactive','archived'],true))$status='all';
         $where=[];$params=[];
-        if($status==='active')$where[]='s.active=1';elseif($status==='inactive')$where[]='s.active=0';
+        if($status==='archived')$where[]='s.archived_at IS NOT NULL';else{$where[]='s.archived_at IS NULL';if($status==='active')$where[]='s.active=1';elseif($status==='inactive')$where[]='s.active=0';}
         if($debtOnly)$where[]="COALESCE((SELECT l2.balance_after FROM subscriber_ledger l2 WHERE l2.subscriber_id=s.id ORDER BY l2.id DESC LIMIT 1),0)>0";
         if($query!==''){
             $query=strtr($query,['ي'=>'ی','ك'=>'ک']);
