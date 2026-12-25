@@ -121,10 +121,8 @@ public function featuredOrderSnapshot(): array
     $raw=$q->fetchColumn();
     $stored=is_string($raw)?json_decode($raw,true):null;
     $stored=is_array($stored)?$this->intList($stored):[];
-    $rows=$this->pdo->query("SELECT id FROM items WHERE featured=1 AND lifecycle_status<>'retired' ORDER BY category_id,sort_order,id")->fetchAll(PDO::FETCH_COLUMN);
-    $current=array_map('intval',$rows?:[]);
-    $eligible=array_fill_keys($current,true);
-    $ordered=[];
+    $current=$this->featuredCandidateIds();
+    $eligible=array_fill_keys($current,true);$ordered=[];
     foreach($stored as $id)if(isset($eligible[$id])){$ordered[]=$id;unset($eligible[$id]);}
     foreach($current as $id)if(isset($eligible[$id])){$ordered[]=$id;unset($eligible[$id]);}
     return $ordered;
@@ -134,17 +132,16 @@ public function reorderFeaturedItems(array $orderedIds,array $actor): array
 {
     $admin=$this->assertCatalogManager($actor);
     if(!is_array($orderedIds)||count($orderedIds)>10000)throw new CatalogAdminException('featured_order_invalid','ترتیب پیشنهادهای ویژه معتبر نیست.',422);
-    // Reject invalid/duplicate IDs rather than silently ignoring malformed requests.
     $ids=$this->intList($orderedIds);
     if(count($ids)!==count($orderedIds))throw new CatalogAdminException('featured_order_invalid','شناسه‌های پیشنهاد ویژه تکراری یا نامعتبرند.',422);
     $this->pdo->beginTransaction();
     try{
-        // A single settings lock serializes concurrent reorder commands.
         $this->pdo->prepare('INSERT IGNORE INTO settings(setting_key,setting_value) VALUES(?,?)')->execute(['catalog.featured.order','[]']);
         $lock=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=? FOR UPDATE');$lock->execute(['catalog.featured.order']);$lock->fetchColumn();
-        $rows=$this->pdo->query("SELECT id FROM items WHERE featured=1 AND lifecycle_status<>'retired' ORDER BY id FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
-        $current=array_map('intval',$rows?:[]);
-        $a=$current;$b=$ids;sort($a);sort($b);
+        $this->pdo->query("SELECT id FROM items WHERE featured=1 AND lifecycle_status<>'retired' FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
+        $this->pdo->query("SELECT id FROM item_variant_families WHERE active=1 FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
+        $this->pdo->query("SELECT family_id,item_id FROM item_variant_members ORDER BY family_id,sort_order,item_id FOR UPDATE")->fetchAll(PDO::FETCH_ASSOC);
+        $current=$this->featuredCandidateIds();$a=$current;$b=$ids;sort($a);sort($b);
         if($a!==$b)throw new CatalogAdminException('featured_order_changed','فهرست آیتم‌های ویژه تغییر کرده است؛ تازه‌سازی کن و دوباره ترتیب بده.',409);
         $encoded=json_encode($ids,JSON_THROW_ON_ERROR);
         $this->pdo->prepare('UPDATE settings SET setting_value=? WHERE setting_key=?')->execute([$encoded,'catalog.featured.order']);
@@ -543,6 +540,15 @@ public function saveMenu(array $data,array $actor): array
         $this->pdo->prepare('INSERT IGNORE INTO settings(setting_key,setting_value) VALUES(?,?)')->execute(['catalog.featured.order','[]']);
         $q=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=? FOR UPDATE');
         $q->execute(['catalog.featured.order']);$q->fetchColumn();
+    }
+
+        private function featuredCandidateIds(): array
+    {
+        $items=$this->pdo->query("SELECT i.id,c.sort_order category_sort,i.sort_order candidate_sort,0 candidate_kind FROM items i JOIN categories c ON c.id=i.category_id WHERE i.featured=1 AND i.lifecycle_status<>'retired' AND NOT EXISTS(SELECT 1 FROM item_variant_members m JOIN item_variant_families f ON f.id=m.family_id AND f.active=1 WHERE m.item_id=i.id)")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $families=$this->pdo->query("SELECT m.item_id id,c.sort_order category_sort,f.sort_order candidate_sort,1 candidate_kind FROM item_variant_families f JOIN categories c ON c.id=f.category_id JOIN item_variant_members m ON m.family_id=f.id JOIN items i ON i.id=m.item_id AND i.lifecycle_status<>'retired' WHERE f.active=1 AND (f.featured=1 OR EXISTS(SELECT 1 FROM item_variant_members mx JOIN items ix ON ix.id=mx.item_id AND ix.lifecycle_status<>'retired' WHERE mx.family_id=f.id AND ix.featured=1)) AND NOT EXISTS(SELECT 1 FROM item_variant_members m2 JOIN items i2 ON i2.id=m2.item_id AND i2.lifecycle_status<>'retired' WHERE m2.family_id=f.id AND (m2.sort_order<m.sort_order OR (m2.sort_order=m.sort_order AND m2.item_id<m.item_id)))")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $rows=array_merge($items,$families);
+        usort($rows,static fn(array $a,array $b):int=>((int)$a['category_sort']<=>(int)$b['category_sort'])?:((int)$a['candidate_sort']<=>(int)$b['candidate_sort'])?:((int)$a['candidate_kind']<=>(int)$b['candidate_kind'])?:((int)$a['id']<=>(int)$b['id']));
+        $ids=[];foreach($rows as $row){$id=(int)$row['id'];if($id>0&&!in_array($id,$ids,true))$ids[]=$id;}return $ids;
     }
 
     private function assertFeaturedRoomTx(int $additional=1): void
