@@ -119,7 +119,7 @@ try:
             payload = res.json()
             check(res.ok and payload.get('success') is True and payload.get('state') == 'installed', 'actual_UI_clean_setup_success')
             health = payload['health']
-            check(health['migrations_applied'] == health['migration_files'] == 100 and all(health[k]=='ok' for k in ('database','admin','installation_identity','default_content')), 'setup_final_health_100')
+            check(health['migrations_applied'] == health['migration_files'] == expected_migration_count and all(health[k]=='ok' for k in ('database','admin','installation_identity','default_content')), f'setup_final_health_{expected_migration_count}')
             page.wait_for_url('**/login.php', timeout=60000)
             status = page.request.get(base+'/setup/api.php?action=status').json()['setup']
             check(status['state']=='installed' and status['binding_valid'] and status['binding_current'] and status['locked'] and status['upgrade_required'] is False, 'installed_state_and_version_binding')
@@ -243,6 +243,57 @@ try:
                 check(not form.locator('[name=schedule_start]').input_value() and not form.locator('[name=schedule_end]').input_value() and hhmm(form.locator('[name=daily_start]').input_value())=='07:00','actual_cleared_dates_readback')
                 page.screenshot(path=str(out/'schedule-editor.png'))
                 receipt['http_schedule_editor_tested']=True
+                save()
+            if request['route'] == 'local-r15-web-clean':
+                # Real owner UI archive/restore flow plus the canonical ledger-write guard.
+                page.goto(base+'/subscribers/')
+                workspace=page.locator('[data-subscriber-workspace]')
+                expect(workspace).to_be_visible(timeout=60000)
+                page.locator('[data-new-subscriber]').click()
+                editor=page.locator('[data-subscriber-form]')
+                editor.locator('[data-form-name]').fill('R15 Archive Fixture')
+                editor.locator('[data-form-mobile]').fill('09123456780')
+                with page.expect_response(lambda res: '/subscribers/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='create',timeout=90000) as ev:
+                    editor.locator('button[type=submit]').click()
+                created=ev.value
+                check(created.ok and created.json().get('success') is True,'actual_admin_customer_create')
+                subscriber_id=int(created.json()['result']['id'])
+                row=page.locator('[data-subscriber-list] [data-subscriber-id="'+str(subscriber_id)+'"]')
+                expect(row).to_be_visible(timeout=60000)
+                row.click()
+                detail=page.locator('[data-subscriber-detail]')
+                expect(detail).to_be_visible(timeout=60000)
+                archive_button=detail.get_by_role('button',name='انتقال به آرشیو',exact=True)
+                expect(archive_button).to_be_visible()
+                with page.expect_response(lambda res: '/subscribers/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='archive',timeout=90000) as ev:
+                    archive_button.click()
+                    confirm=page.get_by_role('dialog').get_by_role('button',name='تأیید',exact=True)
+                    confirm.click()
+                archived=ev.value
+                check(archived.ok and archived.json().get('result',{}).get('archived') is True,'actual_admin_customer_archive')
+                guard = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$u=$p->prepare('SELECT id FROM users WHERE username=?');$u->execute(['c81-clean-owner']);$actor=(int)$u->fetchColumn();$id=(int)$argv[2];$p->beginTransaction();try{$core->subscribers()->insertLedgerTx($id,'invoice',1000,$actor,1,null,null,'R15 archive guard','R15 QA',null,'r15-archived-ledger-guard');$p->rollBack();echo json_encode(['blocked'=>false]);}catch(Throwable $e){$blocked=property_exists($e,'httpStatus')&&(int)$e->httpStatus===409;if($p->inTransaction())$p->rollBack();echo json_encode(['blocked'=>$blocked,'http_status'=>property_exists($e,'httpStatus')?(int)$e->httpStatus:null]);}'''
+                guard_result=json.loads(subprocess.check_output(['php','-r',guard,str(root),str(subscriber_id)],timeout=30))
+                check(guard_result.get('blocked') is True and guard_result.get('http_status')==409,'archived_customer_financial_write_blocked')
+                page.locator('[data-status-filter]').select_option('archived')
+                archived_row=page.locator('[data-subscriber-list] [data-subscriber-id="'+str(subscriber_id)+'"]')
+                expect(archived_row).to_be_visible(timeout=60000)
+                archived_row.click()
+                expect(detail).to_be_visible(timeout=60000)
+                restore_button=detail.get_by_role('button',name='بازگردانی از آرشیو',exact=True)
+                expect(restore_button).to_be_visible()
+                with page.expect_response(lambda res: '/subscribers/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='restore',timeout=90000) as ev:
+                    restore_button.click()
+                restored=ev.value
+                check(restored.ok and restored.json().get('result',{}).get('archived') is False,'actual_admin_customer_restore')
+                expect(archived_row).to_have_count(0,timeout=60000)
+                page.locator('[data-status-filter]').select_option('all')
+                restored_row=page.locator('[data-subscriber-list] [data-subscriber-id="'+str(subscriber_id)+'"]')
+                expect(restored_row).to_be_visible(timeout=60000)
+                final_state = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$p=sokna_local_bootstrap($c)->database();$q=$p->prepare('SELECT s.active,s.archived_at,(SELECT COUNT(*) FROM subscriber_ledger l WHERE l.subscriber_id=s.id) ledger_count FROM subscribers s WHERE s.id=?');$q->execute([(int)$argv[2]]);echo json_encode($q->fetch(PDO::FETCH_ASSOC));'''
+                state=json.loads(subprocess.check_output(['php','-r',final_state,str(root),str(subscriber_id)],timeout=30))
+                check(int(state['active'])==1 and state['archived_at'] is None and int(state['ledger_count'])==0,'restored_customer_state_and_history_preserved')
+                page.screenshot(path=str(out/'subscriber-archive.png'))
+                receipt['http_subscriber_archive_tested']=True
                 save()
             browser.close()
         # Read only the disposable database ledger through the real PDO connection.
