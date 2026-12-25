@@ -123,6 +123,7 @@
   const scheduleVisible = item => Boolean(item) && item.schedule_visible!==false && item.snapshot_from_order!==true && item.draft_only!==true;
   const renderedScheduleVersion = root.dataset.scheduleViewVersion || '';
   let appliedScheduleVersion = renderedScheduleVersion, scheduleClosedByView = new Set(renderedScheduleVersion?catalogRows.filter(i=>i.schedule_open===false).map(i=>Number(i.id)):[]), scheduleNoticeVersion='';
+let appliedAvailabilityVersion = String(root.dataset.guestItemAvailabilityVersion||'');
   const cart = new Map();
   let editingOrder = null;
   let quoteSeq = 0;
@@ -573,11 +574,12 @@ const applyFeaturedRotation=()=>{
     }
   }
   const createSearchResult = (item) => {
-    const card=document.createElement('article');card.className='sg-search-result-card'+(!item.available?' is-unavailable':(!item.order_available&&orderingEnabled?' is-service-paused':''));card.dataset.itemId=String(item.id);
+    const familyState=familyAvailabilityState(item);
+    const card=document.createElement('article');card.className='sg-search-result-card'+(!familyState.available?' is-unavailable':(!familyState.order_available&&orderingEnabled?' is-service-paused':''));card.dataset.itemId=String(item.id);
     const hit=document.createElement('button');hit.type='button';hit.className='sg-search-result-hit';hit.dataset.sgOpenDetail=String(item.id);hit.setAttribute('aria-label',`دیدن جزئیات ${item.name||'آیتم'}`);card.append(hit);
     const media=document.createElement('div');media.className='sg-search-result-media';if(item.image){const img=document.createElement('img');img.src=item.image;img.alt=item.image_alt||item.name||'';if(item.image_focal){const x=Math.round(Math.max(0,Math.min(1,Number(item.image_focal.x??.5)))*100),y=Math.round(Math.max(0,Math.min(1,Number(item.image_focal.y??.5)))*100);img.classList.add(`sg-focal-x-${x}`,`sg-focal-y-${y}`);}img.addEventListener('error',()=>{if(img.isConnected)img.replaceWith(mediaPlaceholder());},{once:true});media.append(img);}else media.append(mediaPlaceholder());card.append(media);
-    const copy=document.createElement('div');copy.className='sg-search-result-copy';const name=document.createElement('strong');name.textContent=faDigits(item.name||'آیتم منو');const cat=document.createElement('small');cat.textContent=faDigits(item.category||'');const price=document.createElement('b');price.textContent=formatMoney(item.price);copy.append(name,cat,price);if(!item.available||!item.order_available){const state=document.createElement('span');state.className='sg-search-result-state';state.textContent=!item.available?'فعلاً موجود نیست':(item.unavailable_message||'این بخش فعلاً سفارش تازه نمی‌پذیرد.');copy.append(state);}card.append(copy);renderCardSaving(card,item);
-    if(hasOrderContext&&orderingEnabled&&item.available&&item.catalog_available!==false){const requiresChoice=Boolean((Number(item.variant_family_id||0)>0&&Array.isArray(item.variant_members)&&item.variant_members.length>0)||(item.is_bundle&&Array.isArray(item.bundle_components)&&item.bundle_components.some(c=>String(c.mode||'')==='choice')));if(requiresChoice){const select=document.createElement('button');select.type='button';select.className='sg-choice-cta';select.dataset.sgOpenDetail=String(item.id);select.textContent='انتخاب اندازه / نوع';select.disabled=!unsafeAllowed()||!item.order_available;card.append(select);return card;}const controls=document.createElement('div');controls.className='sg-item-order-controls';controls.dataset.sgItemControls=String(item.id);const qty=document.createElement('div');qty.className='sg-quantity';qty.dataset.sgQuantity=String(item.id);qty.classList.toggle('has-items',itemQty(item.id)>0);const dec=document.createElement('button');dec.type='button';dec.dataset.sgQtyDec=String(item.id);dec.textContent='−';dec.disabled=!unsafeAllowed()||!item.order_available||itemQty(item.id)<=0;const out=document.createElement('output');out.dataset.sgQtyValue=String(item.id);out.textContent=numberFa(lineFor(item.id)?.quantity||0);const inc=document.createElement('button');inc.type='button';inc.dataset.sgQtyInc=String(item.id);inc.innerHTML='<span aria-hidden="true">+</span><span class="sg-add-label">افزودن</span>';inc.disabled=!unsafeAllowed()||!item.order_available;qty.append(dec,out,inc);controls.append(qty);card.append(controls);}
+    const copy=document.createElement('div');copy.className='sg-search-result-copy';const name=document.createElement('strong');name.textContent=faDigits(item.name||'آیتم منو');const cat=document.createElement('small');cat.textContent=faDigits(item.category||'');const priceText=familyDisplayPrice(item);copy.append(name,cat);if(priceText!==''){const price=document.createElement('b');price.textContent=priceText;copy.append(price);}if(!familyState.available||!familyState.order_available){const state=document.createElement('span');state.className='sg-search-result-state';state.textContent=!familyState.available?'فعلاً موجود نیست':(familyState.message||'این بخش فعلاً سفارش تازه نمی‌پذیرد.');copy.append(state);}card.append(copy);renderCardSaving(card,item);
+    if(hasOrderContext&&orderingEnabled&&familyState.available&&item.catalog_available!==false){const requiresChoice=Boolean((Number(item.variant_family_id||0)>0&&Array.isArray(item.variant_members)&&item.variant_members.length>0)||(item.is_bundle&&Array.isArray(item.bundle_components)&&item.bundle_components.some(c=>String(c.mode||'')==='choice')));if(requiresChoice){const select=document.createElement('button');select.type='button';select.className='sg-choice-cta';select.dataset.sgOpenDetail=String(item.id);select.textContent='انتخاب اندازه / نوع';select.disabled=!unsafeAllowed()||!item.order_available;card.append(select);return card;}const controls=document.createElement('div');controls.className='sg-item-order-controls';controls.dataset.sgItemControls=String(item.id);const qty=document.createElement('div');qty.className='sg-quantity';qty.dataset.sgQuantity=String(item.id);qty.classList.toggle('has-items',itemQty(item.id)>0);const dec=document.createElement('button');dec.type='button';dec.dataset.sgQtyDec=String(item.id);dec.textContent='−';dec.disabled=!unsafeAllowed()||!item.order_available||itemQty(item.id)<=0;const out=document.createElement('output');out.dataset.sgQtyValue=String(item.id);out.textContent=numberFa(lineFor(item.id)?.quantity||0);const inc=document.createElement('button');inc.type='button';inc.dataset.sgQtyInc=String(item.id);inc.innerHTML='<span aria-hidden="true">+</span><span class="sg-add-label">افزودن</span>';inc.disabled=!unsafeAllowed()||!item.order_available;qty.append(dec,out,inc);controls.append(qty);card.append(controls);}
     return card;
   };
   // R156: only a rendered catalog card counts as one result.  Variant members
@@ -703,23 +705,33 @@ const applyFeaturedRotation=()=>{
       } else if (item.blocked_scope) {
         item.unavailable_message = item.blocked_scope === 'kitchen' ? 'آشپزخانه فعلاً سفارش تازه نمی‌پذیرد.' : item.blocked_scope === 'bar' ? 'بار فعلاً سفارش تازه نمی‌پذیرد.' : 'سفارش‌گیری فعلاً متوقف است.';
       } else item.unavailable_message = '';
+      const familyState=familyAvailabilityState(item);
       qa(`[data-item-id="${CSS.escape(String(id))}"]`).forEach((card) => {
-        card.classList.toggle('is-service-paused', Boolean(item.available) && !item.order_available);
+        card.classList.toggle('is-unavailable', !familyState.available);
+        card.classList.toggle('is-service-paused', familyState.available && !familyState.order_available);
       });
       qa(`[data-sg-item-controls="${CSS.escape(String(id))}"]`).forEach((controls) => {
-        qa('button', controls).forEach((button) => { button.disabled = !unsafeAllowed() || !orderingEnabled || !item.order_available; });
+        qa('button', controls).forEach((button) => { button.disabled = !unsafeAllowed() || !orderingEnabled || !familyState.order_available; });
         let state = q(`[data-sg-item-state="${CSS.escape(String(id))}"]`, controls);
-        if (!item.order_available) {
+        if (!familyState.available || !familyState.order_available) {
           if (!state) {
             state = document.createElement('span');
             state.className = 'sg-item-state';
             state.dataset.sgItemState = String(id);
             controls.append(state);
           }
-          state.textContent = item.unavailable_message || 'این بخش فعلاً سفارش تازه نمی‌پذیرد.';
+          state.textContent = familyState.message || 'این بخش فعلاً سفارش تازه نمی‌پذیرد.';
+          state.classList.toggle('is-unavailable-state',!familyState.available);
         } else state?.remove();
       });
+      qa(`[data-sg-item-state="${CSS.escape(String(id))}"]`).forEach((state) => {
+        if(state.closest('[data-sg-item-controls]'))return;
+        if(!familyState.available || !familyState.order_available){state.hidden=false;state.textContent=familyState.message || 'این بخش فعلاً سفارش تازه نمی‌پذیرد.';state.classList.toggle('is-unavailable-state',!familyState.available);}else state.remove();
+      });
+      qa(`.sg-choice-cta[data-sg-open-detail="${CSS.escape(String(id))}"]`).forEach((button)=>{button.disabled=!unsafeAllowed()||!orderingEnabled||!familyState.order_available;});
     });
+    refreshFamilyPriceCards();
+    if (root.classList.contains('sg-search-active')) renderSearchResults();
     refreshCardSavings();
     if (currentDetailId) renderDetail(currentDetailId, false);
     renderCart();
@@ -899,6 +911,37 @@ const applyFeaturedRotation=()=>{
     const configured=Array.isArray(item.variant_members)?item.variant_members:[];
     return configured.map((m)=>{const row=itemMap.get(Number(m.item_id));return scheduleVisible(row)?{...row,variant_label:String(m.label||row.variant_label||'')}:null}).filter(Boolean);
   };
+  const familyAvailabilityState = (item) => {
+    if(!Number(item?.variant_family_id||0))return {available:Boolean(item?.available),order_available:Boolean(item?.order_available),message:String(item?.unavailable_message||'')};
+    const members=familyMembers(item);
+    const available=members.filter(m=>m.available===true);
+    const orderable=available.filter(m=>m.order_available===true&&m.schedule_open===true&&m.schedule_visible===true);
+    const message=available.length?(available.find(m=>m.order_available!==true)?.unavailable_message||'این بخش فعلاً سفارش تازه نمی‌پذیرد.'):'فعلاً موجود نیست';
+    return {available:available.length>0,order_available:orderable.length>0,message};
+  };
+  const familyDisplayPrice = (item) => {
+    if(!Number(item?.variant_family_id||0))return formatMoney(item?.price);
+    const members=familyMembers(item);
+    if(!members.length)return '';
+    const prices=[];
+    for(const member of members){
+      if(typeof member.available!=='boolean'||typeof member.order_available!=='boolean'||typeof member.schedule_open!=='boolean'||typeof member.schedule_visible!=='boolean')return '';
+      if(member.catalog_available===false||!member.available||!member.order_available||!member.schedule_open||!member.schedule_visible)continue;
+      if(!Number.isSafeInteger(member.price)||member.price<0)return '';
+      prices.push(member.price);
+    }
+    if(!prices.length)return '';
+    const min=Math.min(...prices),max=Math.max(...prices);
+    return min===max?formatMoney(min):numberFa(min)+' تا '+formatMoney(max);
+  };
+  const refreshFamilyPriceCards = () => {
+    qa('[data-sg-family-price]',root).forEach(node=>{
+      const item=itemMap.get(Number(node.dataset.sgFamilyPrice||0));
+      const value=familyDisplayPrice(item);
+      node.textContent=value;
+      node.hidden=value==='';
+    });
+  };
   const bundleChoices = (item) => (Array.isArray(item?.bundle_components)?item.bundle_components:[]).filter((c)=>String(c.mode||'')==='choice');
   const fixedBundleParts = (item) => (Array.isArray(item?.bundle_components)?item.bundle_components:[]).filter((c)=>String(c.mode||'')==='fixed');
   const bundleChoiceName=(item,choice)=>{const row=bundleChoices(item).find(c=>Number(c.item_id)===Number(choice||0));return String(row?.name||'');};
@@ -1000,7 +1043,7 @@ const applyFeaturedRotation=()=>{
   };
   const renderSuggestions=(item)=>{
     if(!suggestions)return;const ids=Array.isArray(item?.suggested_item_ids)&&item.suggested_item_ids.length?item.suggested_item_ids:(item?.suggested_item_id?[item.suggested_item_id]:[]);suggestions.replaceChildren();
-    ids.slice(0,2).forEach((raw)=>{const suggested=itemMap.get(Number(raw));if(!scheduleVisible(suggested)||!suggested.available)return;const b=document.createElement('button');b.type='button';b.className='sg-suggestion';b.dataset.sgSuggestionItem=String(suggested.id);b.textContent=faDigits(`کنارش خوبه با ${suggested.name} · ${formatMoney(suggested.price)}`);suggestions.append(b);});suggestions.hidden=!suggestions.childElementCount;
+    ids.slice(0,2).forEach((raw)=>{const suggested=itemMap.get(Number(raw));if(!scheduleVisible(suggested)||!familyAvailabilityState(suggested).available)return;const b=document.createElement('button');b.type='button';b.className='sg-suggestion';b.dataset.sgSuggestionItem=String(suggested.id);const price=familyDisplayPrice(suggested);b.textContent=faDigits('کنارش خوبه با '+suggested.name+(price?' · '+price:''));suggestions.append(b);});suggestions.hidden=!suggestions.childElementCount;
   };
   // The purchasable SKU is the selected family member, never the family header.
   // Bundle options, price deltas and availability must all belong to that SKU.
