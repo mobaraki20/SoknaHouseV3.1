@@ -450,7 +450,7 @@
     if (event.target.closest('[data-sg-confirm-ok]')) { closeLayer('confirm'); return; }
     if (event.target.closest('[data-sg-close-layer]')) closeLayer('cancel');
   });
-  q('[data-sg-open-events]')?.addEventListener('click', (event) => openLayer(q('[data-sg-events-modal]'), event.currentTarget));
+  document.addEventListener('click',(event)=>{const button=event.target.closest('[data-sg-open-events]');if(!button)return;event.preventDefault();openLayer(q('[data-sg-events-modal]'),button)});
   document.addEventListener('keydown', (event) => {
     if (!currentLayer) return;
     if (event.key === 'Escape') { event.preventDefault(); closeLayer('escape'); return; }
