@@ -283,6 +283,7 @@ try:
                 expect(restore_button).to_be_visible()
                 with page.expect_response(lambda res: '/subscribers/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='restore',timeout=90000) as ev:
                     restore_button.click()
+                    page.get_by_role('dialog').get_by_role('button',name='تأیید',exact=True).click()
                 restored=ev.value
                 check(restored.ok and restored.json().get('result',{}).get('archived') is False,'actual_admin_customer_restore')
                 expect(archived_row).to_have_count(0,timeout=60000)
@@ -294,6 +295,117 @@ try:
                 check(int(state['active'])==1 and state['archived_at'] is None and int(state['ledger_count'])==0,'restored_customer_state_and_history_preserved')
                 page.screenshot(path=str(out/'subscriber-archive.png'))
                 receipt['http_subscriber_archive_tested']=True
+                save()
+
+                # Manager-only closeout of an old preparation follow-up. The adjustment
+                # remains pending; only the separate follow-up is closed.
+                prep_seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$u=$p->prepare('SELECT id,role FROM users WHERE username=?');$u->execute(['c81-clean-owner']);$actor=$u->fetch(PDO::FETCH_ASSOC);$menu=(int)$core->catalogAdmin()->saveMenu(['name'=>'R15 Followup Breakfast','status'=>'active','daily_start'=>'07:00','daily_end'=>'12:00'],$actor)['id'];$cat=(int)$core->catalogAdmin()->saveCategory(['name'=>'R15 Followup Category','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$menu]],$actor)['id'];$item=(int)$core->catalogAdmin()->saveItem(['category_id'=>$cat,'name'=>'R15 Followup Item','price'=>18000,'lifecycle_status'=>'active','available'=>true,'guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$menu],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$actor)['id'];$clock=$core->businessClock()->assignment();$oldAt=(new DateTimeImmutable($clock['business_date'].' 12:00:00',new DateTimeZone('Asia/Tehran')))->modify('-1 day')->format('Y-m-d H:i:s');$order=$core->orders()->commit(['client_token'=>'r15-followup-order-'.bin2hex(random_bytes(6)),'source'=>'staff','actor_user_id'=>(int)$actor['id'],'table_id'=>1,'order_context'=>'table_service','status'=>'accounted','occurred_at'=>$oldAt,'items'=>[['id'=>$item,'quantity'=>1,'fulfillment_mode'=>'dine_in','note'=>'']]]);$adj=$p->prepare('INSERT INTO order_item_adjustments(request_id,order_id,order_item_id,area_key,from_quantity,to_quantity,delta_quantity,preparation_claimed_before,preparation_ack_status,inventory_quantity_delta,inventory_effect,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');$adj->execute(['r15-followup-adjustment-'.bin2hex(random_bytes(6)),(int)$order['order_id'],(int)$order['lines'][0]['order_item_id'],'kitchen',1,2,1,1,'pending',0,'preserve_consumption_after_claim',(int)$actor['id']]);echo json_encode(['order_id'=>(int)$order['order_id'],'adjustment_id'=>(int)$p->lastInsertId(),'business_date'=>$order['business_date'],'current_business_date'=>$clock['business_date']]);'''
+                prep_fixture=json.loads(subprocess.check_output(['php','-r',prep_seed,str(root)],timeout=60))
+                check(prep_fixture['business_date'] < prep_fixture['current_business_date'],'old_business_date_followup_fixture')
+                page.goto(base+'/waiter/')
+                prep_root=page.locator('[data-preparation-workspace]')
+                expect(prep_root).to_be_visible(timeout=60000)
+                page.locator('[data-preparation-tab="carryover"]').click()
+                prep_card=page.locator('[data-preparation-order="'+str(prep_fixture['order_id'])+'"]')
+                expect(prep_card).to_be_visible(timeout=60000)
+                close_button=prep_card.locator('[data-preparation-action="close-old:'+str(prep_fixture['order_id'])+'"]')
+                expect(close_button).to_be_visible()
+                expect(close_button).to_be_enabled()
+                page.once('dialog',lambda dialog:dialog.accept())
+                with page.expect_response(lambda res: '/waiter/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='close_old_followups',timeout=90000) as ev:
+                    close_button.click()
+                closed=ev.value
+                check(closed.ok and closed.json().get('success') is True and closed.json().get('closed_count')==1 and closed.json().get('status')=='closed_without_ack','actual_manager_close_old_preparation_followup')
+                expect(prep_card).to_have_count(0,timeout=60000)
+                prep_readback = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$p=sokna_local_bootstrap($c)->database();$q=$p->prepare('SELECT f.reason,f.actor_user_id,a.preparation_ack_status,a.acknowledged_by_user_id,a.acknowledged_at FROM order_preparation_adjustment_followups f JOIN order_item_adjustments a ON a.id=f.adjustment_id WHERE f.adjustment_id=?');$q->execute([(int)$argv[2]]);echo json_encode($q->fetch(PDO::FETCH_ASSOC));'''
+                prep_state=json.loads(subprocess.check_output(['php','-r',prep_readback,str(root),str(prep_fixture['adjustment_id'])],timeout=30))
+                check(bool(prep_state['reason']) and int(prep_state['actor_user_id'])>0 and prep_state['preparation_ack_status']=='pending' and prep_state['acknowledged_by_user_id'] is None and prep_state['acknowledged_at'] is None,'followup_close_preserves_pending_acknowledgement')
+                page.screenshot(path=str(out/'preparation-carryover-close.png'))
+                receipt['http_preparation_carryover_close_tested']=True
+                save()
+
+                # The actual report workspace receives 45 top items; verify 20-row
+                # client pagination, including the short final page.
+                def top_fixture(route):
+                    if 'action=' in route.request.url:
+                        route.continue_()
+                        return
+                    response=route.fetch()
+                    payload=response.json()
+                    if isinstance(payload.get('report'),dict):
+                        payload['report']['top_items']=[
+                            {'item_name':'R15 Top Item '+str(i).zfill(2),'quantity':i,'net_sales':i*1000,'item_id':i}
+                            for i in range(1,46)
+                        ]
+                    route.fulfill(response=response,json=payload)
+                page.route('**/reports/api.php*',top_fixture)
+                page.goto(base+'/reports/')
+                top_rows=page.locator('[data-top] .sc-report-rank-row')
+                expect(top_rows).to_have_count(20,timeout=60000)
+                top_pager=page.locator('[data-top-pager]')
+                expect(top_pager).to_be_visible()
+                expect(top_pager).to_contain_text('۴۵ قلم')
+                expect(top_pager).to_contain_text('۱ از ۳')
+                top_pager.get_by_role('button',name='بعدی',exact=True).click()
+                expect(top_rows).to_have_count(20)
+                check(top_rows.first.locator('.sc-report-rank-row__rank').inner_text()=='۲۱','top_items_page_two_starts_at_21')
+                expect(top_pager).to_contain_text('۲۱ تا ۴۰')
+                top_pager.get_by_role('button',name='بعدی',exact=True).click()
+                expect(top_rows).to_have_count(5)
+                check(top_rows.first.locator('.sc-report-rank-row__rank').inner_text()=='۴۱','top_items_last_page_starts_at_41')
+                expect(top_pager).to_contain_text('۴۱ تا ۴۵')
+                top_pager.get_by_role('button',name='قبلی',exact=True).click()
+                expect(top_rows).to_have_count(20)
+                check(top_rows.first.locator('.sc-report-rank-row__rank').inner_text()=='۲۱','top_items_previous_page_restores_21')
+                page.screenshot(path=str(out/'reports-top-pagination.png'))
+                page.unroute('**/reports/api.php*')
+                receipt['http_top_items_20_row_pagination_tested']=True
+                save()
+
+                # Execute the exact banner navigation block from the packaged guest.js
+                # against a minimal RTL carousel fixture; no duplicated test implementation.
+                guest_source=(web/'assets/scds/guest.js').read_text(encoding='utf-8')
+                banner_start=guest_source.index("qa('[data-sg-banner-rail]')")
+                banner_end=guest_source.index("  document.addEventListener('keydown'",banner_start)
+                banner_block=guest_source[banner_start:banner_end]
+                banner_html="""<main data-sg-app><section class="sg-marketing-strip" role="region">
+                <div class="sg-marketing-strip__rail" data-sg-banner-rail tabindex="0" dir="rtl">
+                  <a class="sg-marketing-strip__item" data-sg-banner-slide>اول</a>
+                  <a class="sg-marketing-strip__item" data-sg-banner-slide>دوم</a>
+                  <a class="sg-marketing-strip__item" data-sg-banner-slide>سوم</a>
+                </div>
+                <div data-sg-banner-controls>
+                  <button type="button" data-sg-banner-prev disabled>قبلی</button>
+                  <button type="button" data-sg-banner-index="0" aria-current="true">۱</button>
+                  <button type="button" data-sg-banner-index="1">۲</button>
+                  <button type="button" data-sg-banner-index="2">۳</button>
+                  <button type="button" data-sg-banner-next>بعدی</button>
+                </div>
+                </section></main>
+                <style>.sg-marketing-strip__rail{display:flex;direction:rtl;overflow:auto;width:300px}.sg-marketing-strip__item{display:block;flex:0 0 300px;height:40px}</style>"""
+                page.goto(base+'/login.php')
+                page.set_content(banner_html)
+                page.add_script_tag(content="const qa=(selector,scope=document)=>Array.from(scope.querySelectorAll(selector));\n"+banner_block)
+                rail=page.locator('[data-sg-banner-rail]')
+                expect(rail).to_be_visible()
+                section=page.locator('.sg-marketing-strip')
+                check(section.get_attribute('data-active-banner-index')=='0','banner_initial_index')
+                page.locator('[data-sg-banner-next]').click()
+                expect(page.locator('[data-sg-banner-index="1"]')).to_have_attribute('aria-current','true')
+                check(section.get_attribute('data-active-banner-index')=='1' and not page.locator('[data-sg-banner-prev]').is_disabled(),'banner_next_button')
+                rail.focus()
+                rail.press('ArrowRight')
+                expect(page.locator('[data-sg-banner-index="0"]')).to_have_attribute('aria-current','true')
+                check(section.get_attribute('data-active-banner-index')=='0','banner_rtl_arrow_right_moves_previous')
+                rail.press('End')
+                expect(page.locator('[data-sg-banner-index="2"]')).to_have_attribute('aria-current','true')
+                check(section.get_attribute('data-active-banner-index')=='2' and page.locator('[data-sg-banner-next]').is_disabled(),'banner_end_key_and_last_button_state')
+                page.locator('[data-sg-banner-index="1"]').click()
+                expect(page.locator('[data-sg-banner-index="1"]')).to_have_attribute('aria-current','true')
+                rail.press('Home')
+                expect(page.locator('[data-sg-banner-index="0"]')).to_have_attribute('aria-current','true')
+                page.screenshot(path=str(out/'guest-banner-manual-controls.png'))
+                receipt['guest_banner_manual_rtl_keyboard_tested']=True
                 save()
             browser.close()
         # Read only the disposable database ledger through the real PDO connection.
