@@ -147,5 +147,6 @@ ProductShell::start($core,$user,'منوی مهمان','guest-content','ظاهر�
     </dialog>
   </section>
 </section>
+<script src="<?=ProductShell::asset('assets/scds/guest.js')?>" defer></script>
 <script src="<?=ProductShell::asset('assets/guest-content-workspace.js')?>" defer></script>
 <?php ProductShell::end(); ?>
