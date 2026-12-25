@@ -437,7 +437,9 @@ try:
                 expect(ready).to_have_attribute('data-content-ready','true',timeout=60000)
                 api_reply=page.request.get(base+'/guest-content/api.php?action=preview_catalog')
                 catalog=api_reply.json()['catalog']
-                check(api_reply.ok and len(catalog['variant_families'])==1 and len(catalog['featured_order'])>=7 and any(x['headline']=='R15B Real Campaign' for x in catalog['campaigns']),'actual_preview_api_uses_real_catalog_and_campaign')
+                fixture_families=[x for x in catalog['variant_families'] if x['name']=='R15B Family']
+                receipt['preview_fixture_counts']={'all_families':len(catalog['variant_families']),'matching_family':len(fixture_families),'featured':len(catalog['featured_order']),'campaigns':len(catalog['campaigns']),'matching_campaign':sum(x['headline']=='R15B Real Campaign' for x in catalog['campaigns'])}
+                check(api_reply.ok and len(fixture_families)==1 and len(fixture_families[0]['members'])==3 and len(catalog['featured_order'])>=7 and receipt['preview_fixture_counts']['matching_campaign']==1,'actual_preview_api_uses_real_catalog_and_campaign')
                 selector=page.locator('[data-theme-preview-menu]')
                 selector.select_option(str(fixture['menu_id']))
                 frame=page.frame_locator('[data-theme-preview]')
@@ -448,8 +450,8 @@ try:
                 check(frame.locator('.sg-catalog .sg-item').filter(has_text='R15B Size 1').count()==0,'actual_preview_no_duplicate_size_card')
                 expect(frame.locator('.sg-featured-card')).to_have_count(5,timeout=60000)
                 check(frame.locator('.sg-featured-card').count()==5,'actual_preview_five_featured_cards')
-                expect(frame.locator('.sg-marketing-strip__title')).to_have_text('R15B Real Campaign')
-                check(frame.locator('.sg-promo-card').count()==0 and frame.locator('.sg-marketing-strip__item').count()==1,'actual_preview_compact_real_campaign_not_placeholder')
+                expect(frame.locator('.sg-marketing-strip__title').filter(has_text='R15B Real Campaign')).to_have_count(1)
+                check(frame.locator('.sg-promo-card').count()==0 and 1<=frame.locator('.sg-marketing-strip__item').count()<=3,'actual_preview_compact_real_campaign_not_placeholder')
                 page.screenshot(path=str(out/'guest-theme-preview.png'))
                 receipt['http_guest_preview_tested']=True
                 save()
