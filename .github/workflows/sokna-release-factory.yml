@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental','local-clean-receipt-layout')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -36,6 +36,300 @@ jobs:
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
           PY
+
+  local-r15c-origin-bridge:
+    name: Exact HH origin bridge + Maintenance 0.3.31 same-artifact receipts (QA only)
+    needs: select
+    if: needs.select.outputs.route == 'local-r15c-origin-bridge'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      SOKNA_R186_CI_ONLY: 'YES'
+      SOKNA_ORIGIN: 'HH'
+      SOKNA_FAULT: 'none'
+      SOKNA_BASE_LEDGER: '94'
+      SOKNA_QA_PACKAGE_SHA: '73cf2f8189662b243d3ca33457e28e67c8368d62cd5dbc82306c8a177670c20b'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: c0316cf3485467241315c2638dcff47fec3f129d
+          path: c07-root
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: f38c20083068e540d593876a2c527c51e0157f92
+          path: c07-root/native-src
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: aabc20b27981e527f00e6124400ec719de37e14b
+          path: c07-root/scoped-fix
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          ref: sokna-maintenance-v0.3.31-r1
+          path: c07-root/maint0331
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
+          run-id: 48775145977
+          github-token: ${{ github.token }}
+          path: c07-root/baseline
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C46-HN3-DIRECT-HH-STATIC-QA
+          run-id: 49546172920
+          github-token: ${{ github.token }}
+          path: c07-root/baseline-hn3
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C75-LOCAL-232B-EXACT-CANDIDATE
+          run-id: 50368518302
+          github-token: ${{ github.token }}
+          path: c07-root/exact-target
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          name: SOKNA-MAINTENANCE-0331-PAIR-BUILD-QA-NOT-INSTALL
+          run-id: 48760477434
+          github-token: ${{ github.token }}
+          path: c07-root/fixed-maintenance
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C07-APACHE-2472-IMMUTABLE-QA-DEPENDENCY
+          run-id: 48996216665
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apache
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          name: SOKNA-PREREQUISITES-1.0.26-C33-QA-NOT-INSTALL
+          run-id: 49182943300
+          github-token: ${{ github.token }}
+          path: c07-root/exact-prereq
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: HH-N08-VERIFIED-NATIVE-LAB-EVIDENCE-NOT-RELEASE
+          run-id: 48774482517
+          github-token: ${{ github.token }}
+          path: c07-root/prior-hh-lab
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C49-HN3-LOCAL-PANEL-windows-2022-RECEIPT-ONLY
+          run-id: 49601412717
+          github-token: ${{ github.token }}
+          path: c07-root/c49-proof
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C58-HN4-EXACT-CANDIDATE
+          run-id: 50233892935
+          github-token: ${{ github.token }}
+          path: c07-root/baseline-hn5
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C72-232A-EXACT-CANDIDATE
+          run-id: 50328927014
+          github-token: ${{ github.token }}
+          path: c07-root/baseline-232a
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C75-LOCAL-SOURCE-ONLY
+          run-id: 50368518302
+          github-token: ${{ github.token }}
+          path: c07-root/source-intake
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: SCM-OPS-C76-232B-SUPERVISOR-HH-none-RECEIPT-ONLY
+          run-id: 50436874404
+          github-token: ${{ github.token }}
+          path: c07-root/c76-proof
+      - name: Pin exact 0.3.31 source subtree and published executable bytes
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          git -C maint0331 fetch --no-tags origin a7a850f5cf5028d00359f48ca8fafb835f5c5ade
+          @'
+          import pathlib,hashlib,shutil,subprocess,json,os
+          P=pathlib.Path
+          H=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          base=P('maint0331/windows/maintenance/src')
+          dest=P('native-src/windows/maintenance/src')
+          assert base.is_dir() and dest.is_dir(),'PINNED_MAINTENANCE_SOURCE_ROOT_MISSING'
+          source_commit=subprocess.check_output(['git','-C','maint0331','rev-parse','HEAD'],text=True).strip()
+          build_commit='a7a850f5cf5028d00359f48ca8fafb835f5c5ade'
+          assert source_commit=='a72325a1828b019cecdb71d7e72e98c6df0797a0','PUBLISHED_0331_TAG_DRIFT'
+          source_tree=subprocess.check_output(['git','-C','maint0331','rev-parse','HEAD:windows/maintenance/src'],text=True).strip()
+          build_tree=subprocess.check_output(['git','-C','maint0331','rev-parse',build_commit+':windows/maintenance/src'],text=True).strip()
+          assert source_tree==build_tree=='48c006c941659cc915a945de31c34dcca4477f9f','PUBLISHED_0331_SOURCE_SUBTREE_MISMATCH'
+          php=base/'Sokna.Maintenance.Core/StableLocalRecovery.php'
+          assert H(php)=='fd36bf0170a357aa3d0a283e9989fa0b442607f238bb70b659c2def8f5791598','TRUSTED_RECOVERY_LF_DRIFT'
+          required=['Sokna.Maintenance.Core','Sokna.Maintenance.Supervisor','Sokna.Maintenance.UpdateEngine']
+          for item in required: assert (base/item).is_dir(),'0331_MISSING_COMPONENT_'+item
+          fixed=P('fixed-maintenance')
+          build=json.loads((fixed/'BUILD-QA.json').read_text(encoding='utf-8-sig'))
+          assert build['status']=='BUILD_QA_ONLY' and build['version']=='0.3.31' and build['source_git_sha']==build_commit and build['production_approved'] is False
+          pairs={'SoknaMaintenanceSupervisor.exe':'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001','SoknaMaintenanceUpdateEngine.exe':'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04'}
+          for n,digest in pairs.items():
+              files=list(fixed.rglob(n))
+              assert len(files)==1 and H(files[0])==digest,'PUBLISHED_0331_BINARY_SHA_PIN_MISMATCH_'+n
+              row=next(x for x in build['files'] if x['file']==n)
+              assert row['sha256']==digest and row['version']=='0.3.31' and row['bytes']==files[0].stat().st_size
+          shutil.rmtree(dest)
+          shutil.copytree(base,dest)
+          proof={'source_commit':source_commit,'binary_build_commit':build_commit,'source_subtree_git_tree':source_tree,'binary_build_subtree_git_tree':build_tree,'exact_source_bytes':True,'fixed_pair_input_verified':True,'build_receipt_run_id':48760477434,'supervisor_sha256':pairs['SoknaMaintenanceSupervisor.exe'],'engine_sha256':pairs['SoknaMaintenanceUpdateEngine.exe']}
+          P(os.environ['RUNNER_TEMP'],'maintenance-source-provenance.json').write_text(json.dumps(proof,indent=2)+'\\n',encoding='utf-8')
+          print('PASS exact 0.3.31 maintenance component source subtree and both published EXE hashes pinned')
+          '@ | Set-Content "$env:RUNNER_TEMP/verify-maint0331.py" -Encoding utf8NoBOM
+          python "$env:RUNNER_TEMP/verify-maint0331.py"
+          if($LASTEXITCODE-ne0){throw 'MAINTENANCE_0331_EXACT_SOURCE_INPUT_FAILED'}
+      - name: Execute both exact Maintenance 0.3.31 binaries in isolated temporary root
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          $fixed=(Resolve-Path 'fixed-maintenance').Path
+          $engine=Join-Path $fixed 'SoknaMaintenanceUpdateEngine.exe'
+          $supervisor=Join-Path $fixed 'SoknaMaintenanceSupervisor.exe'
+          $engineVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($engine).FileVersion
+          $supervisorVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($supervisor).FileVersion
+          if(!$engineVersion.StartsWith('0.3.31') -or !$supervisorVersion.StartsWith('0.3.31')){throw 'MAINTENANCE_0331_FILE_VERSION_MISMATCH'}
+          $help=@(& $engine --help 2>&1)
+          $helpExit=$LASTEXITCODE
+          if($helpExit-ne0 -or (($help -join [Environment]::NewLine) -notmatch 'Maintenance Update Engine 0\.3\.31')){throw 'MAINTENANCE_ENGINE_EXE_SMOKE_FAILED'}
+          $listener=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,0)
+          $listener.Start()
+          $port=$listener.LocalEndpoint.Port
+          $listener.Stop()
+          $dataRoot=Join-Path $env:RUNNER_TEMP ('sokna-maint0331-smoke-'+[guid]::NewGuid().ToString('N'))
+          $stdout=Join-Path $env:RUNNER_TEMP 'maintenance-supervisor-smoke.stdout.log'
+          $stderr=Join-Path $env:RUNNER_TEMP 'maintenance-supervisor-smoke.stderr.log'
+          $programData=Join-Path $env:ProgramData 'SOKNA'
+          $programDataBefore=Test-Path $programData
+          $serviceBefore=@(Get-Service -Name 'SoknaMaintenanceSupervisor' -ErrorAction SilentlyContinue).Count
+          $proc=$null
+          $httpStatus=0
+          try{
+            $proc=Start-Process -FilePath $supervisor -ArgumentList @('--data-root',$dataRoot,'--port',"$port") -WorkingDirectory $fixed -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            for($i=0;$i-lt45;$i++){
+              if($proc.HasExited){throw 'MAINTENANCE_SUPERVISOR_EXITED_DURING_STARTUP'}
+              try{
+                $response=Invoke-WebRequest -Uri "http://127.0.0.1:$port/v1/health" -UseBasicParsing -TimeoutSec 2
+                $httpStatus=[int]$response.StatusCode
+              }catch{
+                if($_.Exception.Response -and $_.Exception.Response.StatusCode){$httpStatus=[int]$_.Exception.Response.StatusCode.value__}
+              }
+              if($httpStatus-eq401){break}
+              Start-Sleep -Seconds 1
+            }
+            if($httpStatus-ne401){throw ('MAINTENANCE_SUPERVISOR_HTTP_SMOKE_FAILED_'+$httpStatus)}
+          }finally{
+            if($proc -and !$proc.HasExited){Stop-Process -Id $proc.Id -Force;try{$proc.WaitForExit(10000)}catch{}}
+          }
+          $serviceAfter=@(Get-Service -Name 'SoknaMaintenanceSupervisor' -ErrorAction SilentlyContinue).Count
+          $programDataAfter=Test-Path $programData
+          if($serviceAfter-ne$serviceBefore -or (!$programDataBefore -and $programDataAfter)){throw 'MAINTENANCE_SMOKE_TOUCHED_MACHINE_INSTALL'}
+          $prov=Get-Content "$env:RUNNER_TEMP/maintenance-source-provenance.json" -Raw|ConvertFrom-Json
+          $receipt=[ordered]@{
+            format='sokna-maintenance-source-receipt-v1'
+            status='PASS_EXACT_0331_SOURCE_AND_BINARY_SMOKE'
+            maintenance_version='0.3.31'
+            source_ref=$prov.source_commit
+            overlay_ref=$prov.binary_build_commit
+            source_subtree_git_tree=$prov.source_subtree_git_tree
+            binary_build_subtree_git_tree=$prov.binary_build_subtree_git_tree
+            exact_source_bytes=$true
+            fixed_pair_input_verified=$true
+            published_exe_binary_tested=$true
+            fixed_engine_sha256=$prov.engine_sha256
+            fixed_supervisor_sha256=$prov.supervisor_sha256
+            engine_file_version=$engineVersion
+            supervisor_file_version=$supervisorVersion
+            engine_help_exit_code=$helpExit
+            engine_help_version='0.3.31'
+            supervisor_http_status=$httpStatus
+            supervisor_data_root_disposable=$true
+            service_installation_performed=$false
+            installer_acceptance='NOT_RUN'
+            service_upgrade_acceptance='NOT_RUN'
+            stage_performed=$false
+            activation_performed=$false
+            database_mutation_performed=$false
+            public_mutation_performed=$false
+            distribution_authorized=$false
+            production_authorized=$false
+            binary_test_scope='Both exact EXEs launched; UpdateEngine --help and Supervisor temporary-root HTTP auth boundary only; no install, Stage, Activate, or database mutation.'
+          }
+          $receipt|ConvertTo-Json -Depth 12|Set-Content "$env:RUNNER_TEMP/maintenance-source-receipt.json" -Encoding utf8
+          Write-Host 'PASS both exact 0.3.31 executables launched without installation or machine mutation'
+      - name: Actual controlled HH native panel and recovery
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_CURRENT_QA_ZIP=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232B-CUMULATIVE-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
+          python scoped-fix/release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/local-c77-232b-positive-native.py
+          if($LASTEXITCODE-ne0){throw 'C07_NATIVE_PREP_FAILED'}
+          $env:SOKNA_MATRIX_TARGET_ZIP=Join-Path $env:RUNNER_TEMP 'controlled-panel-private/LOCAL-232B-CONTROLLED-NATIVE-LAB-ONLY.zip'
+          Push-Location native-src
+          try {
+            $log=Join-Path $env:RUNNER_TEMP 'native-private.log'
+            try {
+              & (Join-Path $env:RUNNER_TEMP 'native-matrix.ps1') *> $log
+              if($LASTEXITCODE-ne0){throw 'C07_NATIVE_NONZERO'}
+            } catch {
+              if(Test-Path $log){
+                $codes=[regex]::Matches((Get-Content $log -Raw),'\b(?:R277_NATIVE_[A-Z0-9_]+|LOCAL_[A-Z0-9_]+|U01_[A-Z0-9_]+|QUARANTINE_[A-Z0-9_]+|C07_[A-Z0-9_]+|error CS[0-9]{4})\b')|ForEach-Object {$_.Value}|Select-Object -Unique
+                if($codes){Write-Host ('SAFE_FAILURE_CODES '+($codes -join ','))}
+              }
+              throw 'C07_NATIVE_COMPONENT_FAILED'
+            }
+          } finally {Pop-Location}
+      - name: Validate both exact same-run receipts
+        shell: pwsh
+        run: |
+          $x=Get-Content "$env:RUNNER_TEMP/matrix-receipt.json" -Raw|ConvertFrom-Json
+          $e=Get-Content "$env:RUNNER_TEMP/controlled-envelope-receipt.json" -Raw|ConvertFrom-Json
+          $p=Get-Content "$env:RUNNER_TEMP/maintenance-source-receipt.json" -Raw|ConvertFrom-Json
+          if($x.status-ne'PASS' -or $x.origin-ne'HH' -or $x.origin_tree_sha256-cne'538140946bf88eef3cca9450941866890550013b05b18858545c77d98edc9af6' -or $x.fault-ne'none' -or $x.phase-ne'COMMITTED' -or $x.migrations-ne100 -or !$x.disposable_only -or !$x.independent_restore -or !$x.account_rows_unchanged -or !$x.restored_account_rows_unchanged -or !$x.financial_rows_unchanged -or !$x.media_witness_unchanged -or !$x.normal_print_queue_unchanged -or !$x.package_admission_tested -or !$x.actual_panel_activation_tested -or $x.component_bridge_only -or $x.distribution_authorized -or $e.distribution_authorized){throw 'HH_NATIVE_BRIDGE_RECEIPT_INVALID'}
+          if($p.status-ne'PASS_EXACT_0331_SOURCE_AND_BINARY_SMOKE' -or !$p.fixed_pair_input_verified -or !$p.published_exe_binary_tested -or !$p.exact_source_bytes -or $p.maintenance_version-ne'0.3.31' -or $p.distribution_authorized -or $p.fixed_engine_sha256-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04' -or $p.fixed_supervisor_sha256-cne'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'){throw 'MAINTENANCE_SOURCE_RECEIPT_INVALID'}
+          Write-Host 'PASS same-run HH origin matrix + exact Maintenance source/binary receipt; QA only, no distribution authorization'
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: SCM-OPS-LOCAL-R15C-HH-ORIGIN-BRIDGE-AND-MAINTENANCE-RECEIPTS
+          path: |
+            ${{ runner.temp }}/matrix-receipt.json
+            ${{ runner.temp }}/controlled-envelope-receipt.json
+            ${{ runner.temp }}/maintenance-source-receipt.json
+            ${{ runner.temp }}/maintenance-source-provenance.json
+          if-no-files-found: error
+          retention-days: 90
+
   local-clean-receipt-layout:
     name: Local Clean native receipt layout regression (no package build)
     needs: select
