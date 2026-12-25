@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-09",
+  "updated_at": "2026-12-26",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -229,6 +229,15 @@
       "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
       "evidence": "Run 51779360306 job 160074990447 receipt artifact 17846590527 and exact Web artifact 17846491638. 23/23 checks, actual browser setup and admin preview HTTP API/family price/featured/compact campaign. Prior R15 scope independently retained. Source tree 319256559b86873b16d08b3e725a5bbc40229641. Full Windows Clean/Update and production not authorized.",
       "web_native_receipt_sha256": "98e8036533df09c732f4d281d628f5e900e8d933402d5922484810bda904ed02"
+    },
+    {
+      "component": "local",
+      "kind": "local-update",
+      "short_code": "232r15cqa",
+      "version": "3.0.0-g6.2-workspace.232r15cqa-qa",
+      "sha256": "62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635",
+      "status": "QA_EXACT_TRANSPORT_ADMISSION_AND_HH_DATABASE_CLONE_PASS_NOT_INSTALLABLE",
+      "evidence": "Exact transport run 51857356128 artifact 17875049842; real Supervisor negative admission, independent backup/restore and 94->101 isolated DB clone run 51865431929 artifact 17879955834; formal static admission run 51865630263 artifact 17879278510. Target source tree 52596ffea9625e0bd7ac7affd4ab91a1551a7385. No Stage/Activate, target fault, source release approval, field installation or production authorization."
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
