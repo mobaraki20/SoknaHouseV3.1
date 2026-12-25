@@ -555,7 +555,8 @@ usort($featuredItems,static function(array $a,array $b):int {
             $scheduleOpen=!array_key_exists('schedule_open',$state)||(bool)$state['schedule_open'];
             $scheduleVisible=!array_key_exists('schedule_visible',$state)||(bool)$state['schedule_visible'];
             $available=array_key_exists('available',$state)?(bool)$state['available']:!empty($member['available']);
-            if($scheduleOpen&&$scheduleVisible&&$available)return true;
+            $catalogAvailable=array_key_exists('catalog_available',$state)?(bool)$state['catalog_available']:$available;
+            if($scheduleOpen&&$scheduleVisible&&$available&&$catalogAvailable)return true;
         }
         return false;
     }
@@ -571,6 +572,7 @@ usort($featuredItems,static function(array $a,array $b):int {
             if(array_key_exists('schedule_open',$state)&&empty($state['schedule_open']))continue;
             if(array_key_exists('schedule_visible',$state)&&empty($state['schedule_visible']))continue;
             if(array_key_exists('available',$state)&&empty($state['available']))continue;
+            if(array_key_exists('catalog_available',$state)&&empty($state['catalog_available']))continue;
             $raw=$state['price']??$member['price']??null;if(!is_numeric($raw))continue;
             $prices[]=max(0,(int)$raw);
         }

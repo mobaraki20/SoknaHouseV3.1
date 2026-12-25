@@ -420,7 +420,7 @@
 const applyFeaturedRotation=()=>{
  if(!featured||!window.SoknaFeaturedRotation)return;
  const cards=qa('[data-sg-featured-item]',featured),rows=cards.map(card=>({id:Number(card.dataset.itemId),category:String(card.dataset.featuredCategory||'0'),position:Number(card.dataset.featuredPosition||999999999)})).filter(row=>Number.isSafeInteger(row.id)&&row.id>0);
- const signature=rows.map(row=>row.id).sort((a,b)=>a-b).join(',');if(signature===featuredRotationSignature)return;featuredRotationSignature=signature;
+ const signature=rows.map(row=>row.id+':'+row.category+':'+row.position).sort().join('|');if(signature===featuredRotationSignature)return;featuredRotationSignature=signature;
  const key='sokna:featured-rotation:v1:'+String(root.dataset.installationId||'')+':'+String(root.dataset.scheduleMenuKey||'main');let state={};
  try{state=JSON.parse(window.localStorage.getItem(key)||'{}')}catch{}
  const result=window.SoknaFeaturedRotation.select(rows,state),selected=new Set(result.selected.map(item=>String(item.id)));
