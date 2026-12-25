@@ -1,8 +1,8 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r16-feature-regression",
-  "checkpoint": "SCM-OPS-LOCAL-C82-R16-SOFTWARE-ONLY-20261225",
-  "source_tree": "55f8e8bed71a982ecc4900c68afba09ea9afa156",
-  "qa_revision": "local-r16-live-family-price-availability-1"
+  "route": "local-r15-feature-regression",
+  "checkpoint": "SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225",
+  "source_tree": "975189f64179023cf457f87e6bdc32f15cc9b4f4",
+  "qa_revision": "local-r15-scope-restored-no-public-or-disabled-guest-lan-changes"
 }
