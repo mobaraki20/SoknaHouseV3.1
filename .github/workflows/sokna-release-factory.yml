@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -438,6 +438,41 @@ jobs:
             ${{ runner.temp }}/maintenance-source-provenance.json
           if-no-files-found: error
           retention-days: 90
+
+  local-r15c-builder-source-export:
+    name: Exact registered Local R15C builder source snapshot (transfer only)
+    needs: select
+    if: needs.select.outputs.route == 'local-r15c-builder-source-export'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Export exact existing Local builder and admission dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r15c-builder"
+          git archive --format=zip -o "$RUNNER_TEMP/r15c-builder/registered-local-builder-source.zip" HEAD \
+            release-ops/qa-local-public-field-ux-20261202/local-231hf-private-pair/build_local_qa_pair.py \
+            release-ops/audit.py \
+            release-ops/db_gate.py \
+            release-ops/intake.py \
+            release-ops/source_gate.py \
+            release-ops/local_web_tree.py \
+            release-ops/active-source.json \
+            release-ops/source-register.json \
+            release-ops/version-registry.json \
+            release-ops/inputs/local-identity-contract.json
+          git rev-parse HEAD > "$RUNNER_TEMP/r15c-builder/source-commit.txt"
+          sha256sum "$RUNNER_TEMP/r15c-builder/registered-local-builder-source.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-REGISTERED-BUILDER-SOURCE-ONLY
+          path: \${{ runner.temp }}/r15c-builder/
+          if-no-files-found: error
+          retention-days: 30
 
   local-clean-receipt-layout:
     name: Local Clean native receipt layout regression (no package build)
