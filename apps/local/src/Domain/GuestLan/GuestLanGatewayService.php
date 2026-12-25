@@ -94,7 +94,11 @@ final class GuestLanGatewayService
         do{$next=$this->changeCursor();if($cursor===''||!hash_equals($cursor,$next)||microtime(true)>=$deadline)break;usleep(750000);}while(true);
         $changed=$cursor===''||!hash_equals($cursor,$next);
         $schedule=(new \Sokna\Local\Domain\Orders\OrderCatalogService($this->pdo))->guestScheduleView();
-        return $this->response(200,$schedule+['success'=>true,'ok'=>true,'changed'=>$changed,'cursor'=>$next,'last_sync_at'=>gmdate('c'),'stale'=>false,'connectivity'=>['local_fresh'=>true,'mode'=>'local_lan'],'watch'=>['retry_after_ms'=>$changed?0:350]]);
+        $availability=$this->guestItemAvailabilityView();
+        $clientVersion=trim((string)($data['availability_version']??''));
+        $availabilityPayload=['guest_item_availability_version'=>$availability['version'],'guest_order_acceptance'=>$availability['order_acceptance']];
+        if($clientVersion!==$availability['version'])$availabilityPayload['guest_item_availability']=$availability['items'];
+        return $this->response(200,$schedule+$availabilityPayload+['success'=>true,'ok'=>true,'changed'=>$changed,'cursor'=>$next,'last_sync_at'=>gmdate('c'),'stale'=>false,'connectivity'=>['local_fresh'=>true,'mode'=>'local_lan'],'watch'=>['retry_after_ms'=>$changed?0:350]]);
     }
 
     public function metric(array $data=[]): array{return $this->response(200,['success'=>true]);}
@@ -147,6 +151,30 @@ final class GuestLanGatewayService
     private function domain(callable $fn): array
     {
         try{$value=$fn();return $this->response(200,is_array($value)?$value:[]);}catch(GuestOrderException|WaiterCallException $e){$body=['success'=>false,'code'=>$e->errorCode,'message'=>$e->getMessage()];if($e->details!==[])$body['details']=$e->details;return $this->response($e->httpStatus,$body);}catch(Throwable){return $this->response(500,['success'=>false,'code'=>'local_guest_error','message'=>'عملیات مهمان در سامانه محلی کامل نشد.']);}
+    }
+
+    /** Current guest-visible sellable availability; no prices or private data. */
+    private function guestItemAvailabilityView(): array
+    {
+        $items=[];
+        $rows=$this->pdo->query("SELECT id,available FROM items WHERE lifecycle_status='active' AND guest_visible=1 AND sellable_kind='menu_item' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        foreach($rows as $row)$items[(string)$row['id']]=['available'=>(bool)$row['available']];
+        $acceptance=[
+            'cafe'=>$this->settingBool('orders_accepting.cafe',true),
+            'kitchen'=>$this->settingBool('orders_accepting.kitchen',true),
+            'bar'=>$this->settingBool('orders_accepting.bar',true),
+        ];
+        $state=['items'=>$items,'order_acceptance'=>$acceptance];
+        $version=hash('sha256',json_encode($state,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+        return ['items'=>$items,'order_acceptance'=>$acceptance,'version'=>$version];
+    }
+
+    private function settingBool(string $key,bool $default): bool
+    {
+        $q=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=? LIMIT 1');
+        $q->execute([$key]);$value=$q->fetchColumn();
+        if($value===false)return $default;
+        return in_array(strtolower(trim((string)$value)),['1','true','yes','on'],true);
     }
 
     private function changeCursor(): string
