@@ -680,9 +680,30 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
         var setup = Path.Combine(path, "setup");
         if (File.Exists(setup))
             throw new HostPlanException("DATA_ROOT_SETUP_NOT_DIRECTORY");
-        var rootEntries = Directory.EnumerateFileSystemEntries(path).Select(Path.GetFileName).ToArray();
-        if (rootEntries.Any(x => !StringComparer.OrdinalIgnoreCase.Equals(x, "setup")))
-            throw new HostPlanException("DATA_ROOT_PREEXISTING_CONTENT");
+        // ProgramData/SOKNA is also used by the independent Prerequisites
+        // installer. Recognize only its established sibling directories;
+        // never change their contents or inherited ACLs to install Services.
+        var defaultRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOKNA");
+        var isDefaultRoot = StringComparer.OrdinalIgnoreCase.Equals(path.TrimEnd(Path.DirectorySeparatorChar), defaultRoot.TrimEnd(Path.DirectorySeparatorChar));
+        var sharedPrerequisites = false;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(path))
+        {
+            var name = Path.GetFileName(entry);
+            if (StringComparer.OrdinalIgnoreCase.Equals(name, "setup")) continue;
+            if (!isDefaultRoot || !(StringComparer.OrdinalIgnoreCase.Equals(name, "Prerequisites") ||
+                StringComparer.OrdinalIgnoreCase.Equals(name, "PrerequisiteCache")) || !Directory.Exists(entry) ||
+                (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
+                throw new HostPlanException("DATA_ROOT_PREEXISTING_CONTENT");
+            sharedPrerequisites = true;
+        }
+        // Shared-root security is the same strict ancestor contract used for
+        // private transactions. Protect the service-owned setup below, not
+        // the independent product's sibling directories.
+        if (sharedPrerequisites && (!rootAcl.AreAccessRulesCanonical ||
+            rootAcl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(x =>
+                x.AccessControlType == AccessControlType.Allow && !trusted.Contains(x.IdentityReference.Value) &&
+                (x.PropagationFlags & PropagationFlags.InheritOnly) == 0 && (x.FileSystemRights & replace) != 0)))
+            throw new HostPlanException("DATA_ROOT_SHARED_PARENT_UNSAFE");
 
         var markerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -748,15 +769,15 @@ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR 
                 throw new HostPlanException("DATA_ROOT_PRIVATE_ACL_UNVERIFIED");
         }
 
-        ApplyDirectoryAcl(path);
+        if (!sharedPrerequisites) ApplyDirectoryAcl(path);
         ApplyDirectoryAcl(setup);
         foreach (var marker in markerNames.Select(name => Path.Combine(setup, name)).Where(File.Exists))
             ApplyFileAcl(marker);
-        VerifyDirectoryAcl(path);
+        if (!sharedPrerequisites) VerifyDirectoryAcl(path);
         VerifyDirectoryAcl(setup);
         foreach (var marker in markerNames.Select(name => Path.Combine(setup, name)).Where(File.Exists))
             VerifyFileAcl(marker);
-        Console.WriteLine("DATA_ROOT_PRIVATE_ACL_APPLIED");
+        Console.WriteLine(sharedPrerequisites ? "DATA_ROOT_SHARED_PREREQUISITES_PRESERVED" : "DATA_ROOT_PRIVATE_ACL_APPLIED");
     }
 
     private static void CopyBootstrapEvidence(string sourcePlanPath, byte[] sourcePlanBytes, SetupPlanV3 p)
