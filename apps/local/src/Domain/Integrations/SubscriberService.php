@@ -65,7 +65,7 @@ final class SubscriberService
         $actor=$this->assertAdmin($user);$name=self::clip(trim((string)($data['name']??'')),160);$mobile=trim((string)($data['mobile']??''));if(strlen($mobile)>128)throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل معتبر نیست.',422);
         $normalized=self::normalizeMobile($mobile);$active=(bool)($data['active']??true);
         if($subscriberId<1||$name==='')throw new IntegrationException('invalid_subscriber','اطلاعات مشتری معتبر نیست.',422);
-        if(!preg_match('/^09\\d{9}$/D',$normalized))throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل باید به شکل 09xxxxxxxxx باشد.',422);
+        if(!preg_match('/^09\d{9}$/D',$normalized))throw new IntegrationException('invalid_subscriber_mobile','شماره موبایل باید به شکل 09xxxxxxxxx باشد.',422);
         $mobile=$normalized;
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
@@ -78,7 +78,7 @@ final class SubscriberService
             $stmt->execute([$name,$mobile,$normalized,$active?1:0,(int)$actor['id'],$subscriberId]);
             if($ownsTransaction)$this->pdo->commit();
             return ['id'=>$subscriberId,'name'=>$name,'mobile'=>$mobile,'active'=>$active];
-        }catch(\\Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
 
     public function archive(int $subscriberId,array $user): array

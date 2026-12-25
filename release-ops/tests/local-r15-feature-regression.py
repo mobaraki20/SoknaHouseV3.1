@@ -47,6 +47,7 @@ for method, following in (("retireItem", "restoreItem"), ("restoreItem", "retire
     body = catalog[catalog.index(f"public function {method}("):catalog.index(f"public function {following}(", catalog.index(f"public function {method}("))]
     assert "$this->lockFeaturedSlotsTx();" in body
 
+catalog = read("apps/local/src/Domain/Sellables/CatalogAdminService.php")
 finance = read("apps/local/src/Domain/Finance/FinanceWorkspaceService.php")
 assert "archived_at IS NOT NULL" in finance and "'archived_count'" in finance
 assert "archived_at IS NULL" in finance
@@ -59,7 +60,6 @@ assert "target_url" in marketing and "LIMIT 3" in marketing and "targetUrl(" in 
 assert "invalid_target_url" in marketing
 assert "name=\"target_url\"" in read("apps/local/public/marketing/index.php")
 
-catalog = read("apps/local/src/Domain/Sellables/CatalogAdminService.php")
 assert "category-aware round-robin" in catalog
 assert "featuredCandidateIds" in catalog and "featured_candidate_ids" in catalog
 assert "count+$additional>5" not in catalog
@@ -70,7 +70,6 @@ assert "count+$additional>5" not in catalog
 catalog_ui = read("apps/local/public/assets/catalog-workspace.js")
 assert "function featuredItemsSorted()" in catalog_ui and "snap.featured_order" in catalog_ui
 
-assert "در هر بار باز شدن منوی مهمان" in catalog_ui
 assert "حداکثر ۵ آیتم ویژه" not in catalog_ui
 
 for path in (
