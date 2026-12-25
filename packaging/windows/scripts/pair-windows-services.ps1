@@ -371,7 +371,8 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data,
     $customInstall=-not$install.Equals($ownedInstall,[StringComparison]::OrdinalIgnoreCase)
     $customData=-not$data.Equals($ownedData,[StringComparison]::OrdinalIgnoreCase)
     $customPrint=-not$printDataRoot.Equals($ownedPrint,[StringComparison]::OrdinalIgnoreCase)
-    if($customInstall-or$customData-or$customPrint){
+    $custom=$customInstall-or$customData-or$customPrint
+    if($custom){
         if($install.Equals($data,[StringComparison]::OrdinalIgnoreCase)-or$install.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)-or$data.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_PAIRING_ROOT_MISMATCH'}
         if($customData-and(Test-Path -LiteralPath (Join-Path $ownedData 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_ROOT_CONFLICT'}
         if($customInstall){
@@ -387,7 +388,12 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data,
         if($customPrint){
             $printParent=Split-Path $printDataRoot -Parent
             if(-not$printParent.Equals($data,[StringComparison]::OrdinalIgnoreCase)-and(Test-Path -LiteralPath (Join-Path $printParent 'Installer\disaster-v1\current.json'))){throw 'RECOVERY_WINDOWS_PRINT_ROOT_CONFLICT'}
-            Assert-RecoveryCustomPath $printDataRoot
+            # The GUI has archived the old queue before activation_pairing.
+            # An absent destination is expected, but its parent must be
+            # protected; a present root must still pass the original checks.
+            Assert-PairingLocalPath $printDataRoot
+            if(Test-Path -LiteralPath $printDataRoot){Assert-RecoveryCustomPath $printDataRoot}
+            else{Assert-RecoveryCustomPath $printParent}
             foreach($rel in @('config.json','secret.dat','queue.db','health.json')){
                 $path=Join-Path $printDataRoot $rel
                 if(Test-Path -LiteralPath $path){Assert-RecoveryCustomPath $path}
@@ -428,6 +434,17 @@ function Read-RecoveryPairingContext([string]$tx,[string]$install,[string]$data,
     $hasRoots=($j.PSObject.Properties.Name-contains'WindowsInstallRoot')-and($j.PSObject.Properties.Name-contains'WindowsDataRoot')-and$null-ne$j.WindowsInstallRoot-and$null-ne$j.WindowsDataRoot
     if(($custom-and-not$hasRoots)-or($hasRoots-and(-not$install.Equals([string]$j.WindowsInstallRoot,[StringComparison]::OrdinalIgnoreCase)-or-not$data.Equals([string]$j.WindowsDataRoot,[StringComparison]::OrdinalIgnoreCase)))){throw 'RECOVERY_JOURNAL_WINDOWS_ROOT_CONFLICT'}
     if($j.Transaction-cne$tx-or$j.Phase-cne'activation_pairing'-or$j.CommitProtocol-cne'sokna-bound-disaster-commit-v1'-or[string]$j.RestoreOperation-notmatch'^[a-f0-9]{16}$'-or[string]$j.SourceSha-notmatch'^[a-f0-9]{64}$'-or[string]$j.ActivationPairingId-notmatch'^wsp-[a-f0-9]{24}$'-or[int]$j.ActivationAgentId-lt1-or-not(Is-LoopbackOrigin ([string]$j.ActivationOrigin))){throw 'RECOVERY_PAIRING_JOURNAL_INVALID'}
+    # Bind the third root to the protected journal as well as install/data.
+    if($null-eq$j.WindowsPrintDataRoot){
+        if($customPrint){throw 'RECOVERY_JOURNAL_PRINT_ROOT_UNVERIFIED'}
+    }elseif(-not$printDataRoot.Equals([string]$j.WindowsPrintDataRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_JOURNAL_PRINT_ROOT_CONFLICT'}
+    if($customPrint-and-not(Test-Path -LiteralPath $printDataRoot)){
+        $expectedArchive=Join-Path (Join-Path $dir $tx) 'print-worker'
+        if(-not$expectedArchive.Equals([string]$j.ArchivePath,[StringComparison]::OrdinalIgnoreCase)){throw 'RECOVERY_QUEUE_ARCHIVE_CONFLICT'}
+        Assert-PairingLocalPath $expectedArchive
+        if(Test-Path -LiteralPath $expectedArchive){Assert-PairingPrivateAcl (Split-Path $expectedArchive -Parent) $true}
+        elseif($null-ne$j.QueueFiles-and@($j.QueueFiles.PSObject.Properties).Count-ne0){throw 'RECOVERY_QUEUE_ARCHIVE_MISSING'}
+    }
     foreach($name in @('SoknaApache','SoknaMaintenanceSupervisor','SoknaPrintAgent6')){
         $svc=Get-Service $name -ErrorAction SilentlyContinue
         if($svc){try{if($svc.Status-ne'Stopped'-or[int](Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$name)).Start-ne4){throw 'RECOVERY_WRITER_NOT_FENCED'}}finally{$svc.Dispose()}}
@@ -771,6 +788,12 @@ try{
     $state=Read-PairingAdmission $statePath $InstallRoot $DataRoot $PrintDataRoot -AllowCheckpoint:$resume
     Initialize-PairingIdentity $state $InstallRoot $DataRoot $PrintDataRoot
     $stateHash=Get-PairingStateHash $statePath
+    if($null-ne$script:recovery-and-not(Test-Path -LiteralPath $printDataRoot)){
+        # Keep the archive untouched. Recreate only the verified destination
+        # with SYSTEM/Administrators access before the existing provisioner.
+        Open-PairingPrivateDirectory $printDataRoot
+        Assert-PairingPrivateAcl $printDataRoot $true
+    }
     if($null-ne$script:recovery-and-not$resume-and$state['paired']-eq$true-and[string]$state['pairing_phase']-ceq'confirmed'-and[string]$state['last_pairing_id']-ceq[string]$script:recovery.ActivationPairingId){
         # A parent can die after pairing committed but before its own receipt.
         # Re-prove the existing credential, never exchange or rotate again.
