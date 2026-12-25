@@ -16,9 +16,9 @@ const rows=[
 const random=()=>0;
 const first=selector(rows,{},random);
 assert.equal(first.selected.length,5,'exactly five items are selected when enough candidates exist');
-assert.deepEqual(first.selected.map(x=>x.id),[1,3,4,5,6],'selected cards follow manager position');
+assert.deepEqual(Array.from(first.selected,x=>x.id),[1,3,4,5,6],'selected cards follow manager position');
 const second=selector(rows,first.state,random);
-assert.deepEqual(second.selected.map(x=>x.id),[3,4,5,6,7],'category start rotates so previously omitted category is served');
+assert.deepEqual(Array.from(second.selected,x=>x.id),[3,4,5,6,7],'category start rotates so previously omitted category is served');
 const third=selector(rows,second.state,random);
 assert.ok(third.selected.some(x=>x.id===2),'second item in the same category gets its turn');
 assert.ok(!third.selected.some(x=>x.id===1),'same category does not repeatedly choose the same first item');
