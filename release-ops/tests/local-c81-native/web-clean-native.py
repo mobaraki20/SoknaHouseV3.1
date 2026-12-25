@@ -45,7 +45,7 @@ if request['route'] == 'local-r15b-web-clean':
     version = '3.0.0-g6.2-workspace.232r15bqa-qa'
     filename = 'LOCAL-232R15BQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
     source_digest = 'bbe2510fa6a7b9f70ab1add02520380f2cf38c8732b4fb1ec1b36769050bf92f'
-    digest = None
+    digest = '20affbd42c050c45ac743413482871186f534d543efb72e39637b9d6497a9fed'
     pass_status = 'PASS_EXACT_R15B_WEB_QA_PREVIEW_SCOPE'
 elif request['route'] == 'local-r15-web-clean':
     checkpoint = 'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225'
@@ -65,7 +65,8 @@ check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_
 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean'):
     check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_r15_web_filename')
     check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_r15_source_zip_sha256')
-    digest = proof['web_sha256']
+    if digest is None:
+        digest = proof['web_sha256']
 check(H(archive.read_bytes()) == digest == proof['web_sha256'] == result['web_qa_sha256'], 'exact_preexisting_QA_web_bytes')
 check(proof['functional_source_drift'] == 0 and proof['native_acceptance'] == 'NOT_RUN' and proof['production_authorized'] is False and proof['operator_authorized'] is False, 'original_proof_not_promoted')
 receipt.update(web_sha256=digest, target=proof['target'], source_sha256=proof['source_sha256'])
@@ -429,7 +430,7 @@ try:
             if request['route'] == 'local-r15b-web-clean':
                 # New preview-only native coverage. Prior archive/preparation and report/rail
                 # fixture checks remain scoped to R15; only setup and changed surfaces repeat.
-                seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$a=$p->query("SELECT id,role FROM users WHERE username='c81-clean-owner'")->fetch(PDO::FETCH_ASSOC);$s=$core->catalogAdmin();$m=(int)$s->saveMenu(['name'=>'R15B Preview Menu','status'=>'active'],$a)['id'];$cat=(int)$s->saveCategory(['name'=>'R15B Sizes','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$members=[];foreach([[100000,false],[235000,true],[290000,true]] as $i=>$pair){$id=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R15B Size '.($i+1),'price'=>$pair[0],'available'=>$pair[1],'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];$members[]=['item_id'=>$id,'label'=>'Size '.($i+1)];}$s->saveVariantFamily(['name'=>'R15B Family','category_id'=>$cat,'featured'=>true,'members'=>$members],$a);for($i=0;$i<6;$i++){$cid=(int)$s->saveCategory(['name'=>'R15B Category '.$i,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$s->saveItem(['category_id'=>$cid,'name'=>'R15B Special '.$i,'price'=>18000,'available'=>true,'featured'=>true,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a);}$core->marketing()->saveCampaign(['name'=>'R15B Campaign','headline'=>'R15B Real Campaign','status'=>'active','public_visible'=>true,'request_id'=>'r15b-preview-campaign-'.bin2hex(random_bytes(6))],$a);echo json_encode(['menu_id'=>$m]);'''
+                seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$a=$p->query("SELECT id,role FROM users WHERE username='c81-clean-owner'")->fetch(PDO::FETCH_ASSOC);$s=$core->catalogAdmin();$m=(int)$s->saveMenu(['name'=>'R15B Preview Menu','status'=>'active'],$a)['id'];$cat=(int)$s->saveCategory(['name'=>'R15B Sizes','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$members=[];foreach([[100000,false],[235000,true],[290000,true]] as $i=>$pair){$id=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R15B Size '.($i+1),'price'=>$pair[0],'available'=>$pair[1],'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];$members[]=['item_id'=>$id,'label'=>'Size '.($i+1)];}$s->saveVariantFamily(['name'=>'R15B Family','category_id'=>$cat,'featured'=>true,'members'=>$members],$a);for($i=0;$i<6;$i++){$cid=(int)$s->saveCategory(['name'=>'R15B Category '.$i,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$s->saveItem(['category_id'=>$cid,'name'=>'R15B Special '.$i,'price'=>18000,'available'=>true,'featured'=>true,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a);}$core->marketing()->saveCampaign(['name'=>'R15B Campaign','headline'=>'R15B Real Campaign','status'=>'active','public_visible'=>true,'request_id'=>bin2hex(random_bytes(16))],$a);echo json_encode(['menu_id'=>$m]);'''
                 fixture=json.loads(subprocess.check_output(['php','-r',seed,str(root)],timeout=60))
                 page.goto(base+'/guest-content/')
                 ready=page.locator('[data-guest-content]')
