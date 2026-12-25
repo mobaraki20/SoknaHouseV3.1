@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native','local-r15c-target-admission')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -648,6 +648,66 @@ jobs:
             ${{ runner.temp }}/seed-free-bridge-phase.txt
           if-no-files-found: warn
           retention-days: 30
+
+  local-r15c-target-admission:
+    name: Existing formal candidate admission of exact R15C transport (QA only)
+    needs: select
+    if: needs.select.outputs.route == 'local-r15c-target-admission'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
+          run-id: 51857356128
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-admission-input
+      - name: Invoke unmodified candidate admission with immutable transport provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,pathlib,hashlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          root=p/'r15c-admission-input'
+          file='LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip'
+          sha='62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
+          assert sorted(x.name for x in root.iterdir())==[file]
+          assert hashlib.sha256((root/file).read_bytes()).hexdigest()==sha
+          # Actual producer ID here is the exact-byte transport, not the
+          # original Workspace build. Neither source approval nor field
+          # qualification is claimed by this generic admission.
+          spec={'schema':'sokna-candidate-contract-v1','component':'local',
+                'producer':{'run_id':51857356128,'artifact':'SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL'},
+                'production_authorized':False,
+                'source_authority':{'approved_checkpoint':'SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225','source_sha256':'e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916','source_approved_for_release':False},
+                'packages':[{'component':'local','kind':'local-update','file':file,'sha256':sha,'version':'3.0.0-g6.2-workspace.232r15cqa-qa'}],
+                'supporting_files':[]}
+          (p/'r15c-candidate-contract.json').write_text(json.dumps(spec,sort_keys=True,indent=2)+'\n')
+          PY
+          python release-ops/candidate_admission.py --contract "$RUNNER_TEMP/r15c-candidate-contract.json" --artifact-dir "$RUNNER_TEMP/r15c-admission-input" --producer-run-id 51857356128 --artifact-name SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL --factory-run-id "$GITHUB_RUN_ID" --report "$RUNNER_TEMP/r15c-candidate-admission-receipt.json"
+          python - <<'PY'
+          import os,json,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          r=json.loads((p/'r15c-candidate-admission-receipt.json').read_text())
+          assert r['status']=='QA_EXACT_BYTES_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED' and r['factory_validated_exact_bytes'] is True
+          assert r['built_inside_factory'] is False and r['source_approved'] is False and r['field_host_activation']=='NOT_RUN'
+          assert r['candidate_zip_sha256']==['62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635']
+          assert r['production_authorized'] is False and r['operator_release_authorized'] is False and not r['errors']
+          print('PASS formal exact-byte transport admission; production and source approval not claimed')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-R15C-CANDIDATE-ADMISSION-RECEIPT-ONLY
+          path: |
+            ${{ runner.temp }}/r15c-candidate-contract.json
+            ${{ runner.temp }}/r15c-candidate-admission-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
 
   local-r15c-builder-source-export:
     name: Exact registered Local R15C builder source snapshot (transfer only)
