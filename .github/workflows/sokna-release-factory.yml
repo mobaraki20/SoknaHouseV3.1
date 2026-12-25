@@ -231,6 +231,7 @@ jobs:
           $serviceBefore=@(Get-Service -Name 'SoknaMaintenanceSupervisor' -ErrorAction SilentlyContinue).Count
           $proc=$null
           $httpStatus=0
+          $health=$null
           try{
             $proc=Start-Process -FilePath $supervisor -ArgumentList @('--data-root',$dataRoot,'--port',"$port") -WorkingDirectory $fixed -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
             for($i=0;$i-lt45;$i++){
@@ -238,13 +239,14 @@ jobs:
               try{
                 $response=Invoke-WebRequest -Uri "http://127.0.0.1:$port/v1/health" -UseBasicParsing -TimeoutSec 2
                 $httpStatus=[int]$response.StatusCode
+                if($httpStatus-eq200){$health=$response.Content|ConvertFrom-Json}
               }catch{
                 if($_.Exception.Response -and $_.Exception.Response.StatusCode){$httpStatus=[int]$_.Exception.Response.StatusCode.value__}
               }
-              if($httpStatus-eq401){break}
+              if($httpStatus-eq200 -and $health -and $health.data.loopback_only-eq$true -and $health.data.database_mutation_enabled-eq$false){break}
               Start-Sleep -Seconds 1
             }
-            if($httpStatus-ne401){throw ('MAINTENANCE_SUPERVISOR_HTTP_SMOKE_FAILED_'+$httpStatus)}
+            if($httpStatus-ne200 -or !$health -or $health.data.loopback_only-ne$true -or $health.data.database_mutation_enabled-ne$false){throw ('MAINTENANCE_SUPERVISOR_HTTP_SMOKE_FAILED_'+$httpStatus)}
           }finally{
             if($proc -and !$proc.HasExited){Stop-Process -Id $proc.Id -Force;try{$proc.WaitForExit(10000)}catch{}}
           }
@@ -270,6 +272,8 @@ jobs:
             engine_help_exit_code=$helpExit
             engine_help_version='0.3.31'
             supervisor_http_status=$httpStatus
+            supervisor_loopback_only=$true
+            supervisor_database_mutation_enabled=$false
             supervisor_data_root_disposable=$true
             service_installation_performed=$false
             installer_acceptance='NOT_RUN'
@@ -316,7 +320,7 @@ jobs:
           $e=Get-Content "$env:RUNNER_TEMP/controlled-envelope-receipt.json" -Raw|ConvertFrom-Json
           $p=Get-Content "$env:RUNNER_TEMP/maintenance-source-receipt.json" -Raw|ConvertFrom-Json
           if($x.status-ne'PASS' -or $x.origin-ne'HH' -or $x.origin_tree_sha256-cne'538140946bf88eef3cca9450941866890550013b05b18858545c77d98edc9af6' -or $x.fault-ne'none' -or $x.phase-ne'COMMITTED' -or $x.migrations-ne100 -or !$x.disposable_only -or !$x.independent_restore -or !$x.account_rows_unchanged -or !$x.restored_account_rows_unchanged -or !$x.financial_rows_unchanged -or !$x.media_witness_unchanged -or !$x.normal_print_queue_unchanged -or !$x.package_admission_tested -or !$x.actual_panel_activation_tested -or $x.component_bridge_only -or $x.distribution_authorized -or $e.distribution_authorized){throw 'HH_NATIVE_BRIDGE_RECEIPT_INVALID'}
-          if($p.status-ne'PASS_EXACT_0331_SOURCE_AND_BINARY_SMOKE' -or !$p.fixed_pair_input_verified -or !$p.published_exe_binary_tested -or !$p.exact_source_bytes -or $p.maintenance_version-ne'0.3.31' -or $p.distribution_authorized -or $p.fixed_engine_sha256-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04' -or $p.fixed_supervisor_sha256-cne'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'){throw 'MAINTENANCE_SOURCE_RECEIPT_INVALID'}
+          if($p.status-ne'PASS_EXACT_0331_SOURCE_AND_BINARY_SMOKE' -or !$p.fixed_pair_input_verified -or !$p.published_exe_binary_tested -or !$p.exact_source_bytes -or $p.maintenance_version-ne'0.3.31' -or $p.supervisor_http_status-ne200 -or !$p.supervisor_loopback_only -or $p.supervisor_database_mutation_enabled -or $p.distribution_authorized -or $p.fixed_engine_sha256-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04' -or $p.fixed_supervisor_sha256-cne'357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001'){throw 'MAINTENANCE_SOURCE_RECEIPT_INVALID'}
           Write-Host 'PASS same-run HH origin matrix + exact Maintenance source/binary receipt; QA only, no distribution authorization'
       - uses: actions/upload-artifact@v4
         if: success()
