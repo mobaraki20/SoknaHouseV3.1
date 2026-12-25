@@ -99,7 +99,7 @@ def reviewed_hh_index_transition(component: str, name: str, digest: str,
     """Exact, previously exercised index replacement, not general DROP permission.
 
     C75 HH -> 232B native MariaDB (run 50368518302), followed by C77 HH
-    coordinator/restore (run 50446830943). The 94/100 SQL ledgers are unchanged.
+    coordinator/restore (run 50446830943). The 94/100 historical SQL ledgers are unchanged; R15B adds only 0101.
     This classifies the same migration bytes only; final target native acceptance,
     backup/restore, signature and operator authorization remain independently required.
     """
@@ -112,7 +112,10 @@ def reviewed_hh_index_transition(component: str, name: str, digest: str,
             or digest != "4c1c02fdfc5aed06bc1f9b97fe1a6c9e14c31dc2328a88aa8b5b0b77990f8b05"
             or not origin.get(baseline_kind) or origin[baseline_kind] != baseline_digest
             or old_manifest != "4016aa976e6d1efd11c7c12399d2a1ab2cb1d25e9b490e90747e364e45531556"
-            or new_manifest != "fb8bc19c9117f54fcbfecafe62d1368b7d11969a7324dd1ff8e30944c3b6c72a"):
+            or new_manifest not in {
+                "fb8bc19c9117f54fcbfecafe62d1368b7d11969a7324dd1ff8e30944c3b6c72a",  # exact R14: 100 SQL
+                "f09e69c177c28938a1157b60b633244c03badea2b53130d026cc6e3d14efb604",  # exact R15B: same 100 + additive 0101
+            }):
         return None
     return {"migration": name, "sha256": digest,
             "classification": "EXACT_REVIEWED_INDEX_REPLACEMENT_STATIC_ONLY",
