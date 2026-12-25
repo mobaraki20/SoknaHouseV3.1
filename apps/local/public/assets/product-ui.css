@@ -7444,3 +7444,6 @@ body[data-page="subscribers"] .sc-subscriber-list>.sc-subscriber-row.is-selected
 .sc-marketing-cover-preview.is-campaign-cover>img{inline-size:100%;block-size:auto;aspect-ratio:5/1;object-fit:contain;border-radius:9px;background:var(--sc-surface-raised)}
 .sc-marketing-cover-preview.is-campaign-cover>div{min-inline-size:0}
 .sc-marketing-ratio-warning{display:block;margin-block-start:5px;color:var(--sc-muted);font-size:.72rem;line-height:1.6}
+
+.sc-featured-status{display:block;color:var(--sc-muted);font-size:.68rem;line-height:1.45}
+.sc-featured-status--ready{color:var(--sc-accent);font-weight:750}

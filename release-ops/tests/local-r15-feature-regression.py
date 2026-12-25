@@ -117,10 +117,12 @@ product_css = read("apps/local/public/assets/product-ui.css")
 assert "data-sg-banner-controls" in guest_renderer and "data-sg-banner-index" in guest_renderer
 assert "aria-roledescription=\"carousel\"" in guest_renderer and "data-sg-banner-prev" in guest_renderer and "data-sg-banner-next" in guest_renderer
 assert "ArrowLeft" in guest_js and "ArrowRight" in guest_js and "scrollIntoView" in guest_js
-assert "setInterval" not in guest_js
+banner_controls = guest_js.split("qa('[data-sg-banner-rail]')",1)[1].split("document.addEventListener('keydown'",1)[0]
+assert "setInterval" not in banner_controls
 assert ".sg-marketing-strip__controls" in guest_css and "object-fit:contain" in guest_css
 assert "variant==='master'?'master':'card'" in marketing_js and "width_px" in marketing_js and "height_px" in marketing_js
 assert "sc-marketing-ratio-warning" in marketing_js and ".sc-marketing-cover-preview.is-campaign-cover" in product_css
+assert ".sc-featured-status--ready" in product_css
 assert "ناموجود" in guest_js and "detailPrice.hidden=needsVariantSelection" in guest_js
 
 print("PASS: Local R15 source contracts, archive safety, report paging, compact campaign links, featured rotation, and price-range rendering.")
