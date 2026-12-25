@@ -69,9 +69,9 @@ final class PreparationService
              WHERE COALESCE(o.accounting_origin,'regular')<>'late_served' AND (
                 (o.status IN ('accounted','completed') AND (o.business_date=? OR
                     (o.business_date<? AND EXISTS(SELECT 1 FROM order_item_adjustments a
-                    WHERE a.order_id=o.id AND a.preparation_ack_status='pending' AND a.area_key IN ('bar','kitchen')))))
+                    WHERE a.order_id=o.id AND a.preparation_ack_status='pending' AND a.area_key IN ('bar','kitchen') AND NOT EXISTS(SELECT 1 FROM order_preparation_adjustment_followups f WHERE f.adjustment_id=a.id)))))
                 OR (o.status='cancelled' AND w.created_at>=? AND w.created_at<?)
-             ) ORDER BY o.created_at,o.id"
+             ) ORDER BY o.created_at DESC,o.id DESC"
         );
         $ordersStmt->execute([$businessDate,$businessDate,$start,$end]);
         $orders=$ordersStmt->fetchAll(PDO::FETCH_ASSOC)?:[];
@@ -116,6 +116,7 @@ final class PreparationService
              JOIN order_items oi ON oi.id=a.order_item_id
              LEFT JOIN users u ON u.id=a.actor_user_id
              WHERE a.order_id IN($ph) AND a.preparation_ack_status='pending'
+               AND NOT EXISTS(SELECT 1 FROM order_preparation_adjustment_followups f WHERE f.adjustment_id=a.id)
              ORDER BY a.created_at,a.id"
         );
         $adjustmentStmt->execute($ids);$adjustments=[];
@@ -307,6 +308,44 @@ final class PreparationService
             ->execute([self::itemsSignature($items),$orderId,$area]);
     }
 
+    /**
+     * Manager-only disposition for old, already-accounted orders. This closes
+     * only the follow-up queue; the adjustment remains pending and is never
+     * represented as an acknowledgement from the preparation team.
+     */
+    public function closeOldOrderFollowups(array $data,array $user): array
+    {
+        $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
+        try{
+            $context=$this->access->context($user);$actor=$context['user'];
+            if(!is_array($actor)||empty($context['is_admin']))throw new PreparationException('forbidden','فقط مدیر می‌تواند پیگیری اصلاحات قدیمی را ببندد.',403);
+            $orderId=(int)($data['order_id']??0);if($orderId<1)throw new PreparationException('invalid_order','سفارش معتبر نیست.',422);
+            $reason=trim((string)($data['reason']??''));
+            if($reason===''||!preg_match('//u',$reason)||strlen($reason)>900)throw new PreparationException('invalid_reason','ثبت علت بستن پیگیری الزامی است.',422);
+            $orderStmt=$this->pdo->prepare('SELECT id,status,business_date FROM orders WHERE id=? FOR UPDATE');
+            $orderStmt->execute([$orderId]);$order=$orderStmt->fetch(PDO::FETCH_ASSOC);
+            if(!is_array($order))throw new PreparationException('order_not_found','سفارش پیدا نشد.',404);
+            $currentBusinessDate=(string)($this->clock->assignment()['business_date']??'');
+            if((string)$order['business_date']>=$currentBusinessDate)throw new PreparationException('order_not_old','فقط پیگیری سفارش‌های روزهای قبل قابل بستن است.',409);
+            if(!in_array((string)$order['status'],['accounted','completed'],true))throw new PreparationException('order_not_closed','سفارش هنوز مختومه نیست و پیگیری آن نباید بسته شود.',409);
+            $pending=$this->pdo->prepare("SELECT a.id FROM order_item_adjustments a WHERE a.order_id=? AND a.preparation_ack_status='pending' AND a.area_key IN('bar','kitchen') AND NOT EXISTS(SELECT 1 FROM order_preparation_adjustment_followups f WHERE f.adjustment_id=a.id) ORDER BY a.id ASC FOR UPDATE");
+            $pending->execute([$orderId]);$ids=array_map('intval',$pending->fetchAll(PDO::FETCH_COLUMN)?:[]);
+            if($ids===[]){
+                $existing=$this->pdo->prepare('SELECT COUNT(*) FROM order_preparation_adjustment_followups WHERE order_id=?');$existing->execute([$orderId]);$count=(int)$existing->fetchColumn();
+                if($count>0){if($ownsTransaction)$this->pdo->commit();return ['success'=>true,'duplicate'=>true,'order_id'=>$orderId,'closed_count'=>$count,'status'=>'closed_without_ack'];}
+                throw new PreparationException('no_pending_followups','برای این سفارش پیگیری اصلاح باز وجود ندارد.',409);
+            }
+            $insert=$this->pdo->prepare('INSERT INTO order_preparation_adjustment_followups(adjustment_id,order_id,reason,actor_user_id) VALUES(?,?,?,?)');
+            foreach($ids as $adjustmentId)$insert->execute([$adjustmentId,$orderId,$reason,(int)$actor['id']]);
+            $this->audit('preparation.adjustment_followup_closed_without_ack','order',$orderId,$actor,[
+                'business_date'=>(string)$order['business_date'],'adjustment_ids'=>$ids,'reason'=>$reason,
+                'preparation_ack_status_preserved'=>'pending','followup_status'=>'closed_without_ack',
+            ]);
+            if($ownsTransaction)$this->pdo->commit();
+            return ['success'=>true,'duplicate'=>false,'order_id'=>$orderId,'closed_count'=>count($ids),'status'=>'closed_without_ack'];
+        }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+    }
+
     public function acknowledgeAdjustment(array $data,array $user): array
     {
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
@@ -323,12 +362,14 @@ final class PreparationService
                 if($ownsTransaction)$this->pdo->commit();return ['success'=>true,'duplicate'=>true,'adjustment_id'=>$id,'status'=>'acknowledged'];
             }
             if((string)$row['preparation_ack_status']!=='pending')throw new PreparationException('adjustment_not_pending','این اصلاح نیازمند تأیید آماده‌سازی نیست.',409);
+            $closed=$this->pdo->prepare('SELECT 1 FROM order_preparation_adjustment_followups WHERE adjustment_id=? LIMIT 1 FOR UPDATE');
+            $closed->execute([$id]);if($closed->fetchColumn()!==false)throw new PreparationException('adjustment_followup_closed','پیگیری این اصلاح قبلاً بدون ثبت تأیید آماده‌سازی بسته شده است.',409);
             if(!in_array((string)$row['order_status'],['accounted','completed'],true))
                 throw new PreparationException('order_not_confirmed','سفارش لغو شده یا دیگر قابل آماده‌سازی نیست.',409);
             // The operator can submit consecutive corrections without waiting for the
             // kitchen/bar. Acknowledgements remain chronological per order and area,
             // avoiding an acknowledgement of the final state before earlier deltas.
-            $older=$this->pdo->prepare("SELECT id FROM order_item_adjustments WHERE order_id=? AND area_key=? AND preparation_ack_status='pending' AND id<? ORDER BY id ASC LIMIT 1 FOR UPDATE");
+            $older=$this->pdo->prepare("SELECT a.id FROM order_item_adjustments a WHERE a.order_id=? AND a.area_key=? AND a.preparation_ack_status='pending' AND a.id<? AND NOT EXISTS(SELECT 1 FROM order_preparation_adjustment_followups f WHERE f.adjustment_id=a.id) ORDER BY a.id ASC LIMIT 1 FOR UPDATE");
             $older->execute([(int)$row['order_id'],$area,$id]);
             $olderId=$older->fetchColumn();
             if($olderId!==false)throw new PreparationException('preparation_adjustment_out_of_order',
@@ -400,6 +441,7 @@ final class PreparationService
             'preparation_visible'=>(bool)$context['can_view'],
             'preparation_actionable'=>(bool)$context['can_mutate'],
             'monitor_only'=>(bool)$context['monitor_only'],
+            'can_manage_carryover'=>(bool)($context['is_admin']??false),
             'visible_preparation_areas'=>$context['visible_areas'],
             'actionable_preparation_areas'=>$context['actionable_areas'],
         ];

@@ -60,15 +60,16 @@ function render(data){
  const focusedFilter=document.activeElement?.matches('[data-preparation-area-filter]')&&root.contains(document.activeElement);const scroll=wrap.scrollTop;wrap.replaceChildren();
  const allowed=Array.isArray(data.permissions?.visible_preparation_areas)?data.permissions.visible_preparation_areas:[];const filterable=allowed.includes('bar')&&allowed.includes('kitchen');if(!filterable)areaFilter='all';const allOrders=Array.isArray(data.orders)?data.orders:[],orders=areaFilter==='all'?allOrders:allOrders.map(o=>({...o,areas:(o.areas||[]).filter(a=>a.area===areaFilter)})).filter(o=>o.areas.length),monitor=data.permissions?.monitor_only===true;
  renderSummary(orders);
- const chrono=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||Number(a.id||0)-Number(b.id||0);
- const pending=orders.filter(orderNeedsAction).sort(chrono),received=orders.filter(o=>!isCancelled(o)&&!o.adjustment_only&&!orderNeedsAction(o)).sort(chrono);
+ const chrono=(a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||Number(b.id||0)-Number(a.id||0);
+ const carryover=orders.filter(o=>o.adjustment_only&&orderNeedsAction(o)).sort(chrono),pending=orders.filter(o=>!o.adjustment_only&&orderNeedsAction(o)).sort(chrono),received=orders.filter(o=>!isCancelled(o)&&!o.adjustment_only&&!orderNeedsAction(o)).sort(chrono);
  const tabsBar=make('div',undefined,'sc-toolbar sc-local-nav sc-preparation-nav');
  const tabs=make('div',undefined,'sc-tabs sc-preparation-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','وضعیت سفارش‌های آماده‌سازی');
- for(const [key,label,rows] of [['pending','در انتظار',pending],['received','دریافت‌شده',received]]){
+ const tabRows=[['pending','در انتظار',pending],...(carryover.length?[['carryover','روزهای قبل',carryover]]:[]),['received','دریافت‌شده',received]];if(!tabRows.some(row=>row[0]===preparationTab))preparationTab='pending';
+ for(const [key,label,rows] of tabRows){
    const button=make('button',undefined,'sc-tab sc-preparation-tab'+(preparationTab===key?' is-current':''));button.type='button';button.dataset.preparationTab=key;button.id='sc-preparation-tab-'+key;button.setAttribute('role','tab');button.setAttribute('aria-selected',preparationTab===key?'true':'false');button.setAttribute('tabindex',preparationTab===key?'0':'-1');button.setAttribute('aria-controls','sc-preparation-active-panel');button.append(make('span',label),make('b',L.integer(rows.length)));
    const pick=next=>{preparationTab=next;render(lastData);root.querySelector(`[data-preparation-tab="${next}"]`)?.focus({preventScroll:true})};
    button.addEventListener('click',()=>pick(key));
-   button.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();pick(e.key==='Home'?'pending':e.key==='End'?'received':preparationTab==='pending'?'received':'pending')});
+   button.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();pick(e.key==='Home'?tabRows[0][0]:e.key==='End'?tabRows[tabRows.length-1][0]:tabRows[(tabRows.findIndex(row=>row[0]===preparationTab)+(e.key==='ArrowRight'?1:-1)+tabRows.length)%tabRows.length][0])});
    tabs.append(button);
  }
  tabsBar.append(tabs);if(filterable){const label=make('label',undefined,'sc-preparation-area-filter');label.append(make('span','بخش','sc-muted'));const select=make('select',undefined,'sc-control');select.setAttribute('aria-label','فیلتر نمایشی بخش آماده‌سازی');select.dataset.preparationAreaFilter='';for(const [v,t] of [['all','همه بخش‌ها'],['bar','بار'],['kitchen','آشپزخانه']]){const opt=make('option',t);opt.value=v;select.append(opt)}select.value=areaFilter;select.addEventListener('change',()=>{areaFilter=select.value;render(lastData);root.querySelector('[data-preparation-area-filter]')?.focus({preventScroll:true})});label.append(select);tabsBar.append(label)}if(summary)tabsBar.append(summary);wrap.append(tabsBar);
@@ -76,10 +77,10 @@ function render(data){
  if(cancelled.length){const notices=make('section',undefined,'sc-preparation-group');notices.dataset.preparationCancellations='';notices.setAttribute('aria-label','لغوهای روز کاری');
   for(const o of cancelled){const notice=make('div',undefined,'sc-alert sc-alert--danger');notice.dataset.preparationCancelled=String(o.id);notice.append(make('strong',`لغو کل سفارش ${L.integer(o.order_number)} · ${L.humanDigits?L.humanDigits(o.table_name):o.table_name}`),make('div',`آماده نکنید · ${(o.areas||[]).map(a=>a.label||a.area).join('، ')} · ${L.time?L.time(o.cancelled_at):L.humanDigits(o.cancelled_at||'')}`));notices.append(notice)}wrap.append(notices);
  }
- const visible=preparationTab==='received'?received:pending;
+ const visible=preparationTab==='received'?received:(preparationTab==='carryover'?carryover:pending);
  const panel=make('div',undefined,'sc-preparation-tab-panel');panel.id='sc-preparation-active-panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','sc-preparation-tab-'+preparationTab);
- if(visible.length)panel.append(groupBlock('', '',visible,monitor,preparationTab==='pending'?'active':'handled'));
- else panel.append(make('div',preparationTab==='pending'?'سفارش منتظر دریافت وجود ندارد.':'هنوز سفارشی دریافت نشده است.','sc-empty sc-preparation-empty'));
+ if(visible.length)panel.append(groupBlock('', '',visible,monitor,preparationTab==='pending'?'active':(preparationTab==='carryover'?'carryover':'handled')));
+ else panel.append(make('div',preparationTab==='carryover'?'موردی از روزهای قبل باقی نمانده است.':(preparationTab==='pending'?'سفارش منتظر دریافت وجود ندارد.':'هنوز سفارشی دریافت نشده است.'),'sc-empty sc-preparation-empty'));
  wrap.append(panel);wrap.scrollTop=scroll;
  if(focusedFilter)root.querySelector('[data-preparation-area-filter]')?.focus({preventScroll:true});if(activeTab)root.querySelector(`[data-preparation-tab="${activeTab}"]`)?.focus({preventScroll:true});if(focusedAction)Array.from(root.querySelectorAll('[data-preparation-action]')).find(el=>el.dataset.preparationAction===focusedAction&&!el.disabled)?.focus({preventScroll:true});
  if(stale)setStatus(canMutate()?'اطلاعات نمایش‌داده‌شده ممکن است قدیمی باشد؛ هر اقدام هنگام ثبت دوباره توسط سیستم کافه بررسی می‌شود.':'اطلاعات راه‌دور قدیمی است و مسیر ثبت عملیات هنوز آماده نیست.','warning');

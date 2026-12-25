@@ -132,7 +132,7 @@ final class PublicReportArchiveRange
         $destinations=array_values($destinationMap);usort($destinations,static fn($x,$y)=>$y['net_sales']<=>$x['net_sales']);
         $top=array_values($itemMap);usort($top,static fn($x,$y)=>$y['net_sales']<=>$x['net_sales']);
         return ['range'=>['from'=>$from,'to'=>$to],'summary'=>$summary,'daily'=>$daily,
-            'destinations'=>$destinations,'top_items'=>array_slice($top,0,20),'available_sections'=>['overview','trends'],
+            'destinations'=>$destinations,'top_items'=>$top,'available_sections'=>['overview','trends'],
             'generated_at'=>(string)($projection['generated_at']??''),
             'coverage'=>['partial'=>true,'message'=>'خلاصه، مقصد تسویه و روند این بازه از آرشیو روزانهٔ همگام‌شده محاسبه شده‌اند؛ تحلیل‌های تفصیلی خارج از بازهٔ اصلی هنوز در Public موجود نیستند.']];
     }

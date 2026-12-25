@@ -407,14 +407,25 @@ function reportCsvCell(value){
  if(!numeric&&/^[\uFEFF\s]*[=+\-@]/u.test(text))text="'"+text;
  return '"'+text.replaceAll('"','""')+'"';
 }
-function renderTop(rows){const box=$('[data-top]');box.replaceChildren();if(!rows.length){box.append(el('div','sc-empty','در این بازه آیتمی برای رتبه‌بندی وجود ندارد.'));return}
- const max=Math.max(1,...rows.map(r=>Math.abs(reportNumber(r,'net_sales')??0)));
- const duplicateNames=new Map();rows.forEach(r=>{const name=String(r.item_name||'');duplicateNames.set(name,(duplicateNames.get(name)||0)+1)});
- rows.forEach((r,i)=>{const amount=reportNumber(r,'net_sales'),quantity=reportNumber(r,'quantity'),row=el('div','sc-report-rank-row'),rank=el('span','sc-report-rank-row__rank',L.integer(i+1)),copy=el('div'),bar=el('div','sc-report-rank-row__bar'),fill=el('span'),val=el('div','sc-report-rank-row__value sc-number');
- const disambiguation=duplicateNames.get(String(r.item_name||''))>1?(reportCount(r,'item_id')!==null?` · شناسه ${L.integer(r.item_id)}`:' · شناسهٔ قدیمی نامشخص'):'';
- copy.append(el('strong','',r.item_name),el('small','sc-muted',(quantity===null?'تعداد نامشخص':`${L.number(quantity)} عدد`)+disambiguation));fill.style.inlineSize=`${amount===null?0:Math.min(100,Math.max(0,Math.abs(amount)/max*100))}%`;
- if(amount===null)row.classList.add('is-missing');else if(amount<0){row.classList.add('is-negative');fill.style.background='var(--sc-danger, #b13a3a)'}
- bar.append(fill);val.textContent=amount===null?'مبلغ نامشخص':displayMoney(amount);row.append(rank,copy,val,bar);box.append(row)})}
+function renderTop(rows){
+ const box=$('[data-top]'),pager=$('[data-top-pager]');if(!box)return;box.replaceChildren();if(pager){pager.replaceChildren();pager.hidden=true;}
+ const all=Array.isArray(rows)?rows:[];if(!all.length){box.append(el('div','sc-empty','در این بازه آیتمی برای رتبه‌بندی وجود ندارد.'));return;}
+ const pageSize=20;let page=1;const max=Math.max(1,...all.map(r=>Math.abs(reportNumber(r,'net_sales')??0)));
+ const duplicateNames=new Map();all.forEach(r=>{const name=String(r.item_name||'');duplicateNames.set(name,(duplicateNames.get(name)||0)+1)});
+ const draw=()=>{
+  box.replaceChildren();const start=(page-1)*pageSize,visible=all.slice(start,start+pageSize);
+  visible.forEach((r,offset)=>{const amount=reportNumber(r,'net_sales'),quantity=reportNumber(r,'quantity'),row=el('div','sc-report-rank-row'),rank=el('span','sc-report-rank-row__rank',L.integer(start+offset+1)),copy=el('div'),bar=el('div','sc-report-rank-row__bar'),fill=el('span'),val=el('div','sc-report-rank-row__value sc-number');
+   const disambiguation=duplicateNames.get(String(r.item_name||''))>1?(reportCount(r,'item_id')!==null?' · شناسه '+L.integer(r.item_id):' · شناسهٔ قدیمی نامشخص'):'';
+   copy.append(el('strong','',r.item_name),el('small','sc-muted',(quantity===null?'تعداد نامشخص':L.number(quantity)+' عدد')+disambiguation));fill.style.inlineSize=(amount===null?0:Math.min(100,Math.max(0,Math.abs(amount)/max*100)))+'%';
+   if(amount===null)row.classList.add('is-missing');else if(amount<0){row.classList.add('is-negative');fill.style.background='var(--sc-danger, #b13a3a)'}
+   bar.append(fill);val.textContent=amount===null?'مبلغ نامشخص':displayMoney(amount);row.append(rank,copy,val,bar);box.append(row);
+  });
+  if(!pager)return;pager.replaceChildren();const pages=Math.ceil(all.length/pageSize);if(pages<=1){pager.hidden=true;return;}pager.hidden=false;
+  pager.append(el('span','sc-muted','نمایش '+L.integer(start+1)+' تا '+L.integer(Math.min(start+pageSize,all.length))+' از '+L.integer(all.length)+' قلم · صفحه '+L.integer(page)+' از '+L.integer(pages)));
+  const previous=el('button','sc-button sc-button--secondary','قبلی');previous.type='button';previous.disabled=page<=1;previous.addEventListener('click',()=>{page=Math.max(1,page-1);draw()});
+  const next=el('button','sc-button sc-button--secondary','بعدی');next.type='button';next.disabled=page>=pages;next.addEventListener('click',()=>{page=Math.min(pages,page+1);draw()});pager.append(previous,next);
+ };draw();
+}
 function compactStat(label,value,help=''){const e=el('article','sc-report-compact-stat');e.append(el('span','',label),el('strong','sc-number',value));if(help)e.append(el('small','sc-muted',help));return e}
 function renderOrderMix(s){const box=$('[data-order-mix]');box.replaceChildren(compactStat('سفارش مهمان',L.integer(s.guest_orders||0)),compactStat('سفارش پرسنل',L.integer(s.staff_orders||0)),compactStat('سفارش لغوشده',L.integer(s.cancelled_orders||0)),compactStat('فراخوان گارسون',L.integer(s.waiter_calls||0),`${L.integer(s.completed_waiter_calls||0)} تکمیل‌شده`))}
 function destinationLabel(v){return v==='direct'?'پرداخت مستقیم':v==='subscriber'?'حساب مشتری':v==='accommodation'?'حساب اقامتگاه':String(v||'نامشخص')}

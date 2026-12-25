@@ -179,7 +179,7 @@ if($reportFromDate instanceof \DateTimeImmutable && $reportToDate instanceof \Da
   </section>
   <div class="sc-report-grid sc-report-section-anchor" id="report-trends" data-report-section="trends" role="tabpanel" aria-labelledby="report-tab-trends" hidden aria-hidden="true">
     <section class="sc-card sc-report-panel sc-report-panel--trend"><div class="sc-card__body"><div class="sc-section-head"><div><h2>روند روزانه</h2><p><?=!empty($reportUsesSplitDayBasis)?'فروش بر اساس روز افتتاح حساب و دریافت‌ها بر اساس تاریخ پرداخت در بازه انتخابی.':'فروش خالص و تعداد تسویه در بازه انتخابی.'?></p></div></div><div class="sc-report-trends" data-daily></div></div></section>
-    <section class="sc-card sc-report-panel"><div class="sc-card__body"><div class="sc-section-head"><div><h2>آیتم‌های برتر</h2><p>آیتم‌هایی که بیشترین فروش را در این بازه ساخته‌اند.</p></div></div><div class="sc-report-ranking" data-top></div></div></section>
+    <section class="sc-card sc-report-panel"><div class="sc-card__body"><div class="sc-section-head"><div><h2>آیتم‌های برتر</h2><p>آیتم‌هایی که بیشترین فروش را در این بازه ساخته‌اند.</p></div></div><div class="sc-report-ranking" data-top></div><div class="sc-report-top-pager sc-actions" data-top-pager hidden aria-label="صفحه‌بندی آیتم‌های برتر"></div></div></section>
   </div>
 <?php if(($canInvoiceHistory??false)): ?>
   <section class="sc-card sc-report-section-anchor" id="report-invoices" data-report-section="invoices" data-public-invoices data-api="<?=htmlspecialchars($workspaceApi,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>" role="tabpanel" aria-labelledby="report-tab-invoices" hidden aria-hidden="true">

@@ -668,7 +668,7 @@ final class ReportingService
           JOIN table_sessions ts ON ts.id=r.session_id
           WHERE ts.business_date BETWEEN ? AND ? AND r.status IN('completed','reversal')
           GROUP BY l.item_id_snapshot,CASE WHEN l.item_id_snapshot IS NULL THEN l.item_name_snapshot ELSE NULL END
-          ORDER BY net_sales DESC,l.item_id_snapshot LIMIT 20",$p);
+          ORDER BY net_sales DESC,l.item_id_snapshot",$p);
         $waiter=$this->one("SELECT COUNT(*) waiter_calls,SUM(status='completed') completed_waiter_calls FROM waiter_calls WHERE business_date BETWEEN ? AND ?",$p);
         $tenders=$this->tenderReport($from,$to);
         $operations=$this->operationsReport($from,$to);
