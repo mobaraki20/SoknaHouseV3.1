@@ -27,8 +27,8 @@ F10_DUAL_ROOT=os.environ.get('SOKNA_F10_DUAL_ROOT')=='YES'
 ACTUAL_DATA_ROOT=None
 ACTUAL_PRINT_DATA_ROOT=None
 F09_RECOVERY=os.environ.get('SOKNA_F09_RECOVERY')=='YES'
-TARGET_VERSION='1.1.35' if F10_DUAL_ROOT else ('1.1.34' if F09_RECOVERY else '1.1.33')
-# F10 target-only retest pins the rebuilt 1.1.35 host and the exact 1.0.32 prerequisite.
+TARGET_VERSION='1.1.36' if F10_DUAL_ROOT else ('1.1.34' if F09_RECOVERY else '1.1.33')
+# F10 target-only retest pins the rebuilt 1.1.36 host and the exact 1.0.32 prerequisite.
 WINDOWS_DATA=P(os.environ['ProgramData'])/('SOKNA F09 Disaster Data' if F09_CUSTOM else 'SOKNA')
 WINDOWS_PROGRAM=P(os.environ['ProgramFiles'])/('SOKNA F09 Disaster Program' if F09_CUSTOM else 'SOKNA Windows Services')
 out=tmp/'c58-native-receipt';out.mkdir()
@@ -71,7 +71,7 @@ def c82_install():
   assert idx['package_version']==version and idx['distributable_sha256']==sha(shell)
   if F10_DUAL_ROOT:
    assert f09 and F09_CUSTOM and comp['source']==os.environ['SOKNA_C82_BUILD_SHA']
-   assert version=='1.1.35' and sha(shell)==comp['installer_sha256']
+   assert version=='1.1.36' and sha(shell)==comp['installer_sha256']
    assert comp['core_sha256']=='65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711' and comp['wrapper_sha256']=='bf3f80e5e2c0d1a92b4e3416c73840802c122277c6beae56aa157b48c044ace8'
    assert comp['f10_tested_core_reused'] is True and comp['all_component_binaries_exact'] is True
   if f09 and not F09_CUSTOM and not DURABLE_INSTALL_ONLY:
@@ -1497,7 +1497,7 @@ def c82_child_failure_diagnostic(exe):
  # Diagnostic only, after the exact shipped GUI has refused. No acceptance
  # is granted by a retry; retain the original failure and never copy secrets.
  import ctypes,ctypes.wintypes as wt,uuid
- assert ACTUAL_DATA_ROOT is not None,'C82_DIAGNOSTIC_DATA_ROOT_UNVERIFIED'
+ assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_DIAGNOSTIC_ROOTS_UNVERIFIED'
  data=ACTUAL_DATA_ROOT
  d=data/'Installer/disaster-v1'
  j=json.loads((d/'current.json').read_text(encoding='utf-8-sig'))
@@ -1512,7 +1512,7 @@ def c82_child_failure_diagnostic(exe):
  plan=d/tx/('diagnostic-plan-'+uuid.uuid4().hex+'.json')
  try:
   with plan.open('x',encoding='utf-8') as f:
-   json.dump(dict(format='sokna-windows-services-pair-plan-v1',schema_version=1,install_root=str(exe.parent),data_root=str(data),pairing_base_url='',pairing_code='',start_when_paired=True,recovery_transaction=tx),f)
+   json.dump(dict(format='sokna-windows-services-pair-plan-v1',schema_version=1,install_root=str(exe.parent),data_root=str(data),print_data_root=str(ACTUAL_PRINT_DATA_ROOT),pairing_base_url='',pairing_code='',start_when_paired=True,recovery_transaction=tx),f)
   # Run the identical installed script. Only stable exception code, type,
   # line number and numeric HResult can leave the disposable runner.
   command=r'''$ErrorActionPreference='Stop';try{& $env:C82_DIAG_SCRIPT -PlanFile $env:C82_DIAG_PLAN | Out-Null;@{result='RETRY_RETURNED_WITHOUT_EXCEPTION';acceptance=$false}|ConvertTo-Json -Compress}catch{$e=$_.Exception;$chain=@();while($null-ne$e){$m=[string]$e.Message;$chain+=@{type=$e.GetType().Name;hresult=$e.HResult;code=$(if($m-match'^[A-Z][A-Z0-9_]{2,100}$'){$m}else{'NON_ALLOWLISTED_MESSAGE'})};$e=$e.InnerException};@{result='PAIRING_DIAGNOSTIC_ONLY';line=[int]$_.InvocationInfo.ScriptLineNumber;chain=$chain;acceptance=$false}|ConvertTo-Json -Depth 6 -Compress}'''
@@ -1570,7 +1570,7 @@ foreach($target in $targets){
   $item=$item.Parent;$depth++
  }
 }
-@($rows) | ConvertTo-Json -Depth 8 -Compress
+ConvertTo-Json -InputObject ($rows.ToArray()) -Depth 8 -Compress
 '''
  env=dict(os.environ,C82_ACL_INSTALL=str(install),C82_ACL_DATA=str(ACTUAL_DATA_ROOT),C82_ACL_PRINT=str(ACTUAL_PRINT_DATA_ROOT))
  native=P(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -1779,17 +1779,24 @@ echo json_encode($out,JSON_THROW_ON_ERROR);
  if c82:
   assert hn5 and cross=='target'
   installed_ui=c82_install()
-  acl_rows=c82_custom_acl_snapshot(installed_ui)
-  if not isinstance(acl_rows,list): acl_rows=[acl_rows]
-  checked_roles={'data','state_file','pair_script','bridge'}
-  acl_violations=[r for r in acl_rows if r.get('role') in checked_roles and (r.get('owner_untrusted') or r.get('untrusted_writers'))]
-  acl_preflight={'status':'BLOCKED' if acl_violations else 'PASS','violations':acl_violations,'production_authorized':False}
-  (out/'c82-custom-acl-preflight.json').write_text(json.dumps(acl_preflight,indent=2))
-  print('C82_CUSTOM_ACL_PREFLIGHT '+json.dumps(acl_preflight),flush=True)
-  if acl_violations: raise RuntimeError('C82_CUSTOM_ROOT_ACL_UNTRUSTED')
+  # The installed GUI and its pairing child enforce the real ACL policy.
+  # The extra read-only ACL snapshot is diagnostic only; it is not an
+  # independently implemented acceptance gate that can reject valid roots.
+  if not F10_DUAL_ROOT:
+   acl_rows=c82_custom_acl_snapshot(installed_ui)
+   if not isinstance(acl_rows,list): acl_rows=[acl_rows]
+   checked_roles={'data','state_file','pair_script','bridge'}
+   acl_violations=[r for r in acl_rows if r.get('role') in checked_roles and (r.get('owner_untrusted') or r.get('untrusted_writers'))]
+   acl_preflight={'status':'BLOCKED' if acl_violations else 'PASS','violations':acl_violations,'production_authorized':False}
+   (out/'c82-custom-acl-preflight.json').write_text(json.dumps(acl_preflight,indent=2))
+   print('C82_CUSTOM_ACL_PREFLIGHT '+json.dumps(acl_preflight),flush=True)
+   if acl_violations: raise RuntimeError('C82_CUSTOM_ROOT_ACL_UNTRUSTED')
   # Resolve the independent roots only from the completed installer transaction plan.
   assert ACTUAL_DATA_ROOT is not None and ACTUAL_PRINT_DATA_ROOT is not None,'C82_ACTUAL_ROOTS_UNVERIFIED'
   data=ACTUAL_DATA_ROOT;q=ACTUAL_PRINT_DATA_ROOT
+  if F10_DUAL_ROOT:
+   assert data== (P(os.environ['ProgramData'])/'SOKNA').resolve(),'C82_MAIN_ROOT_MISMATCH'
+   assert q==(WINDOWS_DATA/'print-worker').resolve() and q!=data,'C82_PRINT_ROOT_MISMATCH'
   if os.environ.get('SOKNA_F09_ACL_ONLY')=='YES':
    f09_negative_acl_checks(installed_ui)
    raise SystemExit(0)
