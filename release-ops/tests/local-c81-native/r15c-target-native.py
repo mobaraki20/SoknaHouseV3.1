@@ -141,7 +141,7 @@ try {
     needle='switch(command)\n{'
     need(hs.count(needle)==1,'R186_HARNESS_SWITCH_ANCHOR')
     hs=hs.replace(needle,needle+'\n'+qa_case)
-    activation_anchor='if(replay.Operation.OperationId!=committed.Operation.OperationId || replay.Operation.State!="committed") throw new InvalidOperationException("idempotent replay");'
+    activation_anchor='var replay=execution.ReserveActivation(stageId,"user:1",activateKey);\n        if(!replay.Reconciled || replay.Operation.OperationId!=committed.Operation.OperationId)\n            throw new InvalidDataException("U01_IDEMPOTENCY_REPLAY_FAILED");'
     activation_receipt=r'''
         var packageSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[6]))).ToLowerInvariant();
         File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-core-receipt.json"),JsonSerializer.Serialize(new {status="PASS",candidate_sha256=packageSha,target_version=version,baseline_version=baseline.Version,stage_id=stageId,operation_id=committed.Operation.OperationId,database_mutation_performed=committed.Receipt.DatabaseMutationPerformed,idempotent_replay=true,distribution_authorized=false,live_cafe_installation=false},AtomicFile.JsonOptions));

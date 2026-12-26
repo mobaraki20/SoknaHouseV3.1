@@ -4,7 +4,7 @@
   "route": "local-r15c-target-native",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
   "source_tree": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
-  "qa_revision": "c97-r15c-native-canary-script-name-fix",
+  "qa_revision": "c98-r15c-panel-activation-anchor-alignment",
   "producer_run_id": 51857356128,
   "artifact_name": "SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip",
