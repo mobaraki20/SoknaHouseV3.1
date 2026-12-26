@@ -4,5 +4,5 @@
   "route": "local-r15c-disaster-pairing",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
   "source_tree": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
-  "qa_revision": "r15c-c57-encrypted-disaster-pairing-and-customer-witness"
+  "qa_revision": "r15c-c57-encrypted-disaster-pairing-literal-yaml-fix"
 }
