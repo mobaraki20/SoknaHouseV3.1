@@ -796,6 +796,26 @@ jobs:
           run-id: 42688606509
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/recovery-readonly-console
+      - uses: actions/checkout@v4
+        with:
+          ref: a72325a1828b019cecdb71d7e72e98c6df0797a0
+          path: recovery-console-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build only the already existing Recovery Console 0.1.7 source for compatibility QA
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git -C recovery-console-source rev-parse HEAD)-cne'a72325a1828b019cecdb71d7e72e98c6df0797a0' -or (git -C recovery-console-source rev-parse HEAD:windows/maintenance/src)-cne'48c006c941659cc915a945de31c34dcca4477f9f'){throw 'RECOVERY_SOURCE_IDENTITY'}
+          $out=Join-Path $env:RUNNER_TEMP 'recovery-console-build-qa'
+          dotnet publish recovery-console-source/windows/maintenance/src/Sokna.Maintenance.RecoveryConsole/Sokna.Maintenance.RecoveryConsole.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=None -p:DebugSymbols=false -o $out
+          if($LASTEXITCODE-ne0){throw 'RECOVERY_CONSOLE_BUILD_FAILED'}
+          $exe=Join-Path $out 'SoknaMaintenanceRecoveryConsole.exe'
+          $v=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          if($v.FileVersion-ne'0.1.7.0' -or $v.ProductVersion-ne'0.1.7'){throw 'RECOVERY_CONSOLE_BUILD_VERSION'}
+          @{status='QA_ONLY_NOT_INSTALL';source_ref='a72325a1828b019cecdb71d7e72e98c6df0797a0';source_tree='48c006c941659cc915a945de31c34dcca4477f9f';version='0.1.7';sha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant();distribution_authorized=$false}|ConvertTo-Json|Set-Content (Join-Path $out 'BUILD-QA.json') -Encoding utf8NoBOM
       - name: Native read-only console on exact immutable binaries, no Web or installed service
         run: python release-ops/tests/local-c81-native/recovery-readonly-native.py
       - uses: actions/upload-artifact@v4
@@ -804,6 +824,15 @@ jobs:
           name: SCM-OPS-LOCAL-RECOVERY-READONLY-NATIVE-RECEIPT-ONLY
           path: ${{ runner.temp }}/recovery-readonly-receipt/
           if-no-files-found: warn
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: SCM-OPS-RECOVERY-CONSOLE-017-COMPATIBILITY-QA-NOT-INSTALL
+          path: |
+            ${{ runner.temp }}/recovery-console-build-qa/SoknaMaintenanceRecoveryConsole.exe
+            ${{ runner.temp }}/recovery-console-build-qa/BUILD-QA.json
+          if-no-files-found: error
           retention-days: 90
 
   local-update-rehearsal:
