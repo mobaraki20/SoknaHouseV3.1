@@ -433,13 +433,156 @@ def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_pa
         native_acceptance='NOT_RUN', formal_candidate_admission='NOT_RUN', REG003='NOT_RUN', production_authorized=False)
 
 
+
+
+def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualification_evidence, sequence, native_run_id):
+    """Assemble a private owner-installable Local update; no live-cafe or production authorization."""
+    import io
+    from datetime import datetime
+    from audit import short_version_code
+    def zmap(raw):
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            names=z.namelist()
+            need(len(names)==len(set(names)) and z.testzip() is None,'OWNER_DELIVERY_ZIP_INVALID')
+            return {n:z.read(n) for n in names if not n.endswith('/')}
+    ops=repo/'release-ops'
+    active,register,request=(doc(ops/n) for n in ('active-source.json','source-register.json','factory-request.json'))
+    need(active['active_checkpoint']==checkpoint and request['checkpoint']==checkpoint,'OWNER_DELIVERY_CHECKPOINT')
+    need(active['development_only'] is True and active['source_approved'] is False
+         and active['owner_approval_for_release'] is False and active['production_installable'] is False,
+         'OWNER_DELIVERY_PRODUCTION_SCOPE')
+    local=active['components']['local']; approval=local.get('owner_approval') or {}
+    need(local.get('source_approved_for_release_preparation') is True
+         and approval.get('schema')=='sokna-local-source-approval-v1'
+         and approval.get('status')=='APPROVED_FOR_RELEASE_PREPARATION'
+         and approval.get('checkpoint')==checkpoint and approval.get('component')=='local'
+         and approval.get('production_authorized') is False and approval.get('installation_authorized') is False,
+         'OWNER_LOCAL_RELEASE_PREPARATION_APPROVAL_REQUIRED')
+    need(any('owner-deliverable Local-only update artifact' in x for x in approval.get('approved_scope',[]))
+         and any('No installation or activation on the live cafe system' in x
+                 for x in approval.get('explicit_exclusions',[])),
+         'OWNER_DELIVERY_SCOPE_EXCLUSION')
+    source=register['checkpoints'][checkpoint]['sources']['local']; source_sha=local['sha256']
+    need(source['zip_sha256']==source_sha and source['git_tree_sha']==local['git_tree_sha']
+         and approval['source_archive_sha256']==source_sha and approval['source_git_tree_sha']==local['git_tree_sha'],
+         'OWNER_DELIVERY_SOURCE_PIN')
+    candidate,baseline,qualification_evidence=(p.resolve() for p in (candidate,baseline,qualification_evidence))
+    need(all(p.is_file() and not p.is_symlink() for p in (candidate,baseline,qualification_evidence)),
+         'OWNER_DELIVERY_INPUTS')
+    build=doc(candidate.parent/'factory-build-receipt.json')
+    lineage=doc(candidate.parent/'source-to-candidate.json')
+    source_archive=candidate.parent/'source-archive.zip'
+    csha,bsha=file_sha(candidate),file_sha(baseline)
+    need(file_sha(source_archive)==source_sha and bsha==request['rehearsal']['baseline_sha256']
+         and baseline.name==request['rehearsal']['baseline_file'],'OWNER_DELIVERY_SOURCE_OR_BASELINE_PIN')
+    need(build['status']=='REGISTERED_SOURCE_LOCAL_UPDATE_QA_ONLY' and build['checkpoint']==checkpoint
+         and build['source_sha256']==source_sha and build['update_file']==candidate.name
+         and build['update_sha256']==csha and build['version']==request['version']
+         and build['operator_authorized'] is False and build['production_authorized'] is False
+         and build['native_acceptance']=='NOT_RUN' and build['migrations']==101,
+         'OWNER_DELIVERY_BUILD_RECEIPT')
+    need(lineage['source_integrity']=='PASS' and not lineage['errors'] and not lineage['release_blockers']
+         and lineage['sha256']==source_sha and lineage['release_authorized'] is False
+         and lineage['candidate_comparison']['functional_drift_count']==0,
+         'OWNER_DELIVERY_SOURCE_LINEAGE')
+    outer=zmap(candidate.read_bytes())
+    need(set(outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_LAYOUT')
+    manifest=json.loads(outer['release-set.json'])
+    need(manifest['format']=='sokna-maintenance-release-set-v2.1' and str(manifest['schema_version'])=='2.1'
+         and manifest['release_type']=='local_only' and manifest['status']=='QA_ONLY_NOT_INSTALL'
+         and manifest['for_install'] is False and manifest['production_pass'] is False
+         and manifest['signature'] is None,'OWNER_DELIVERY_QA_INPUT_REQUIRED')
+    version=manifest['targets']['local']['version']; web=outer['artifacts/local/web.zip']; web_sha=sha(web)
+    need(version==request['version']==build['version'] and manifest['qa_notes']['source_sha256']==source_sha
+         and manifest['artifacts']['local-web']['sha256']==web_sha==build['web_sha256']
+         and manifest['targets']['local']['managed_tree_sha256']==build['target']['managed_tree_sha256'],
+         'OWNER_DELIVERY_WEB_IDENTITY')
+    base_outer=zmap(baseline.read_bytes())
+    need(set(base_outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_BASELINE_LAYOUT')
+    base_manifest=json.loads(base_outer['release-set.json'])
+    need(manifest['supported_baselines']==[{'local':base_manifest['targets']['local']}],
+         'OWNER_DELIVERY_EXACT_BASELINE')
+    base_web=zmap(base_outer['artifacts/local/web.zip']); target_web=zmap(web)
+    base_sql={n:v for n,v in base_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
+    target_sql={n:v for n,v in target_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
+    need(len(base_sql)==94 and len(target_sql)==101 and all(target_sql.get(k)==v for k,v in base_sql.items()),
+         'OWNER_DELIVERY_MIGRATION_APPEND_ONLY')
+    added=sorted(Path(n).stem for n in set(target_sql)-set(base_sql))
+    need(added==manifest['database']['local']['migration_dag']
+         and manifest['targets']['local']['migration_head']==added[-1],'OWNER_DELIVERY_MIGRATION_DAG')
+    for key in ('maintenance_supervisor_min','update_engine_min'):
+        need(tuple(map(int,manifest['requirements'][key].split('.'))) >= (0,3,31),'OWNER_DELIVERY_MAINTENANCE_MINIMUM')
+    backup=manifest['pre_update_backup_policy']
+    need(backup['required'] is True and backup['system_recovery_snapshot_required'] is True
+         and backup['on_failure']=='reject_pre_mutation','OWNER_DELIVERY_BACKUP_POLICY')
+    evidence=doc(qualification_evidence); qual=evidence['qualification']
+    need(evidence['status']=='PASS_PRECANARY_QUALIFICATION_EVIDENCE' and evidence['candidate_sha256']==csha
+         and evidence['web_sha256']==web_sha and qual['failure_matrix_cases_required']>=80
+         and bool(qual['failure_matrix_id']) and qual['real_windows'] is True and qual['real_mariadb'] is True
+         and qual['recovery_console_web_down'] is True and qual['business_backup_consistency_real_mariadb'] is True,
+         'OWNER_DELIVERY_QUALIFICATION')
+    qual=dict(qual); qual['canary']=True
+    manifest['status']='CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING'
+    manifest['for_install']=True; manifest['production_pass']=True; manifest['signature']=None
+    manifest['qualification']=qual
+    notes=manifest.setdefault('qa_notes',{})
+    notes.update({'scope':'OWNER_CONTROLLED_LOCAL_UPDATE_ONLY','owner_installable':True,
+        'operator_install_allowed':True,'distribution_authorized':True,
+        'distribution_scope':'PRIVATE_OWNER_DELIVERY_ONLY','source_approval_pending':False,
+        'source_approval_basis':approval['approval_basis'],'source_sha256':source_sha,'current_web_sha256':web_sha,
+        'native_acceptance':'REQUIRED_SAME_RUN_DISPOSABLE_WINDOWS_CANARY',
+        'qualification_scope':'Disposable Windows 2022 and MariaDB Supervisor preflight, Stage, panel activation, HTTP readback, 94-to-101 migration, independent restore and business-data preservation; live field host not tested.',
+        'lab_native_run_id':int(native_run_id) if str(native_run_id).isdigit() else None,
+        'field_install_verified':False,'target_host_install_verified':False,'cafe_production_approved':False,
+        'production_deployment_authorized':False,'production_authorized':False,'live_cafe_installation':False,
+        'installation':'OWNER-CONTROLLED LOCAL UPDATE ONLY: exact 231HH N08 baseline; Maintenance Supervisor and Update Engine >=0.3.31; verify a fresh local backup and use the standard Local Update panel preflight. No Public changes. Do not install on another Local baseline. Field-host verification is not claimed.'})
+    code=short_version_code(version).upper()
+    package_name=f'LOCAL-{code}-UPDATE-OWNER-CONTROLLED.zip'
+    receipt_name=f'LOCAL-{code}-UPDATE-OWNER-CONTROLLED-RECEIPT.json'
+    package_path,receipt_path=out/package_name,out/receipt_name
+    need(not package_path.exists() and not receipt_path.exists(),'OWNER_DELIVERY_NO_OVERWRITE')
+    stamp=datetime.fromisoformat(manifest['created_at'].replace('Z','+00:00'))
+    dt=(stamp.year,stamp.month,stamp.day,stamp.hour,stamp.minute,stamp.second)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
+        for name,data in sorted({'release-set.json':(json.dumps(manifest,ensure_ascii=False,sort_keys=True,separators=(',',':'))+'\\n').encode(),
+                                 'artifacts/local/web.zip':web}.items()):
+            info=zipfile.ZipInfo(name,dt);info.compress_type=zipfile.ZIP_DEFLATED
+            info.create_system=3;info.external_attr=0o100644<<16;z.writestr(info,data)
+    package_path.write_bytes(buf.getvalue()); package_sha=file_sha(package_path)
+    check=zmap(package_path.read_bytes()); final=json.loads(check['release-set.json'])
+    need(set(check)=={'release-set.json','artifacts/local/web.zip'} and check['artifacts/local/web.zip']==web
+         and final['for_install'] is True and final['production_pass'] is True
+         and final['status']=='CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING'
+         and final['qualification']['canary'] is True and final['qa_notes']['operator_install_allowed'] is True
+         and final['qa_notes']['distribution_authorized'] is True
+         and final['qa_notes']['cafe_production_approved'] is False
+         and final['qa_notes']['production_deployment_authorized'] is False,'OWNER_DELIVERY_OUTPUT_INVALID')
+    receipt={'format':'sokna-local-owner-controlled-update-v1','status':'OWNER_INSTALLABLE_CANDIDATE_PENDING_NATIVE_CANARY',
+        'package_file':package_name,'package_sha256':package_sha,'qa_candidate_sha256':csha,'web_sha256':web_sha,
+        'source_sha256':source_sha,'baseline_sha256':bsha,'baseline_version':base_manifest['targets']['local']['version'],
+        'target_version':version,'target_migration_head':manifest['targets']['local']['migration_head'],
+        'baseline_migrations':94,'target_migrations':101,'qualification_evidence_sha256':file_sha(qualification_evidence),
+        'owner_approval_checkpoint':checkpoint,'operator_install_allowed':True,'distribution_authorized':False,
+        'native_acceptance':'PENDING_SAME_RUN_CANARY','field_install_verified':False,'cafe_production_approved':False,
+        'production_deployment_authorized':False,'live_cafe_installation':False}
+    put(receipt_path,receipt)
+    return {'status':'OWNER_INSTALLABLE_CANDIDATE_PENDING_NATIVE_CANARY','candidate_file':package_name,
+        'candidate_sha256':package_sha,'qa_candidate_sha256':csha,'web_sha256':web_sha,'source_sha256':source_sha,
+        'baseline_sha256':bsha,'version':version,'checkpoint':checkpoint,'native_acceptance':'PENDING_SAME_RUN_CANARY',
+        'operator_install_allowed':True,'distribution_authorized':False,'field_install_verified':False,
+        'production_authorized':False,'installation_authorized':False}
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', type=Path, default=ROOT)
-    p.add_argument('--route', required=True, choices=('local-clean', 'local-update', 'local-review', 'public-clean', 'public-update', 'g7'))
+    p.add_argument('--route', required=True, choices=('local-clean', 'local-update', 'local-review', 'local-owner-delivery', 'public-clean', 'public-update', 'g7'))
     p.add_argument('--out', required=True, type=Path)
     p.add_argument('--inputs', type=Path)
     p.add_argument('--candidate', type=Path)
+    p.add_argument('--baseline', type=Path)
+    p.add_argument('--qualification-evidence', type=Path)
+    p.add_argument('--native-run-id', default='')
     for name in ('web-input', 'web-receipt', 'component-inventory'):
         p.add_argument('--' + name, type=Path)
     p.add_argument('--component-inventory-sha256')
@@ -454,8 +597,13 @@ def main():
     try:
         composition = (a.web_input, a.web_receipt, a.component_inventory, a.component_inventory_sha256)
         need(not any(composition) or a.route == 'local-clean', 'CLEAN_COMPOSITION_INPUTS_LOCAL_ONLY')
-        need(a.candidate is None or a.route == 'local-review', 'CANDIDATE_INPUT_REVIEW_ONLY')
-        if a.route == 'local-review':
+        need(a.candidate is None or a.route in ('local-review', 'local-owner-delivery'), 'CANDIDATE_INPUT_REVIEW_ONLY')
+        if a.route == 'local-owner-delivery':
+            need(bool(a.checkpoint and a.candidate and a.baseline and a.qualification_evidence and a.sequence),
+                 'OWNER_DELIVERY_REQUIRES_EXACT_CANDIDATE_BASELINE_QUALIFICATION_AND_SEQUENCE')
+            result.update(local_owner_delivery(repo, out, a.checkpoint, a.candidate, a.baseline,
+                                               a.qualification_evidence, a.sequence, a.native_run_id))
+        elif a.route == 'local-review':
             need(bool(a.checkpoint and a.candidate) and a.inputs is None and a.version is None,
                  'LOCAL_REVIEW_REQUIRES_REGISTERED_CHECKPOINT_AND_EXACT_CANDIDATE')
             need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
@@ -499,7 +647,7 @@ def main():
         result.update(status='FAIL', reason=str(exc))
     put(out / 'factory-result.json', result)
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 0 if result['status'] in ('PASS', 'PASS_STATIC_QA_NOT_INSTALL') else 2
+    return 0 if result['status'] in ('PASS', 'PASS_STATIC_QA_NOT_INSTALL', 'OWNER_INSTALLABLE_CANDIDATE_PENDING_NATIVE_CANARY') else 2
 
 
 if __name__ == '__main__':
