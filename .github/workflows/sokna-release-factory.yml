@@ -907,7 +907,7 @@ jobs:
           $pPath=Join-Path $env:RUNNER_TEMP 'r15c-panel-canary-receipt.json'
           $p|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $pPath -Encoding utf8NoBOM
           $deliveryPath=Join-Path $env:RUNNER_TEMP 'local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json'
-          $delivery=Get-Content -LiteralPath $deliveryPath -Raw|ConvertFrom-Json
+          $delivery=Get-Content -LiteralPath $deliveryPath -Raw|ConvertFrom-Json -AsHashtable
           $delivery.status='PASS_OWNER_CONTROLLED_LOCAL_UPDATE'
           $delivery.native_acceptance='PASS'
           $delivery.native_run_id=[long]$env:GITHUB_RUN_ID
