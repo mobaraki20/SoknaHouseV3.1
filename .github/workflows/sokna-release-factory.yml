@@ -1678,7 +1678,7 @@ jobs:
         if: success() && needs.select.outputs.route == 'local-r15c-web-clean'
         with:
           name: SCM-OPS-LOCAL-R15C-WEB-QA-NOT-INSTALL
-          path: ${{ runner.temp }}/c81-web-factory/web-qa/LOCAL-232R15CQA2-CLEAN-WEB-QA-NOT-INSTALL.zip
+          path: ${{ runner.temp }}/c81-web-factory/web-qa/LOCAL-232R15DQA-CLEAN-WEB-QA-NOT-INSTALL.zip
           if-no-files-found: error
           retention-days: 90
   local-r9-vendor-runtime:
