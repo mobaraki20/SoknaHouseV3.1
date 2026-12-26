@@ -471,6 +471,7 @@ jobs:
       SOKNA_ORIGIN: 'HH'
       SOKNA_FAULT: 'none'
       SOKNA_BASE_LEDGER: '94'
+      SOKNA_TARGET_LEDGER: '101'
       SOKNA_QA_PACKAGE_SHA: '62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
     steps:
       - uses: actions/checkout@v4
@@ -497,6 +498,13 @@ jobs:
           ref: sokna-maintenance-v0.3.31-r1
           path: c07-root/maint0331
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          ref: d4bf92845de03dbf781510deb34d313fe7b09724
+          path: c07-root/historical-maintenance
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -548,6 +556,41 @@ jobs:
           run-id: 51825717506
           github-token: ${{ github.token }}
           path: c07-root/r15c-origin-evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-RECOVERY-READONLY-NATIVE-RECEIPT-ONLY
+          run-id: 51895810935
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-origin-evidence/c88
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-UPDATE-REHEARSAL-RECEIPT-ONLY
+          run-id: 51908874234
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-origin-evidence/c91-db
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-DISASTER-PAIRING-RECEIPT-ONLY
+          run-id: 51908680593
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-origin-evidence/c91-pair
+      - name: Verify reusable historical 308-case engine matrix against exact 0.3.31 source delta
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/r15c-origin-evidence" | Out-Null
+          python r15c-test/release-ops/tests/local-c81-native/verify_historical_matrix_reuse.py --historical-root historical-maintenance --current-root maint0331 --evidence scoped-fix/release-ops/qa-local-public-field-ux-20261202/native-qa-plan/controlled-panel-evidence.json --out "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json"
+          if($LASTEXITCODE-ne0){throw 'HISTORICAL_ENGINE_MATRIX_REUSE_FAILED'}
+      - name: Verify exact R15C source approval, C88/C91 receipts and pinned Maintenance pair
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          $candidate=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip' | Select-Object -First 1).FullName
+          if(!$candidate){throw 'R15C_EXACT_CANDIDATE_MISSING'}
+          python r15c-test/release-ops/tests/local-c81-native/verify_r15c_qualification_evidence.py --repo r15c-test --candidate $candidate --evidence-root "$env:RUNNER_TEMP/r15c-origin-evidence" --historical-reuse "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" --out "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --engine fixed-maintenance/SoknaMaintenanceUpdateEngine.exe --supervisor fixed-maintenance/SoknaMaintenanceSupervisor.exe
+          if($LASTEXITCODE-ne0){throw 'R15C_QUALIFICATION_EVIDENCE_FAILED'}
       - name: Stage exact prerequisite dependency lock for native bridge
         shell: pwsh
         working-directory: c07-root
@@ -611,7 +654,7 @@ jobs:
           '@ | Set-Content "$env:RUNNER_TEMP/verify-maint0331.py" -Encoding utf8NoBOM
           python "$env:RUNNER_TEMP/verify-maint0331.py"
           if($LASTEXITCODE-ne0){throw 'MAINTENANCE_0331_EXACT_SOURCE_INPUT_FAILED'}
-      - name: Exact R15C quarantine admission and isolated database clone migration
+      - name: Exact R15C operator-upload Stage, panel activation and isolated clone migration canary
         shell: pwsh
         working-directory: c07-root
         run: |
@@ -620,6 +663,7 @@ jobs:
           $env:SOKNA_CURRENT_QA_ZIP=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $env:SOKNA_FIXED_ENGINE=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceUpdateEngine.exe').Path
+          $env:SOKNA_FIXED_SUPERVISOR=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceSupervisor.exe').Path
           if((Get-FileHash $env:SOKNA_FIXED_ENGINE -Algorithm SHA256).Hash.ToLowerInvariant()-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04'){throw 'EXACT_ENGINE_SHA_DRIFT'}
           python r15c-test/release-ops/tests/local-c81-native/r15c-target-native.py
           if($LASTEXITCODE-ne0){throw 'R15C_NATIVE_FIXTURE_PREP_FAILED'}
@@ -639,24 +683,40 @@ jobs:
               throw 'R15C_NATIVE_TARGET_FAILED'
             }
           }finally{Pop-Location}
-      - name: Validate exact negative admission and independent migration scope
+      - name: Validate exact R15C quarantine, panel canary and data preservation evidence
         shell: pwsh
         run: |
           $m=Get-Content "$env:RUNNER_TEMP/matrix-receipt.json" -Raw|ConvertFrom-Json
           $q=Get-Content "$env:RUNNER_TEMP/quarantine-admission-receipt.json" -Raw|ConvertFrom-Json
           $d=Get-Content "$env:RUNNER_TEMP/clone-migration-receipt.json" -Raw|ConvertFrom-Json
+          $p=Get-Content "$env:RUNNER_TEMP/r15c-panel-canary-receipt.json" -Raw|ConvertFrom-Json
+          $c=Get-Content "$env:RUNNER_TEMP/r15c-controlled-package.json" -Raw|ConvertFrom-Json
+          $a=Get-Content "$env:RUNNER_TEMP/r15c-activation-core-receipt.json" -Raw|ConvertFrom-Json
+          $h=Get-Content "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" -Raw|ConvertFrom-Json
+          $e=Get-Content "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" -Raw|ConvertFrom-Json
           if($q.status-ne'PASS' -or $q.package_sha256-cne'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635' -or !$q.stage_rejected -or $q.stage_or_sequence_created -or $q.actual_panel_activation_tested -or $q.distribution_authorized){throw 'R15C_EXACT_QUARANTINE_RECEIPT_INVALID'}
           if($d.status-ne'PASS' -or $d.package_sha256-cne$q.package_sha256 -or $d.before-ne94 -or $d.after-ne101 -or $d.applied.Count-ne7 -or !$d.reapply_noop -or $d.active_database_mutated -or $d.activation_tested -or $d.distribution_authorized){throw 'R15C_CLONE_MIGRATION_RECEIPT_INVALID'}
-          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne94 -or $m.phase-ne'SUPERVISOR_STAGE_REJECTED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or $m.actual_panel_activation_tested -or $m.distribution_authorized){throw 'R15C_ADMISSION_PRESERVATION_RECEIPT_INVALID'}
-          Write-Host 'PASS exact QA negative admission + clone migration; no stage or activation authorization'
+          if($h.status-ne'PASS' -or $h.failure_matrix_cases_required-ne308 -or $h.historical_source_ref-cne'd4bf92845de03dbf781510deb34d313fe7b09724' -or $h.current_maintenance_source_ref-cne'a72325a1828b019cecdb71d7e72e98c6df0797a0' -or $h.byte_identical_common_files-ne83){throw 'R15C_HISTORICAL_MATRIX_REUSE_INVALID'}
+          if($e.status-ne'PASS_PRECANARY_QUALIFICATION_EVIDENCE' -or $e.candidate_sha256-cne$q.package_sha256 -or $e.qualification.failure_matrix_cases_required-ne308 -or !$e.qualification.real_windows -or !$e.qualification.real_mariadb -or !$e.qualification.recovery_console_web_down -or !$e.qualification.business_backup_consistency_real_mariadb){throw 'R15C_PRECANARY_EVIDENCE_INVALID'}
+          if($a.status-ne'PASS' -or $a.candidate_sha256-cne$c.candidate_sha256 -or !$a.database_mutation_performed -or !$a.idempotent_replay){throw 'R15C_ACTIVATION_CORE_RECEIPT_INVALID'}
+          if($c.status-ne'CI_ONLY_CONTROLLED_OPERATOR_CANARY' -or $c.qa_candidate_sha256-cne$q.package_sha256 -or $c.web_sha256-cne$e.web_sha256 -or $c.distribution_authorized){throw 'R15C_CONTROLLED_PACKAGE_RECEIPT_INVALID'}
+          if($p.status-ne'PASS' -or $p.candidate_sha256-cne$c.candidate_sha256 -or $p.qa_candidate_sha256-cne$q.package_sha256 -or $p.web_sha256-cne$c.web_sha256 -or $p.baseline_migrations-ne94 -or $p.target_migrations-ne101 -or !$p.operator_upload_stage_tested -or !$p.stage_did_not_mutate_active_web -or !$p.actual_panel_activation_tested -or !$p.target_web_cutover_tested -or !$p.http_health_readback_tested -or !$p.database_forward_migration_tested -or !$p.idempotent_replay_tested -or $p.distribution_authorized -or $p.live_cafe_installation){throw 'R15C_PANEL_CANARY_RECEIPT_INVALID'}
+          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne101 -or $m.phase-ne'R15C_OPERATOR_PANEL_ACTIVATED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or !$m.actual_panel_activation_tested -or $m.distribution_authorized){throw 'R15C_PANEL_PRESERVATION_RECEIPT_INVALID'}
+          Write-Host 'PASS exact R15C QA quarantine, Supervisor Stage, panel activation, HTTP readback, 94-to-101 migration and business-data preservation; no field install'
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: SCM-OPS-LOCAL-R15C-QUARANTINE-AND-CLONE-RECEIPT-ONLY
+          name: SCM-OPS-LOCAL-R15C-PANEL-CANARY-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/matrix-receipt.json
             ${{ runner.temp }}/quarantine-admission-receipt.json
             ${{ runner.temp }}/clone-migration-receipt.json
+            ${{ runner.temp }}/r15c-panel-canary-receipt.json
+            ${{ runner.temp }}/r15c-controlled-package.json
+            ${{ runner.temp }}/r15c-activation-core-receipt.json
+            ${{ runner.temp }}/r15c-preflight.json
+            ${{ runner.temp }}/r15c-origin-evidence/historical-engine-reuse.json
+            ${{ runner.temp }}/r15c-origin-evidence/qualification-evidence.json
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
