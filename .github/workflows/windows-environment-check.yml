@@ -13,3 +13,16 @@ jobs:
           Write-Output "Runner OS: $env:RUNNER_OS"
           if ($env:RUNNER_OS -ne 'Windows') { throw 'Expected Windows runner' }
           Write-Output 'Windows environment check passed.'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate release factory workflow YAML syntax
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --quiet pyyaml
+          if($LASTEXITCODE-ne0){throw 'YAML_VALIDATOR_INSTALL_FAILED'}
+          python -c "import pathlib,yaml; p=pathlib.Path('.github/workflows/sokna-release-factory.yml'); yaml.safe_load(p.read_text(encoding='utf-8')); print('PASS release factory YAML syntax')"
+          if($LASTEXITCODE-ne0){throw 'RELEASE_FACTORY_YAML_SYNTAX_INVALID'}
