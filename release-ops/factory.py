@@ -199,16 +199,7 @@ def public_update(repo, out, inputs, checkpoint, version):
 
 
 LOCAL_BUILDER = 'release-ops/qa-local-public-field-ux-20261202/local-231hf-private-pair/build_local_qa_pair.py'
-LOCAL_SHARED_PINS = {
-    'SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225': (
-        'release-ops/inputs/local-c82-r15-shared-manifest.json',
-        'ba4c978bd681f2063cee6b6fe95e838a35f1b5f90b755ff779303a21d2236b17'),
-    'SCM-OPS-LOCAL-C82-R15B-SOFTWARE-ONLY-20261225': (
-        'release-ops/inputs/local-c82-r15-shared-manifest.json',
-        'f7ee40ab7ffecb86d68f4f83fb88208c593d68c7e5570f1797bdf489df1601b1'),
-    'SCM-OPS-LOCAL-C82-R15-SOFTWARE-ONLY-20261225': (
-        'release-ops/inputs/local-c82-r15-shared-manifest.json',
-        'f7ee40ab7ffecb86d68f4f83fb88208c593d68c7e5570f1797bdf489df1601b1'),
+LEGACY_LOCAL_SHARED_PINS = {
     'SCM-OPS-LOCAL-C82-R14-SOFTWARE-ONLY-20261224': (
         'release-ops/inputs/local-c82-r11-shared-manifest.json',
         '3bdcc91040750b14195359aa735651321c587b556f2964e9ed4e4293145787f0'),
@@ -227,6 +218,73 @@ LOCAL_SHARED_PINS = {
 }
 
 
+def local_shared_pin(repo, checkpoint, registration):
+    """Resolve an existing registered input, never a caller-provided override.
+
+    New registrations need no factory code change. Historical pins remain
+    exact. The producer still independently validates every shared file and
+    ledger, including the embedded-source-manifest case.
+    """
+    import re
+    row = registration['checkpoints'][checkpoint]
+    provenance = row.get('provenance', {})
+    rel = provenance.get('shared_manifest_file')
+    digest = provenance.get('shared_manifest_sha256')
+    need((rel is None) == (digest is None), 'LOCAL_SHARED_MANIFEST_PIN_INCOMPLETE')
+    legacy = LEGACY_LOCAL_SHARED_PINS.get(checkpoint)
+    if rel is None:
+        rel, digest = legacy or (None, None)
+    elif legacy:
+        need((rel, digest) == legacy, 'LOCAL_HISTORICAL_SHARED_PIN_DRIFT')
+    if rel is not None:
+        need(isinstance(rel, str) and re.fullmatch(r'release-ops/inputs/[A-Za-z0-9][A-Za-z0-9._-]*\.json', rel)
+             and isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest), 'LOCAL_SHARED_MANIFEST_PIN_FORMAT')
+    metadata = row['sources']['local'].get('qa_candidate_metadata', {})
+    for spec in metadata.values():
+        if 'shared_manifest_input' not in spec:
+            continue
+        pin = spec['shared_manifest_input']
+        need(rel is not None and pin == {'file': rel.removeprefix('release-ops/'), 'sha256': digest},
+             'LOCAL_REGISTERED_SHARED_PIN_CONFLICT')
+    if rel is None:
+        return None, None
+    path = repo / rel
+    need(path.is_file() and not path.is_symlink() and path.resolve() == repo.resolve() / rel
+         and file_sha(path) == digest, 'LOCAL_SHARED_MANIFEST_PIN')
+    return rel, digest
+
+
+def local_registered_review(repo, out, checkpoint, candidate):
+    """Existing source gate on the exact registered QA bytes, never a build."""
+    from export_source import export
+    from source_gate import inspect
+    ops = repo / 'release-ops'
+    active = doc(ops / 'active-source.json')
+    register_file = ops / 'source-register.json'
+    registration = doc(register_file)
+    need(active['active_checkpoint'] == checkpoint and active['development_only'] is True
+         and active['source_approved'] is False and active['owner_approval_for_release'] is False,
+         'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
+    pin = registration['checkpoints'][checkpoint]['sources']['local']
+    profile = pin['qa_candidate_metadata']['local-maintenance-update']
+    need(candidate.is_file() and not candidate.is_symlink() and file_sha(candidate) == profile['package_sha256'],
+         'LOCAL_REGISTERED_QA_PACKAGE_PIN')
+    local_shared_pin(repo, checkpoint, registration)
+    source = export(repo, 'local', ops / 'active-source.json', register_file, out / 'source')
+    report = inspect(source, checkpoint, 'local', register_file, candidate, 'local-maintenance-update')
+    put(out / 'source-to-candidate.json', report)
+    need(report['source_integrity'] == 'PASS' and not report['errors'] and not report['release_blockers']
+         and report['sha256'] == pin['zip_sha256']
+         and report['qa_candidate_package_sha256'] == profile['package_sha256']
+         and report['exact_qa_candidate_metadata_verified'] is True
+         and report['candidate_comparison']['target_version'] == profile['version']
+         and report['candidate_comparison']['functional_drift_count'] == 0
+         and report['release_authorized'] is False, 'LOCAL_REGISTERED_SOURCE_REVIEW_FAILED')
+    return dict(status='PASS_STATIC_QA_NOT_INSTALL', candidate_file=candidate.name,
+                candidate_sha256=profile['package_sha256'], source_sha256=pin['zip_sha256'],
+                source_lineage='PASS', native_acceptance='NOT_RUN', production_authorized=False)
+
+
 def local_registered_build(repo, out, checkpoint, version, update=None):
     """Use the existing Local producer and registered source; no release authority."""
     from export_source import export
@@ -236,9 +294,7 @@ def local_registered_build(repo, out, checkpoint, version, update=None):
          and active['source_approved'] is False and active['owner_approval_for_release'] is False,
          'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
     need(file_sha(repo / IDENTITY) == IDENTITY_SHA, 'LOCAL_IDENTITY_CONTRACT_PIN')
-    shared_rel, shared_sha = LOCAL_SHARED_PINS.get(checkpoint, (None, None))
-    if shared_rel:
-        need(file_sha(repo / shared_rel) == shared_sha, 'LOCAL_SHARED_MANIFEST_PIN')
+    shared_rel, shared_sha = local_shared_pin(repo, checkpoint, doc(ops / 'source-register.json'))
     src = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', out / 'source')
     dest = out / ('candidate' if update else 'web-qa')
     args = [sys.executable, str(repo / LOCAL_BUILDER),
@@ -378,9 +434,10 @@ def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_pa
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', type=Path, default=ROOT)
-    p.add_argument('--route', required=True, choices=('local-clean', 'local-update', 'public-clean', 'public-update', 'g7'))
+    p.add_argument('--route', required=True, choices=('local-clean', 'local-update', 'local-review', 'public-clean', 'public-update', 'g7'))
     p.add_argument('--out', required=True, type=Path)
     p.add_argument('--inputs', type=Path)
+    p.add_argument('--candidate', type=Path)
     for name in ('web-input', 'web-receipt', 'component-inventory'):
         p.add_argument('--' + name, type=Path)
     p.add_argument('--component-inventory-sha256')
@@ -395,7 +452,13 @@ def main():
     try:
         composition = (a.web_input, a.web_receipt, a.component_inventory, a.component_inventory_sha256)
         need(not any(composition) or a.route == 'local-clean', 'CLEAN_COMPOSITION_INPUTS_LOCAL_ONLY')
-        if a.route == 'local-clean':
+        need(a.candidate is None or a.route == 'local-review', 'CANDIDATE_INPUT_REVIEW_ONLY')
+        if a.route == 'local-review':
+            need(bool(a.checkpoint and a.candidate) and a.inputs is None and a.version is None,
+                 'LOCAL_REVIEW_REQUIRES_REGISTERED_CHECKPOINT_AND_EXACT_CANDIDATE')
+            need(subprocess.run(['git', '-C', str(repo), 'diff', '--quiet', 'HEAD', '--']).returncode == 0, 'DIRTY_TRACKED_CHECKOUT')
+            result.update(local_registered_review(repo, out, a.checkpoint, a.candidate))
+        elif a.route == 'local-clean':
             if any(composition):
                 need(all(composition) and bool(a.checkpoint and a.version) and a.inputs is None,
                      'CLEAN_COMPOSITION_EXACT_INPUTS_REQUIRED_TOGETHER')
