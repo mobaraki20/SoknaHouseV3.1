@@ -188,6 +188,16 @@ try{
     q=ps.read_text(encoding='utf-8')
     # Bind the reused R301-labelled runner's exact package pin to this QA
     # candidate. This is a harness input pin, not a product admission change.
+    pack_lines=[(i,line) for i,line in enumerate(q.splitlines(keepends=True)) if line.lstrip().startswith('$pack=')]
+    need(len(pack_lines)==1,'R15DQB_NATIVE_MATRIX_PACK_BINDING_COUNT')
+    pack_index,pack_line=pack_lines[0]
+    if '$env:SOKNA_R301_CANDIDATE_ZIP' in pack_line:
+        pack_line=pack_line.replace('$env:SOKNA_R301_CANDIDATE_ZIP','$env:SOKNA_MATRIX_TARGET_ZIP')
+    need('$pack=$env:SOKNA_MATRIX_TARGET_ZIP' in pack_line.strip(),
+         'R15DQB_NATIVE_MATRIX_PACK_BINDING_SOURCE')
+    qlines=q.splitlines(keepends=True)
+    qlines[pack_index]=pack_line
+    q=''.join(qlines)
     pin_marker="'R301_EXACT_PACKAGE_SHA_INVALID'"
     pin_lines=[line for line in q.splitlines(keepends=True) if pin_marker in line]
     need(len(pin_lines)==1,'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_ANCHOR')
@@ -198,6 +208,7 @@ try{
     q=q.replace(pin_line,pin_line.replace(pin_hashes[0],qa_sha))
     need(qa_sha in next(line for line in q.splitlines() if pin_marker in line)
          and 'SOKNA_MATRIX_TARGET_ZIP' in q
+         and len([line for line in q.splitlines() if line.strip()=='$pack=$env:SOKNA_MATRIX_TARGET_ZIP'])==1
          and m['targets']['local']['version'] in q
          and m['targets']['local']['managed_tree_sha256'] in q
          and m['targets']['local']['migration_head'] in q
