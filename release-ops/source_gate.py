@@ -104,7 +104,7 @@ def inspect(path: pathlib.Path, checkpoint: str, component: str, register: pathl
                 if not route:
                     issue(result, "CANDIDATE_ROUTE_REQUIRED")
                 else:
-                    result["candidate_comparison"] = compare_candidate(z, files, candidate, component, route, result, pin)
+                    result["candidate_comparison"] = compare_candidate(z, files, candidate, component, route, result, pin, register)
         result["source_integrity"] = "PASS" if not result["errors"] else "FAIL"
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
         issue(result, "SOURCE_INSPECTION_ERROR_" + type(exc).__name__)
@@ -162,7 +162,51 @@ def pinned_public_metadata(candidate, outer, actual, source_files, path, version
     return allowed, generated
 
 
-def pinned_local_metadata(candidate, outer, actual, actual_data, source_files, path, version, route, pin, result):
+def registered_local_restamp(c, pin, version, source_files, actual, actual_data, register):
+    """Verify only the existing registered builder's deterministic metadata transformation."""
+    shared = "resources/SHARED_STAFF_UI_MANIFEST.json"
+    allowed = {"VERSION.txt", shared}
+    spec = c["shared_manifest_input"]
+    if (register is None or c["source_pins_sha256"] != pin["zip_sha256"]
+        or set(c["restamped"]) != allowed or not isinstance(spec, dict)
+        or set(spec) != {"file", "sha256"}):
+        return None
+    path = pathlib.PurePosixPath(spec["file"])
+    if (len(path.parts) != 2 or path.parts[0] != "inputs" or path.suffix != ".json"
+        or not path.name or path.name in (".", "..")):
+        return None
+    input_path = register.parent / path
+    if input_path.is_symlink() or not input_path.resolve().is_relative_to(register.parent.resolve()):
+        return None
+    raw = input_path.read_bytes()
+    if sha(raw) != spec["sha256"]:
+        return None
+    sm = json.loads(raw)
+    if (sm.get("schema") != 2 or sm.get("contract") != "shared-staff-ui-v2"
+        or sm.get("runtime_dependency_on_local_assets") is not False
+        or sm.get("artifact_sha256_algorithm") != "shared-local-path-sha256-ledger-v2"):
+        return None
+    rows, exceptions = sm["files"], sm["host_exceptions"]
+    if not rows or len({r["local_path"] for r in rows + exceptions}) != len(rows + exceptions):
+        return None
+    if any(source_files.get(r["local_path"]) != (r["sha256"], r["size"]) for r in rows):
+        return None
+    if any(source_files.get(r["local_path"]) != (r["local_sha256"], r["local_size_bytes"]) for r in exceptions):
+        return None
+    ledger = sha("".join(r["local_path"] + "\0" + r["sha256"] + "\n"
+                         for r in sorted(rows, key=lambda x: x["local_path"])).encode())
+    if ledger != sm["artifact_sha256"]:
+        return None
+    sm["local_version"] = version
+    expected = {shared: (json.dumps(sm, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode(),
+                "VERSION.txt": (version + "\n").encode()}
+    if any(n not in source_files or actual_data.get(n) != b or c["restamped"].get(n) != sha(b)
+           for n, b in expected.items()):
+        return None
+    return allowed
+
+
+def pinned_local_metadata(candidate, outer, actual, actual_data, source_files, path, version, route, pin, result, register=None):
     """Only a registered, quarantined Local candidate may supply generated Web metadata.
 
     This is exact source-to-QA byte comparison, not release or install qualification.
@@ -176,7 +220,8 @@ def pinned_local_metadata(candidate, outer, actual, actual_data, source_files, p
         issue(result, "LOCAL_QA_METADATA_CONTRACT_MISSING")
         return set()
     c = contracts[route]
-    if (not isinstance(c, dict) or set(c) != {"package_sha256", "web_sha256", "version", "source_pins_sha256", "generated"}
+    fields = {"package_sha256", "web_sha256", "version", "source_pins_sha256", "generated"}
+    if (not isinstance(c, dict) or set(c) not in (fields, fields | {"restamped", "shared_manifest_input"})
         or c["package_sha256"] != sha(path.read_bytes()) or c["version"] != version
         or c["web_sha256"] != outer.get("artifacts/local/web.zip", (None, 0))[0]
         or not isinstance(c["source_pins_sha256"], str) or len(c["source_pins_sha256"]) != 64
@@ -190,9 +235,18 @@ def pinned_local_metadata(candidate, outer, actual, actual_data, source_files, p
             or actual.get(name, (None, 0))[0] != digest):
             issue(result, "LOCAL_QA_METADATA_FILE_PIN_MISMATCH")
             return set()
-    # No functional, VERSION or inventory differences are allowed for this
-    # already-stamped QA checkpoint, even if a candidate digest is re-pinned.
-    if any(actual[n] != source_files[n] for n in source_files):
+    # Already-stamped historical profile remains exact. A registered-builder
+    # profile must prove its two deterministic restamps from the pinned input.
+    restamped = set()
+    if "restamped" in c:
+        if not isinstance(c["restamped"], dict):
+            issue(result, "LOCAL_QA_REGISTERED_RESTAMP_MISMATCH")
+            return set()
+        restamped = registered_local_restamp(c, pin, version, source_files, actual, actual_data, register)
+        if restamped is None:
+            issue(result, "LOCAL_QA_REGISTERED_RESTAMP_MISMATCH")
+            return set()
+    if any(actual[n] != source_files[n] for n in source_files if n not in restamped):
         issue(result, "LOCAL_QA_CANONICAL_SOURCE_BYTE_DRIFT")
         return set()
     m = json.loads(candidate.read("release-set.json"))
@@ -215,11 +269,13 @@ def pinned_local_metadata(candidate, outer, actual, actual_data, source_files, p
     result["qa_candidate_package_sha256"] = c["package_sha256"]
     result["qa_candidate_web_sha256"] = c["web_sha256"]
     result["qa_generated_metadata_paths"] = sorted(generated)
-    return generated
+    if restamped:
+        result["qa_registered_restamp_paths"] = sorted(restamped)
+    return generated | restamped
 
 
 def compare_candidate(z, source_files: dict, path: pathlib.Path, component: str,
-                      route: str, result: dict, pin: dict | None = None) -> dict:
+                      route: str, result: dict, pin: dict | None = None, register: pathlib.Path | None = None) -> dict:
     valid = {
         "local": ("local-legacy-update", "local-maintenance-update"),
         "public": ("public-update", "public-root-clean"),
@@ -274,7 +330,7 @@ def compare_candidate(z, source_files: dict, path: pathlib.Path, component: str,
         local_contract = component == "local" and (pin or {}).get("qa_candidate_metadata") is not None
         if local_contract:
             exact_generated = pinned_local_metadata(
-                candidate, outer, actual, actual_data, source_files, path, version, route, pin, result)
+                candidate, outer, actual, actual_data, source_files, path, version, route, pin, result, register)
             expected.update(exact_generated)
         if route == "local-maintenance-update":
             # Different managed-file owners are possible. An explicit inventory
@@ -298,7 +354,7 @@ def compare_candidate(z, source_files: dict, path: pathlib.Path, component: str,
             issue(result, "CANDIDATE_SOURCE_FILE_SET_MISMATCH")
         # Every shared executable/asset/SQL must preserve exact source bytes.
         # Only target release metadata is allowed to change; no guessed merge.
-        exceptions = {"VERSION.txt"} | exact_metadata
+        exceptions = {"VERSION.txt"} | exact_metadata | (exact_generated if component == "local" else set())
         if component == "public":
             exceptions.add("src/Update/emergency-owner-v1.json")
             owner = "src/Update/emergency-owner-v1.json"

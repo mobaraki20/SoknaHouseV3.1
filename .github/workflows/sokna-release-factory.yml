@@ -28,7 +28,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native','local-r15c-target-admission')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native','local-r15c-target-admission','local-r15c-source-candidate-review')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -706,6 +706,52 @@ jobs:
           path: |
             ${{ runner.temp }}/r15c-candidate-contract.json
             ${{ runner.temp }}/r15c-candidate-admission-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  local-r15c-source-candidate-review:
+    name: Existing source gate regression and exact R15C source-to-candidate QA
+    needs: select
+    if: needs.select.outputs.route == 'local-r15c-source-candidate-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
+          run-id: 51857356128
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-immutable-candidate
+      - name: Run existing source-gate tests including registered restamp refusal cases
+        run: python3 -m unittest discover -s release-ops/tests -p test_source_gate.py -v
+      - name: Compare exact registered source and exact existing QA artifact without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 release-ops/export_source.py --repo . --component local --out "$RUNNER_TEMP/r15c-exact-source"
+          SOURCE="$RUNNER_TEMP/r15c-exact-source/SOKNA-LOCAL-SCM-OPS-C82-R15C-SOFTWARE-ONLY.zip"
+          CANDIDATE="$RUNNER_TEMP/r15c-immutable-candidate/LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip"
+          python3 release-ops/source_gate.py --source "$SOURCE" --checkpoint SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225 --component local --candidate "$CANDIDATE" --route local-maintenance-update --require-output-ready --report "$RUNNER_TEMP/r15c-source-to-candidate.json"
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          r=json.loads((p/'r15c-source-to-candidate.json').read_text())
+          assert r['source_integrity']=='PASS' and not r['errors'] and not r['release_blockers']
+          assert r['sha256']=='e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916'
+          assert r['qa_candidate_package_sha256']=='62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
+          assert r['exact_qa_candidate_metadata_verified'] and r['candidate_comparison']['functional_drift_count']==0
+          assert r['release_authorized'] is False
+          print('PASS exact registered source-to-QA lineage; release and activation not authorized')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-R15C-SOURCE-TO-CANDIDATE-RECEIPT-ONLY
+          path: ${{ runner.temp }}/r15c-source-to-candidate.json
           if-no-files-found: warn
           retention-days: 90
 

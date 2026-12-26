@@ -926,7 +926,27 @@
           "file_count": 638,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "git_tree_sha": "52596ffea9625e0bd7ac7affd4ab91a1551a7385"
+          "git_tree_sha": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635",
+              "web_sha256": "96507a28bf7c44c70321a56c602952b8e2912d320c8ca7fb858bb21512a515af",
+              "version": "3.0.0-g6.2-workspace.232r15cqa-qa",
+              "source_pins_sha256": "e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916",
+              "generated": {
+                "resources/build-provenance.json": "e0bd388efd8bb55a2910c9d6f424a0d8b886ce6de32bf74a4f39ca5cbce486e0",
+                "resources/release-identity-v1.json": "773339f560f6cec016566e7e06b0c63b9b3018dfd46cabad6506f12fb091b4d4"
+              },
+              "restamped": {
+                "VERSION.txt": "6cd62ff31668f4a91e89b5e2f239d83a24dfd5ea94a0b0e7d3271f508268ea3b",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "bb2aec01f4ca61c1065615456645de06c1e72d40cd2210c740c3dc6d6aec6020"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-c82-r15-shared-manifest.json",
+                "sha256": "ba4c978bd681f2063cee6b6fe95e838a35f1b5f90b755ff779303a21d2236b17"
+              }
+            }
+          }
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",

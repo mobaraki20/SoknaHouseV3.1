@@ -348,6 +348,52 @@ class SourceGate(unittest.TestCase):
                 self.assertNotIn("exact_qa_candidate_metadata_verified", r)
                 self.assertIn("LOCAL_MAINTENANCE_TARGET_INVENTORY_INCOMPLETE", r["release_blockers"])
 
+    def test_registered_builder_restamp_is_deterministic_and_fail_closed(self):
+        import copy
+        shared = "resources/SHARED_STAFF_UI_MANIFEST.json"
+        source_pin = "1" * 64
+        version = "3.0.0-g6.2-workspace.232fixture-qa"
+        common = "public/index.php"
+        host = "bootstrap.php"
+        files = {**self.local, shared: b"old shared metadata"}
+        source = {n: (sha(b), len(b)) for n, b in files.items()}
+        sm = {
+            "schema": 2, "contract": "shared-staff-ui-v2",
+            "runtime_dependency_on_local_assets": False,
+            "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
+            "local_version": "old-local-v1",
+            "files": [{"local_path": common, "sha256": sha(files[common]), "size": len(files[common])}],
+            "host_exceptions": [{"local_path": host, "local_sha256": sha(files[host]),
+                                 "local_size_bytes": len(files[host])}],
+            "artifact_sha256": sha((common + "\0" + sha(files[common]) + "\n").encode()),
+        }
+        reg = self.base / "register.json"
+        input_path = self.base / "inputs" / "shared.json"
+        input_path.parent.mkdir()
+        raw = canonical(sm)
+        input_path.write_bytes(raw)
+        sm["local_version"] = version
+        target = {**files, "VERSION.txt": (version + "\n").encode(),
+                  shared: (json.dumps(sm, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()}
+        c = {"source_pins_sha256": source_pin,
+             "restamped": {n: sha(target[n]) for n in ("VERSION.txt", shared)},
+             "shared_manifest_input": {"file": "inputs/shared.json", "sha256": sha(raw)}}
+        pin = {"zip_sha256": source_pin}
+        def verify(contract, src=source, payload=target):
+            return g.registered_local_restamp(contract, pin, version, src, {}, payload, reg)
+        self.assertEqual(verify(c), {"VERSION.txt", shared})
+        altered = {**target, shared: target[shared] + b"\n"}
+        repinned = copy.deepcopy(c)
+        repinned["restamped"][shared] = sha(altered[shared])
+        self.assertIsNone(verify(repinned, payload=altered))
+        self.assertIsNone(verify(c, src={**source, common: ("0" * 64, 1)}))
+        self.assertIsNone(verify(c, src={**source, host: ("0" * 64, 1)}))
+        self.assertIsNone(verify({**c, "source_pins_sha256": "0" * 64}))
+        self.assertIsNone(verify({**c, "restamped": {**c["restamped"], host: sha(files[host])}}))
+        self.assertIsNone(verify({**c, "shared_manifest_input": {"file": "../shared.json", "sha256": sha(raw)}}))
+        input_path.write_bytes(raw + b"\n")
+        self.assertIsNone(verify(c))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
