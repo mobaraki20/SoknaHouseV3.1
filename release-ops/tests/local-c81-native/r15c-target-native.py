@@ -305,7 +305,10 @@ try{
  Need ($proc.ExitCode -eq 0) 'R15DQB_CLONE_IMPORT_FAILED'
  $cloneBefore=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15DQB_CLONE_BASELINE_LEDGER'
+ $webZip=Join-Path $expanded 'artifacts/local/web.zip'
  $webRoot=Join-Path $lab 'exact-target-web'
+ if(Test-Path -LiteralPath $webRoot){Remove-Item -LiteralPath $webRoot -Recurse -Force}
+ Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force
  Need ((Test-Path -LiteralPath (Join-Path $webRoot 'bootstrap.php')) -and (Test-Path -LiteralPath (Join-Path $webRoot 'database/migrations') -PathType Container)) 'R15DQB_CLONE_WEB_ROOT_MISSING'
  $cloneMigrationRunner=Join-Path $lab 'r15dqb-migrate-clone.php'
  $phpRunner=@'
@@ -383,7 +386,7 @@ try {
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
-    need("$clone='sokna_r15c_migration_trial'" in q and "R15DQB_CLONE_IMPORT_FAILED" in q and "R15DQB_CLONE_SOURCE_LEDGER" in q and "R15DQB_CLONE_BASELINE_LEDGER" in q and "R15DQB_CLONE_TARGET_LEDGER" in q and "R15DQB_CLONE_MIGRATION_RECEIPT_INVALID" in q and "new \\Sokna\\Local\\Core\\Migrations" in q and 'mariadb-dump.exe' in q and 'RunCapture' not in q,'R15DQB_CLONE_DUMP_IMPORT_BINDING')
+    need("Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force" in q and "$clone='sokna_r15c_migration_trial'" in q and "R15DQB_CLONE_IMPORT_FAILED" in q and "R15DQB_CLONE_SOURCE_LEDGER" in q and "R15DQB_CLONE_BASELINE_LEDGER" in q and "R15DQB_CLONE_TARGET_LEDGER" in q and "R15DQB_CLONE_MIGRATION_RECEIPT_INVALID" in q and "new \\Sokna\\Local\\Core\\Migrations" in q and 'mariadb-dump.exe' in q and 'RunCapture' not in q,'R15DQB_CLONE_DUMP_IMPORT_BINDING')
     q=one(q," $mysql=Join-Path $mdb 'bin/mariadb.exe'"," $mysql=Join-Path $mdb 'bin/mariadb.exe'\n Remove-Item Env:MYSQL_PWD,Env:MARIADB_PWD -ErrorAction SilentlyContinue")
     need(not any(line.startswith((' ', '\t')) and line.strip() in ('"@', "'@") for line in q.splitlines()),'POWERSHELL_HERESTRING_FOOTER_INDENT')
     need('-proot' not in q and '-uroot' not in q and q.count('--no-defaults')>=6,'R15DQB_DB_CLIENT_AUTH_MODE_DRIFT')
