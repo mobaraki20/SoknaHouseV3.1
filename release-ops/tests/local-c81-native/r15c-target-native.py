@@ -183,7 +183,7 @@ try{
     throw $e;
 }
 '''.replace('__R15DQB_PACKAGE_SHA__',qa_sha)
-    helper.write_text(clone_php,encoding='utf-8')
+    helper.write_text(clone_php.replace('__R15DQB_PACKAGE_SHA__',qa_sha),encoding='utf-8')
     ps=temp/'native-matrix.ps1'
     q=ps.read_text(encoding='utf-8')
     # Keep the PHP bootstrap failure diagnosable without exporting raw logs,

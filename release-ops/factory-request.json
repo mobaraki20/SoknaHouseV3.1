@@ -1,13 +1,13 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r15c-web-clean",
+  "route": "local-r15c-builder-source-export",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
   "source_tree": "21ad1191b899873378adaed61e86077b79ecc290",
-  "qa_revision": "c111-fix-web-qa-artifact-upload-filename",
+  "qa_revision": "c112-r15dqb-exact-update-build-and-supervisor-canary",
   "producer_run_id": 51857356128,
-  "artifact_name": "SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL",
-  "candidate_file": "LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip",
+  "artifact_name": "SCM-OPS-LOCAL-R15DQB-UPDATE-QA-NOT-INSTALL",
+  "candidate_file": "LOCAL-232R15DQB-UPDATE-QA-NOT-INSTALL.zip",
   "diagnostic_scope": "sanitized PHP bootstrap stderr, extension inventory, lint result only; no raw logs",
   "rehearsal": {
     "baseline_repo": "mobaraki20/SoknaCafeV3",
@@ -26,5 +26,8 @@
     "interrupt_migration": "0101_local_followups_marketing_subscribers",
     "interrupt_table": "subscribers"
   },
-  "version": "3.0.0-g6.2-workspace.232r15dqa-qa"
+  "version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+  "qa_sequence": 202612260001,
+  "qa_created_at": "2026-12-26T08:00:00Z",
+  "qa_expires_at": "2027-01-25T00:00:00Z"
 }

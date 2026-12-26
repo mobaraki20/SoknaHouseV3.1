@@ -32,7 +32,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native','local-r15c-target-admission','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r15c-target-admission','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -40,13 +40,10 @@ jobs:
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
               elif route in ('local-source-candidate-review','local-r15c-source-candidate-review'):
-                  if route=='local-r15c-source-candidate-review':
-                      run_id=51857356128; artifact='SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL'
-                  else:
-                      run_id=req['producer_run_id']; artifact=req['artifact_name']
-                      assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
-                      assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
-                      assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}-UPDATE-QA-NOT-INSTALL\.zip',req['candidate_file'])
+                  run_id=req['producer_run_id']; artifact=req['artifact_name']
+                  assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
+                  assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
+                  assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}-UPDATE-QA-NOT-INSTALL\.zip',req['candidate_file'])
                   f.write('producer_run_id='+str(run_id)+'\nartifact_name='+artifact+'\n')
               elif route=='local-update-rehearsal':
                   p=req['rehearsal']
@@ -461,9 +458,9 @@ jobs:
           retention-days: 90
 
   local-r15c-target-native:
-    name: Exact R15C Supervisor refusal and HH database clone migration
-    needs: select
-    if: needs.select.outputs.route == 'local-r15c-target-native'
+    name: Exact R15DQB Supervisor Stage Activate and HH clone migration canary
+    needs: [select, local-r15c-builder-source-export]
+    if: needs.select.outputs.route == 'local-r15c-builder-source-export'
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -472,7 +469,6 @@ jobs:
       SOKNA_FAULT: 'none'
       SOKNA_BASE_LEDGER: '94'
       SOKNA_TARGET_LEDGER: '101'
-      SOKNA_QA_PACKAGE_SHA: '62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -546,8 +542,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
-          run-id: 51857356128
+          name: SCM-OPS-LOCAL-R15DQB-UPDATE-QA-NOT-INSTALL
+          run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: c07-root/exact-target
       - uses: actions/download-artifact@v4
@@ -574,6 +570,18 @@ jobs:
           run-id: 51908680593
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/r15c-origin-evidence/c91-pair
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-WEB-CLEAN-RECEIPT-ONLY
+          run-id: 51919586773
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-origin-evidence/c84-web
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-WEB-QA-NOT-INSTALL
+          run-id: 51919586773
+          github-token: ${{ github.token }}
+          path: c07-root/r15c-web-package
       - name: Normalize exact C88 and C91 evidence receipt filenames
         shell: pwsh
         run: |
@@ -582,14 +590,15 @@ jobs:
           $specs=@(
             @{dir=(Join-Path $root 'c88');name='r15c-recovery-console-receipt.json'},
             @{dir=(Join-Path $root 'c91-db');name='maintenance-db-rehearsal-receipt.json'},
-            @{dir=(Join-Path $root 'c91-pair');name='r15c-disaster-pairing-receipt.json'}
+            @{dir=(Join-Path $root 'c91-pair');name='r15c-disaster-pairing-receipt.json'},
+            @{dir=(Join-Path $root 'c84-web');name='r15c-web-clean-receipt.json'}
           )
           foreach($item in $specs){
             $source=Join-Path $item.dir 'receipt.json'
             if(!(Test-Path -LiteralPath $source -PathType Leaf)){throw ('EXACT_EVIDENCE_RECEIPT_MISSING_'+$item.name)}
             Copy-Item -LiteralPath $source -Destination (Join-Path $item.dir $item.name) -Force
           }
-          Write-Host 'PASS exact C88/C91 receipts normalized without altering original evidence bytes'
+          Write-Host 'PASS exact C88/C91 and C84 web QA receipts normalized without altering original evidence bytes'
       - name: Verify reusable historical 308-case engine matrix against exact 0.3.31 source delta
         shell: pwsh
         working-directory: c07-root
@@ -598,15 +607,28 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/r15c-origin-evidence" | Out-Null
           python r15c-test/release-ops/tests/local-c81-native/verify_historical_matrix_reuse.py --historical-root historical-maintenance --current-root maint0331 --evidence scoped-fix/release-ops/qa-local-public-field-ux-20261202/native-qa-plan/controlled-panel-evidence.json --out "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json"
           if($LASTEXITCODE-ne0){throw 'HISTORICAL_ENGINE_MATRIX_REUSE_FAILED'}
-      - name: Verify exact R15C source approval, C88/C91 receipts and pinned Maintenance pair
+      - name: Verify exact R15DQB source, C84 web QA, C88/C91 evidence and pinned Maintenance pair
         shell: pwsh
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $candidate=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip' | Select-Object -First 1).FullName
-          if(!$candidate){throw 'R15C_EXACT_CANDIDATE_MISSING'}
-          python r15c-test/release-ops/tests/local-c81-native/verify_r15c_qualification_evidence.py --repo r15c-test --candidate $candidate --evidence-root "$env:RUNNER_TEMP/r15c-origin-evidence" --historical-reuse "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" --out "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --engine fixed-maintenance/SoknaMaintenanceUpdateEngine.exe --supervisor fixed-maintenance/SoknaMaintenanceSupervisor.exe
-          if($LASTEXITCODE-ne0){throw 'R15C_QUALIFICATION_EVIDENCE_FAILED'}
+          $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
+          $candidate=Join-Path 'exact-target' $build.update_file
+          $sourceArchive=Join-Path 'exact-target' 'source-archive.zip'
+          $sourceToCandidate=Join-Path 'exact-target' 'source-to-candidate.json'
+          $c84Receipt=Join-Path $env:RUNNER_TEMP 'r15c-origin-evidence/c84-web/r15c-web-clean-receipt.json'
+          $c84Package=(Get-ChildItem r15c-web-package -Recurse -File -Filter 'LOCAL-232R15DQA-CLEAN-WEB-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
+          if(!(Test-Path -LiteralPath $candidate -PathType Leaf) -or !(Test-Path -LiteralPath $sourceArchive -PathType Leaf) -or !(Test-Path -LiteralPath $sourceToCandidate -PathType Leaf) -or !$c84Package){throw 'R15DQB_EXACT_BUILD_INPUT_MISSING'}
+          if((Get-FileHash $candidate -Algorithm SHA256).Hash.ToLowerInvariant()-cne$build.update_sha256){throw 'R15DQB_EXACT_PACKAGE_SHA_DRIFT'}
+          @(
+            "SOKNA_QA_PACKAGE_SHA=$($build.update_sha256)",
+            "SOKNA_QA_PACKAGE_NAME=$($build.update_file)",
+            "SOKNA_TARGET_VERSION=$($build.version)",
+            "SOKNA_QA_WEB_SHA=$($build.web_sha256)",
+            "SOKNA_SOURCE_ARCHIVE_SHA=$($build.source_sha256)"
+          ) | ForEach-Object { Add-Content -Path $env:GITHUB_ENV -Value $_ -Encoding utf8NoBOM }
+          python r15c-test/release-ops/tests/local-c81-native/verify_r15c_qualification_evidence.py --repo r15c-test --candidate $candidate --source-archive $sourceArchive --source-to-candidate $sourceToCandidate --build-receipt exact-target/factory-build-receipt.json --c84-web-receipt $c84Receipt --c84-web-package $c84Package --evidence-root "$env:RUNNER_TEMP/r15c-origin-evidence" --historical-reuse "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" --out "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --engine fixed-maintenance/SoknaMaintenanceUpdateEngine.exe --supervisor fixed-maintenance/SoknaMaintenanceSupervisor.exe
+          if($LASTEXITCODE-ne0){throw 'R15DQB_QUALIFICATION_EVIDENCE_FAILED'}
       - name: Stage exact prerequisite dependency lock for native bridge
         shell: pwsh
         working-directory: c07-root
@@ -670,13 +692,14 @@ jobs:
           '@ | Set-Content "$env:RUNNER_TEMP/verify-maint0331.py" -Encoding utf8NoBOM
           python "$env:RUNNER_TEMP/verify-maint0331.py"
           if($LASTEXITCODE-ne0){throw 'MAINTENANCE_0331_EXACT_SOURCE_INPUT_FAILED'}
-      - name: Exact R15C operator-upload Stage, panel activation and isolated clone migration canary
+      - name: Exact R15DQB operator-upload Stage, panel activation and isolated clone migration canary
         shell: pwsh
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
           $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'|Select-Object -First 1).FullName
-          $env:SOKNA_CURRENT_QA_ZIP=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
+          $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
+          $env:SOKNA_CURRENT_QA_ZIP=(Join-Path 'exact-target' $build.update_file)
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $env:SOKNA_FIXED_ENGINE=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceUpdateEngine.exe').Path
           $env:SOKNA_FIXED_SUPERVISOR=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceSupervisor.exe').Path
@@ -736,19 +759,19 @@ jobs:
           $a=Get-Content "$env:RUNNER_TEMP/r15c-activation-core-receipt.json" -Raw|ConvertFrom-Json
           $h=Get-Content "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" -Raw|ConvertFrom-Json
           $e=Get-Content "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" -Raw|ConvertFrom-Json
-          if($q.status-ne'PASS' -or $q.package_sha256-cne'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635' -or !$q.stage_rejected -or $q.stage_or_sequence_created -or $q.actual_panel_activation_tested -or $q.distribution_authorized){throw 'R15C_EXACT_QUARANTINE_RECEIPT_INVALID'}
-          if($d.status-ne'PASS' -or $d.package_sha256-cne$q.package_sha256 -or $d.before-ne94 -or $d.after-ne101 -or $d.applied.Count-ne7 -or !$d.reapply_noop -or $d.active_database_mutated -or $d.activation_tested -or $d.distribution_authorized){throw 'R15C_CLONE_MIGRATION_RECEIPT_INVALID'}
+          if($q.status-ne'PASS' -or $q.package_sha256-cne$env:SOKNA_QA_PACKAGE_SHA -or !$q.stage_rejected -or $q.stage_or_sequence_created -or $q.actual_panel_activation_tested -or $q.distribution_authorized){throw 'R15DQB_EXACT_QUARANTINE_RECEIPT_INVALID'}
+          if($d.status-ne'PASS' -or $d.package_sha256-cne$q.package_sha256 -or $d.before-ne94 -or $d.after-ne101 -or $d.applied.Count-ne7 -or !$d.reapply_noop -or $d.active_database_mutated -or $d.activation_tested -or $d.distribution_authorized){throw 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'}
           if($h.status-ne'PASS' -or $h.failure_matrix_cases_required-ne308 -or $h.historical_source_ref-cne'd4bf92845de03dbf781510deb34d313fe7b09724' -or $h.current_maintenance_source_ref-cne'a72325a1828b019cecdb71d7e72e98c6df0797a0' -or $h.byte_identical_common_files-ne83){throw 'R15C_HISTORICAL_MATRIX_REUSE_INVALID'}
-          if($e.status-ne'PASS_PRECANARY_QUALIFICATION_EVIDENCE' -or $e.candidate_sha256-cne$q.package_sha256 -or $e.qualification.failure_matrix_cases_required-ne308 -or !$e.qualification.real_windows -or !$e.qualification.real_mariadb -or !$e.qualification.recovery_console_web_down -or !$e.qualification.business_backup_consistency_real_mariadb){throw 'R15C_PRECANARY_EVIDENCE_INVALID'}
-          if($a.status-ne'PASS' -or $a.candidate_sha256-cne$c.candidate_sha256 -or !$a.database_mutation_performed -or !$a.activation_performed -or !$a.idempotent_replay){throw 'R15C_ACTIVATION_CORE_RECEIPT_INVALID'}
-          if($c.status-ne'CI_ONLY_CONTROLLED_OPERATOR_CANARY' -or $c.qa_candidate_sha256-cne$q.package_sha256 -or $c.web_sha256-cne$e.web_sha256 -or $c.distribution_authorized){throw 'R15C_CONTROLLED_PACKAGE_RECEIPT_INVALID'}
-          if($p.status-ne'PASS' -or $p.candidate_sha256-cne$c.candidate_sha256 -or $p.qa_candidate_sha256-cne$q.package_sha256 -or $p.web_sha256-cne$c.web_sha256 -or $p.baseline_migrations-ne94 -or $p.target_migrations-ne101 -or !$p.operator_upload_stage_tested -or !$p.stage_did_not_mutate_active_web -or !$p.actual_panel_activation_tested -or !$p.target_web_cutover_tested -or !$p.http_health_readback_tested -or !$p.database_forward_migration_tested -or !$p.idempotent_replay_tested -or $p.distribution_authorized -or $p.live_cafe_installation){throw 'R15C_PANEL_CANARY_RECEIPT_INVALID'}
-          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne101 -or $m.phase-ne'R15C_OPERATOR_PANEL_ACTIVATED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or !$m.actual_panel_activation_tested -or $m.distribution_authorized){throw 'R15C_PANEL_PRESERVATION_RECEIPT_INVALID'}
-          Write-Host 'PASS exact R15C QA quarantine, Supervisor Stage, panel activation, HTTP readback, 94-to-101 migration and business-data preservation; no field install'
+          if($e.status-ne'PASS_PRECANARY_QUALIFICATION_EVIDENCE' -or $e.candidate_sha256-cne$q.package_sha256 -or $e.qualification.failure_matrix_cases_required-ne308 -or !$e.qualification.real_windows -or !$e.qualification.real_mariadb -or !$e.qualification.recovery_console_web_down -or !$e.qualification.business_backup_consistency_real_mariadb){throw 'R15DQB_PRECANARY_EVIDENCE_INVALID'}
+          if($a.status-ne'PASS' -or $a.candidate_sha256-cne$c.candidate_sha256 -or !$a.database_mutation_performed -or !$a.activation_performed -or !$a.idempotent_replay){throw 'R15DQB_ACTIVATION_CORE_RECEIPT_INVALID'}
+          if($c.status-ne'CI_ONLY_CONTROLLED_OPERATOR_CANARY' -or $c.qa_candidate_sha256-cne$q.package_sha256 -or $c.web_sha256-cne$e.web_sha256 -or $c.distribution_authorized){throw 'R15DQB_CONTROLLED_PACKAGE_RECEIPT_INVALID'}
+          if($p.status-ne'PASS' -or $p.candidate_sha256-cne$c.candidate_sha256 -or $p.qa_candidate_sha256-cne$q.package_sha256 -or $p.web_sha256-cne$c.web_sha256 -or $p.baseline_migrations-ne94 -or $p.target_migrations-ne101 -or !$p.operator_upload_stage_tested -or !$p.stage_did_not_mutate_active_web -or !$p.actual_panel_activation_tested -or !$p.target_web_cutover_tested -or !$p.http_health_readback_tested -or !$p.database_forward_migration_tested -or !$p.idempotent_replay_tested -or $p.distribution_authorized -or $p.live_cafe_installation){throw 'R15DQB_PANEL_CANARY_RECEIPT_INVALID'}
+          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne101 -or $m.phase-ne'R15C_OPERATOR_PANEL_ACTIVATED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or !$m.actual_panel_activation_tested -or $m.distribution_authorized){throw 'R15DQB_PANEL_PRESERVATION_RECEIPT_INVALID'}
+          Write-Host 'PASS exact R15DQB QA quarantine, Supervisor Stage, panel activation, HTTP readback, 94-to-101 migration and business-data preservation; no field install'
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: SCM-OPS-LOCAL-R15C-PANEL-CANARY-RECEIPT-ONLY
+          name: SCM-OPS-LOCAL-R15DQB-PANEL-CANARY-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/matrix-receipt.json
             ${{ runner.temp }}/quarantine-admission-receipt.json
@@ -759,12 +782,16 @@ jobs:
             ${{ runner.temp }}/r15c-preflight.json
             ${{ runner.temp }}/r15c-origin-evidence/historical-engine-reuse.json
             ${{ runner.temp }}/r15c-origin-evidence/qualification-evidence.json
+            c07-root/exact-target/factory-build-receipt.json
+            c07-root/exact-target/factory-result.json
+            c07-root/exact-target/source-to-candidate.json
+            c07-root/exact-target/candidate-registration-metadata.json
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: SCM-OPS-LOCAL-R15C-QUARANTINE-AND-CLONE-SAFE-FAILURE
+          name: SCM-OPS-LOCAL-R15DQB-QUARANTINE-AND-CLONE-SAFE-FAILURE
           path: |
             ${{ runner.temp }}/r15c-safe-failure-codes.txt
             ${{ runner.temp }}/seed-free-bridge-failure.txt
@@ -862,7 +889,7 @@ jobs:
           import json,os,pathlib,re,subprocess,sys
           p=pathlib.Path(os.environ['RUNNER_TEMP'])
           req=json.loads(pathlib.Path('release-ops/factory-request.json').read_text())
-          name=req['candidate_file'] if req['route']=='local-source-candidate-review' else 'LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip'
+          name=req['candidate_file']
           assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}-UPDATE-QA-NOT-INSTALL\.zip',name)
           candidate=p/'local-immutable-candidate'/name
           subprocess.run([sys.executable,'release-ops/factory.py','--route','local-review','--checkpoint',req['checkpoint'],'--candidate',str(candidate),'--out',str(p/'local-registered-review')],check=True)
@@ -1106,15 +1133,18 @@ jobs:
           retention-days: 90
 
   local-r15c-builder-source-export:
-    name: Exact registered Local R15C builder source snapshot (transfer only)
+    name: Build exact registered Local R15DQB update QA through existing factory
     needs: select
     if: needs.select.outputs.route == 'local-r15c-builder-source-export'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - name: Export exact existing Local builder and admission dependencies
         shell: bash
         run: |
@@ -1133,6 +1163,201 @@ jobs:
             release-ops/inputs/local-identity-contract.json
           git rev-parse HEAD > "$RUNNER_TEMP/r15c-builder/source-commit.txt"
           sha256sum "$RUNNER_TEMP/r15c-builder/registered-local-builder-source.zip"
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
+          run-id: 48775145977
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
+          run-id: 51857356128
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/r15c-prior-qa
+      - name: Download exact raw R15C origin evidence ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fLsS -H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}" -H "X-GitHub-Api-Version: 2022-11-28" "https://api.github.com/repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17864252741/zip" -o "$RUNNER_TEMP/r15c-origin-evidence.zip"
+          echo "Downloaded exact immutable origin evidence artifact"
+      - name: Build exact R15DQB Local-only update QA and source-to-candidate proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, io, json, os, shutil, subprocess, sys, zipfile
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          repo=Path.cwd()
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          req=json.loads((repo/"release-ops/factory-request.json").read_text())
+          checkpoint=req["checkpoint"]
+          active=json.loads((repo/"release-ops/active-source.json").read_text())
+          register=json.loads((repo/"release-ops/source-register.json").read_text())
+          assert active["active_checkpoint"]==checkpoint
+          assert active["development_only"] is True and active["source_approved"] is False and active["owner_approval_for_release"] is False
+          assert active["components"]["local"]["source_approved_for_release_preparation"] is True
+          row=register["checkpoints"][checkpoint]
+          source_pin=row["sources"]["local"]
+          assert source_pin["zip_sha256"]==active["components"]["local"]["sha256"]
+          baseline_name=req["rehearsal"]["baseline_file"]
+          baseline_hits=list((root/"r15c-baseline").rglob(baseline_name))
+          assert len(baseline_hits)==1, "EXACT_HH_N08_BASELINE_NOT_UNIQUE"
+          baseline_bytes=baseline_hits[0].read_bytes()
+          baseline_sha=sha(baseline_bytes)
+          assert baseline_sha==req["rehearsal"]["baseline_sha256"]
+          prior_name=req["rehearsal"]["candidate_file"]
+          prior_hits=list((root/"r15c-prior-qa").rglob(prior_name))
+          assert len(prior_hits)==1, "EXACT_PRIOR_R15C_POLICY_PACKAGE_NOT_UNIQUE"
+          with zipfile.ZipFile(io.BytesIO(baseline_bytes)) as z:
+              origin_manifest=json.loads(z.read("release-set.json"))
+          identity=origin_manifest["targets"]["local"]
+          evidence_path=root/"r15c-origin-evidence.zip"
+          evidence_bytes=evidence_path.read_bytes()
+          evidence_sha=sha(evidence_bytes)
+          assert evidence_sha=="7a30368fe07a36c46dc675bbe0ec85128c79aeeaa1eaf8188e71e77a8c9a9b4c", "ORIGIN_EVIDENCE_ARTIFACT_SHA_DRIFT"
+          with zipfile.ZipFile(io.BytesIO(evidence_bytes)) as z:
+              names=set(z.namelist())
+              assert {"matrix-receipt.json","maintenance-source-receipt.json"}.issubset(names)
+          origin_dir=root/"r15dqb-inputs"
+          origin_dir.mkdir(parents=True,exist_ok=False)
+          baseline_file="origin-baseline.zip"
+          evidence_file="origin-evidence.zip"
+          (origin_dir/baseline_file).write_bytes(baseline_bytes)
+          shutil.copy2(evidence_path,origin_dir/evidence_file)
+          with zipfile.ZipFile(prior_hits[0]) as z:
+              contract_bytes=z.read("release-set.json")
+          contract_path=origin_dir/"maintenance-contract.json"
+          contract_path.write_bytes(contract_bytes)
+          catalog={
+            "format":"sokna-local-origin-catalog-v1",
+            "synthetic_only":False,
+            "production_authorized":False,
+            "entries":[{
+              "origin":"full",
+              "baseline_kind":"local-maintenance",
+              "file":baseline_file,
+              "sha256":baseline_sha,
+              "source_archive_sha256":baseline_sha,
+              "identity":identity,
+              "evidence":{
+                "file":evidence_file,
+                "sha256":evidence_sha,
+                "run_id":51825717506,
+                "artifact_id":17864252741
+              }
+            }]
+          }
+          catalog_bytes=(json.dumps(catalog,indent=2)+"\n").encode()
+          catalog_path=origin_dir/"origin-catalog.json"
+          catalog_path.write_bytes(catalog_bytes)
+          out=root/"r15dqb-factory-output"
+          command=[
+            sys.executable,"release-ops/factory.py","--route","local-update",
+            "--checkpoint",checkpoint,"--version",req["version"],"--out",str(out),
+            "--origin-catalog",str(catalog_path),"--origin-catalog-sha256",sha(catalog_bytes),
+            "--maintenance-contract",str(contract_path),"--maintenance-contract-sha256",sha(contract_bytes),
+            "--sequence",str(req["qa_sequence"]),"--created-at",req["qa_created_at"],"--expires-at",req["qa_expires_at"]
+          ]
+          subprocess.run(command,check=True)
+          factory_result=json.loads((out/"factory-result.json").read_text())
+          assert factory_result["status"]=="PASS_STATIC_QA_NOT_INSTALL", "LOCAL_UPDATE_FACTORY_NOT_STATIC_PASS"
+          build_receipt_path=out/"candidate"/"factory-build-receipt.json"
+          build=json.loads(build_receipt_path.read_text())
+          assert build["status"]=="REGISTERED_SOURCE_LOCAL_UPDATE_QA_ONLY"
+          assert build["version"]==req["version"] and build["checkpoint"]==checkpoint
+          assert build["operator_authorized"] is False and build["production_authorized"] is False
+          candidate=out/"candidate"/build["update_file"]
+          assert candidate.is_file() and sha(candidate.read_bytes())==build["update_sha256"]
+          source_files=list((out/"source").glob("*.zip"))
+          assert len(source_files)==1, "REGISTERED_SOURCE_ARCHIVE_NOT_UNIQUE"
+          source_archive=source_files[0]
+          with zipfile.ZipFile(candidate) as z:
+              manifest=json.loads(z.read("release-set.json"))
+              web=z.read(manifest["artifacts"]["local-web"]["path"])
+          web_sha=sha(web)
+          assert web_sha==build["web_sha256"]==manifest["artifacts"]["local-web"]["sha256"]
+          with zipfile.ZipFile(io.BytesIO(web)) as z:
+              web_files={n:z.read(n) for n in z.namelist() if not n.endswith("/")}
+          generated={n:sha(web_files[n]) for n in ("resources/build-provenance.json","resources/release-identity-v1.json")}
+          restamped={n:sha(web_files[n]) for n in ("VERSION.txt","resources/SHARED_STAFF_UI_MANIFEST.json")}
+          shared_path=Path(row["provenance"]["shared_manifest_file"]).relative_to("release-ops").as_posix()
+          metadata={
+            "package_sha256":sha(candidate.read_bytes()),
+            "web_sha256":web_sha,
+            "version":manifest["targets"]["local"]["version"],
+            "source_pins_sha256":source_pin["zip_sha256"],
+            "generated":generated,
+            "restamped":restamped,
+            "shared_manifest_input":{"file":shared_path,"sha256":row["provenance"]["shared_manifest_sha256"]}
+          }
+          temp_register=repo/"release-ops/.r15dqb-source-register-review.json"
+          row["sources"]["local"]["qa_candidate_metadata"]={"local-maintenance-update":metadata}
+          temp_register.write_text(json.dumps(register,indent=2)+"\n")
+          sys.path.insert(0,str(repo/"release-ops"))
+          from source_gate import inspect as inspect_source_candidate
+          try:
+              report=inspect_source_candidate(source_archive,checkpoint,"local",temp_register,candidate,"local-maintenance-update")
+          finally:
+              temp_register.unlink(missing_ok=True)
+          assert report["source_integrity"]=="PASS" and not report["errors"] and not report["release_blockers"], "LOCAL_SOURCE_TO_CANDIDATE_GATE_FAILED"
+          assert report["sha256"]==source_pin["zip_sha256"]
+          assert report["exact_qa_candidate_metadata_verified"] is True
+          assert report["qa_candidate_package_sha256"]==sha(candidate.read_bytes())
+          assert report["qa_candidate_web_sha256"]==web_sha
+          assert report["candidate_comparison"]["target_version"]==req["version"]
+          assert report["candidate_comparison"]["functional_drift_count"]==0
+          assert report["release_authorized"] is False
+          report_path=out/"source-to-candidate.json"
+          report_path.write_text(json.dumps(report,indent=2)+"\n")
+          registration={"checkpoint":checkpoint,"component":"local","qa_candidate_metadata":{"local-maintenance-update":metadata}}
+          registration_path=out/"candidate-registration-metadata.json"
+          registration_path.write_text(json.dumps(registration,indent=2)+"\n")
+          delivery=root/"r15dqb-candidate-artifact"
+          delivery.mkdir(parents=True,exist_ok=False)
+          for src,dst in [
+            (candidate,candidate.name),
+            (build_receipt_path,"factory-build-receipt.json"),
+            (out/"factory-result.json","factory-result.json"),
+            (report_path,"source-to-candidate.json"),
+            (source_archive,"source-archive.zip"),
+            (catalog_path,"origin-catalog.json"),
+            (contract_path,"maintenance-contract.json"),
+            (origin_dir/baseline_file,"origin-baseline.zip"),
+            (origin_dir/evidence_file,"origin-evidence.zip"),
+            (registration_path,"candidate-registration-metadata.json")
+          ]:
+              shutil.copy2(src,delivery/dst)
+          for log in (out/"builder.log",out/"candidate"/"builder.log"):
+              if log.is_file():
+                  shutil.copy2(log,delivery/"builder.log")
+                  break
+          summary={
+            "status":"PASS_STATIC_QA_NOT_INSTALL",
+            "version":build["version"],
+            "checkpoint":checkpoint,
+            "candidate_file":candidate.name,
+            "candidate_sha256":build["update_sha256"],
+            "web_sha256":web_sha,
+            "source_sha256":build["source_sha256"],
+            "source_to_candidate_status":report["source_integrity"],
+            "production_authorized":False,
+            "installation_authorized":False,
+            "native_acceptance":"PENDING_SUPERVISOR_CANARY"
+          }
+          (delivery/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+          print("PASS R15DQB exact source-to-QA update build; QA-only; no install or activation")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-R15DQB-UPDATE-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/r15dqb-candidate-artifact/
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         with:
           name: SCM-OPS-LOCAL-R15C-REGISTERED-BUILDER-SOURCE-ONLY
