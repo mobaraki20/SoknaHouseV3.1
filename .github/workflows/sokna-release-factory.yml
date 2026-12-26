@@ -1649,7 +1649,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/c81-web-clean-receipt"
           rc=0
           CHECKPOINT=$(python -c "import json;print(json.load(open('release-ops/factory-request.json'))['checkpoint'])")
-          VERSION=$(python -c "import json;print({'local-c81-web-clean':'3.0.0-g6.2-workspace.232cqa-qa','local-r6-web-clean':'3.0.0-g6.2-workspace.232r6qa-qa','local-r11-web-clean':'3.0.0-g6.2-workspace.232r11qa-qa','local-r13-web-clean':'3.0.0-g6.2-workspace.232r13qa-qa','local-r14-web-clean':'3.0.0-g6.2-workspace.232r14qa-qa','local-r15-web-clean':'3.0.0-g6.2-workspace.232r15qa-qa','local-r15b-web-clean':'3.0.0-g6.2-workspace.232r15bqa-qa','local-r15c-web-clean':'3.0.0-g6.2-workspace.232r15cqa-qa'}[json.load(open('release-ops/factory-request.json'))['route']])")
+          VERSION=$(python -c "import json;print({'local-c81-web-clean':'3.0.0-g6.2-workspace.232cqa-qa','local-r6-web-clean':'3.0.0-g6.2-workspace.232r6qa-qa','local-r11-web-clean':'3.0.0-g6.2-workspace.232r11qa-qa','local-r13-web-clean':'3.0.0-g6.2-workspace.232r13qa-qa','local-r14-web-clean':'3.0.0-g6.2-workspace.232r14qa-qa','local-r15-web-clean':'3.0.0-g6.2-workspace.232r15qa-qa','local-r15b-web-clean':'3.0.0-g6.2-workspace.232r15bqa-qa','local-r15c-web-clean':'3.0.0-g6.2-workspace.232r15dqa-qa'}[json.load(open('release-ops/factory-request.json'))['route']])")
           python release-ops/factory.py --route local-clean --checkpoint "$CHECKPOINT" --version "$VERSION" --out "$RUNNER_TEMP/c81-web-factory" || rc=$?
           test "$rc" -eq 2
           cp "$RUNNER_TEMP/c81-web-factory/factory-result.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-result.json"

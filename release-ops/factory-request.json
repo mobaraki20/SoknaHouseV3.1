@@ -4,7 +4,7 @@
   "route": "local-r15c-web-clean",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
   "source_tree": "21ad1191b899873378adaed61e86077b79ecc290",
-  "qa_revision": "c109-correct-r15c-git-tree-pin-for-web-clean",
+  "qa_revision": "c110-use-unreserved-r15dqa-web-version",
   "producer_run_id": 51857356128,
   "artifact_name": "SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip",
@@ -25,5 +25,6 @@
     "helper_git_blob": "d15da6e2a8bc178666d1289b1c227c4e74a0446c",
     "interrupt_migration": "0101_local_followups_marketing_subscribers",
     "interrupt_table": "subscribers"
-  }
+  },
+  "version": "3.0.0-g6.2-workspace.232r15dqa-qa"
 }

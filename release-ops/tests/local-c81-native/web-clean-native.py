@@ -49,8 +49,8 @@ if request['route'] == 'local-r15b-web-clean':
     pass_status = 'PASS_EXACT_R15B_WEB_QA_PREVIEW_SCOPE'
 elif request['route'] == 'local-r15c-web-clean':
     checkpoint = 'SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226'
-    version = '3.0.0-g6.2-workspace.232r15cqa2-qa'
-    filename = 'LOCAL-232R15CQA2-CLEAN-WEB-QA-NOT-INSTALL.zip'
+    version = '3.0.0-g6.2-workspace.232r15dqa-qa'
+    filename = 'LOCAL-232R15DQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
     source_register = json.loads((P(__file__).resolve().parents[2] / 'source-register.json').read_text())
     source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
     digest = None
