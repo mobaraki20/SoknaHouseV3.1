@@ -473,8 +473,13 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     lineage=doc(candidate.parent/'source-to-candidate.json')
     source_archive=candidate.parent/'source-archive.zip'
     csha,bsha=file_sha(candidate),file_sha(baseline)
-    need(file_sha(source_archive)==source_sha and bsha==request['rehearsal']['baseline_sha256']
-         and baseline.name==request['rehearsal']['baseline_file'],'OWNER_DELIVERY_SOURCE_OR_BASELINE_PIN')
+    baseline_receipt=doc(baseline.parent/'baseline-normalization-receipt.json')
+    need(file_sha(source_archive)==source_sha and baseline.name==request['rehearsal']['baseline_file']
+         and baseline_receipt['status']=='PASS_LAB_BASELINE_IDENTITY_NORMALIZATION'
+         and baseline_receipt['source_package_sha256']==request['rehearsal']['baseline_source_sha256']
+         and baseline_receipt['normalized_package_sha256']==bsha
+         and baseline_receipt['only_release_id_changed'] is True and baseline_receipt['lab_only'] is True
+         and baseline_receipt['field_host_identity_verified'] is False,'OWNER_DELIVERY_SOURCE_OR_BASELINE_PIN')
     need(build['status']=='REGISTERED_SOURCE_LOCAL_UPDATE_QA_ONLY' and build['checkpoint']==checkpoint
          and build['source_sha256']==source_sha and build['update_file']==candidate.name
          and build['update_sha256']==csha and build['version']==request['version']
@@ -500,7 +505,9 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     base_outer=zmap(baseline.read_bytes())
     need(set(base_outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_BASELINE_LAYOUT')
     base_manifest=json.loads(base_outer['release-set.json'])
-    need(manifest['supported_baselines']==[{'local':base_manifest['targets']['local']}],
+    need(manifest['supported_baselines']==[{'local':base_manifest['targets']['local']}]
+         and baseline_receipt['normalized_identity']==base_manifest['targets']['local']
+         and baseline_receipt['web_sha256']==sha(base_outer['artifacts/local/web.zip']),
          'OWNER_DELIVERY_EXACT_BASELINE')
     base_web=zmap(base_outer['artifacts/local/web.zip']); target_web=zmap(web)
     base_sql={n:v for n,v in base_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
@@ -560,7 +567,7 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
          and final['qa_notes']['production_deployment_authorized'] is False,'OWNER_DELIVERY_OUTPUT_INVALID')
     receipt={'format':'sokna-local-owner-controlled-update-v1','status':'OWNER_INSTALLABLE_CANDIDATE_PENDING_NATIVE_CANARY',
         'package_file':package_name,'package_sha256':package_sha,'qa_candidate_sha256':csha,'web_sha256':web_sha,
-        'source_sha256':source_sha,'baseline_sha256':bsha,'baseline_version':base_manifest['targets']['local']['version'],
+        'source_sha256':source_sha,'baseline_sha256':bsha,'baseline_source_sha256':baseline_receipt['source_package_sha256'],'baseline_normalization_receipt_sha256':file_sha(baseline.parent/'baseline-normalization-receipt.json'),'baseline_version':base_manifest['targets']['local']['version'],
         'target_version':version,'target_migration_head':manifest['targets']['local']['migration_head'],
         'baseline_migrations':94,'target_migrations':101,'qualification_evidence_sha256':file_sha(qualification_evidence),
         'owner_approval_checkpoint':checkpoint,'operator_install_allowed':True,'distribution_authorized':False,

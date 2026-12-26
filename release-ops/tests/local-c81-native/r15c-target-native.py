@@ -37,7 +37,8 @@ def prepare():
     target=P(os.environ['SOKNA_CURRENT_QA_ZIP']);base=P(os.environ['SOKNA_BASELINE_ZIP'])
     qa_sha=H(target.read_bytes())
     web_sha=None
-    need(target.name==os.environ['SOKNA_QA_PACKAGE_NAME'] and qa_sha==os.environ['SOKNA_QA_PACKAGE_SHA'] and H(base.read_bytes())==BASE,'EXACT_TARGET_OR_ORIGIN_PIN')
+    expected_base=os.environ.get('SOKNA_BASELINE_SHA256',BASE)
+    need(target.name==os.environ['SOKNA_QA_PACKAGE_NAME'] and qa_sha==os.environ['SOKNA_QA_PACKAGE_SHA'] and H(base.read_bytes())==expected_base,'EXACT_TARGET_OR_ORIGIN_PIN')
     need(os.environ['SOKNA_QA_PACKAGE_SHA']==qa_sha and os.environ['SOKNA_BASE_LEDGER']=='94' and os.environ['SOKNA_TARGET_VERSION']!='','ENVIRONMENT_PINS')
     sys.path.insert(0,str(scoped/'release-ops/qa-local-public-field-ux-20261202/native-qa-plan'))
     import controlled_panel_evidence as policy

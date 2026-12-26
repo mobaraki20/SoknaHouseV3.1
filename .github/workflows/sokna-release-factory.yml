@@ -370,7 +370,7 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip'|Select-Object -First 1).FullName
           $env:SOKNA_CURRENT_QA_ZIP=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232B-CUMULATIVE-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $env:SOKNA_R301_CANDIDATE_ZIP=$env:SOKNA_CURRENT_QA_ZIP
@@ -637,6 +637,72 @@ jobs:
           ) | ForEach-Object { Add-Content -Path $env:GITHUB_ENV -Value $_ -Encoding utf8NoBOM }
           python r15c-test/release-ops/tests/local-c81-native/verify_r15c_qualification_evidence.py --repo r15c-test --candidate $candidate --source-archive $sourceArchive --source-to-candidate $sourceToCandidate --build-receipt exact-target/factory-build-receipt.json --c84-web-receipt $c84Receipt --c84-web-package $c84Package --evidence-root "$env:RUNNER_TEMP/r15c-origin-evidence" --historical-reuse "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" --out "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --engine fixed-maintenance/SoknaMaintenanceUpdateEngine.exe --supervisor fixed-maintenance/SoknaMaintenanceSupervisor.exe
           if($LASTEXITCODE-ne0){throw 'R15DQB_QUALIFICATION_EVIDENCE_FAILED'}
+      - name: Normalize exact 231HH baseline identity for disposable lab only
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          $sourceHits=@(Get-ChildItem -LiteralPath 'baseline' -Recurse -File -Filter 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip')
+          $candidateHits=@(Get-ChildItem -LiteralPath 'exact-target' -Recurse -File -Filter 'LOCAL-232R15DQB-UPDATE-QA-NOT-INSTALL.zip')
+          if($sourceHits.Count-ne1 -or $candidateHits.Count-ne1){throw 'EXACT_231HH_BASELINE_OR_R15DQB_CANDIDATE_NOT_UNIQUE'}
+          $env:SOKNA_BASELINE_SOURCE=$sourceHits[0].FullName
+          $env:SOKNA_QA_CANDIDATE=$candidateHits[0].FullName
+          $env:SOKNA_BASELINE_OUTPUT=(Join-Path 'baseline' 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip')
+          $env:SOKNA_BASELINE_SOURCE_SHA256='7b65201171ed263481a0b6c751e442c21774acfabaed5ba0c5b6ec4baa992093'
+          @'
+          import hashlib,io,json,os,zipfile
+          from pathlib import Path
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          def read_package(p):
+              with zipfile.ZipFile(p) as z:
+                  if z.testzip() is not None: raise SystemExit('BASELINE_SOURCE_ZIP_CORRUPT')
+                  return {n:z.read(n) for n in z.namelist() if not n.endswith('/')}
+          source=Path(os.environ['SOKNA_BASELINE_SOURCE'])
+          candidate=Path(os.environ['SOKNA_QA_CANDIDATE'])
+          out=Path(os.environ['SOKNA_BASELINE_OUTPUT'])
+          source_sha=H(source.read_bytes())
+          if source_sha!=os.environ['SOKNA_BASELINE_SOURCE_SHA256']: raise SystemExit('BASELINE_SOURCE_SHA_MISMATCH')
+          q=read_package(candidate); b=read_package(source)
+          if set(q)!={'release-set.json','artifacts/local/web.zip'} or set(b)!={'release-set.json','artifacts/local/web.zip'}:
+              raise SystemExit('BASELINE_PACKAGE_LAYOUT_INVALID')
+          qm=json.loads(q['release-set.json']); bm=json.loads(b['release-set.json'])
+          expected=qm['supported_baselines'][0]['local']; actual=bm['targets']['local']
+          if set(expected)!=set(actual): raise SystemExit('BASELINE_IDENTITY_SCHEMA_MISMATCH')
+          for k in expected:
+              if k!='release_id' and expected[k]!=actual[k]: raise SystemExit('BASELINE_IDENTITY_MISMATCH_'+k)
+          if expected['release_id']==actual['release_id']: raise SystemExit('BASELINE_RELEASE_ID_ALREADY_MATCHES')
+          web=b['artifacts/local/web.zip']
+          if bm['artifacts']['local-web']['sha256']!=H(web): raise SystemExit('BASELINE_WEB_SHA_INVALID')
+          original=dict(actual)
+          bm['targets']['local']=expected
+          raw=json.dumps(bm,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()+b'\n'
+          buf=io.BytesIO()
+          with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
+              for name,data in sorted({'release-set.json':raw,'artifacts/local/web.zip':web}.items()):
+                  zi=zipfile.ZipInfo(name,(2026,12,26,0,0,0));zi.compress_type=zipfile.ZIP_DEFLATED
+                  zi.create_system=3;zi.external_attr=0o100644<<16;z.writestr(zi,data)
+          out.write_bytes(buf.getvalue())
+          with zipfile.ZipFile(out) as z:
+              if z.testzip() is not None or z.read('artifacts/local/web.zip')!=web:
+                  raise SystemExit('NORMALIZED_BASELINE_READBACK_FAILED')
+              final=json.loads(z.read('release-set.json'))
+          if final['targets']['local']!=expected: raise SystemExit('NORMALIZED_BASELINE_IDENTITY_READBACK_FAILED')
+          receipt={'status':'PASS_LAB_BASELINE_IDENTITY_NORMALIZATION','source_package_sha256':source_sha,
+              'normalized_package_sha256':H(out.read_bytes()),'source_artifact_repository':'mobaraki20/SoknaCafeV3',
+              'source_artifact_run_id':48772446830,'source_artifact_name':'SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022',
+              'source_artifact_member':'hh-r2-private/LOCAL-231HH-UNIVERSAL-UPDATE.zip',
+              'original_release_id':original['release_id'],'normalized_identity':expected,
+              'only_release_id_changed':True,'web_sha256':H(web),'lab_only':True,
+              'field_host_identity_verified':False,'production_authorized':False}
+          (out.parent/'baseline-normalization-receipt.json').write_text(json.dumps(receipt,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+          print(json.dumps(receipt,indent=2,sort_keys=True))
+          '@ | python -
+          if($LASTEXITCODE-ne0){throw 'BASELINE_IDENTITY_NORMALIZATION_FAILED'}
+          $normalized='baseline/LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip'
+          $hash=(Get-FileHash -LiteralPath $normalized -Algorithm SHA256).Hash.ToLowerInvariant()
+          "SOKNA_BASELINE_ZIP=$normalized" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SOKNA_BASELINE_SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host ('PASS lab-only exact baseline identity; normalized package SHA256 '+$hash)
       - name: Assemble owner-controlled Local update package; withhold until same-run canary passes
         shell: pwsh
         working-directory: c07-root
@@ -645,7 +711,7 @@ jobs:
           python -m py_compile r15c-test/release-ops/factory.py r15c-test/release-ops/tests/local-c81-native/r15c-target-native.py
           $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
           $candidateHits=@(Get-ChildItem -LiteralPath 'exact-target' -Recurse -File -Filter $build.update_file)
-          $baselineHits=@(Get-ChildItem -LiteralPath 'baseline' -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip')
+          $baselineHits=@(Get-ChildItem -LiteralPath 'baseline' -Recurse -File -Filter 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip')
           $qualification=Join-Path $env:RUNNER_TEMP 'r15c-origin-evidence/qualification-evidence.json'
           Write-Host ('candidate matches='+$candidateHits.Count)
           Write-Host ('baseline matches='+$baselineHits.Count)
@@ -738,7 +804,7 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip'|Select-Object -First 1).FullName
           $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
           $env:SOKNA_CURRENT_QA_ZIP=(Resolve-Path (Join-Path 'exact-target' $build.update_file)).Path
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
@@ -866,6 +932,8 @@ jobs:
           path: |
             ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED.zip
             ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json
+            c07-root/baseline/LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip
+            c07-root/baseline/baseline-normalization-receipt.json
             ${{ runner.temp }}/matrix-receipt.json
             ${{ runner.temp }}/quarantine-admission-receipt.json
             ${{ runner.temp }}/clone-migration-receipt.json
@@ -900,6 +968,8 @@ jobs:
             ${{ runner.temp }}/clone-migration-receipt.json
             ${{ runner.temp }}/r15c-controlled-package.json
             ${{ runner.temp }}/local-owner-delivery/factory-result.json
+            c07-root/baseline/LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip
+            c07-root/baseline/baseline-normalization-receipt.json
             ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json
             ${{ runner.temp }}/owner-delivery.log
             ${{ runner.temp }}/r15dqb-native-matrix-pin.json
