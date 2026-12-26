@@ -370,7 +370,7 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'|Select-Object -First 1).FullName
           $env:SOKNA_CURRENT_QA_ZIP=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232B-CUMULATIVE-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $env:SOKNA_R301_CANDIDATE_ZIP=$env:SOKNA_CURRENT_QA_ZIP
@@ -642,7 +642,7 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $sourceHits=@(Get-ChildItem -LiteralPath 'baseline' -Recurse -File -Filter 'LOCAL-231HH-N08-EXACT-SUPPORTED-BASELINE-LAB.zip')
+          $sourceHits=@(Get-ChildItem -LiteralPath 'baseline' -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip')
           $candidateHits=@(Get-ChildItem -LiteralPath 'exact-target' -Recurse -File -Filter 'LOCAL-232R15DQB-UPDATE-QA-NOT-INSTALL.zip')
           if($sourceHits.Count-ne1 -or $candidateHits.Count-ne1){throw 'EXACT_231HH_BASELINE_OR_R15DQB_CANDIDATE_NOT_UNIQUE'}
           $env:SOKNA_BASELINE_SOURCE=$sourceHits[0].FullName
