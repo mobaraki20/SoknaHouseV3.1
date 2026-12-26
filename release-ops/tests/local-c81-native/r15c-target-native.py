@@ -117,18 +117,18 @@ try {
     hs=hs.replace('"0.3.27","0.3.27"','"0.3.31","0.3.31"')
     qa_case = r'''case "qa-admission":
 {
-    var archive=args[6];
-    var actualSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archive))).ToLowerInvariant();
+    var qaArchive=args[6];
+    var actualSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(qaArchive))).ToLowerInvariant();
     if(actualSha!="62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635")throw new InvalidDataException("R15C_EXACT_QA_SHA");
     Directory.CreateDirectory(paths.InboxRoot);
     if(File.Exists(paths.InstalledReleaseIdentityPath))throw new InvalidDataException("R15C_EXPECT_FRESH_NATIVE_FIXTURE");
     AtomicFile.WriteJson(paths.InstalledReleaseIdentityPath,new InstalledReleaseIdentity(baseline,null,"0.3.31","0.3.31",null,null));
     new SecretStore(paths).EnsureKeys();
     var identitySha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath)));
-    var inbox=Path.Combine(paths.InboxRoot,actualSha+".zip");File.Copy(archive,inbox);
-    var preflight=new SupervisorLocalPackagePreflightCoordinator(paths,operations,journal,state).Verify(actualSha+".zip","user:1","r15c-preflight-"+suffix);
-    File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-preflight.json"),JsonSerializer.Serialize(preflight.Operation,AtomicFile.JsonOptions));
-    if(preflight.Operation.State!="verified" || preflight.Receipt is null || preflight.Receipt.Verification.PackageSha256!=actualSha || preflight.Receipt.Verification.ExactBaselineVerified!=true || !preflight.Receipt.Verification.ArtifactIntegrityVerified || preflight.Receipt.Verification.PanelActivationReady || preflight.Receipt.Verification.StagePerformed || preflight.Receipt.Verification.ActivationPerformed || preflight.Receipt.Verification.DatabaseMutationPerformed)throw new InvalidDataException("R15C_REAL_SUPERVISOR_PREFLIGHT_NOT_VERIFIED");
+    var inbox=Path.Combine(paths.InboxRoot,actualSha+".zip");File.Copy(qaArchive,inbox);
+    var qaPreflight=new SupervisorLocalPackagePreflightCoordinator(paths,operations,journal,state).Verify(actualSha+".zip","user:1","r15c-preflight-"+suffix);
+    File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-preflight.json"),JsonSerializer.Serialize(qaPreflight.Operation,AtomicFile.JsonOptions));
+    if(preflight.Operation.State!="verified" || qaPreflight.Receipt is null || preflight.Receipt.Verification.PackageSha256!=actualSha || preflight.Receipt.Verification.ExactBaselineVerified!=true || !preflight.Receipt.Verification.ArtifactIntegrityVerified || preflight.Receipt.Verification.PanelActivationReady || preflight.Receipt.Verification.StagePerformed || preflight.Receipt.Verification.ActivationPerformed || preflight.Receipt.Verification.DatabaseMutationPerformed)throw new InvalidDataException("R15C_REAL_SUPERVISOR_PREFLIGHT_NOT_VERIFIED");
     string rejection="";
     try{_ = new SupervisorLocalReleaseStageCoordinator(paths,operations,journal,state).Stage(preflight.Operation.OperationId,"user:1","r15c-stage-"+suffix);}
     catch(InvalidDataException ex){if(ex.Message is "LEGACY_RELEASE_NOT_QUALIFIED_FOR_INSTALL" or "RELEASE_SET_NOT_INSTALLABLE_STAGE_FORBIDDEN")rejection=ex.Message;else throw;}
@@ -144,8 +144,8 @@ try {
     activation_anchor='var replay=execution.ReserveActivation(stageId,"user:1",activateKey);\n        if(!replay.Reconciled || replay.Operation.OperationId!=committed.Operation.OperationId)\n            throw new InvalidDataException("U01_IDEMPOTENCY_REPLAY_FAILED");'
     activation_receipt=r'''
         var packageSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[6]))).ToLowerInvariant();
-        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-core-receipt.json"),JsonSerializer.Serialize(new {status="PASS",candidate_sha256=packageSha,target_version=version,baseline_version=baseline.Version,stage_id=stageId,operation_id=committed.Operation.OperationId,database_mutation_performed=committed.Receipt.DatabaseMutationPerformed,idempotent_replay=true,distribution_authorized=false,live_cafe_installation=false},AtomicFile.JsonOptions));
-        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-full-receipt.json"),JsonSerializer.Serialize(committed.Receipt,AtomicFile.JsonOptions));
+        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-core-receipt.json"),JsonSerializer.Serialize(new {status="PASS",candidate_sha256=packageSha,target_version=version,baseline_version=baseline.Version,stage_id=stageId,operation_id=committed.Operation.OperationId,database_mutation_performed=committed.Operation.DatabaseMutationPerformed,activation_performed=committed.Operation.ActivationPerformed,idempotent_replay=true,distribution_authorized=false,live_cafe_installation=false},AtomicFile.JsonOptions));
+        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-full-receipt.json"),JsonSerializer.Serialize(new { operation=committed.Operation, created=committed.Created, reconciled=committed.Reconciled },AtomicFile.JsonOptions));
 '''
     need(hs.count(activation_anchor)==1,'R186_PANEL_ACTIVATION_RECEIPT_ANCHOR')
     hs=hs.replace(activation_anchor,activation_anchor+activation_receipt)
