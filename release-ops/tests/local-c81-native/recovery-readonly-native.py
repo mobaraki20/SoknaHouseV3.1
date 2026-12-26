@@ -69,6 +69,9 @@ def main():
                 return r.returncode,body
             # The real console creates its own authenticated read requests.
             ec,health=console('health')
+            # Only bounded protocol/status fields, never instance IDs, paths, credentials, or raw response.
+            report['health_observation']={'exit_code':ec,'ok':health.get('ok'),'state':health.get('state'),'code':health.get('code'),'protocol':health.get('protocol'),'data_keys':sorted(health.get('data',{}).keys()),'version':health.get('data',{}).get('supervisor_version'),'loopback_only':health.get('data',{}).get('loopback_only'),'database_mutation_enabled':health.get('data',{}).get('database_mutation_enabled')};save()
+            print('HEALTH_OBSERVATION '+json.dumps(report['health_observation']),flush=True)
             check(ec==0 and health.get('ok') is True and health['data']['supervisor_version'].startswith('0.3.31') and health['data']['loopback_only'] is True and health['data']['database_mutation_enabled'] is False,'original_console_authenticated_health')
             snapshot=guard_snapshot()
             ec,status=console('status')
