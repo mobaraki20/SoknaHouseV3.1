@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Exact original R15C quarantine admission and independent database-clone migration.
-Reuse C76 fixture and exact Maintenance source. No qualified envelope is generated.
-No staging or activation of the QA package; no release authorization.
+"""Exact R15C QA quarantine refusal plus disposable operator-upload panel canary and clone migration.
+The original QA archive stays quarantined; the controlled envelope is CI-only and never delivered or installed on the cafe.
+No production or distribution authorization.
 """
 import os, pathlib, hashlib, json, zipfile, io, sys, importlib.util
 P=pathlib.Path
@@ -78,7 +78,7 @@ def prepare():
         for name in sorted(entries): z.writestr(name,entries[name])
     controlled_path.write_bytes(buff.getvalue())
     controlled_sha=H(controlled_path.read_bytes())
-    controlled_receipt={'status':'CI_ONLY_CONTROLLED_OPERATOR_CANARY','candidate_sha256':controlled_sha,'qa_candidate_sha256':UPDATE,'web_sha256':WEB,'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],'distribution_authorized':False,'live_cafe_installation':False}
+    controlled_receipt={'status':'CI_ONLY_CONTROLLED_OPERATOR_CANARY','candidate_sha256':controlled_sha,'qa_candidate_sha256':QA,'web_sha256':WEB,'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],'distribution_authorized':False,'live_cafe_installation':False}
     (temp/'r15c-controlled-package.json').write_text(json.dumps(controlled_receipt,indent=2)+'\n',encoding='utf-8')
     # Reuse the C76 fixture preparation from the pinned archived checkout.
     fixture=scoped/'release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/local-c76-232b-supervisor-native.py'
