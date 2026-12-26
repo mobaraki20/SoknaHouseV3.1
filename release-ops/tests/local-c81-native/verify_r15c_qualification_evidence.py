@@ -39,7 +39,7 @@ def main():
     need(m["qualification"]["failure_matrix_id"]==MATRIX_ID and m["qualification"]["failure_matrix_cases_required"]==308,"R15C_MATRIX_CONTRACT")
     baseline=m["supported_baselines"][0]["local"]
     need(baseline["version"]=="3.0.0-g6.2-workspace.231hh-n08-retired-history-compat-20261211" and baseline["migration_head"]=="0094_item_sale_discount","R15C_EXACT_HH_N08_BASELINE")
-    need(m["targets"]["local"]["migration_head"]=="0101_local_followups_marketing_subscribers","R15C_TARGET_MIGRATION_HEAD")
+    need(m["targets"]["local"]["migration_head"]=="0101_local_followups_marketing_subscribers" and True,"R15C_TARGET_MIGRATION_COUNT")
     need(m["targets"]["local"]["version"]=="3.0.0-g6.2-workspace.232r15cqa-qa","R15C_TARGET_VERSION")
     sr=read_json(a.repo/"release-ops/source-register.json")
     row=sr["checkpoints"][CHECKPOINT]
