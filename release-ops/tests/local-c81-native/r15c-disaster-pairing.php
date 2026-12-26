@@ -69,7 +69,10 @@ if($phase==='source'){
     ok((int)$pdo->query("SELECT COUNT(*) FROM print_jobs WHERE recovery_archived_at IS NOT NULL")->fetchColumn()===3,'ALL_OLD_JOBS_ARCHIVED');
     ok($pdo->query("SELECT status FROM print_jobs WHERE idempotency_key='c57-original-2'")->fetchColumn()==='reserved','NO_FALSE_TERMINAL_STATUS');
     ok((int)$pdo->query("SELECT COUNT(*) FROM print_claim_requests WHERE recovery_archived_at IS NOT NULL AND response_snapshot_json IS NULL")->fetchColumn()===1,'OLD_CLAIM_ARCHIVED_NO_CACHED_LEASE');
-    ok((int)$pdo->query("SELECT COUNT(*) FROM print_agents WHERE active=0 AND name='Historical printer'")->fetchColumn()===1,'IDENTITY_RETAINED_CREDENTIAL_RETIRED');
+    // The later approved HN5 recovery contract retains the same active agent
+    // and destination identity but fences its credential and runtime presence.
+    $agentRow=$pdo->query("SELECT id,active,retired_at,token_hint,last_error,last_heartbeat_at,bridge_pairing_id FROM print_agents WHERE name='Historical printer'")->fetchAll(PDO::FETCH_ASSOC);
+    ok(count($agentRow)===1&&(int)$agentRow[0]['active']===1&&$agentRow[0]['retired_at']===null&&$agentRow[0]['token_hint']==='recovery'&&$agentRow[0]['last_error']==='disaster_reenrollment_required'&&$agentRow[0]['last_heartbeat_at']===null&&$agentRow[0]['bridge_pairing_id']===null,'IDENTITY_RETAINED_CREDENTIAL_FENCED');
     ok($pdo->query("SELECT windows_queue_name FROM print_destinations WHERE destination_key='prep_shared'")->fetchColumn()==='C57 kitchen','PRINTER_MAPPING_RETAINED');
     ok($pdo->query("SELECT setting_value FROM settings WHERE setting_key='installation.id'")->fetchColumn()===$cfg['installation']['id'],'TARGET_IDENTITY_RETAINED');
     ok($out['public_authority_fence_error']==='explicit_public_reenrollment_required','NO_PUBLIC_REMOTE_MUTATION');
@@ -83,9 +86,15 @@ if($phase==='source'){
     try{$printing->claim($oldAgent,['request_id'=>'c57-old-request','agent_version'=>'6.2.13','protocol_version'=>4,'limit'=>1,'ready_destination_keys'=>['prep_shared']]);throw new RuntimeException('OLD_CLAIM_REPLAYED');}catch(\Sokna\Local\Domain\Printing\PrintException $e){ok($e->errorCode==='disaster_print_archived','OLD_CLAIM_REFUSED_EVEN_AT_SERVICE_BOUNDARY');}
     try{$printing->attemptStatus($oldAgent,['attempt_id'=>$old['attempt'],'lease_token'=>$old['lease']]);throw new RuntimeException('OLD_ATTEMPT_ACTIVE');}catch(\Sokna\Local\Domain\Printing\PrintException $e){ok($e->errorCode==='disaster_print_archived','OLD_ATTEMPT_REFUSED');}
     $admin=$pdo->query("SELECT id,role FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-    $ticket=$pair->create($admin,'R15C newly paired printer');$bundle=$pair->exchange($ticket['pairing_code'],'127.0.0.1')['bundle'];
+    ok((int)$agentRow[0]['id']===(int)$old['agent'],'SAME_AGENT_ID_RETAINED');
+    try{$pair->create($admin,'Unexpected replacement');throw new RuntimeException('DUPLICATE_AGENT_ALLOWED');}catch(\Sokna\Local\Domain\System\WindowsServicesPairingException $e){ok($e->errorCode==='pairing_existing_agent_requires_reconnect','DUPLICATE_AGENT_REFUSED');}
+    $ticket=$pair->createRotation($admin,(int)$old['agent'],'Historical printer');$bundle=$pair->exchange($ticket['pairing_code'],'127.0.0.1')['bundle'];
+    ok($bundle['print_agent_token']!==$old['old_token'],'NEW_CREDENTIAL_DISTINCT');
+    try{$printing->authenticate($bundle['print_agent_token']);throw new RuntimeException('UNCONFIRMED_TOKEN_ACCEPTED');}catch(\Sokna\Local\Domain\Printing\PrintException $e){ok($e->errorCode==='unauthorized','ROTATION_NOT_ACTIVE_BEFORE_CONFIRM');}
     $new=$pair->confirm($ticket['pairing_code'],'127.0.0.1');$agent=$printing->authenticate($bundle['print_agent_token']);
-    ok($new['confirmed']&&$pair->status()['association_active']&&$pair->status()['confirmed_agent_id']===(int)$new['print_agent_id'],'LOCAL_NEW_PAIRING_AFTER_DISASTER');
+    ok($new['confirmed']&&(int)$new['print_agent_id']===(int)$old['agent']&&$pair->status()['association_active']&&$pair->status()['confirmed_agent_id']===(int)$new['print_agent_id'],'LOCAL_NEW_PAIRING_AFTER_DISASTER');
+    ok((int)$pdo->query('SELECT COUNT(*) FROM print_agents')->fetchColumn()===1,'NO_DUPLICATE_AGENT_AFTER_REENROLLMENT');
+    try{$printing->authenticate($old['old_token']);throw new RuntimeException('OLD_TOKEN_REACTIVATED');}catch(\Sokna\Local\Domain\Printing\PrintException $e){ok($e->errorCode==='unauthorized','OLD_CREDENTIAL_REMAINS_REVOKED');}
     $new['agent_id']=$new['print_agent_id'];
     $printing->heartbeat($agent,['agent_version'=>'6.2.13','sqlite_health'=>'ok','printers'=>[['name'=>'C57 kitchen','automation_capable'=>true]]]);
     $printing->configureDestination('prep_shared',['agent_id'=>$new['agent_id'],'windows_queue_name'=>'C57 kitchen','active'=>true],$admin);
