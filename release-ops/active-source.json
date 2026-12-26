@@ -38,7 +38,53 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "source_approved_for_release_preparation": true
+      "source_approved_for_release_preparation": true,
+      "last_web_qa": {
+        "status": "PASS_EXACT_R15C_GUEST_RENDERER_WEB_QA_BROWSER_SETUP_SCOPE",
+        "scope": "EXACT_SOFTWARE_ONLY_WEB_QA_ZIP_BROWSER_SETUP",
+        "version": "3.0.0-g6.2-workspace.232r15dqa-qa",
+        "file": "LOCAL-232R15DQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+        "web_sha256": "e963f3b79fbc583e23300881a2f00b7a9d85e07dd2290c41ba93942cba2c3987",
+        "source_archive_sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
+        "managed_tree_sha256": "c7ac633df475173105c2fed13f908de427e0ffb3bf9d25880586f68cc70bf3bd",
+        "managed_files": 640,
+        "migration_head": "0101_local_followups_marketing_subscribers",
+        "schema_fingerprint": "migration-ledger-sha256-v1:91a6b0a70ab5a6789ca35bf9a393b14aa67c0a038ac3c89e39bdbb6f813e8bee",
+        "artifact": {
+          "run_id": "51919586773",
+          "artifact_id": "17900303195",
+          "artifact_name": "SCM-OPS-LOCAL-R15C-WEB-QA-NOT-INSTALL",
+          "artifact_sha256": "7a62c364e4b1fc336b9047e07e1ebbeb6966cbf1a64e8ea0a16ffbc24c4a2448"
+        },
+        "receipt_artifact": {
+          "run_id": "51919586773",
+          "artifact_id": "17899914353",
+          "artifact_name": "SCM-OPS-LOCAL-R15C-WEB-CLEAN-RECEIPT-ONLY",
+          "artifact_sha256": "89fc5e5ae12194f7d2ca14a146601240814fca2f4262b1514e3f0c957cd68315",
+          "receipt_sha256": "7311e11c7c13cba493bf4ac13c15a0fc71c405350edba57ee33731f7ddc51cb0",
+          "build_receipt_sha256": "f6589d6d8d8b73ecd9a4d95a792e1c1b9e73022d9f79073cc29581e012c2a6c0",
+          "factory_result_sha256": "4976175f76d82fd92069c35be2f3523ba64991e8f21627353dcd5ffa34bd6648"
+        },
+        "checks": {
+          "actual_ui_preflight_pass": true,
+          "actual_ui_mariadb_connection": true,
+          "actual_ui_clean_setup_success": true,
+          "setup_final_health_101": true,
+          "customer_create_archive_restore": true,
+          "archived_customer_financial_write_blocked": true,
+          "old_business_date_followups": true,
+          "settlement_and_preparation_carryover": true,
+          "newest_first_preparation": true,
+          "top_items_pagination": true,
+          "guest_banner_manual_rtl_keyboard": true,
+          "exact_migration_ids": true,
+          "managed_package_bytes_unchanged_after_install": true
+        },
+        "production_authorized": false,
+        "installation_authorized": false,
+        "operator_authorized": false,
+        "installable": false
+      }
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
