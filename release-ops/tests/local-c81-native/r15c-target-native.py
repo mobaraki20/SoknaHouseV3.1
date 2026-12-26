@@ -140,6 +140,51 @@ try{
 ''',encoding='utf-8')
     ps=temp/'native-matrix.ps1'
     q=ps.read_text(encoding='utf-8')
+    # Keep the PHP bootstrap failure diagnosable without exporting raw logs,
+    # credentials, or full host paths from the disposable Windows runner.
+    boot_start=q.index(" Push-Location (Split-Path -Parent $php)")
+    boot_end=q.index(" Write-Host ('R278_PHP_BOOTSTRAP_BINDING",boot_start)
+    need(boot_start>=0 and boot_end>boot_start and q.count(" Push-Location (Split-Path -Parent $php)")==1,
+         "PHP_BOOTSTRAP_DIAGNOSTIC_ANCHOR")
+    q=q[:boot_start]+r'''
+ Push-Location (Split-Path -Parent $php)
+ try {
+   $bootstrapOutput=@(& $php -c php.ini $bootstrap $old $root "$dbPort" 2>&1 | ForEach-Object { [string]$_ })
+   $bootstrapExit=$LASTEXITCODE
+ } finally { Pop-Location }
+ Write-Host ('R278_PHP_BOOTSTRAP_EXIT '+$bootstrapExit)
+ if($bootstrapExit -ne 0){
+   $diag=New-Object 'System.Collections.Generic.List[string]'
+   $diag.Add("bootstrap_exit=$bootstrapExit")
+   $v=@(& $php -c php.ini -v 2>&1 | Select-Object -First 1)
+   $diag.Add("php_version="+([string]($v|Select-Object -First 1)))
+   $mods=@(& $php -c php.ini -m 2>$null | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -match '^[A-Za-z0-9_]+$' })
+   $diag.Add("php_modules="+($mods -join ','))
+   $required=@('PDO','pdo_mysql','mbstring','zip','sodium','fileinfo','gd','curl','openssl')
+   $missing=@($required | Where-Object { $_ -notin $mods })
+   $diag.Add("missing_required_modules="+($missing -join ','))
+   $lint=@(& $php -c php.ini -l $bootstrap 2>&1 | ForEach-Object { [string]$_ })
+   $lintExit=$LASTEXITCODE
+   $diag.Add("bootstrap_lint_exit=$lintExit")
+   $lintText=($lint -join ' ')
+   if($lintText.Length -gt 500){$lintText=$lintText.Substring(0,500)}
+   $diag.Add("bootstrap_lint="+$lintText)
+   $interesting=@($bootstrapOutput | Where-Object { $_ -match '(?i)(fatal error|uncaught|exception|sqlstate|warning|parse error|call to undefined|could not find|failed|not found|denied|extension)' } | Select-Object -Last 8)
+   if($interesting.Count -eq 0){$interesting=@($bootstrapOutput | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 5)}
+   foreach($line in $interesting){
+     $safe=[string]$line
+     foreach($path in @($lab,$root,$old,$env:RUNNER_TEMP)){
+       if($path){$safe=$safe.Replace([string]$path,'<TEMP>')}
+     }
+     $safe=[regex]::Replace($safe,'(?i)(password|passwd|pass|token|secret|credential)\s*([=:])\s*[^,\s;]+','$1$2<redacted>')
+     if($safe.Length -gt 500){$safe=$safe.Substring(0,500)}
+     $diag.Add("php_error="+$safe)
+   }
+   $diag | Set-Content (Join-Path $env:RUNNER_TEMP 'php-bootstrap-safe-diagnostic.txt') -Encoding utf8NoBOM
+   Write-Host ('R278_PHP_BOOTSTRAP_SAFE_DIAGNOSTIC '+($diag -join ' | '))
+ }
+ Need ($bootstrapExit -eq 0) 'PHP_BOOTSTRAP_FAILED'
+'''+q[boot_end:]
     a=q.index(" Expand-Archive (Join-Path $expanded 'artifacts/local/web.zip')")
     b=q.index(" $after=Invoke-WebRequest",a)
     q=q[:a]+r'''
