@@ -910,7 +910,7 @@ jobs:
           $delivery=Get-Content -LiteralPath $deliveryPath -Raw|ConvertFrom-Json
           $delivery.status='PASS_OWNER_CONTROLLED_LOCAL_UPDATE'
           $delivery.native_acceptance='PASS'
-          $delivery.native_run_id=[int]$env:GITHUB_RUN_ID
+          $delivery.native_run_id=[long]$env:GITHUB_RUN_ID
           $delivery.package_sha256=$c.candidate_sha256
           $delivery.distribution_authorized=$true
           $delivery.owner_installable=$true

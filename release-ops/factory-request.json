@@ -4,7 +4,7 @@
   "route": "local-r15c-target-native",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
   "source_tree": "21ad1191b899873378adaed61e86077b79ecc290",
-  "qa_revision": "owner-controlled-update-r15dqb-native-activation-replay-receipt-fix-20261226",
+  "qa_revision": "owner-controlled-update-r15dqb-native-run-id-int64-receipt-fix-20261226",
   "producer_run_id": 51933994279,
   "artifact_name": "SCM-OPS-LOCAL-R15DQB-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R15DQB-UPDATE-QA-NOT-INSTALL.zip",
