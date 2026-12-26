@@ -18,6 +18,10 @@ jobs:
       route: ${{ steps.request.outputs.route }}
       producer_run_id: ${{ steps.request.outputs.producer_run_id }}
       artifact_name: ${{ steps.request.outputs.artifact_name }}
+      rehearsal_baseline_repo: ${{ steps.request.outputs.rehearsal_baseline_repo }}
+      rehearsal_baseline_run: ${{ steps.request.outputs.rehearsal_baseline_run }}
+      rehearsal_baseline_artifact: ${{ steps.request.outputs.rehearsal_baseline_artifact }}
+      rehearsal_maintenance_ref: ${{ steps.request.outputs.rehearsal_maintenance_ref }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,13 +32,21 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native','local-r15c-target-admission','local-r15c-source-candidate-review','local-r15c-disaster-pairing')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge','local-r15c-builder-source-export','local-r15c-target-native','local-r15c-target-admission','local-r15c-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
+              elif route=='local-update-rehearsal':
+                  p=req['rehearsal']
+                  assert p['baseline_repo'] in ('mobaraki20/SoknaCafeV3','mobaraki20/SoknaHouseV3.1')
+                  assert all(re.fullmatch(r'[1-9][0-9]{0,18}',str(p[k])) for k in ('candidate_run_id','baseline_run_id'))
+                  assert all(re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',p[k]) for k in ('candidate_artifact','baseline_artifact'))
+                  assert re.fullmatch(r'[0-9a-f]{40}',p['maintenance_ref'])
+                  for k,v in {'producer_run_id':p['candidate_run_id'],'artifact_name':p['candidate_artifact'],'rehearsal_baseline_repo':p['baseline_repo'],'rehearsal_baseline_run':p['baseline_run_id'],'rehearsal_baseline_artifact':p['baseline_artifact'],'rehearsal_maintenance_ref':p['maintenance_ref']}.items():
+                      f.write(k+'='+str(v)+'\n')
           PY
 
   local-r15c-origin-bridge:
@@ -752,6 +764,82 @@ jobs:
         with:
           name: SCM-OPS-LOCAL-R15C-SOURCE-TO-CANDIDATE-RECEIPT-ONLY
           path: ${{ runner.temp }}/r15c-source-to-candidate.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  # Pre-release component rehearsal is independent of install qualification.
+  # It consumes immutable quarantined QA bytes, cannot stage/activate, and emits receipts only.
+  # Keep final distribution and all Maintenance install gates separate and unchanged.
+  local-update-rehearsal:
+    name: Local pre-release database helper rehearsal (component only)
+    needs: select
+    if: needs.select.outputs.route == 'local-update-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+    services:
+      origin-db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+      recovery-db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+        ports: ['3307:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select.outputs.rehearsal_maintenance_ref }}
+          path: maintenance-rehearsal-source
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, gd, curl, zip, sodium
+          coverage: none
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.select.outputs.artifact_name }}
+          run-id: ${{ needs.select.outputs.producer_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rehearsal-candidate
+      - uses: actions/download-artifact@v4
+        with:
+          repository: ${{ needs.select.outputs.rehearsal_baseline_repo }}
+          name: ${{ needs.select.outputs.rehearsal_baseline_artifact }}
+          run-id: ${{ needs.select.outputs.rehearsal_baseline_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rehearsal-baseline
+      - name: Prepare the existing exact Maintenance helper
+        shell: bash
+        env:
+          MAINTENANCE_REF: ${{ needs.select.outputs.rehearsal_maintenance_ref }}
+        run: |
+          set -euo pipefail
+          test "$(git -C maintenance-rehearsal-source rev-parse HEAD)" = "$MAINTENANCE_REF"
+          mkdir -p "$RUNNER_TEMP/rehearsal-maintenance/windows/maintenance/src/Sokna.Maintenance.Core"
+          cp maintenance-rehearsal-source/windows/maintenance/src/Sokna.Maintenance.Core/RoutineLocalDatabase.php "$RUNNER_TEMP/rehearsal-maintenance/windows/maintenance/src/Sokna.Maintenance.Core/"
+          if ! command -v mariadb >/dev/null || ! command -v mariadb-dump >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq mariadb-client
+          fi
+      - name: Actual helper backup, independent restore and forward interruption rehearsal
+        run: python3 release-ops/tests/local-c81-native/local-update-rehearsal.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SCM-OPS-LOCAL-UPDATE-REHEARSAL-RECEIPT-ONLY
+          path: ${{ runner.temp }}/local-update-rehearsal-receipt/
           if-no-files-found: warn
           retention-days: 90
 
