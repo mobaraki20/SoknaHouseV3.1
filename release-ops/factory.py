@@ -448,6 +448,11 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
             names=z.namelist()
             need(len(names)==len(set(names)) and z.testzip() is None,'OWNER_DELIVERY_ZIP_INVALID')
             return {n:z.read(n) for n in names if not n.endswith('/')}
+    def parse_json(raw, label):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f'OWNER_DELIVERY_JSON_INVALID:{label}:{exc}') from exc
     ops=repo/'release-ops'
     active,register,request=(doc(ops/n) for n in ('active-source.json','source-register.json','factory-request.json'))
     need(active['active_checkpoint']==checkpoint and request['checkpoint']==checkpoint,'OWNER_DELIVERY_CHECKPOINT')
@@ -495,7 +500,7 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
          'OWNER_DELIVERY_SOURCE_LINEAGE')
     outer=zmap(candidate.read_bytes())
     need(set(outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_LAYOUT')
-    manifest=json.loads(outer['release-set.json'])
+    manifest=parse_json(outer['release-set.json'],'candidate.release-set.json')
     need(manifest['format']=='sokna-maintenance-release-set-v2.1' and str(manifest['schema_version'])=='2.1'
          and manifest['release_type']=='local_only' and manifest['status']=='QA_ONLY_NOT_INSTALL'
          and manifest['for_install'] is False and manifest['production_pass'] is False
@@ -507,7 +512,7 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
          'OWNER_DELIVERY_WEB_IDENTITY')
     base_outer=zmap(baseline.read_bytes())
     need(set(base_outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_BASELINE_LAYOUT')
-    base_manifest=json.loads(base_outer['release-set.json'])
+    base_manifest=parse_json(base_outer['release-set.json'],'baseline.release-set.json')
     need(manifest['supported_baselines']==[{'local':base_manifest['targets']['local']}]
          and baseline_receipt['normalized_identity']==base_manifest['targets']['local']
          and baseline_receipt['web_sha256']==sha(base_outer['artifacts/local/web.zip']),
