@@ -102,8 +102,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaCafeV3
-          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
-          run-id: 48775145977
+          name: SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022
+          run-id: 48772446830
           github-token: ${{ github.token }}
           path: c07-root/baseline
       - uses: actions/download-artifact@v4
@@ -370,7 +370,7 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'|Select-Object -First 1).FullName
           $env:SOKNA_CURRENT_QA_ZIP=(Get-ChildItem exact-target -Recurse -File -Filter 'LOCAL-232B-CUMULATIVE-QA-NOT-INSTALL.zip'|Select-Object -First 1).FullName
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $env:SOKNA_R301_CANDIDATE_ZIP=$env:SOKNA_CURRENT_QA_ZIP
@@ -642,13 +642,17 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          python -m py_compile r15c-test/release-ops/factory.py
+          python -m py_compile r15c-test/release-ops/factory.py r15c-test/release-ops/tests/local-c81-native/r15c-target-native.py
           $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
           $candidate=Join-Path 'exact-target' $build.update_file
-          $baseline=Join-Path 'baseline' 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'
+          $baseline=Join-Path 'baseline/hh-r2-private' 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'
           $out=Join-Path $env:RUNNER_TEMP 'local-owner-delivery'
-          python r15c-test/release-ops/factory.py --repo r15c-test --route local-owner-delivery --out $out --checkpoint 'SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226' --candidate $candidate --baseline $baseline --qualification-evidence "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --sequence 202612260001 --native-run-id $env:GITHUB_RUN_ID
-          if($LASTEXITCODE-ne0){throw 'OWNER_CONTROLLED_LOCAL_PACKAGE_ASSEMBLY_FAILED'}
+          $log=Join-Path $env:RUNNER_TEMP 'owner-delivery.log'
+          python r15c-test/release-ops/factory.py --repo r15c-test --route local-owner-delivery --out $out --checkpoint 'SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226' --candidate $candidate --baseline $baseline --qualification-evidence "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --sequence 202612260001 --native-run-id $env:GITHUB_RUN_ID *> $log
+          $rc=$LASTEXITCODE
+          if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log}
+          if(Test-Path -LiteralPath (Join-Path $out 'factory-result.json')){Get-Content -LiteralPath (Join-Path $out 'factory-result.json')}
+          if($rc-ne0){throw 'OWNER_CONTROLLED_LOCAL_PACKAGE_ASSEMBLY_FAILED'}
           $package=Join-Path $out 'LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED.zip'
           if(!(Test-Path -LiteralPath $package -PathType Leaf)){throw 'OWNER_CONTROLLED_LOCAL_PACKAGE_MISSING'}
           "SOKNA_OWNER_INSTALLABLE_PACKAGE=$package" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -721,7 +725,7 @@ jobs:
         working-directory: c07-root
         run: |
           $ErrorActionPreference='Stop'
-          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'|Select-Object -First 1).FullName
+          $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'|Select-Object -First 1).FullName
           $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
           $env:SOKNA_CURRENT_QA_ZIP=(Resolve-Path (Join-Path 'exact-target' $build.update_file)).Path
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
@@ -882,6 +886,9 @@ jobs:
             ${{ runner.temp }}/matrix-receipt.json
             ${{ runner.temp }}/clone-migration-receipt.json
             ${{ runner.temp }}/r15c-controlled-package.json
+            ${{ runner.temp }}/local-owner-delivery/factory-result.json
+            ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json
+            ${{ runner.temp }}/owner-delivery.log
             ${{ runner.temp }}/r15dqb-native-matrix-pin.json
           if-no-files-found: warn
           retention-days: 30
