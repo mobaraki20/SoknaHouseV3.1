@@ -282,7 +282,8 @@ try{
  CREATE DATABASE $clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 "@
  Run $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root','-e',$sql)
- $cloneBootstrap=Join-Path $native 'qa/checkpoint59/bootstrap.php'
+ $native=$PWD.Path
+  $cloneBootstrap=Join-Path $native 'qa/checkpoint59/bootstrap.php'
  Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$cloneBootstrap,'clone',$clone,"$dbPort")
  $cloneBefore=RunCapture $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
  Need ($cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15C_CLONE_BASELINE_LEDGER'
@@ -311,6 +312,7 @@ try{
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
+    need("$native=$PWD.Path" in q and "Join-Path $native 'qa/checkpoint59/bootstrap.php'" in q,'R15DQB_CLONE_BOOTSTRAP_PATH_BINDING')
     q=one(q," $mysql=Join-Path $mdb 'bin/mariadb.exe'"," $mysql=Join-Path $mdb 'bin/mariadb.exe'\n Remove-Item Env:MYSQL_PWD,Env:MARIADB_PWD -ErrorAction SilentlyContinue")
     need(not any(line.startswith((' ', '\t')) and line.strip() in ('"@', "'@") for line in q.splitlines()),'POWERSHELL_HERESTRING_FOOTER_INDENT')
     need('-proot' not in q and '-uroot' not in q and q.count('--no-defaults')>=6,'R15DQB_DB_CLIENT_AUTH_MODE_DRIFT')
