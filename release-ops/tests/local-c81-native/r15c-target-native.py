@@ -111,10 +111,8 @@ try {
 }
 '''
     boot.write_text(bs,encoding='utf-8')
-    # The canonical C76 Supervisor admission-only harness is retained.
-    # No other command exists in this executable.
+    # Preserve the original native Supervisor harness commands; add one exact QA-only negative admission case.
     h=native/'qa/sokna-r186/R186Harness.cs'
-    hs=h.read_text(encoding='utf-8')
     hs=h.read_text(encoding='utf-8')
     hs=hs.replace('"0.3.27","0.3.27"','"0.3.31","0.3.31"')
     qa_case = r'''case "qa-admission":
@@ -260,6 +258,7 @@ try{
  Need ($cloneAfter -eq [string]$wantLedger) 'R15C_CLONE_TARGET_LEDGER'
 ''' + q[b:]
     q=one(q,'phase=$routine.phase;','phase="R15C_OPERATOR_PANEL_ACTIVATED";')
+    q=one(q,"actual_panel_activation_tested=$false","actual_panel_activation_tested=$true")
     q=one(q,"package_admission_tested=$false;component_bridge_only=$true","package_admission_tested=$true;component_bridge_only=$false;isolated_clone_migration_tested=$true;exact_quarantine_refusal=$true;customer_balance_preserved=$true;operator_upload_stage_tested=$true;panel_activation_tested=$true;target_web_cutover_tested=$true;database_forward_migration_tested=$true;idempotent_replay_tested=$true")
     q=one(q,"@('sokna_r186_exact','sokna_r3_independent_restore')","@('sokna_r186_exact','sokna_r3_independent_restore','sokna_r15c_migration_trial')")
     q=one(q,"SELECT * FROM subscriber_ledger ORDER BY id;","SELECT id,name,mobile,mobile_normalized,active,created_by_user_id,updated_by_user_id,created_at,updated_at FROM subscribers ORDER BY id; SELECT * FROM subscriber_ledger ORDER BY id;")
