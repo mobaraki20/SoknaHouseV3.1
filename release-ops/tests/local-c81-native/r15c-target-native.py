@@ -53,6 +53,33 @@ def prepare():
     bj,pj=json.loads(br),json.loads(pr)
     need(bj['status']=='PASS' and bj['origin']=='HH' and bj['migrations']==100 and bj['independent_restore'] is True and bj['actual_panel_activation_tested'] is True and bj['distribution_authorized'] is False,'HISTORICAL_ORIGIN_SCOPE')
     need(pj['maintenance_version']=='0.3.31' and pj['published_exe_binary_tested'] is True and pj['exact_source_bytes'] is True and pj['distribution_authorized'] is False,'HISTORICAL_PAIR_SCOPE')
+    qual_path=temp/'r15c-origin-evidence'/'qualification-evidence.json'
+    hist_path=temp/'r15c-origin-evidence'/'historical-engine-reuse.json'
+    qual=json.loads(qual_path.read_text(encoding='utf-8-sig'))
+    hist=json.loads(hist_path.read_text(encoding='utf-8-sig'))
+    need(qual.get('status')=='PASS_PRECANARY_QUALIFICATION_EVIDENCE' and hist.get('status')=='PASS','R15C_PRECANARY_EVIDENCE')
+    need(qual['qualification']['failure_matrix_id']==M['qualification']['failure_matrix_id'] and qual['qualification']['failure_matrix_cases_required']==308,'R15C_MATRIX_REUSE_SCOPE')
+    controlled_manifest=json.loads(json.dumps(m))
+    controlled_manifest['status']='CONTROLLED_LOCAL_OPERATOR_CANARY'
+    controlled_manifest['for_install']=True
+    controlled_manifest['production_pass']=True
+    controlled_manifest['signature']=None
+    controlled_manifest['qualification'].update(qual['qualification'])
+    controlled_manifest['qualification']['canary']=True
+    notes=controlled_manifest.setdefault('qa_notes',{})
+    notes.update({'scope':'CONTROLLED_LOCAL_OPERATOR_CANARY_CI_ONLY','operator_install_allowed':False,'cafe_production_approved':False,'field_install_verified':False,'distribution_authorized':False,'installation':'Disposable GitHub Windows + MariaDB CI only; never install on the cafe host.'})
+    entries={}
+    with zipfile.ZipFile(io.BytesIO(target.read_bytes())) as z:
+        for name in z.namelist(): entries[name]=z.read(name)
+    entries['release-set.json']=json.dumps(controlled_manifest,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode('utf-8')
+    controlled_path=temp/'r15c-operator-canary.zip'
+    buff=io.BytesIO()
+    with zipfile.ZipFile(buff,'w',compression=zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(entries): z.writestr(name,entries[name])
+    controlled_path.write_bytes(buff.getvalue())
+    controlled_sha=H(controlled_path.read_bytes())
+    controlled_receipt={'status':'CI_ONLY_CONTROLLED_OPERATOR_CANARY','candidate_sha256':controlled_sha,'qa_candidate_sha256':UPDATE,'web_sha256':WEB,'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],'distribution_authorized':False,'live_cafe_installation':False}
+    (temp/'r15c-controlled-package.json').write_text(json.dumps(controlled_receipt,indent=2)+'\n',encoding='utf-8')
     # Reuse the C76 fixture preparation from the pinned archived checkout.
     fixture=scoped/'release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/local-c76-232b-supervisor-native.py'
     s=fixture.read_text(encoding='utf-8')
@@ -88,26 +115,42 @@ try {
     # No other command exists in this executable.
     h=native/'qa/sokna-r186/R186Harness.cs'
     hs=h.read_text(encoding='utf-8')
-    hs=hs[:hs.index('switch(command)')]+r'''
-if(command!="qa-admission")throw new InvalidOperationException("R15C_ADMISSION_ONLY");
-var archive=args[6];
-var actualSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archive))).ToLowerInvariant();
-if(actualSha!="62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635")throw new InvalidDataException("R15C_EXACT_QA_SHA");
-Directory.CreateDirectory(paths.InboxRoot);
-if(File.Exists(paths.InstalledReleaseIdentityPath))throw new InvalidDataException("R15C_EXPECT_FRESH_NATIVE_FIXTURE");
-AtomicFile.WriteJson(paths.InstalledReleaseIdentityPath,new InstalledReleaseIdentity(baseline,null,"0.3.31","0.3.31",null,null));
-new SecretStore(paths).EnsureKeys();
-var identitySha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath)));
-var inbox=Path.Combine(paths.InboxRoot,actualSha+".zip");File.Copy(archive,inbox);
-var preflight=new SupervisorLocalPackagePreflightCoordinator(paths,operations,journal,state).Verify(actualSha+".zip","user:1","r15c-preflight-"+suffix);
-File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-preflight.json"),JsonSerializer.Serialize(preflight.Operation,AtomicFile.JsonOptions));
-if(preflight.Operation.State!="verified" || preflight.Receipt is null || preflight.Receipt.Verification.PackageSha256!=actualSha || preflight.Receipt.Verification.ExactBaselineVerified!=true || !preflight.Receipt.Verification.ArtifactIntegrityVerified || preflight.Receipt.Verification.PanelActivationReady || preflight.Receipt.Verification.StagePerformed || preflight.Receipt.Verification.ActivationPerformed || preflight.Receipt.Verification.DatabaseMutationPerformed)throw new InvalidDataException("R15C_REAL_SUPERVISOR_PREFLIGHT_NOT_VERIFIED");
-string rejection="";
-try{_ = new SupervisorLocalReleaseStageCoordinator(paths,operations,journal,state).Stage(preflight.Operation.OperationId,"user:1","r15c-stage-"+suffix);}
-catch(InvalidDataException ex){if(ex.Message is "LEGACY_RELEASE_NOT_QUALIFIED_FOR_INSTALL" or "RELEASE_SET_NOT_INSTALLABLE_STAGE_FORBIDDEN")rejection=ex.Message;else throw;}
-if(rejection=="" || Directory.Exists(paths.StagingRoot) || File.Exists(paths.ReleaseSequenceStatePath) || Directory.Exists(target) || identitySha!=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath))))throw new InvalidDataException("R15C_STAGE_OR_IDENTITY_MUTATION");
-File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"quarantine-admission-receipt.json"),JsonSerializer.Serialize(new{status="PASS",package_sha256=actualSha,origin=baseline.Version,preflight_state=preflight.Operation.State,exact_physical_baseline_verified=true,stage_rejected=true,stage_reason=rejection,stage_or_sequence_created=false,actual_panel_activation_tested=false,distribution_authorized=false},AtomicFile.JsonOptions));
+    hs=h.read_text(encoding='utf-8')
+    hs=hs.replace('"0.3.27","0.3.27"','"0.3.31","0.3.31"')
+    qa_case = r'''case "qa-admission":
+{
+    var archive=args[6];
+    var actualSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archive))).ToLowerInvariant();
+    if(actualSha!="62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635")throw new InvalidDataException("R15C_EXACT_QA_SHA");
+    Directory.CreateDirectory(paths.InboxRoot);
+    if(File.Exists(paths.InstalledReleaseIdentityPath))throw new InvalidDataException("R15C_EXPECT_FRESH_NATIVE_FIXTURE");
+    AtomicFile.WriteJson(paths.InstalledReleaseIdentityPath,new InstalledReleaseIdentity(baseline,null,"0.3.31","0.3.31",null,null));
+    new SecretStore(paths).EnsureKeys();
+    var identitySha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath)));
+    var inbox=Path.Combine(paths.InboxRoot,actualSha+".zip");File.Copy(archive,inbox);
+    var preflight=new SupervisorLocalPackagePreflightCoordinator(paths,operations,journal,state).Verify(actualSha+".zip","user:1","r15c-preflight-"+suffix);
+    File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-preflight.json"),JsonSerializer.Serialize(preflight.Operation,AtomicFile.JsonOptions));
+    if(preflight.Operation.State!="verified" || preflight.Receipt is null || preflight.Receipt.Verification.PackageSha256!=actualSha || preflight.Receipt.Verification.ExactBaselineVerified!=true || !preflight.Receipt.Verification.ArtifactIntegrityVerified || preflight.Receipt.Verification.PanelActivationReady || preflight.Receipt.Verification.StagePerformed || preflight.Receipt.Verification.ActivationPerformed || preflight.Receipt.Verification.DatabaseMutationPerformed)throw new InvalidDataException("R15C_REAL_SUPERVISOR_PREFLIGHT_NOT_VERIFIED");
+    string rejection="";
+    try{_ = new SupervisorLocalReleaseStageCoordinator(paths,operations,journal,state).Stage(preflight.Operation.OperationId,"user:1","r15c-stage-"+suffix);}
+    catch(InvalidDataException ex){if(ex.Message is "LEGACY_RELEASE_NOT_QUALIFIED_FOR_INSTALL" or "RELEASE_SET_NOT_INSTALLABLE_STAGE_FORBIDDEN")rejection=ex.Message;else throw;}
+    if(rejection=="" || Directory.Exists(paths.StagingRoot) || File.Exists(paths.ReleaseSequenceStatePath) || Directory.Exists(target) || identitySha!=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(paths.InstalledReleaseIdentityPath))))throw new InvalidDataException("R15C_STAGE_OR_IDENTITY_MUTATION");
+    File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"quarantine-admission-receipt.json"),JsonSerializer.Serialize(new{status="PASS",package_sha256=actualSha,origin=baseline.Version,preflight_state=preflight.Operation.State,exact_physical_baseline_verified=true,stage_rejected=true,stage_reason=rejection,stage_or_sequence_created=false,actual_panel_activation_tested=false,distribution_authorized=false},AtomicFile.JsonOptions));
+    Console.WriteLine("PASS R15C QA candidate exact quarantine refusal");
+    break;
+}
 '''
+    needle='switch(command)\n{'
+    need(hs.count(needle)==1,'R186_HARNESS_SWITCH_ANCHOR')
+    hs=hs.replace(needle,needle+'\n'+qa_case)
+    activation_anchor='if(replay.Operation.OperationId!=committed.Operation.OperationId || replay.Operation.State!="committed") throw new InvalidOperationException("idempotent replay");'
+    activation_receipt=r'''
+        var packageSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[6]))).ToLowerInvariant();
+        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-core-receipt.json"),JsonSerializer.Serialize(new {status="PASS",candidate_sha256=packageSha,target_version=version,baseline_version=baseline.Version,stage_id=stageId,operation_id=committed.Operation.OperationId,database_mutation_performed=committed.Receipt.DatabaseMutationPerformed,idempotent_replay=true,distribution_authorized=false,live_cafe_installation=false},AtomicFile.JsonOptions));
+        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-full-receipt.json"),JsonSerializer.Serialize(committed.Receipt,AtomicFile.JsonOptions));
+'''
+    need(hs.count(activation_anchor)==1,'R186_PANEL_ACTIVATION_RECEIPT_ANCHOR')
+    hs=hs.replace(activation_anchor,activation_anchor+activation_receipt)
     h.write_text(hs,encoding='utf-8')
     # Independent clone test: exact target SQL and the product's unmodified
     # Migrations service, in a third disposable schema; original and restored
@@ -189,28 +232,35 @@ try{
     b=q.index(" $after=Invoke-WebRequest",a)
     q=q[:a]+r'''
  Run $harness (@('qa-admission')+$args)
- $wantVersion=$oldVersion
- $wantLedger=$env:SOKNA_BASE_LEDGER
- $forward=$false
- $trial=Join-Path $lab 'r15c-clone-only'
- New-Item -ItemType Directory -Force (Join-Path $trial 'Data/guest-media')|Out-Null
- Set-Content (Join-Path $trial '.r15c-clone-only') 'disposable-only' -Encoding ascii
- $trialWeb=Join-Path $trial 'Web'
- Expand-Archive (Join-Path $expanded 'artifacts/local/web.zip') $trialWeb
- Copy-Item (Join-Path $root 'config.php') (Join-Path $trial 'config.php')
- # The bundled media validation reads config adjacent to the target Web tree.
- # Use a generated, isolated media root, never the active fixture directory.
- $cloneData=(Join-Path $trial 'Data').Replace('\','/')
- $phpConfig="<?php return ['app'=>['data_dir'=>'"+$cloneData+"']];"
- Set-Content (Join-Path $trial 'config.php') $phpConfig -Encoding utf8NoBOM
- & $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --execute='CREATE DATABASE sokna_r15c_migration_trial CHARACTER SET utf8mb4;'
- Need ($LASTEXITCODE-eq0) 'R15C_CLONE_CREATE'
- $p=Start-Process -FilePath $mysql -ArgumentList @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root','sokna_r15c_migration_trial') -RedirectStandardInput $backup -Wait -PassThru -NoNewWindow
- Need ($p.ExitCode-eq0) 'R15C_CLONE_RESTORE'
- Run $php @('-c','php.ini',(Join-Path $env:RUNNER_TEMP 'r15c-clone-migration.php'),$trialWeb,$trial,"$dbPort",(Join-Path $env:RUNNER_TEMP 'clone-migration-receipt.json'))
-''' +q[b:]
-    q=one(q,'phase=$routine.phase;','phase="SUPERVISOR_STAGE_REJECTED";')
-    q=one(q,"package_admission_tested=$false;component_bridge_only=$true","package_admission_tested=$true;component_bridge_only=$false;isolated_clone_migration_tested=$true;exact_quarantine_refusal=$true;customer_balance_preserved=$true")
+ $canaryPackage=Join-Path $env:RUNNER_TEMP 'r15c-operator-canary.zip'
+ Need (Test-Path -LiteralPath $canaryPackage) 'R15C_CONTROLLED_OPERATOR_CANARY_PACKAGE_MISSING'
+ $canaryArgs=@($root,$baseline,$target,$engine,'none',$canaryPackage)
+ Run $harness (@('prepare')+$canaryArgs)
+ $activeAfterStage=(Get-Content (Join-Path $root 'Web/VERSION.txt') -Raw).Trim()
+ Need ($activeAfterStage -ceq $oldVersion) 'R15C_STAGE_MUTATED_ACTIVE_WEB'
+ Run $harness (@('panel-activate')+$canaryArgs)
+ $targetInfo=Get-Content $target -Raw | ConvertFrom-Json
+ $wantVersion=[string]$targetInfo.version
+ $wantLedger=[int]$env:SOKNA_TARGET_LEDGER
+ $forward=$true
+ # Independent clone migration remains separate from the actual panel activation.
+ $clone='sokna_r15c_clone'
+ $sql=@"
+ DROP DATABASE IF EXISTS $clone;
+ CREATE DATABASE $clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ "@
+ Run $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot','-e',$sql)
+ $cloneBootstrap=Join-Path $native 'qa/checkpoint59/bootstrap.php'
+ Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$cloneBootstrap,'clone',$clone,"$dbPort")
+ $cloneBefore=RunCapture $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
+ Need ($cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15C_CLONE_BASELINE_LEDGER'
+ $migrationScript=Join-Path $expanded 'artifacts/local/web/database/migrate.php'
+ Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$migrationScript,'--database',$clone,'--port',"$dbPort")
+ $cloneAfter=RunCapture $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
+ Need ($cloneAfter -eq [string]$wantLedger) 'R15C_CLONE_TARGET_LEDGER'
+''' + q[b:]
+    q=one(q,'phase=$routine.phase;','phase="R15C_OPERATOR_PANEL_ACTIVATED";')
+    q=one(q,"package_admission_tested=$false;component_bridge_only=$true","package_admission_tested=$true;component_bridge_only=$false;isolated_clone_migration_tested=$true;exact_quarantine_refusal=$true;customer_balance_preserved=$true;operator_upload_stage_tested=$true;panel_activation_tested=$true;target_web_cutover_tested=$true;database_forward_migration_tested=$true;idempotent_replay_tested=$true")
     q=one(q,"@('sokna_r186_exact','sokna_r3_independent_restore')","@('sokna_r186_exact','sokna_r3_independent_restore','sokna_r15c_migration_trial')")
     q=one(q,"SELECT * FROM subscriber_ledger ORDER BY id;","SELECT id,name,mobile,mobile_normalized,active,created_by_user_id,updated_by_user_id,created_at,updated_at FROM subscribers ORDER BY id; SELECT * FROM subscriber_ledger ORDER BY id;")
     q=one(q," Need ((AccountDigest 'sokna_r3_independent_restore')-ceq$accountBefore) 'RESTORED_ACCOUNT_ROWS_CHANGED'",r'''
@@ -227,10 +277,10 @@ try{
 ''')
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
-    need("'qa-bridge-stage'" not in q and "(@('activate')" not in q and "(@('panel-activate')" not in q,'ADMISSION_ONLY')
+    need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
     ps.write_text(q,encoding='utf-8')
     need(H(target.read_bytes())==QA,'ORIGINAL_QA_MUTATED')
-    print('PASS exact quarantine admission and independent clone migration fixture prepared; no activation authorization')
+    print('PASS exact QA quarantine refusal plus R15C operator-upload Stage and panel activation canary fixture prepared; no field installation')
 if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='--assemble':assemble(P(sys.argv[2]),P(sys.argv[3]))
     elif len(sys.argv)==1:prepare()
