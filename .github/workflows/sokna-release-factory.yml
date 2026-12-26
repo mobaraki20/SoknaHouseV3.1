@@ -644,11 +644,24 @@ jobs:
           $ErrorActionPreference='Stop'
           python -m py_compile r15c-test/release-ops/factory.py r15c-test/release-ops/tests/local-c81-native/r15c-target-native.py
           $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
-          $candidate=Join-Path 'exact-target' $build.update_file
-          $baseline=Join-Path 'baseline/hh-r2-private' 'LOCAL-231HH-UNIVERSAL-UPDATE.zip'
+          $candidateHits=@(Get-ChildItem -LiteralPath 'exact-target' -Recurse -File -Filter $build.update_file)
+          $baselineHits=@(Get-ChildItem -LiteralPath 'baseline' -Recurse -File -Filter 'LOCAL-231HH-UNIVERSAL-UPDATE.zip')
+          $qualification=Join-Path $env:RUNNER_TEMP 'r15c-origin-evidence/qualification-evidence.json'
+          Write-Host ('candidate matches='+$candidateHits.Count)
+          Write-Host ('baseline matches='+$baselineHits.Count)
+          Write-Host ('qualification exists='+(Test-Path -LiteralPath $qualification -PathType Leaf))
+          if($candidateHits.Count-ne1 -or $baselineHits.Count-ne1 -or !(Test-Path -LiteralPath $qualification -PathType Leaf)){
+            Get-ChildItem -LiteralPath 'baseline' -Recurse -File | Select-Object -ExpandProperty FullName
+            Get-ChildItem -LiteralPath 'exact-target' -File | Select-Object -ExpandProperty FullName
+            throw 'OWNER_DELIVERY_EXACT_INPUT_PATH_DISCOVERY_FAILED'
+          }
+          $candidate=$candidateHits[0].FullName
+          $baseline=$baselineHits[0].FullName
+          Write-Host ('candidate='+$candidate)
+          Write-Host ('baseline='+$baseline)
           $out=Join-Path $env:RUNNER_TEMP 'local-owner-delivery'
           $log=Join-Path $env:RUNNER_TEMP 'owner-delivery.log'
-          python r15c-test/release-ops/factory.py --repo r15c-test --route local-owner-delivery --out $out --checkpoint 'SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226' --candidate $candidate --baseline $baseline --qualification-evidence "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --sequence 202612260001 --native-run-id $env:GITHUB_RUN_ID *> $log
+          python r15c-test/release-ops/factory.py --repo r15c-test --route local-owner-delivery --out $out --checkpoint 'SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226' --candidate $candidate --baseline $baseline --qualification-evidence $qualification --sequence 202612260001 --native-run-id $env:GITHUB_RUN_ID *> $log
           $rc=$LASTEXITCODE
           if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log}
           if(Test-Path -LiteralPath (Join-Path $out 'factory-result.json')){Get-Content -LiteralPath (Join-Path $out 'factory-result.json')}

@@ -14,7 +14,7 @@
     "candidate_run_id": 51857356128,
     "candidate_artifact": "SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL",
     "baseline_run_id": 48772446830,
-    "baseline_artifact": "HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION",
+    "baseline_artifact": "SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022",
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0",
     "candidate_file": "LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip",
     "candidate_sha256": "62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635",
@@ -27,7 +27,8 @@
     "interrupt_table": "subscribers",
     "baseline_repository": "mobaraki20/SoknaCafeV3",
     "baseline_artifact_name": "SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022",
-    "baseline_artifact_member": "hh-r2-private/LOCAL-231HH-UNIVERSAL-UPDATE.zip"
+    "baseline_artifact_member": "hh-r2-private/LOCAL-231HH-UNIVERSAL-UPDATE.zip",
+    "baseline_artifact_run_id": 48772446830
   },
   "version": "3.0.0-g6.2-workspace.232r15dqb-qa",
   "qa_sequence": 202612260001,
