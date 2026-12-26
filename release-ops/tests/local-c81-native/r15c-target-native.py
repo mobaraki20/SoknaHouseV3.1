@@ -62,26 +62,24 @@ def prepare():
     hist=json.loads(hist_path.read_text(encoding='utf-8-sig'))
     need(qual.get('status')=='PASS_PRECANARY_QUALIFICATION_EVIDENCE' and hist.get('status')=='PASS','R15C_PRECANARY_EVIDENCE')
     need(qual['qualification']['failure_matrix_cases_required']==308 and qual['candidate_sha256']==qa_sha and qual['web_sha256']==web_sha,'R15DQB_MATRIX_REUSE_SCOPE')
-    controlled_manifest=json.loads(json.dumps(m))
-    controlled_manifest['status']='CONTROLLED_LOCAL_OPERATOR_CANARY'
-    controlled_manifest['for_install']=True
-    controlled_manifest['production_pass']=True
-    controlled_manifest['signature']=None
-    controlled_manifest['qualification'].update(qual['qualification'])
-    controlled_manifest['qualification']['canary']=True
-    notes=controlled_manifest.setdefault('qa_notes',{})
-    notes.update({'scope':'CONTROLLED_LOCAL_OPERATOR_CANARY_CI_ONLY','operator_install_allowed':False,'cafe_production_approved':False,'field_install_verified':False,'distribution_authorized':False,'installation':'Disposable GitHub Windows + MariaDB CI only; never install on the cafe host.'})
-    entries={}
-    with zipfile.ZipFile(io.BytesIO(target.read_bytes())) as z:
-        for name in z.namelist(): entries[name]=z.read(name)
-    entries['release-set.json']=json.dumps(controlled_manifest,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode('utf-8')
-    controlled_path=temp/'r15c-operator-canary.zip'
-    buff=io.BytesIO()
-    with zipfile.ZipFile(buff,'w',compression=zipfile.ZIP_DEFLATED) as z:
-        for name in sorted(entries): z.writestr(name,entries[name])
-    controlled_path.write_bytes(buff.getvalue())
+    controlled_path=Path(os.environ['SOKNA_OWNER_INSTALLABLE_PACKAGE'])
+    need(controlled_path.is_file() and not controlled_path.is_symlink(),'OWNER_INSTALLABLE_PACKAGE_MISSING')
     controlled_sha=H(controlled_path.read_bytes())
-    controlled_receipt={'status':'CI_ONLY_CONTROLLED_OPERATOR_CANARY','candidate_sha256':controlled_sha,'qa_candidate_sha256':qa_sha,'web_sha256':web_sha,'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],'distribution_authorized':False,'live_cafe_installation':False}
+    controlled_manifest,controlled_web=policy.manifest(controlled_path.read_bytes())
+    need(controlled_manifest['status']=='CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING'
+         and controlled_manifest['for_install'] is True and controlled_manifest['production_pass'] is True
+         and controlled_manifest['signature'] is None and controlled_manifest['qualification']['canary'] is True
+         and controlled_manifest['qa_notes']['operator_install_allowed'] is True
+         and controlled_manifest['qa_notes']['distribution_authorized'] is True
+         and controlled_manifest['qa_notes']['cafe_production_approved'] is False
+         and controlled_manifest['qa_notes']['production_deployment_authorized'] is False
+         and controlled_web==w and controlled_manifest['targets']['local']['version']==m['targets']['local']['version'],
+         'OWNER_INSTALLABLE_PACKAGE_MANIFEST_INVALID')
+    controlled_receipt={'status':'CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING',
+        'candidate_sha256':controlled_sha,'qa_candidate_sha256':qa_sha,'web_sha256':web_sha,
+        'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],
+        'distribution_authorized':True,'owner_installable':True,'live_cafe_installation':False,
+        'production_authorized':False,'field_install_verified':False}
     (temp/'r15c-controlled-package.json').write_text(json.dumps(controlled_receipt,indent=2)+'\n',encoding='utf-8')
     # Reuse the C76 fixture preparation from the pinned archived checkout.
     fixture=scoped/'release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/local-c76-232b-supervisor-native.py'
@@ -264,12 +262,24 @@ try{
     b=q.index(" $after=Invoke-WebRequest",a)
     q=q[:a]+r'''
  Run $harness (@('qa-admission')+$args)
- $canaryPackage=Join-Path $env:RUNNER_TEMP 'r15c-operator-canary.zip'
+ $canaryPackage=$env:SOKNA_OWNER_INSTALLABLE_PACKAGE
  Need (Test-Path -LiteralPath $canaryPackage) 'R15C_CONTROLLED_OPERATOR_CANARY_PACKAGE_MISSING'
  $canaryArgs=@($root,$baseline,$target,$engine,'none',$canaryPackage)
+ function Get-WebTreeDigest([string]$Path) {
+   $items=@(Get-ChildItem -LiteralPath $Path -Recurse -File | Sort-Object FullName)
+   $rows=@(foreach($item in $items) {
+     $relative=$item.FullName.Substring($Path.Length).TrimStart([char[]]@([char]92,[char]47))
+     $digest=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+     "$relative$([char]0)$digest"
+   })
+   $raw=[Text.Encoding]::UTF8.GetBytes([string]::Join([Environment]::NewLine,[string[]]$rows))
+   return ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw))).ToLowerInvariant()
+ }
+ $activeTreeBeforeStage=Get-WebTreeDigest (Join-Path $root 'Web')
  Run $harness (@('prepare')+$canaryArgs)
  $activeAfterStage=(Get-Content (Join-Path $root 'Web/VERSION.txt') -Raw).Trim()
- Need ($activeAfterStage -ceq $oldVersion) 'R15C_STAGE_MUTATED_ACTIVE_WEB'
+ $activeTreeAfterStage=Get-WebTreeDigest (Join-Path $root 'Web')
+ Need ($activeAfterStage -ceq $oldVersion -and $activeTreeAfterStage -ceq $activeTreeBeforeStage) 'R15C_STAGE_MUTATED_ACTIVE_WEB'
  Run $harness (@('panel-activate')+$canaryArgs)
  $targetInfo=Get-Content $target -Raw | ConvertFrom-Json
  $wantVersion=[string]$targetInfo.version
@@ -336,7 +346,7 @@ try{
 ''' + q[b:]
     q=one(q,'phase=$routine.phase;','phase="R15C_OPERATOR_PANEL_ACTIVATED";')
     q=one(q,"actual_panel_activation_tested=$false","actual_panel_activation_tested=$true")
-    q=one(q,"package_admission_tested=$false;component_bridge_only=$true","package_admission_tested=$true;component_bridge_only=$false;isolated_clone_migration_tested=$true;exact_quarantine_refusal=$true;customer_balance_preserved=$true;operator_upload_stage_tested=$true;panel_activation_tested=$true;target_web_cutover_tested=$true;database_forward_migration_tested=$true;idempotent_replay_tested=$true")
+    q=one(q,"package_admission_tested=$false;component_bridge_only=$true","package_admission_tested=$true;component_bridge_only=$false;isolated_clone_migration_tested=$true;exact_quarantine_refusal=$true;customer_balance_preserved=$true;operator_upload_stage_tested=$true;stage_did_not_mutate_active_web=$true;panel_activation_tested=$true;target_web_cutover_tested=$true;http_health_readback_tested=$true;database_forward_migration_tested=$true;idempotent_replay_tested=$true")
     q=one(q,"@('sokna_r186_exact','sokna_r3_independent_restore')","@('sokna_r186_exact','sokna_r3_independent_restore','sokna_r15c_migration_trial')")
     q=one(q,"SELECT * FROM subscriber_ledger ORDER BY id;","SELECT id,name,mobile,mobile_normalized,active,created_by_user_id,updated_by_user_id,created_at,updated_at FROM subscribers ORDER BY id; SELECT * FROM subscriber_ledger ORDER BY id;")
     q=one(q," Need ((AccountDigest 'sokna_r3_independent_restore')-ceq$accountBefore) 'RESTORED_ACCOUNT_ROWS_CHANGED'",r'''
