@@ -36,7 +36,10 @@ def file_sha(path):
 
 
 def doc(path):
-    return json.loads(path.read_bytes().decode('utf-8-sig'))
+    try:
+        return json.loads(path.read_bytes().decode('utf-8-sig'))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'JSON_INVALID:{path}:{exc}') from exc
 
 
 def put(path, data):

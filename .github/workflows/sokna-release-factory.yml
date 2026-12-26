@@ -972,6 +972,10 @@ jobs:
             c07-root/baseline/baseline-normalization-receipt.json
             ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json
             ${{ runner.temp }}/owner-delivery.log
+            ${{ runner.temp }}/r15c-origin-evidence/qualification-evidence.json
+            ${{ runner.temp }}/r15c-origin-evidence/historical-engine-reuse.json
+            c07-root/exact-target/factory-build-receipt.json
+            c07-root/exact-target/source-to-candidate.json
             ${{ runner.temp }}/r15dqb-native-matrix-pin.json
           if-no-files-found: warn
           retention-days: 30
