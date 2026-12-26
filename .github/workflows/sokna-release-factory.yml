@@ -468,7 +468,9 @@ jobs:
   local-r15c-target-native:
     name: Exact R15DQB Supervisor Stage Activate and HH clone migration canary
     needs: [select, local-r15c-builder-source-export]
-    if: needs.select.outputs.route == 'local-r15c-builder-source-export'
+    # Quarantined: this historical fixture synthesizes installation qualification before acceptance.
+    # Keep the source and evidence for audit; never use its results to authorize distribution.
+    if: ${{ false }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:

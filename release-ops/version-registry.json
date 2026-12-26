@@ -238,6 +238,15 @@
       "sha256": "62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635",
       "status": "QA_EXACT_TRANSPORT_ADMISSION_HH_CLONE_AND_DB_HELPER_REHEARSAL_PASS_NOT_INSTALLABLE",
       "evidence": "Exact transport run 51857356128 artifact 17875049842; real Supervisor negative admission, independent backup/restore and 94->101 isolated DB clone run 51865431929 artifact 17879955834; formal static admission run 51865630263 artifact 17879278510. Target source tree 52596ffea9625e0bd7ac7affd4ab91a1551a7385. No Stage/Activate, target fault, source release approval, field installation or production authorization. C84 source-to-candidate run 51868092253 artifact 17879523958; C85 encrypted recovery and Local pairing 45/45 run 51892113550 artifact 17889668947; C87 actual Maintenance PHP DB helper component rehearsal 23/23, independent MariaDB restore and genuine forward interruption/resume, run 51894622402 job 160443839433 artifact 17890899002 SHA256 c273f19b763309cbff7b7085886d37d0f70b37fb2b2a388b0deb5934fc5be9d0. This is not actual Windows panel Stage/Activate, binary or field qualification. Production and operator authorization remain false."
+    },
+    {
+      "component": "local",
+      "kind": "local-update",
+      "short_code": "232r15dqb",
+      "version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+      "sha256": "3a1d9e4d4af6c279cf54603928c6ac32f487d2a4145d3d7c9ee945a19950f2be",
+      "status": "QA_STATIC_SOURCE_LINEAGE_PASS_NOT_INSTALLABLE",
+      "evidence": "Exact static build run 51934829685 job 160571972969 artifact 17907255814; independent registered-source review run 51934799619 job 160571881561 artifact 17907445200. Source tree 21ad1191b899873378adaed61e86077b79ecc290. Native run 51934829685 job 160572062916 failed final receipt validation; historical controlled fixture asserted installation qualification before final acceptance and is excluded from release qualification. No field installation, valid positive package admission or distribution authorization. Preserve prior component evidence only within original scope."
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
