@@ -1,25 +1,8 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-update-rehearsal",
+  "route": "local-recovery-readonly-native",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
   "source_tree": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
-  "qa_revision": "c87-reusable-pre-release-component-rehearsal-v1",
-  "rehearsal": {
-    "candidate_run_id": 51857356128,
-    "candidate_artifact": "SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL",
-    "candidate_file": "LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip",
-    "candidate_sha256": "62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635",
-    "candidate_web_sha256": "96507a28bf7c44c70321a56c602952b8e2912d320c8ca7fb858bb21512a515af",
-    "baseline_repo": "mobaraki20/SoknaCafeV3",
-    "baseline_run_id": 48775145977,
-    "baseline_artifact": "HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION",
-    "baseline_file": "LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip",
-    "baseline_sha256": "c82eb662b05ec096b6151fdc4e116927aa20eb7a417df514ea57b080acd18e4b",
-    "baseline_web_sha256": "09de906dc119462c5b0d720fc9a571fe249cdc52d6ad32a6458ae374cf1eb7b2",
-    "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0",
-    "helper_git_blob": "d15da6e2a8bc178666d1289b1c227c4e74a0446c",
-    "interrupt_migration": "0096_notification_endpoint_generation",
-    "interrupt_table": "notification_push_endpoint_owners"
-  }
+  "qa_revision": "c88-exact-preserved-recovery-console-readonly-web-absent"
 }
