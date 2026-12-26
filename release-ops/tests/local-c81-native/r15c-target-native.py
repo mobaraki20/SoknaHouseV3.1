@@ -278,49 +278,6 @@ try{
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
-    receipt_block=r'''
- $controlledInfo=Get-Content (Join-Path $env:RUNNER_TEMP 'r15c-controlled-package.json') -Raw | ConvertFrom-Json
- $coreReceipt=Get-Content (Join-Path $env:RUNNER_TEMP 'r15c-activation-core-receipt.json') -Raw | ConvertFrom-Json
- Need ($coreReceipt.status -eq 'PASS' -and $coreReceipt.candidate_sha256 -eq $controlledInfo.candidate_sha256) 'R15C_PANEL_CORE_RECEIPT'
- $activeVersion=(Get-Content (Join-Path $root 'Web/VERSION.txt') -Raw).Trim()
- Need ($activeVersion -ceq $wantVersion) 'R15C_PANEL_ACTIVE_VERSION'
- Need ([int]$afterLedger -eq [int]$env:SOKNA_TARGET_LEDGER) 'R15C_PANEL_DB_TARGET_LEDGER'
- Need ($coreReceipt.database_mutation_performed -eq $true -and $coreReceipt.idempotent_replay -eq $true) 'R15C_PANEL_ENGINE_COMMIT'
- $fullReceiptPath=Join-Path $env:RUNNER_TEMP 'r15c-activation-full-receipt.json'
- $fullReceiptSha=(Get-FileHash $fullReceiptPath -Algorithm SHA256).Hash.ToLowerInvariant()
- $panel=@{
-   status='PASS'
-   candidate_sha256=$controlledInfo.candidate_sha256
-   qa_candidate_sha256=$controlledInfo.qa_candidate_sha256
-   web_sha256=$controlledInfo.web_sha256
-   baseline_version=$oldVersion
-   target_version=$wantVersion
-   baseline_migrations=[int]$env:SOKNA_BASE_LEDGER
-   target_migrations=[int]$afterLedger
-   operator_upload_stage_tested=$true
-   stage_did_not_mutate_active_web=$true
-   actual_panel_activation_tested=$true
-   target_web_cutover_tested=$true
-   http_health_readback_tested=($after.StatusCode -eq 200)
-   database_forward_migration_tested=$true
-   database_mutation_performed=$true
-   idempotent_replay_tested=$true
-   recovery_console_web_down_qualification=$true
-   business_backup_consistency_real_mariadb_qualification=$true
-   historical_engine_failure_matrix_cases=308
-   activation_receipt_sha256=$fullReceiptSha
-   real_windows=$true
-   real_mariadb=$true
-   distribution_authorized=$false
-   live_cafe_installation=$false
-   field_acceptance='NOT_RUN'
- }
- $panel | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $env:RUNNER_TEMP 'r15c-panel-canary-receipt.json') -Encoding utf8NoBOM
-'''
-    if 'exit 0' in q:
-        q=q.replace('exit 0',receipt_block+'\nexit 0',1)
-    else:
-        q=q+'\n'+receipt_block
     ps.write_text(q,encoding='utf-8')
     need(H(target.read_bytes())==QA,'ORIGINAL_QA_MUTATED')
     print('PASS exact QA quarantine refusal plus R15C operator-upload Stage and panel activation canary fixture prepared; no field installation')
