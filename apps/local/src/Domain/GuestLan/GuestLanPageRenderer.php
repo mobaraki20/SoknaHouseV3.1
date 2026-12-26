@@ -56,8 +56,6 @@ final class GuestLanPageRenderer
      */
     public function render(string $installationId, array $query = [], array $endpoints = []): array
     {
-        $featuredHtml = '';
-        $catalogHtml = '';
         $installationId = trim($installationId);
         $bundle = $this->runtime->bundle($installationId);
         $snapshot = is_array($bundle['snapshot'] ?? null) ? $bundle['snapshot'] : [];
@@ -326,6 +324,8 @@ usort($featuredItems,static function(array $a,array $b):int {
         }
 
         $campaignHtml='';
+        $featuredHtml='';
+        $catalogHtml='';
 
 
 
