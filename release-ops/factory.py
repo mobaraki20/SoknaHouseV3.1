@@ -560,7 +560,7 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     dt=(stamp.year,stamp.month,stamp.day,stamp.hour,stamp.minute,stamp.second)
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
-        for name,data in sorted({'release-set.json':(json.dumps(manifest,ensure_ascii=False,sort_keys=True,separators=(',',':'))+'\\n').encode(),
+        for name,data in sorted({'release-set.json':(json.dumps(manifest,ensure_ascii=False,sort_keys=True,separators=(',',':'))+'\n').encode(),
                                  'artifacts/local/web.zip':web}.items()):
             info=zipfile.ZipInfo(name,dt);info.compress_type=zipfile.ZIP_DEFLATED
             info.create_system=3;info.external_attr=0o100644<<16;z.writestr(info,data)
