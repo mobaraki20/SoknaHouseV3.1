@@ -345,7 +345,8 @@ try {
     $last = $applied === [] ? '' : (string)end($applied);
     $photoMarker = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');
     $photoMarker->execute(['cafe_photo_bundle.15aban.r137']);
-    $photoMarkerPresent = is_string($photoMarker->fetchColumn()) && $photoMarker->fetchColumn() !== '';
+    $photoMarkerValue = $photoMarker->fetchColumn();
+    $photoMarkerPresent = is_string($photoMarkerValue) && $photoMarkerValue !== '';
     $photoAssetCount = (int)$pdo->query('SELECT COUNT(*) FROM guest_media_assets')->fetchColumn();
     if ($ledger !== 101 || count($applied) !== 7 || $last !== '0101_local_followups_marketing_subscribers') {
         throw new RuntimeException('TARGET_LEDGER_ASSERTION');
