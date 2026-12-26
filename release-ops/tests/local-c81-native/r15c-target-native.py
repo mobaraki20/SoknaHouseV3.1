@@ -359,7 +359,7 @@ try {
  }
  $migrationLine=[string]($migrationOutput | Select-Object -Last 1)
  $migrationReceipt=$migrationLine | ConvertFrom-Json
- Need ($migrationReceipt.status-eq'PASS' -and [int]$migrationReceipt.applied_count-eq7 -and [int]$migrationReceipt.ledger-eq[int]$wantLedger -and $migrationReceipt.last_applied-eq'0101_local_followups_marketing_subscribers') 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
+ Need ($migrationReceipt.status -eq 'PASS' -and [int]$migrationReceipt.applied_count -eq 7 -and [int]$migrationReceipt.ledger -eq [int]$wantLedger -and $migrationReceipt.last_applied -eq '0101_local_followups_marketing_subscribers') 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
  $cloneAfter=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneAfter -eq [string]$wantLedger) 'R15DQB_CLONE_TARGET_LEDGER'
 ''' + q[b:]
