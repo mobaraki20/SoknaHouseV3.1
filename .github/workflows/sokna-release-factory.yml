@@ -574,6 +574,22 @@ jobs:
           run-id: 51908680593
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/r15c-origin-evidence/c91-pair
+      - name: Normalize exact C88 and C91 evidence receipt filenames
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'r15c-origin-evidence'
+          $specs=@(
+            @{dir=(Join-Path $root 'c88');name='r15c-recovery-console-receipt.json'},
+            @{dir=(Join-Path $root 'c91-db');name='maintenance-db-rehearsal-receipt.json'},
+            @{dir=(Join-Path $root 'c91-pair');name='r15c-disaster-pairing-receipt.json'}
+          )
+          foreach($item in $specs){
+            $source=Join-Path $item.dir 'receipt.json'
+            if(!(Test-Path -LiteralPath $source -PathType Leaf)){throw ('EXACT_EVIDENCE_RECEIPT_MISSING_'+$item.name)}
+            Copy-Item -LiteralPath $source -Destination (Join-Path $item.dir $item.name) -Force
+          }
+          Write-Host 'PASS exact C88/C91 receipts normalized without altering original evidence bytes'
       - name: Verify reusable historical 308-case engine matrix against exact 0.3.31 source delta
         shell: pwsh
         working-directory: c07-root
