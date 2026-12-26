@@ -377,7 +377,7 @@ jobs:
           $matrixScript=Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'
           if(!(Test-Path -LiteralPath $matrixScript -PathType Leaf) -or !(Test-Path -LiteralPath $env:SOKNA_MATRIX_TARGET_ZIP -PathType Leaf)){throw 'R15DQB_NATIVE_MATRIX_INPUT_MISSING'}
           $matrixText=Get-Content $matrixScript -Raw
-          $pinLines=@($matrixText -split '\r?\n' | Where-Object { $_ -like '*R301_EXACT_PACKAGE_SHA_INVALID*' })
+          $pinLines=@($matrixText -split "\`r?\`n" | Where-Object { $_ -like "*R301_EXACT_PACKAGE_SHA_INVALID*" })
           if($pinLines.Count-ne1){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_NOT_UNIQUE'}
           $pinMatch=[regex]::Match($pinLines[0],"-ceq '([0-9a-f]{64})'")
           if(!$pinMatch.Success){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_MALFORMED'}
@@ -719,7 +719,7 @@ jobs:
           $matrixScript=Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'
           if(!(Test-Path -LiteralPath $matrixScript -PathType Leaf) -or !(Test-Path -LiteralPath $env:SOKNA_MATRIX_TARGET_ZIP -PathType Leaf)){throw 'R15DQB_NATIVE_MATRIX_INPUT_MISSING'}
           $matrixText=Get-Content $matrixScript -Raw
-          $pinLines=@($matrixText -split '\r?\n' | Where-Object { $_ -like "*R301_EXACT_PACKAGE_SHA_INVALID*" })
+          $pinLines=@($matrixText -split '\r?\n' | Where-Object { $_ -like '*R301_EXACT_PACKAGE_SHA_INVALID*' })
           if($pinLines.Count-ne1){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_NOT_UNIQUE'}
           $pinMatch=[regex]::Match($pinLines[0],"-ceq '([0-9a-f]{64})'")
           if(!$pinMatch.Success){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_MALFORMED'}
