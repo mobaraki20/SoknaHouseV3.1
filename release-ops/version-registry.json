@@ -247,6 +247,16 @@
       "sha256": "3a1d9e4d4af6c279cf54603928c6ac32f487d2a4145d3d7c9ee945a19950f2be",
       "status": "QA_STATIC_SOURCE_LINEAGE_PASS_NOT_INSTALLABLE",
       "evidence": "Exact static build run 51934829685 job 160571972969 artifact 17907255814; independent registered-source review run 51934799619 job 160571881561 artifact 17907445200. Source tree 21ad1191b899873378adaed61e86077b79ecc290. Native run 51934829685 job 160572062916 failed final receipt validation; historical controlled fixture asserted installation qualification before final acceptance and is excluded from release qualification. No field installation, valid positive package admission or distribution authorization. Preserve prior component evidence only within original scope."
+    },
+    {
+      "component": "local",
+      "kind": "local-clean",
+      "short_code": "232r15dqa",
+      "version": "3.0.0-g6.2-workspace.232r15dqa-qa",
+      "sha256": "e963f3b79fbc583e23300881a2f00b7a9d85e07dd2290c41ba93942cba2c3987",
+      "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
+      "evidence": "Original Web artifact 17900303195 and original receipt artifact 17899914353, run 51919586773; 39/39 Web browser setup checks. Exact original receipt ZIP CRC and SHA verified in Workspace, 638 source and 640 Web files; 636 unchanged, two known metadata restamps, two generated metadata, 101 unchanged migrations. Eight bounded screenshots retained. No full Windows clean installer, operator or production authorization.",
+      "web_native_receipt_sha256": "89fc5e5ae12194f7d2ca14a146601240814fca2f4262b1514e3f0c957cd68315"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",

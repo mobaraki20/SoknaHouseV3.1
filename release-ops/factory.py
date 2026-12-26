@@ -341,18 +341,20 @@ def local_registered_build(repo, out, checkpoint, version, update=None):
 
 
 def validate_local_clean_native_receipt_members(members):
-    'Accept the original four-file receipt plus known pinned editor and guest preview screenshots.'
+    'Accept known bounded screenshots from existing Local Web setup receipts.'
     required = {'factory-build-receipt.json', 'factory-result.json', 'receipt.json', 'installed-hall.png'}
-    optional = {'schedule-editor.png', 'guest-theme-preview.png'}
+    optional = {'schedule-editor.png', 'guest-theme-preview.png', 'guest-banner-manual-controls.png',
+        'preparation-carryover-close.png', 'preparation-carryover-real-checkout.png',
+        'preparation-carryover-open-guard.png', 'preparation-newest-first.png',
+        'reports-top-pagination.png', 'subscriber-archive.png'}
     need(required <= set(members) and set(members) <= required | optional,
          'CLEAN_NATIVE_RECEIPT_LAYOUT')
-    for screenshot in ('installed-hall.png', 'schedule-editor.png', 'guest-theme-preview.png'):
-        if screenshot in members:
+    for screenshot in (required | optional) & set(members):
+        if screenshot.endswith('.png'):
             image = members[screenshot]
             need(8 <= len(image) <= 4 * 1024 * 1024 and image[:8] == b'\x89PNG\r\n\x1a\n',
                  'CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID')
     return True
-
 
 def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_path, inventory, inventory_sha):
     """Resume the existing Clean composer with previously qualified Web bytes.

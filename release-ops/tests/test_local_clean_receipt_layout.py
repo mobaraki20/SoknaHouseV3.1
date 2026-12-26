@@ -35,4 +35,14 @@ rejects({k:v for k,v in BASE.items() if k != "receipt.json"}, "CLEAN_NATIVE_RECE
 assert factory.validate_local_clean_native_receipt_members(dict(BASE, **{"guest-theme-preview.png": PNG})) is True
 rejects(dict(BASE, **{"guest-theme-preview.png": b"not-a-png"}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
 rejects(dict(BASE, **{"guest-theme-preview.png": PNG + bytes(4 * 1024 * 1024)}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
-print("PASS local clean native receipt layout: 8/8")
+# R15DQA original receipt adds seven known screenshot names, not an unrestricted extension rule.
+r15dqa_names = ('guest-banner-manual-controls.png', 'preparation-carryover-close.png',
+    'preparation-carryover-real-checkout.png', 'preparation-carryover-open-guard.png',
+    'preparation-newest-first.png', 'reports-top-pagination.png', 'subscriber-archive.png')
+r15dqa = dict(BASE, **{name: PNG for name in r15dqa_names})
+assert factory.validate_local_clean_native_receipt_members(r15dqa) is True
+rejects(dict(r15dqa, **{"unknown.png": PNG}), "CLEAN_NATIVE_RECEIPT_LAYOUT")
+for name in (*r15dqa_names, "installed-hall.png"):
+    rejects(dict(r15dqa, **{name: b"bad"}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
+    rejects(dict(r15dqa, **{name: PNG + bytes(4 * 1024 * 1024)}), "CLEAN_NATIVE_RECEIPT_SCREENSHOT_INVALID")
+print("PASS local clean native receipt layout: 26/26")
