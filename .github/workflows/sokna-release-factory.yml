@@ -813,11 +813,13 @@ jobs:
                   z.extractall(p/'r15c-disaster'/side/'Web')
           PY
           php -l release-ops/tests/local-c81-native/r15c-disaster-pairing.php
+          php -r '$p=new PDO("mysql:host=127.0.0.1;port=3306;charset=utf8mb4","root","fixture-db-only",[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);foreach(["sokna_r15c_disaster_source","sokna_r15c_disaster_target"] as $db)$p->exec("CREATE DATABASE ".$db." CHARACTER SET utf8mb4");'
           for SIDE in source target; do
             LOG="$ROOT/$SIDE-private.log"
             if ! php release-ops/tests/local-c81-native/r15c-disaster-pairing.php "$SIDE" "$ROOT/$SIDE" "sokna_r15c_disaster_$SIDE" "$ROOT/synthetic-backup.skbf" >"$LOG" 2>&1; then
               grep -E '^PASS [A-Z0-9_]+$' "$LOG" || true
               grep -oE 'RuntimeException: [A-Z0-9_]+|[A-Za-z]+Exception in [^ ]+ on line [0-9]+' "$LOG" | head -5 || true
+              grep -E '^SAFE_FAILURE [A-Za-z0-9_]+ [A-Za-z0-9_]*$' "$LOG" || true
               exit 1
             fi
             grep -E '^PASS [A-Z0-9_]+$' "$LOG" | tee "$REPORT/$SIDE-checks.txt"

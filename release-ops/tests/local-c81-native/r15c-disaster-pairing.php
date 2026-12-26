@@ -6,6 +6,12 @@ if(getenv('GITHUB_ACTIONS')!=='true'||getenv('RUNNER_OS')!=='Linux'||getenv('SOK
 $phase=$argv[1];$root=realpath($argv[2]);$db=$argv[3];$backup=$argv[4];$pass='C57-disposable-strong-passphrase';
 $temp=realpath((string)getenv('RUNNER_TEMP'));
 if(!in_array($phase,['source','target'],true)||!$root||!$temp||!str_starts_with($root,$temp.DIRECTORY_SEPARATOR)||$db!=='sokna_r15c_disaster_'.$phase||dirname($backup)!==dirname($root))exit(2);
+set_exception_handler(static function(Throwable $e):void{
+    $class=(new ReflectionClass($e))->getShortName();
+    $code=property_exists($e,'errorCode')?(string)$e->errorCode:'';
+    if($code===''&&$e instanceof RuntimeException&&preg_match('/^[A-Z0-9_]+$/D',$e->getMessage()))$code=$e->getMessage();
+    fwrite(STDERR,'SAFE_FAILURE '.preg_replace('/[^A-Za-z0-9_]/','_',$class).' '.preg_replace('/[^A-Za-z0-9_]/','_',$code).PHP_EOL);exit(1);
+});
 function ok(bool $v,string $why):void{if(!$v)throw new RuntimeException($why);echo "PASS $why\n";}
 require $root.'/Web/bootstrap.php';
 $setup=new \Sokna\Local\Setup\BrowserSetupService($root,$root.'/Web');
