@@ -246,7 +246,7 @@ try{
  $sql=@"
  DROP DATABASE IF EXISTS $clone;
  CREATE DATABASE $clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
- "@
+"@
  Run $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot','-e',$sql)
  $cloneBootstrap=Join-Path $native 'qa/checkpoint59/bootstrap.php'
  Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$cloneBootstrap,'clone',$clone,"$dbPort")
@@ -277,6 +277,7 @@ try{
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
+    need(not any(line.startswith((' ', '\t')) and line.strip() in ('"@', "'@") for line in q.splitlines()),'POWERSHELL_HERESTRING_FOOTER_INDENT')
     ps.write_text(q,encoding='utf-8')
     need(H(target.read_bytes())==QA,'ORIGINAL_QA_MUTATED')
     print('PASS exact QA quarantine refusal plus R15C operator-upload Stage and panel activation canary fixture prepared; no field installation')
