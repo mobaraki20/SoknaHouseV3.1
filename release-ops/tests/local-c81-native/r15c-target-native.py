@@ -276,17 +276,35 @@ try{
  $wantLedger=[int]$env:SOKNA_TARGET_LEDGER
  $forward=$true
  # Independent clone migration remains separate from the actual panel activation.
- $clone='sokna_r15c_clone'
+ $clone='sokna_r15c_migration_trial'
+ $restoreLedger=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute='SELECT COUNT(*) FROM sokna_r3_independent_restore.schema_migrations;'
+ Need ($LASTEXITCODE -eq 0 -and [string]$restoreLedger -eq [string]$env:SOKNA_BASE_LEDGER) 'R15DQB_CLONE_SOURCE_LEDGER'
+ $cloneDump=Join-Path $lab 'r15dqb-clone.sql'
+ $dump=Join-Path $mdb 'bin/mariadb-dump.exe'
+ Run $dump @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root','--single-transaction','--quick','--hex-blob','--routines','--triggers','--events','sokna_r3_independent_restore','--result-file',$cloneDump)
+ Need ((Test-Path -LiteralPath $cloneDump) -and (Get-Item -LiteralPath $cloneDump).Length -gt 0) 'R15DQB_CLONE_DUMP_MISSING'
  $sql=@"
  DROP DATABASE IF EXISTS $clone;
  CREATE DATABASE $clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 "@
  Run $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root','-e',$sql)
- $native=$PWD.Path
-  $cloneBootstrap=Join-Path $native 'qa/checkpoint59/bootstrap.php'
- Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$cloneBootstrap,'clone',$clone,"$dbPort")
- $cloneBefore=RunCapture $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
- Need ($cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15C_CLONE_BASELINE_LEDGER'
+ $psi=[Diagnostics.ProcessStartInfo]::new($mysql)
+ $psi.UseShellExecute=$false
+ $psi.RedirectStandardInput=$true
+ $psi.RedirectStandardOutput=$true
+ $psi.RedirectStandardError=$true
+ foreach($arg in @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root',"--database=$clone")){$psi.ArgumentList.Add([string]$arg)}
+ $proc=[Diagnostics.Process]::Start($psi)
+ $stdoutTask=$proc.StandardOutput.ReadToEndAsync()
+ $stderrTask=$proc.StandardError.ReadToEndAsync()
+ $dumpStream=[IO.File]::OpenRead($cloneDump)
+ try {$dumpStream.CopyTo($proc.StandardInput.BaseStream)} finally {$dumpStream.Dispose();$proc.StandardInput.Close()}
+ $proc.WaitForExit()
+ $null=$stdoutTask.GetAwaiter().GetResult()
+ $null=$stderrTask.GetAwaiter().GetResult()
+ Need ($proc.ExitCode -eq 0) 'R15DQB_CLONE_IMPORT_FAILED'
+ $cloneBefore=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
+ Need ($LASTEXITCODE -eq 0 -and [string]$cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15DQB_CLONE_BASELINE_LEDGER'
  $migrationScript=Join-Path $expanded 'artifacts/local/web/database/migrate.php'
  Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$migrationScript,'--database',$clone,'--port',"$dbPort")
  $cloneAfter=RunCapture $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
@@ -312,7 +330,7 @@ try{
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
-    need("$native=$PWD.Path" in q and "Join-Path $native 'qa/checkpoint59/bootstrap.php'" in q,'R15DQB_CLONE_BOOTSTRAP_PATH_BINDING')
+    need("$clone='sokna_r15c_migration_trial'" in q and "R15DQB_CLONE_IMPORT_FAILED" in q and "R15DQB_CLONE_SOURCE_LEDGER" in q and "R15DQB_CLONE_BASELINE_LEDGER" in q and 'mariadb-dump.exe' in q,'R15DQB_CLONE_DUMP_IMPORT_BINDING')
     q=one(q," $mysql=Join-Path $mdb 'bin/mariadb.exe'"," $mysql=Join-Path $mdb 'bin/mariadb.exe'\n Remove-Item Env:MYSQL_PWD,Env:MARIADB_PWD -ErrorAction SilentlyContinue")
     need(not any(line.startswith((' ', '\t')) and line.strip() in ('"@', "'@") for line in q.splitlines()),'POWERSHELL_HERESTRING_FOOTER_INDENT')
     need('-proot' not in q and '-uroot' not in q and q.count('--no-defaults')>=6,'R15DQB_DB_CLIENT_AUTH_MODE_DRIFT')
