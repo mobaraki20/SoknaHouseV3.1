@@ -90,7 +90,7 @@ def prepare():
     s=s[start:end]
     s=one(s,"'migration_count':100","'migration_count':101")
     s=one(s,"matrix=[{'origin':'HH','fault':f} for f in ('none',)]","matrix=[{'origin':'HH','fault':os.environ['SOKNA_FAULT']}]")
-    scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=qa_sha,ws=web_sha,origins={'HH':old['targets']['local']},catalog={'HH':{'sha256':BASE,'ledger':94}})
+    scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=qa_sha,ws=web_sha,origins={'HH':old['targets']['local']},catalog={'HH':{'sha256':expected_base,'ledger':94}})
     exec(compile(s,str(fixture),'exec'),scope)
     # Seed via the service's own PDO, not the independent observation PDO.
     boot=ref/'qa/checkpoint59/bootstrap.php'
