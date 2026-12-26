@@ -26,3 +26,11 @@ jobs:
           if($LASTEXITCODE-ne0){throw 'YAML_VALIDATOR_INSTALL_FAILED'}
           python -c "import pathlib,yaml; p=pathlib.Path('.github/workflows/sokna-release-factory.yml'); yaml.safe_load(p.read_text(encoding='utf-8')); print('PASS release factory YAML syntax')"
           if($LASTEXITCODE-ne0){throw 'RELEASE_FACTORY_YAML_SYNTAX_INVALID'}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.0'
+      - name: Validate GitHub Actions workflow semantics with actionlint
+        shell: pwsh
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/sokna-release-factory.yml
+          if($LASTEXITCODE-ne0){throw 'RELEASE_FACTORY_ACTIONLINT_FAILED'}
