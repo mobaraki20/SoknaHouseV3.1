@@ -771,6 +771,9 @@ jobs:
             ${{ runner.temp }}/seed-free-bridge-phase.txt
             ${{ runner.temp }}/php-bootstrap-safe-diagnostic.txt
             ${{ runner.temp }}/r15c-native-safe-diagnostic.json
+            ${{ runner.temp }}/r15c-preflight.json
+            ${{ runner.temp }}/r15c-activation-core-receipt.json
+            ${{ runner.temp }}/r15c-activation-full-receipt.json
           if-no-files-found: warn
           retention-days: 30
 
