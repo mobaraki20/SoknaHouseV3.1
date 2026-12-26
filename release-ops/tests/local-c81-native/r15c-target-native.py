@@ -211,7 +211,7 @@ try{
          and m['targets']['local']['version'] in q
          and m['targets']['local']['managed_tree_sha256'] in q
          and m['targets']['local']['migration_head'] in q
-         and BASE in q,
+         and H(base.read_bytes()) in q,
          'R15DQB_NATIVE_MATRIX_EXACT_INPUT_BINDING')
 
     # Keep the PHP bootstrap failure diagnosable without exporting raw logs,
