@@ -707,7 +707,7 @@ jobs:
           $ErrorActionPreference='Stop'
           $env:SOKNA_BASELINE_ZIP=(Get-ChildItem baseline -Recurse -File -Filter 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'|Select-Object -First 1).FullName
           $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
-          $env:SOKNA_CURRENT_QA_ZIP=(Join-Path 'exact-target' $build.update_file)
+          $env:SOKNA_CURRENT_QA_ZIP=(Resolve-Path (Join-Path 'exact-target' $build.update_file)).Path
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $env:SOKNA_FIXED_ENGINE=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceUpdateEngine.exe').Path
           $env:SOKNA_FIXED_SUPERVISOR=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceSupervisor.exe').Path
