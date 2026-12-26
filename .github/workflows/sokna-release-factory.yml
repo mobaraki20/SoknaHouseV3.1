@@ -705,7 +705,21 @@ jobs:
           $env:SOKNA_FIXED_SUPERVISOR=(Resolve-Path 'fixed-maintenance/SoknaMaintenanceSupervisor.exe').Path
           if((Get-FileHash $env:SOKNA_FIXED_ENGINE -Algorithm SHA256).Hash.ToLowerInvariant()-cne'e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04'){throw 'EXACT_ENGINE_SHA_DRIFT'}
           python r15c-test/release-ops/tests/local-c81-native/r15c-target-native.py
-          if($LASTEXITCODE-ne0){throw 'R15C_NATIVE_FIXTURE_PREP_FAILED'}
+          if($LASTEXITCODE-ne0){throw 'R15DQB_NATIVE_FIXTURE_PREP_FAILED'}
+          $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
+          $matrixScript=Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'
+          if(!(Test-Path -LiteralPath $matrixScript -PathType Leaf) -or !(Test-Path -LiteralPath $env:SOKNA_MATRIX_TARGET_ZIP -PathType Leaf)){throw 'R15DQB_NATIVE_MATRIX_INPUT_MISSING'}
+          $matrixText=Get-Content $matrixScript -Raw
+          $pinLines=@($matrixText -split "`r?`n" | Where-Object { $_ -like "*R301_EXACT_PACKAGE_SHA_INVALID*" })
+          if($pinLines.Count-ne1){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_NOT_UNIQUE'}
+          $pinMatch=[regex]::Match($pinLines[0],"-ceq '([0-9a-f]{64})'")
+          if(!$pinMatch.Success){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_MALFORMED'}
+          $actualSha=(Get-FileHash $env:SOKNA_MATRIX_TARGET_ZIP -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedSha=$pinMatch.Groups[1].Value
+          $pinStatus=if($actualSha-ceq$expectedSha){'PASS'}else{'FAIL'}
+          [ordered]@{status=$pinStatus;candidate_sha256=$actualSha;matrix_expected_sha256=$expectedSha;candidate_file=(Split-Path $env:SOKNA_MATRIX_TARGET_ZIP -Leaf);matrix_target_bound_to_current_qa=($env:SOKNA_MATRIX_TARGET_ZIP-ceq$env:SOKNA_CURRENT_QA_ZIP)} | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:RUNNER_TEMP 'r15dqb-native-matrix-pin.json') -Encoding utf8NoBOM
+          if($pinStatus-ne'PASS'){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_MISMATCH'}
+          Write-Host ('PASS R15DQB native matrix exact QA package pin '+$actualSha)
           $env:GITHUB_WORKSPACE=(Resolve-Path .).Path
           Push-Location native-src
           try{
@@ -719,7 +733,8 @@ jobs:
               $scriptPath=Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'
               $logExists=Test-Path -LiteralPath $log -PathType Leaf
               $scriptExists=Test-Path -LiteralPath $scriptPath -PathType Leaf
-              if($logExists){$raw=Get-Content $log -Raw}
+              if($logExists){$raw=Get-Content $log -Raw; if($null -eq $raw){$raw=''}}
+              $raw=[string]$raw
               $codes=[regex]::Matches($raw,'\b(?:R277_NATIVE_[A-Z0-9_]+|R278_[A-Z0-9_]+|R186_[A-Z0-9_]+|R15C_[A-Z0-9_]+|LOCAL_[A-Z0-9_]+|U01_[A-Z0-9_]+|QUARANTINE_[A-Z0-9_]+|error CS[0-9]{4})\b')|ForEach-Object {$_.Value}|Select-Object -Unique
               $selected=@($raw -split [Environment]::NewLine | Where-Object { $_ -match '(?i)(fatal error|uncaught|exception|error|failed|not found|not recognized|denied|timed out|R15C_|R277_|R278_|R186_|U01_|SQLSTATE)' } | Select-Object -Last 10)
               if($selected.Count-eq0 -and $raw){$selected=@($raw -split [Environment]::NewLine | Select-Object -Last 5)}
@@ -786,6 +801,7 @@ jobs:
             c07-root/exact-target/factory-result.json
             c07-root/exact-target/source-to-candidate.json
             c07-root/exact-target/candidate-registration-metadata.json
+            ${{ runner.temp }}/r15dqb-native-matrix-pin.json
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
@@ -801,6 +817,7 @@ jobs:
             ${{ runner.temp }}/r15c-preflight.json
             ${{ runner.temp }}/r15c-activation-core-receipt.json
             ${{ runner.temp }}/r15c-activation-full-receipt.json
+            ${{ runner.temp }}/r15dqb-native-matrix-pin.json
           if-no-files-found: warn
           retention-days: 30
 

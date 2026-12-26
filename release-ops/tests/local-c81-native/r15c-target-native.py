@@ -186,6 +186,24 @@ try{
     helper.write_text(clone_php.replace('__R15DQB_PACKAGE_SHA__',qa_sha),encoding='utf-8')
     ps=temp/'native-matrix.ps1'
     q=ps.read_text(encoding='utf-8')
+    # Bind the reused R301-labelled runner's exact package pin to this QA
+    # candidate. This is a harness input pin, not a product admission change.
+    pin_marker="'R301_EXACT_PACKAGE_SHA_INVALID'"
+    pin_lines=[line for line in q.splitlines(keepends=True) if pin_marker in line]
+    need(len(pin_lines)==1,'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_ANCHOR')
+    pin_line=pin_lines[0]
+    pin_parts=pin_line.split("'")
+    pin_hashes=[part for part in pin_parts if len(part)==64 and all(c in '0123456789abcdef' for c in part)]
+    need(len(pin_hashes)==1,'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_FORMAT')
+    q=q.replace(pin_line,pin_line.replace(pin_hashes[0],qa_sha))
+    need(qa_sha in next(line for line in q.splitlines() if pin_marker in line)
+         and 'SOKNA_MATRIX_TARGET_ZIP' in q
+         and m['targets']['local']['version'] in q
+         and m['targets']['local']['managed_tree_sha256'] in q
+         and m['targets']['local']['migration_head'] in q
+         and BASE in q,
+         'R15DQB_NATIVE_MATRIX_EXACT_INPUT_BINDING')
+
     # Keep the PHP bootstrap failure diagnosable without exporting raw logs,
     # credentials, or full host paths from the disposable Windows runner.
     boot_start=q.index(" Push-Location (Split-Path -Parent $php)")
