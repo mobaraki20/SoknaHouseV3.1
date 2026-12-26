@@ -102,8 +102,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaCafeV3
-          name: SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022
-          run-id: 48772446830
+          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
+          run-id: 48775145977
           github-token: ${{ github.token }}
           path: c07-root/baseline
       - uses: actions/download-artifact@v4
@@ -519,8 +519,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaCafeV3
-          name: HH-N08-CONTROLLED-OWNER-INSTALLABLE-NOT-CAFE-PRODUCTION
-          run-id: 48775145977
+          name: SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022
+          run-id: 48772446830
           github-token: ${{ github.token }}
           path: c07-root/baseline
       - uses: actions/download-artifact@v4
