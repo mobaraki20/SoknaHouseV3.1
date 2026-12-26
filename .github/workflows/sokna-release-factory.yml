@@ -722,7 +722,6 @@ jobs:
               $diagnostic | ConvertTo-Json -Depth 6 | Set-Content $diagPath -Encoding utf8NoBOM
               if($codes){$codes|Set-Content "$env:RUNNER_TEMP/r15c-safe-failure-codes.txt";Write-Host ('SAFE_FAILURE_CODES '+($codes -join ','))}
               Write-Host ('SAFE_NATIVE_DIAGNOSTIC '+(Get-Content $diagPath -Raw))
-            }
               throw 'R15C_NATIVE_TARGET_FAILED'
             }
           }finally{Pop-Location}
