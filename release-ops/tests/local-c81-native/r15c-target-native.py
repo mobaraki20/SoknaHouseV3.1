@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exact R15C QA quarantine refusal plus disposable operator-upload panel canary and clone migration.
-The original QA archive stays quarantined; the controlled envelope is CI-only and never delivered or installed on the cafe.
+The original QA archive stays quarantined; only the separately assembled owner-controlled envelope is admitted to this disposable native canary.
 No production or distribution authorization.
 """
 import os, pathlib, hashlib, json, zipfile, io, sys, importlib.util
@@ -63,7 +63,7 @@ def prepare():
     hist=json.loads(hist_path.read_text(encoding='utf-8-sig'))
     need(qual.get('status')=='PASS_PRECANARY_QUALIFICATION_EVIDENCE' and hist.get('status')=='PASS','R15C_PRECANARY_EVIDENCE')
     need(qual['qualification']['failure_matrix_cases_required']==308 and qual['candidate_sha256']==qa_sha and qual['web_sha256']==web_sha,'R15DQB_MATRIX_REUSE_SCOPE')
-    controlled_path=Path(os.environ['SOKNA_OWNER_INSTALLABLE_PACKAGE'])
+    controlled_path=P(os.environ['SOKNA_OWNER_INSTALLABLE_PACKAGE'])
     need(controlled_path.is_file() and not controlled_path.is_symlink(),'OWNER_INSTALLABLE_PACKAGE_MISSING')
     controlled_sha=H(controlled_path.read_bytes())
     controlled_manifest,controlled_web=policy.manifest(controlled_path.read_bytes())
