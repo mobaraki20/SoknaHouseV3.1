@@ -1031,6 +1031,149 @@
         "production_authorized": false,
         "installation_authorized": false
       }
+    },
+    "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-approved Local R15C release preparation carried forward with the exact C84 Guest LAN renderer initialization correction. Source-only and not installable; Public and live-cafe installation remain unauthorized.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
+        "base_commit": "94bda9a2aed195b2fa767866f9fd0094c4fd1fb6",
+        "base_local_tree": "975189f64179023cf457f87e6bdc32f15cc9b4f4",
+        "local_source_tree": "21ad1191b899873378adaed61e86077b79ecc290",
+        "changed_files": [
+          "src/Domain/GuestLan/GuestLanPageRenderer.php"
+        ],
+        "unchanged_files": 637,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/local-c82-r15-shared-manifest.json",
+        "shared_manifest_sha256": "ba4c978bd681f2063cee6b6fe95e838a35f1b5f90b755ff779303a21d2236b17",
+        "shared_common_files": 24,
+        "shared_host_exceptions": 13,
+        "cumulative_r14_delta": 27,
+        "cumulative_r14_migrations_unchanged": 100,
+        "cumulative_r14_migrations_added": 1,
+        "parent_local_tree": "319256559b86873b16d08b3e725a5bbc40229641",
+        "preview_delta": [
+          "public/assets/staff-app/preparation-workspace.js",
+          "src/Domain/Preparation/PreparationService.php"
+        ],
+        "preview_unchanged_files": 636,
+        "renderer_patch": {
+          "source": "C84 approved patch",
+          "original_renderer_sha256": "b3742f59115a2794d2aab3d389976e8369c2605a21fe24df058992630fb2efb1",
+          "corrected_renderer_sha256": "6409d90b8b0a76cd95523a0f5dcbe719d6e272d0cacf2b862eb85d48b70dc5d6",
+          "html_byte_identity": true,
+          "warning_count_before": 2,
+          "warning_count_after": 0
+        }
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-SCM-OPS-C82-R15C-GUEST-RENDERER-FIX-20261226.zip",
+          "zip_sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
+          "source_tree_sha256": "1bd33730802c40a6b9268ae9621b3b2e7f6df6d32c6316040778c969aba38f29",
+          "file_count": 638,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "21ad1191b899873378adaed61e86077b79ecc290",
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
+            "component": "local",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "approved_on": "2026-12-26",
+            "approval_basis": "Carry forward the owner's 2026-12-26 Local R15C release-preparation approval and the previously accepted C84 Guest LAN renderer initialization correction; no new Public or live-install authority.",
+            "approved_scope": [
+              "Use the exact R15C Local source for final package preparation and qualification.",
+              "Run the existing Local-only package, Maintenance, Windows and recovery acceptance paths.",
+              "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass.",
+              "Include the exact previously accepted C84 two-line Guest LAN renderer initialization patch; its synthetic fixture proved rendered HTML byte-identical while eliminating undefined-variable warnings."
+            ],
+            "explicit_exclusions": [
+              "No approval for Public source or Public release.",
+              "No installation or activation on the live cafe system.",
+              "No mutation of live business, financial, print, pairing or customer data.",
+              "No manual bypass of Supervisor, Update Engine, backup, rollback, exact-baseline or recovery controls."
+            ],
+            "source_git_tree_sha": "21ad1191b899873378adaed61e86077b79ecc290",
+            "source_archive_sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
+            "source_tree_sha256": "1bd33730802c40a6b9268ae9621b3b2e7f6df6d32c6316040778c969aba38f29",
+            "production_authorized": false,
+            "installation_authorized": false
+          },
+          "source_approved_for_release_preparation": true
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+          "source_tree_sha256": "69b2271612daf92beb726ce87ab5c06d15835e4d9ac17233f5135807a3c2a160",
+          "file_count": 266,
+          "migration_count": 13,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6",
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+              "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "f9dd89a0c9a39a9e6d1689f4996243256954f868c2725f076f555ab688bdd57d",
+                "resources/release-identity-v1.json": "2142711d66ced97278fc79512aa44d0c59b16227b753745ea7288b249c1e914a"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
+              }
+            },
+            "public-update": {
+              "package_sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+              "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "251f4a9af8bead8bf0eee4159cbed885eadecc9940458b528344569eba4545fe",
+                "resources/release-identity-v1.json": "dce20c4fa52abdacd81fdaa694149e9a60354df44722e701e3c65f1ac89d9d29"
+              },
+              "generated": {}
+            }
+          }
+        }
+      },
+      "owner_approval": {
+        "schema": "sokna-local-source-approval-v1",
+        "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
+        "component": "local",
+        "status": "APPROVED_FOR_RELEASE_PREPARATION",
+        "approved_on": "2026-12-26",
+        "approval_basis": "Carry forward the owner's 2026-12-26 Local R15C release-preparation approval and the previously accepted C84 Guest LAN renderer initialization correction; no new Public or live-install authority.",
+        "approved_scope": [
+          "Use the exact R15C Local source for final package preparation and qualification.",
+          "Run the existing Local-only package, Maintenance, Windows and recovery acceptance paths.",
+          "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass.",
+          "Include the exact previously accepted C84 two-line Guest LAN renderer initialization patch; its synthetic fixture proved rendered HTML byte-identical while eliminating undefined-variable warnings."
+        ],
+        "explicit_exclusions": [
+          "No approval for Public source or Public release.",
+          "No installation or activation on the live cafe system.",
+          "No mutation of live business, financial, print, pairing or customer data.",
+          "No manual bypass of Supervisor, Update Engine, backup, rollback, exact-baseline or recovery controls."
+        ],
+        "source_git_tree_sha": "21ad1191b899873378adaed61e86077b79ecc290",
+        "source_archive_sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
+        "source_tree_sha256": "1bd33730802c40a6b9268ae9621b3b2e7f6df6d32c6316040778c969aba38f29",
+        "production_authorized": false,
+        "installation_authorized": false
+      }
     }
   }
 }

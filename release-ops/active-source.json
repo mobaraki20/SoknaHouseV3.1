@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-active-source-v1",
-  "active_checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
+  "active_checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
   "source_only": true,
   "production_installable": false,
   "development_only": true,
@@ -8,22 +8,23 @@
   "owner_approval_for_release": false,
   "components": {
     "local": {
-      "file": "SOKNA-LOCAL-SCM-OPS-C82-R15C-SOFTWARE-ONLY.zip",
-      "sha256": "e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916",
+      "file": "SOKNA-LOCAL-SCM-OPS-C82-R15C-GUEST-RENDERER-FIX-20261226.zip",
+      "sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
       "files": 638,
       "migrations": 101,
-      "git_tree_sha": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
+      "git_tree_sha": "21ad1191b899873378adaed61e86077b79ecc290",
       "owner_approval": {
         "schema": "sokna-local-source-approval-v1",
-        "checkpoint": "SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225",
+        "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
         "component": "local",
         "status": "APPROVED_FOR_RELEASE_PREPARATION",
         "approved_on": "2026-12-26",
-        "approval_basis": "Owner's explicit affirmative response to the request to approve cumulative R15C Local source for entry into release preparation.",
+        "approval_basis": "Carry forward the owner's 2026-12-26 Local R15C release-preparation approval and the previously accepted C84 Guest LAN renderer initialization correction; no new Public or live-install authority.",
         "approved_scope": [
           "Use the exact R15C Local source for final package preparation and qualification.",
           "Run the existing Local-only package, Maintenance, Windows and recovery acceptance paths.",
-          "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass."
+          "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass.",
+          "Include the exact previously accepted C84 two-line Guest LAN renderer initialization patch; its synthetic fixture proved rendered HTML byte-identical while eliminating undefined-variable warnings."
         ],
         "explicit_exclusions": [
           "No approval for Public source or Public release.",
@@ -31,9 +32,9 @@
           "No mutation of live business, financial, print, pairing or customer data.",
           "No manual bypass of Supervisor, Update Engine, backup, rollback, exact-baseline or recovery controls."
         ],
-        "source_git_tree_sha": "52596ffea9625e0bd7ac7affd4ab91a1551a7385",
-        "source_archive_sha256": "e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916",
-        "source_tree_sha256": "14dfc41d75eb709d1d405aa395af2ff3511d35741c83855d74ea6fde9e9bf19d",
+        "source_git_tree_sha": "21ad1191b899873378adaed61e86077b79ecc290",
+        "source_archive_sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
+        "source_tree_sha256": "1bd33730802c40a6b9268ae9621b3b2e7f6df6d32c6316040778c969aba38f29",
         "production_authorized": false,
         "installation_authorized": false
       },
