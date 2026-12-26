@@ -715,15 +715,17 @@ jobs:
           python r15c-test/release-ops/tests/local-c81-native/r15c-target-native.py
           if($LASTEXITCODE-ne0){throw 'R15DQB_NATIVE_FIXTURE_PREP_FAILED'}
           $env:SOKNA_MATRIX_TARGET_ZIP=$env:SOKNA_CURRENT_QA_ZIP
+          $env:SOKNA_R301_CANDIDATE_ZIP=$env:SOKNA_CURRENT_QA_ZIP
           $matrixScript=Join-Path $env:RUNNER_TEMP 'native-matrix.ps1'
           if(!(Test-Path -LiteralPath $matrixScript -PathType Leaf) -or !(Test-Path -LiteralPath $env:SOKNA_MATRIX_TARGET_ZIP -PathType Leaf)){throw 'R15DQB_NATIVE_MATRIX_INPUT_MISSING'}
           $matrixText=Get-Content $matrixScript -Raw
-          $pinLines=@($matrixText -split "`r?`n" | Where-Object { $_ -like "*R301_EXACT_PACKAGE_SHA_INVALID*" })
+          $pinLines=@($matrixText -split '\r?\n' | Where-Object { $_ -like "*R301_EXACT_PACKAGE_SHA_INVALID*" })
           if($pinLines.Count-ne1){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_NOT_UNIQUE'}
           $pinMatch=[regex]::Match($pinLines[0],"-ceq '([0-9a-f]{64})'")
           if(!$pinMatch.Success){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_MALFORMED'}
-          $packBinding=[regex]::IsMatch($matrixText,'(?m)^\s*\$pack=\$env:SOKNA_MATRIX_TARGET_ZIP\s*          $expectedSha=$pinMatch.Groups[1].Value
-          $pinStatus=if($actualSha-ceq$expectedSha){'PASS'}else{'FAIL'}
+          $packBinding=[regex]::IsMatch($matrixText,'(?m)^\s*\$pack=\$env:SOKNA_MATRIX_TARGET_ZIP\s*$')
+          $expectedSha=$pinMatch.Groups[1].Value
+          $actualSha=(Get-FileHash $env:SOKNA_MATRIX_TARGET_ZIP -Algorithm SHA256).Hash.ToLowerInvariant()
           $pinStatus=if($actualSha-ceq$expectedSha -and $packBinding){'PASS'}else{'FAIL'}
           [ordered]@{status=$pinStatus;candidate_sha256=$actualSha;matrix_expected_sha256=$expectedSha;candidate_file=(Split-Path $env:SOKNA_MATRIX_TARGET_ZIP -Leaf);matrix_target_bound_to_current_qa=($env:SOKNA_MATRIX_TARGET_ZIP-ceq$env:SOKNA_CURRENT_QA_ZIP);matrix_pack_variable_bound_to_target=$packBinding} | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:RUNNER_TEMP 'r15dqb-native-matrix-pin.json') -Encoding utf8NoBOM
           if($pinStatus-ne'PASS'){throw 'R15DQB_NATIVE_MATRIX_PACKAGE_PIN_OR_PATH_MISMATCH'}
