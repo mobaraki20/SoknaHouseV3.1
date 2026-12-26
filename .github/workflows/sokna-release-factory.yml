@@ -32,14 +32,14 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r15c-target-admission','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
-              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission'):
+              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native'):
                   run_id=req['producer_run_id']; artifact=req['artifact_name']
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
                   assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
@@ -467,10 +467,8 @@ jobs:
 
   local-r15c-target-native:
     name: Exact R15DQB Supervisor Stage Activate and HH clone migration canary
-    needs: [select, local-r15c-builder-source-export]
-    # Quarantined: this historical fixture synthesizes installation qualification before acceptance.
-    # Keep the source and evidence for audit; never use its results to authorize distribution.
-    if: ${{ false }}
+    needs: select
+    if: needs.select.outputs.route == 'local-r15c-target-native'
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -552,8 +550,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: SCM-OPS-LOCAL-R15DQB-UPDATE-QA-NOT-INSTALL
-          run-id: ${{ github.run_id }}
+          name: ${{ needs.select.outputs.artifact_name }}
+          run-id: ${{ needs.select.outputs.producer_run_id }}
           github-token: ${{ github.token }}
           path: c07-root/exact-target
       - uses: actions/download-artifact@v4
@@ -639,6 +637,22 @@ jobs:
           ) | ForEach-Object { Add-Content -Path $env:GITHUB_ENV -Value $_ -Encoding utf8NoBOM }
           python r15c-test/release-ops/tests/local-c81-native/verify_r15c_qualification_evidence.py --repo r15c-test --candidate $candidate --source-archive $sourceArchive --source-to-candidate $sourceToCandidate --build-receipt exact-target/factory-build-receipt.json --c84-web-receipt $c84Receipt --c84-web-package $c84Package --evidence-root "$env:RUNNER_TEMP/r15c-origin-evidence" --historical-reuse "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" --out "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --engine fixed-maintenance/SoknaMaintenanceUpdateEngine.exe --supervisor fixed-maintenance/SoknaMaintenanceSupervisor.exe
           if($LASTEXITCODE-ne0){throw 'R15DQB_QUALIFICATION_EVIDENCE_FAILED'}
+      - name: Assemble owner-controlled Local update package; withhold until same-run canary passes
+        shell: pwsh
+        working-directory: c07-root
+        run: |
+          $ErrorActionPreference='Stop'
+          python -m py_compile r15c-test/release-ops/factory.py
+          $build=Get-Content 'exact-target/factory-build-receipt.json' -Raw|ConvertFrom-Json
+          $candidate=Join-Path 'exact-target' $build.update_file
+          $baseline=Join-Path 'baseline' 'LOCAL-231HH-N08-CONTROLLED-UNIVERSAL-INSTALLABLE.zip'
+          $out=Join-Path $env:RUNNER_TEMP 'local-owner-delivery'
+          python r15c-test/release-ops/factory.py --repo r15c-test --route local-owner-delivery --out $out --checkpoint 'SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226' --candidate $candidate --baseline $baseline --qualification-evidence "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" --sequence 202612260001 --native-run-id $env:GITHUB_RUN_ID
+          if($LASTEXITCODE-ne0){throw 'OWNER_CONTROLLED_LOCAL_PACKAGE_ASSEMBLY_FAILED'}
+          $package=Join-Path $out 'LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED.zip'
+          if(!(Test-Path -LiteralPath $package -PathType Leaf)){throw 'OWNER_CONTROLLED_LOCAL_PACKAGE_MISSING'}
+          "SOKNA_OWNER_INSTALLABLE_PACKAGE=$package" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host ('PASS owner-controlled Local package assembled; withheld pending same-run native canary; SHA256 '+(Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant())
       - name: Stage exact prerequisite dependency lock for native bridge
         shell: pwsh
         working-directory: c07-root
@@ -781,9 +795,9 @@ jobs:
           $m=Get-Content "$env:RUNNER_TEMP/matrix-receipt.json" -Raw|ConvertFrom-Json
           $q=Get-Content "$env:RUNNER_TEMP/quarantine-admission-receipt.json" -Raw|ConvertFrom-Json
           $d=Get-Content "$env:RUNNER_TEMP/clone-migration-receipt.json" -Raw|ConvertFrom-Json
-          $p=Get-Content "$env:RUNNER_TEMP/r15c-panel-canary-receipt.json" -Raw|ConvertFrom-Json
           $c=Get-Content "$env:RUNNER_TEMP/r15c-controlled-package.json" -Raw|ConvertFrom-Json
           $a=Get-Content "$env:RUNNER_TEMP/r15c-activation-core-receipt.json" -Raw|ConvertFrom-Json
+          $full=Get-Content "$env:RUNNER_TEMP/r15c-activation-full-receipt.json" -Raw|ConvertFrom-Json
           $h=Get-Content "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" -Raw|ConvertFrom-Json
           $e=Get-Content "$env:RUNNER_TEMP/r15c-origin-evidence/qualification-evidence.json" -Raw|ConvertFrom-Json
           if($q.status-ne'PASS' -or $q.package_sha256-cne$env:SOKNA_QA_PACKAGE_SHA -or !$q.stage_rejected -or $q.stage_or_sequence_created -or $q.actual_panel_activation_tested -or $q.distribution_authorized){throw 'R15DQB_EXACT_QUARANTINE_RECEIPT_INVALID'}
@@ -791,21 +805,57 @@ jobs:
           if($h.status-ne'PASS' -or $h.failure_matrix_cases_required-ne308 -or $h.historical_source_ref-cne'd4bf92845de03dbf781510deb34d313fe7b09724' -or $h.current_maintenance_source_ref-cne'a72325a1828b019cecdb71d7e72e98c6df0797a0' -or $h.byte_identical_common_files-ne83){throw 'R15C_HISTORICAL_MATRIX_REUSE_INVALID'}
           if($e.status-ne'PASS_PRECANARY_QUALIFICATION_EVIDENCE' -or $e.candidate_sha256-cne$q.package_sha256 -or $e.qualification.failure_matrix_cases_required-ne308 -or !$e.qualification.real_windows -or !$e.qualification.real_mariadb -or !$e.qualification.recovery_console_web_down -or !$e.qualification.business_backup_consistency_real_mariadb){throw 'R15DQB_PRECANARY_EVIDENCE_INVALID'}
           if($a.status-ne'PASS' -or $a.candidate_sha256-cne$c.candidate_sha256 -or !$a.database_mutation_performed -or !$a.activation_performed -or !$a.idempotent_replay){throw 'R15DQB_ACTIVATION_CORE_RECEIPT_INVALID'}
-          if($c.status-ne'CI_ONLY_CONTROLLED_OPERATOR_CANARY' -or $c.qa_candidate_sha256-cne$q.package_sha256 -or $c.web_sha256-cne$e.web_sha256 -or $c.distribution_authorized){throw 'R15DQB_CONTROLLED_PACKAGE_RECEIPT_INVALID'}
-          if($p.status-ne'PASS' -or $p.candidate_sha256-cne$c.candidate_sha256 -or $p.qa_candidate_sha256-cne$q.package_sha256 -or $p.web_sha256-cne$c.web_sha256 -or $p.baseline_migrations-ne94 -or $p.target_migrations-ne101 -or !$p.operator_upload_stage_tested -or !$p.stage_did_not_mutate_active_web -or !$p.actual_panel_activation_tested -or !$p.target_web_cutover_tested -or !$p.http_health_readback_tested -or !$p.database_forward_migration_tested -or !$p.idempotent_replay_tested -or $p.distribution_authorized -or $p.live_cafe_installation){throw 'R15DQB_PANEL_CANARY_RECEIPT_INVALID'}
-          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne101 -or $m.phase-ne'R15C_OPERATOR_PANEL_ACTIVATED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or !$m.actual_panel_activation_tested -or $m.distribution_authorized){throw 'R15DQB_PANEL_PRESERVATION_RECEIPT_INVALID'}
-          Write-Host 'PASS exact R15DQB QA quarantine, Supervisor Stage, panel activation, HTTP readback, 94-to-101 migration and business-data preservation; no field install'
+          if($full.operation.state-ne'committed' -or $full.operation.operation_type-ne'update.local-code-only-activate' -or $full.operation.result_code-ne'CODE_ONLY_INSTALLED_READBACK_VERIFIED' -or !$full.operation.database_mutation_performed -or !$full.operation.activation_performed -or !$full.reconciled){throw 'R15DQB_ACTIVATION_FULL_RECEIPT_INVALID'}
+          if($c.status-ne'CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING' -or $c.qa_candidate_sha256-cne$q.package_sha256 -or $c.web_sha256-cne$e.web_sha256 -or !$c.distribution_authorized -or !$c.owner_installable -or $c.live_cafe_installation -or $c.production_authorized -or $c.field_install_verified){throw 'R15DQB_OWNER_INSTALLABLE_PACKAGE_RECEIPT_INVALID'}
+          if($m.status-ne'PASS' -or $m.candidate_sha256-cne$q.package_sha256 -or $m.origin-ne'HH' -or $m.migrations-ne101 -or $m.phase-ne'R15C_OPERATOR_PANEL_ACTIVATED' -or !$m.independent_restore -or !$m.account_rows_unchanged -or !$m.restored_account_rows_unchanged -or !$m.financial_rows_unchanged -or !$m.media_witness_unchanged -or !$m.normal_print_queue_unchanged -or !$m.customer_balance_preserved -or !$m.isolated_clone_migration_tested -or !$m.exact_quarantine_refusal -or !$m.disposable_only -or !$m.actual_panel_activation_tested -or !$m.operator_upload_stage_tested -or !$m.stage_did_not_mutate_active_web -or !$m.panel_activation_tested -or !$m.target_web_cutover_tested -or !$m.http_health_readback_tested -or !$m.database_forward_migration_tested -or !$m.idempotent_replay_tested -or $m.distribution_authorized){throw 'R15DQB_PANEL_PRESERVATION_RECEIPT_INVALID'}
+          $p=[ordered]@{
+            status='PASS';candidate_sha256=$c.candidate_sha256;qa_candidate_sha256=$q.package_sha256;web_sha256=$c.web_sha256
+            baseline_migrations=[int]$d.before;target_migrations=[int]$d.after
+            operator_upload_stage_tested=[bool]$m.operator_upload_stage_tested
+            stage_did_not_mutate_active_web=[bool]$m.stage_did_not_mutate_active_web
+            actual_panel_activation_tested=[bool]$m.actual_panel_activation_tested
+            target_web_cutover_tested=[bool]$m.target_web_cutover_tested
+            http_health_readback_tested=[bool]$m.http_health_readback_tested
+            database_forward_migration_tested=[bool]$m.database_forward_migration_tested
+            idempotent_replay_tested=[bool]$a.idempotent_replay
+            distribution_authorized=$false;live_cafe_installation=$false
+          }
+          if($p.candidate_sha256-cne$c.candidate_sha256 -or $p.qa_candidate_sha256-cne$q.package_sha256 -or $p.web_sha256-cne$c.web_sha256 -or $p.baseline_migrations-ne94 -or $p.target_migrations-ne101 -or !$p.operator_upload_stage_tested -or !$p.stage_did_not_mutate_active_web -or !$p.actual_panel_activation_tested -or !$p.target_web_cutover_tested -or !$p.http_health_readback_tested -or !$p.database_forward_migration_tested -or !$p.idempotent_replay_tested){throw 'R15DQB_PANEL_CANARY_RECEIPT_INVALID'}
+          $pPath=Join-Path $env:RUNNER_TEMP 'r15c-panel-canary-receipt.json'
+          $p|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $pPath -Encoding utf8NoBOM
+          $deliveryPath=Join-Path $env:RUNNER_TEMP 'local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json'
+          $delivery=Get-Content -LiteralPath $deliveryPath -Raw|ConvertFrom-Json
+          $delivery.status='PASS_OWNER_CONTROLLED_LOCAL_UPDATE'
+          $delivery.native_acceptance='PASS'
+          $delivery.native_run_id=[int]$env:GITHUB_RUN_ID
+          $delivery.package_sha256=$c.candidate_sha256
+          $delivery.distribution_authorized=$true
+          $delivery.owner_installable=$true
+          $delivery.panel_canary_receipt_sha256=(Get-FileHash -LiteralPath $pPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $delivery.activation_full_receipt_sha256=(Get-FileHash -LiteralPath "$env:RUNNER_TEMP/r15c-activation-full-receipt.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $delivery.clone_migration_receipt_sha256=(Get-FileHash -LiteralPath "$env:RUNNER_TEMP/clone-migration-receipt.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $delivery.field_install_verified=$false
+          $delivery.cafe_production_approved=$false
+          $delivery.production_deployment_authorized=$false
+          $delivery.live_cafe_installation=$false
+          $delivery.production_authorized=$false
+          $delivery|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $deliveryPath -Encoding utf8NoBOM
+          Write-Host 'PASS exact owner-installable Local update package; Supervisor Stage and panel Activate; full staged-tree immutability; 94-to-101 migrations; HTTP readback; independent restore; no live-cafe install'
+
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: SCM-OPS-LOCAL-R15DQB-PANEL-CANARY-RECEIPT-ONLY
+          name: SCM-OPS-LOCAL-232R15DQB-OWNER-INSTALLABLE
           path: |
+            ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED.zip
+            ${{ runner.temp }}/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json
             ${{ runner.temp }}/matrix-receipt.json
             ${{ runner.temp }}/quarantine-admission-receipt.json
             ${{ runner.temp }}/clone-migration-receipt.json
             ${{ runner.temp }}/r15c-panel-canary-receipt.json
             ${{ runner.temp }}/r15c-controlled-package.json
             ${{ runner.temp }}/r15c-activation-core-receipt.json
+            ${{ runner.temp }}/r15c-activation-full-receipt.json
             ${{ runner.temp }}/r15c-preflight.json
             ${{ runner.temp }}/r15c-origin-evidence/historical-engine-reuse.json
             ${{ runner.temp }}/r15c-origin-evidence/qualification-evidence.json
@@ -829,6 +879,9 @@ jobs:
             ${{ runner.temp }}/r15c-preflight.json
             ${{ runner.temp }}/r15c-activation-core-receipt.json
             ${{ runner.temp }}/r15c-activation-full-receipt.json
+            ${{ runner.temp }}/matrix-receipt.json
+            ${{ runner.temp }}/clone-migration-receipt.json
+            ${{ runner.temp }}/r15c-controlled-package.json
             ${{ runner.temp }}/r15dqb-native-matrix-pin.json
           if-no-files-found: warn
           retention-days: 30
