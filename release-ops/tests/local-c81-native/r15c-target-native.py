@@ -35,12 +35,15 @@ def prepare():
     origin=os.environ['SOKNA_ORIGIN'];fault=os.environ['SOKNA_FAULT']
     need(origin=='HH' and fault == 'none','CASE_NOT_REGISTERED')
     target=P(os.environ['SOKNA_CURRENT_QA_ZIP']);base=P(os.environ['SOKNA_BASELINE_ZIP'])
-    need(target.name==NAME and H(target.read_bytes())==QA and H(base.read_bytes())==BASE,'EXACT_TARGET_OR_ORIGIN_PIN')
-    need(os.environ['SOKNA_QA_PACKAGE_SHA']==QA and os.environ['SOKNA_BASE_LEDGER']=='94','ENVIRONMENT_PINS')
+    qa_sha=H(target.read_bytes())
+    web_sha=None
+    need(target.name==os.environ['SOKNA_QA_PACKAGE_NAME'] and qa_sha==os.environ['SOKNA_QA_PACKAGE_SHA'] and H(base.read_bytes())==BASE,'EXACT_TARGET_OR_ORIGIN_PIN')
+    need(os.environ['SOKNA_QA_PACKAGE_SHA']==qa_sha and os.environ['SOKNA_BASE_LEDGER']=='94' and os.environ['SOKNA_TARGET_VERSION']!='','ENVIRONMENT_PINS')
     sys.path.insert(0,str(scoped/'release-ops/qa-local-public-field-ux-20261202/native-qa-plan'))
     import controlled_panel_evidence as policy
     old,ow=policy.manifest(base.read_bytes());m,w=policy.manifest(target.read_bytes())
-    need(m==M and H(w)==WEB and m['supported_baselines']==[{'local':old['targets']['local']}],'MANIFEST_IDENTITY')
+    web_sha=H(w)
+    need(m['format']=='sokna-maintenance-release-set-v2.1' and m['schema_version']=='2.1' and m['release_type']=='local_only' and m['status']=='QA_ONLY_NOT_INSTALL' and m['for_install'] is False and m['production_pass'] is False and m['signature'] is None and m['targets']['local']['version']==os.environ['SOKNA_TARGET_VERSION'] and m['artifacts']['local-web']['sha256']==web_sha and m['qa_notes']['source_sha256']==os.environ['SOKNA_SOURCE_ARCHIVE_SHA'] and m['supported_baselines']==[{'local':old['targets']['local']}],'MANIFEST_IDENTITY')
     need(policy.tree(policy.zmap(w))==m['targets']['local']['managed_tree_sha256'],'WEB_TREE')
     sql=lambda d:{n:v for n,v in policy.zmap(d).items() if n.startswith('database/migrations/') and n.endswith('.sql')}
     o,t=sql(ow),sql(w)
@@ -58,7 +61,7 @@ def prepare():
     qual=json.loads(qual_path.read_text(encoding='utf-8-sig'))
     hist=json.loads(hist_path.read_text(encoding='utf-8-sig'))
     need(qual.get('status')=='PASS_PRECANARY_QUALIFICATION_EVIDENCE' and hist.get('status')=='PASS','R15C_PRECANARY_EVIDENCE')
-    need(qual['qualification']['failure_matrix_id']==M['qualification']['failure_matrix_id'] and qual['qualification']['failure_matrix_cases_required']==308,'R15C_MATRIX_REUSE_SCOPE')
+    need(qual['qualification']['failure_matrix_cases_required']==308 and qual['candidate_sha256']==qa_sha and qual['web_sha256']==web_sha,'R15DQB_MATRIX_REUSE_SCOPE')
     controlled_manifest=json.loads(json.dumps(m))
     controlled_manifest['status']='CONTROLLED_LOCAL_OPERATOR_CANARY'
     controlled_manifest['for_install']=True
@@ -78,7 +81,7 @@ def prepare():
         for name in sorted(entries): z.writestr(name,entries[name])
     controlled_path.write_bytes(buff.getvalue())
     controlled_sha=H(controlled_path.read_bytes())
-    controlled_receipt={'status':'CI_ONLY_CONTROLLED_OPERATOR_CANARY','candidate_sha256':controlled_sha,'qa_candidate_sha256':QA,'web_sha256':WEB,'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],'distribution_authorized':False,'live_cafe_installation':False}
+    controlled_receipt={'status':'CI_ONLY_CONTROLLED_OPERATOR_CANARY','candidate_sha256':controlled_sha,'qa_candidate_sha256':qa_sha,'web_sha256':web_sha,'target_version':m['targets']['local']['version'],'qualification':controlled_manifest['qualification'],'distribution_authorized':False,'live_cafe_installation':False}
     (temp/'r15c-controlled-package.json').write_text(json.dumps(controlled_receipt,indent=2)+'\n',encoding='utf-8')
     # Reuse the C76 fixture preparation from the pinned archived checkout.
     fixture=scoped/'release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/local-c76-232b-supervisor-native.py'
@@ -88,7 +91,7 @@ def prepare():
     s=s[start:end]
     s=one(s,"'migration_count':100","'migration_count':101")
     s=one(s,"matrix=[{'origin':'HH','fault':f} for f in ('none',)]","matrix=[{'origin':'HH','fault':os.environ['SOKNA_FAULT']}]")
-    scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=QA,ws=WEB,origins={'HH':old['targets']['local']},catalog={'HH':{'sha256':BASE,'ledger':94}})
+    scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=qa_sha,ws=web_sha,origins={'HH':old['targets']['local']},catalog={'HH':{'sha256':BASE,'ledger':94}})
     exec(compile(s,str(fixture),'exec'),scope)
     # Seed via the service's own PDO, not the independent observation PDO.
     boot=ref/'qa/checkpoint59/bootstrap.php'
@@ -119,7 +122,7 @@ try {
 {
     var qaArchive=args[6];
     var actualSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(qaArchive))).ToLowerInvariant();
-    if(actualSha!="62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635")throw new InvalidDataException("R15C_EXACT_QA_SHA");
+    if(actualSha!="__R15DQB_PACKAGE_SHA__")throw new InvalidDataException("R15DQB_EXACT_QA_SHA");
     Directory.CreateDirectory(paths.InboxRoot);
     if(File.Exists(paths.InstalledReleaseIdentityPath))throw new InvalidDataException("R15C_EXPECT_FRESH_NATIVE_FIXTURE");
     AtomicFile.WriteJson(paths.InstalledReleaseIdentityPath,new InstalledReleaseIdentity(baseline,null,"0.3.31","0.3.31",null,null));
@@ -140,6 +143,7 @@ try {
 '''
     needle='switch(command)\n{'
     need(hs.count(needle)==1,'R186_HARNESS_SWITCH_ANCHOR')
+    qa_case=qa_case.replace('__R15DQB_PACKAGE_SHA__',qa_sha)
     hs=hs.replace(needle,needle+'\n'+qa_case)
     activation_anchor='var replay=execution.ReserveActivation(stageId,"user:1",activateKey);\n        if(!replay.Reconciled || replay.Operation.OperationId!=committed.Operation.OperationId)\n            throw new InvalidDataException("U01_IDEMPOTENCY_REPLAY_FAILED");'
     activation_receipt=r'''
@@ -154,7 +158,7 @@ try {
     # Migrations service, in a third disposable schema; original and restored
     # baseline databases remain at 94. This is not a package activation.
     helper=temp/'r15c-clone-migration.php'
-    helper.write_text(r'''<?php
+    clone_php=r'''<?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'||getenv('GITHUB_ACTIONS')!=='true'||getenv('RUNNER_OS')!=='Windows'||getenv('SOKNA_R186_CI_ONLY')!=='YES')throw new RuntimeException('R15C_CLONE_CI_ONLY');
 [$_, $web,$root,$port,$receipt]=array_pad($argv,5,'');
@@ -171,14 +175,15 @@ try{
     $applied=$migrator->migrate();
     $expected=['0095_accommodation_itemized_transfers','0096_notification_endpoint_generation','0097_notification_legacy_registration_generation','0098_disaster_print_archive','0099_staff_daily_benefit_rules','0100_staff_consumption_corrections','0101_local_followups_marketing_subscribers'];
     if($applied!==$expected||(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()!==101||$migrator->migrate()!==[])throw new RuntimeException('R15C_CLONE_MIGRATION_LEDGER');
-    $r=['status'=>'PASS','scope'=>'ISOLATED_DATABASE_CLONE_MIGRATION_ONLY','package_sha256'=>'62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635','before'=>94,'after'=>101,'applied'=>$applied,'reapply_noop'=>true,'active_database_mutated'=>false,'activation_tested'=>false,'distribution_authorized'=>false];
+    $r=['status'=>'PASS','scope'=>'ISOLATED_DATABASE_CLONE_MIGRATION_ONLY','package_sha256'=>'__R15DQB_PACKAGE_SHA__','before'=>94,'after'=>101,'applied'=>$applied,'reapply_noop'=>true,'active_database_mutated'=>false,'activation_tested'=>false,'distribution_authorized'=>false];
     file_put_contents($receipt,json_encode($r,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));
     echo "PASS R15C isolated clone migration 94 to 101 and no-op reapply\n";
 }catch(\Throwable $e){
     fwrite(STDERR,'R15C_CLONE_FAILED_'.preg_replace('/[^A-Z0-9_]/','_',strtoupper(get_class($e))).PHP_EOL);
     throw $e;
 }
-''',encoding='utf-8')
+'''.replace('__R15DQB_PACKAGE_SHA__',qa_sha)
+    helper.write_text(clone_php,encoding='utf-8')
     ps=temp/'native-matrix.ps1'
     q=ps.read_text(encoding='utf-8')
     # Keep the PHP bootstrap failure diagnosable without exporting raw logs,
@@ -247,14 +252,14 @@ try{
  DROP DATABASE IF EXISTS $clone;
  CREATE DATABASE $clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 "@
- Run $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot','-e',$sql)
+ Run $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root','-e',$sql)
  $cloneBootstrap=Join-Path $native 'qa/checkpoint59/bootstrap.php'
  Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$cloneBootstrap,'clone',$clone,"$dbPort")
- $cloneBefore=RunCapture $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
+ $cloneBefore=RunCapture $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
  Need ($cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15C_CLONE_BASELINE_LEDGER'
  $migrationScript=Join-Path $expanded 'artifacts/local/web/database/migrate.php'
  Run $php @('-c',(Join-Path $phpRoot 'php.ini'),$migrationScript,'--database',$clone,'--port',"$dbPort")
- $cloneAfter=RunCapture $mysql @('-h','127.0.0.1','-P',"$dbPort",'-uroot','-proot',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
+ $cloneAfter=RunCapture $mysql @('--no-defaults','--protocol=tcp','--host=127.0.0.1',"--port=$dbPort",'--user=root',$clone,'-N','-e','SELECT COUNT(*) FROM schema_migrations')
  Need ($cloneAfter -eq [string]$wantLedger) 'R15C_CLONE_TARGET_LEDGER'
 ''' + q[b:]
     q=one(q,'phase=$routine.phase;','phase="R15C_OPERATOR_PANEL_ACTIVATED";')
@@ -279,8 +284,9 @@ try{
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
     q=one(q," $mysql=Join-Path $mdb 'bin/mariadb.exe'"," $mysql=Join-Path $mdb 'bin/mariadb.exe'\n Remove-Item Env:MYSQL_PWD,Env:MARIADB_PWD -ErrorAction SilentlyContinue")
     need(not any(line.startswith((' ', '\t')) and line.strip() in ('"@', "'@") for line in q.splitlines()),'POWERSHELL_HERESTRING_FOOTER_INDENT')
+    need('-proot' not in q and '-uroot' not in q and q.count('--no-defaults')>=6,'R15DQB_DB_CLIENT_AUTH_MODE_DRIFT')
     ps.write_text(q,encoding='utf-8')
-    need(H(target.read_bytes())==QA,'ORIGINAL_QA_MUTATED')
+    need(H(target.read_bytes())==qa_sha,'ORIGINAL_QA_MUTATED')
     print('PASS exact QA quarantine refusal plus R15C operator-upload Stage and panel activation canary fixture prepared; no field installation')
 if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='--assemble':assemble(P(sys.argv[2]),P(sys.argv[3]))
