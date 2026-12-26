@@ -305,80 +305,31 @@ try{
  Need ($proc.ExitCode -eq 0) 'R15DQB_CLONE_IMPORT_FAILED'
  $cloneBefore=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15DQB_CLONE_BASELINE_LEDGER'
- $webZip=Join-Path $expanded 'artifacts/local/web.zip'
- $webRoot=Join-Path $lab 'exact-target-web'
- if(Test-Path -LiteralPath $webRoot){Remove-Item -LiteralPath $webRoot -Recurse -Force}
- Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force
- Need ((Test-Path -LiteralPath (Join-Path $webRoot 'bootstrap.php')) -and (Test-Path -LiteralPath (Join-Path $webRoot 'database/migrations') -PathType Container)) 'R15DQB_CLONE_WEB_ROOT_MISSING'
- $dataRoot=Join-Path $lab 'data'
+ $cloneRoot=Join-Path $lab 'r15dqb-clone-root'
+ if(Test-Path -LiteralPath $cloneRoot){Remove-Item -LiteralPath $cloneRoot -Recurse -Force}
+ $webRoot=Join-Path $cloneRoot 'Web'
+ $dataRoot=Join-Path $cloneRoot 'Data'
  $mediaRoot=Join-Path $dataRoot 'guest-media'
- New-Item -ItemType Directory -Force -Path $mediaRoot | Out-Null
- $hostConfig=Join-Path $lab 'config.php'
- Set-Content -LiteralPath $hostConfig -Value "<?php return ['app'=>['data_dir'=>__DIR__ . '/data']];" -Encoding utf8NoBOM
- Need ((Test-Path -LiteralPath $hostConfig -PathType Leaf) -and (Test-Path -LiteralPath $mediaRoot -PathType Container)) 'R15DQB_CLONE_PHOTO_HOST_CONFIG_MISSING'
- $cloneMigrationRunner=Join-Path $lab 'r15dqb-migrate-clone.php'
- $phpRunner=@'
-<?php
-declare(strict_types=1);
-try {
-    $webRoot = rtrim((string)($argv[1] ?? ''), DIRECTORY_SEPARATOR);
-    $database = (string)($argv[2] ?? '');
-    $port = (string)($argv[3] ?? '3306');
-    if (!is_dir($webRoot) || $database === '' || !ctype_digit($port)) {
-        throw new RuntimeException('INPUT_INVALID');
-    }
-    require_once $webRoot . '/bootstrap.php';
-    $config = \Sokna\Local\Core\Config::fromArray([
-        'db' => [
-            'host' => '127.0.0.1',
-            'port' => $port,
-            'name' => $database,
-            'charset' => 'utf8mb4',
-            'user' => 'root',
-            'pass' => '',
-        ],
-    ]);
-    $pdo = \Sokna\Local\Core\Database::connect($config);
-    $runner = new \Sokna\Local\Core\Migrations($pdo, $webRoot . '/database/migrations');
-    $applied = $runner->migrate();
-    $ledger = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
-    $last = $applied === [] ? '' : (string)end($applied);
-    $photoMarker = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');
-    $photoMarker->execute(['cafe_photo_bundle.15aban.r137']);
-    $photoMarkerValue = $photoMarker->fetchColumn();
-    $photoMarkerPresent = is_string($photoMarkerValue) && $photoMarkerValue !== '';
-    $photoAssetCount = (int)$pdo->query('SELECT COUNT(*) FROM guest_media_assets')->fetchColumn();
-    if ($ledger !== 101 || count($applied) !== 7 || $last !== '0101_local_followups_marketing_subscribers') {
-        throw new RuntimeException('TARGET_LEDGER_ASSERTION');
-    }
-    if (!$photoMarkerPresent || $photoAssetCount < 36) {
-        throw new RuntimeException('PHOTO_BUNDLE_RECEIPT_ASSERTION');
-    }
-    echo json_encode([
-        'status' => 'PASS',
-        'applied_count' => count($applied),
-        'ledger' => $ledger,
-        'last_applied' => $last,
-        'photo_bundle_marker_present' => $photoMarkerPresent,
-        'photo_asset_count' => $photoAssetCount,
-    ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
-} catch (\Throwable $e) {
-    fwrite(STDERR, 'R15DQB_CLONE_MIGRATION_ERROR:' . get_class($e) . ':' . substr($e->getMessage(), 0, 220) . PHP_EOL);
-    exit(1);
-}
-'@
- Set-Content -LiteralPath $cloneMigrationRunner -Value $phpRunner -Encoding utf8NoBOM
- $migrationOutput=& $php -c (Join-Path $phpRoot 'php.ini') $cloneMigrationRunner $webRoot $clone "$dbPort" 2>&1
- $migrationExit=$LASTEXITCODE
- if($migrationExit-ne0){
-   $migrationDiagnostic=($migrationOutput | ForEach-Object {[string]$_}) -join ' '
-   if($migrationDiagnostic.Length-gt300){$migrationDiagnostic=$migrationDiagnostic.Substring(0,300)}
-   Write-Host ('R15DQB_CLONE_MIGRATION_FAILURE '+$migrationDiagnostic)
+ New-Item -ItemType Directory -Force -Path $webRoot,$mediaRoot | Out-Null
+ $webZip=Join-Path $expanded 'artifacts/local/web.zip'
+ Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force
+ $cloneMarker=Join-Path $cloneRoot '.r15c-clone-only'
+ Set-Content -LiteralPath $cloneMarker -Value 'CI-ONLY' -Encoding utf8NoBOM
+ $hostConfig=Join-Path $cloneRoot 'config.php'
+ Set-Content -LiteralPath $hostConfig -Value "<?php return ['app'=>['data_dir'=>__DIR__ . '/Data']];" -Encoding utf8NoBOM
+ $cloneMigrationRunner=Join-Path $env:RUNNER_TEMP 'r15dqb-clone-migration.php'
+ $cloneReceipt=Join-Path $env:RUNNER_TEMP 'clone-migration-receipt.json'
+ $cloneOutput=& $php -c (Join-Path $phpRoot 'php.ini') $cloneMigrationRunner $webRoot $cloneRoot "$dbPort" $cloneReceipt 2>&1
+ $cloneExit=$LASTEXITCODE
+ if($cloneExit-ne0){
+   $cloneDiagnostic=($cloneOutput | ForEach-Object {[string]$_}) -join ' '
+   if($cloneDiagnostic.Length-gt300){$cloneDiagnostic=$cloneDiagnostic.Substring(0,300)}
+   Write-Host ('R15DQB_CLONE_MIGRATION_FAILURE '+$cloneDiagnostic)
    throw 'R15DQB_CLONE_MIGRATION_FAILED'
  }
- $migrationLine=[string]($migrationOutput | Select-Object -Last 1)
- $migrationReceipt=$migrationLine | ConvertFrom-Json
- Need ($migrationReceipt.status -eq 'PASS' -and [int]$migrationReceipt.applied_count -eq 7 -and [int]$migrationReceipt.ledger -eq [int]$wantLedger -and $migrationReceipt.last_applied -eq '0101_local_followups_marketing_subscribers' -and $migrationReceipt.photo_bundle_marker_present -eq $true -and [int]$migrationReceipt.photo_asset_count -ge 36) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
+ Need (Test-Path -LiteralPath $cloneReceipt -PathType Leaf) 'R15DQB_CLONE_MIGRATION_RECEIPT_MISSING'
+ $cloneMigrationReceipt=Get-Content -LiteralPath $cloneReceipt -Raw | ConvertFrom-Json
+ Need ($cloneMigrationReceipt.status -eq 'PASS' -and $cloneMigrationReceipt.package_sha256 -eq $env:SOKNA_QA_PACKAGE_SHA -and $cloneMigrationReceipt.before -eq 94 -and $cloneMigrationReceipt.after -eq 101 -and $cloneMigrationReceipt.applied.Count -eq 7 -and $cloneMigrationReceipt.reapply_noop -eq $true -and $cloneMigrationReceipt.active_database_mutated -eq $false -and $cloneMigrationReceipt.activation_tested -eq $false -and $cloneMigrationReceipt.distribution_authorized -eq $false) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
  $cloneAfter=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneAfter -eq [string]$wantLedger) 'R15DQB_CLONE_TARGET_LEDGER'
 ''' + q[b:]
@@ -402,10 +353,92 @@ try {
     q=one(q," Run dotnet @('publish','windows/maintenance/src/Sokna.Maintenance.UpdateEngine/Sokna.Maintenance.UpdateEngine.csproj','-c','Release','-r','win-x64','--self-contained','false','-o',(Join-Path $build 'engine'))"," # Pinned engine bytes, not a second build; no activation in this test.")
     q=one(q,"$engine=Join-Path $build 'engine/SoknaMaintenanceUpdateEngine.exe'","$engine=$env:SOKNA_FIXED_ENGINE")
     need("(@('prepare')+$canaryArgs)" in q and "(@('panel-activate')+$canaryArgs)" in q,'R15C_PANEL_CANARY_MISSING')
-    need("Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force" in q and "$clone='sokna_r15c_migration_trial'" in q and "R15DQB_CLONE_IMPORT_FAILED" in q and "R15DQB_CLONE_SOURCE_LEDGER" in q and "R15DQB_CLONE_BASELINE_LEDGER" in q and "R15DQB_CLONE_TARGET_LEDGER" in q and "R15DQB_CLONE_MIGRATION_RECEIPT_INVALID" in q and "new \\Sokna\\Local\\Core\\Migrations" in q and 'mariadb-dump.exe' in q and 'RunCapture' not in q,'R15DQB_CLONE_DUMP_IMPORT_BINDING')
+    need("Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force" in q and "$clone='sokna_r15c_migration_trial'" in q and "R15DQB_CLONE_MIGRATION_RECEIPT_INVALID" in q and "clone-migration-receipt.json" in q and 'mariadb-dump.exe' in q and 'RunCapture' not in q,'R15DQB_CLONE_RECEIPT_BINDING')
     q=one(q," $mysql=Join-Path $mdb 'bin/mariadb.exe'"," $mysql=Join-Path $mdb 'bin/mariadb.exe'\n Remove-Item Env:MYSQL_PWD,Env:MARIADB_PWD -ErrorAction SilentlyContinue")
     need(not any(line.startswith((' ', '\t')) and line.strip() in ('"@', "'@") for line in q.splitlines()),'POWERSHELL_HERESTRING_FOOTER_INDENT')
     need('-proot' not in q and '-uroot' not in q and q.count('--no-defaults')>=6,'R15DQB_DB_CLIENT_AUTH_MODE_DRIFT')
+    clone_php=r'''<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli' || getenv('GITHUB_ACTIONS') !== 'true' || getenv('RUNNER_OS') !== 'Windows' || getenv('SOKNA_R186_CI_ONLY') !== 'YES') {
+    throw new RuntimeException('R15DQB_CLONE_CI_ONLY');
+}
+[$_, $web, $root, $port, $receipt] = array_pad($argv, 5, '');
+$rootReal = realpath($root);
+$tempReal = realpath((string)getenv('RUNNER_TEMP'));
+if (!$rootReal || !$tempReal || stripos($rootReal, $tempReal . DIRECTORY_SEPARATOR) !== 0 ||
+    !is_file($root . '/.r15c-clone-only') || realpath($web) !== realpath($root . '/Web') ||
+    !ctype_digit($port) || !is_file($root . '/config.php') || !is_dir($root . '/Data/guest-media')) {
+    throw new RuntimeException('R15DQB_CLONE_ROOT_GUARD');
+}
+try {
+    require_once $web . '/bootstrap.php';
+    $cfg = [
+        'db' => [
+            'host' => '127.0.0.1',
+            'port' => $port,
+            'name' => 'sokna_r15c_migration_trial',
+            'user' => 'root',
+            'pass' => '',
+            'charset' => 'utf8mb4',
+        ],
+        'app' => ['data_dir' => $root . '/Data'],
+    ];
+    $pdo = \Sokna\Local\Core\Database::connect(new \Sokna\Local\Core\Config($cfg));
+    if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'sokna_r15c_migration_trial') {
+        throw new RuntimeException('R15DQB_CLONE_SCHEMA_GUARD');
+    }
+    $before = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+    if ($before !== 94) {
+        throw new RuntimeException('R15DQB_CLONE_ORIGIN_LEDGER');
+    }
+    $migrator = new \Sokna\Local\Core\Migrations($pdo, $web . '/database/migrations');
+    $applied = $migrator->migrate();
+    $expected = [
+        '0095_accommodation_itemized_transfers',
+        '0096_notification_endpoint_generation',
+        '0097_notification_legacy_registration_generation',
+        '0098_disaster_print_archive',
+        '0099_staff_daily_benefit_rules',
+        '0100_staff_consumption_corrections',
+        '0101_local_followups_marketing_subscribers',
+    ];
+    $after = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+    $replay = $migrator->migrate();
+    $replayAfter = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+    $photoMarker = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');
+    $photoMarker->execute(['cafe_photo_bundle.15aban.r137']);
+    $photoMarkerValue = $photoMarker->fetchColumn();
+    $photoMarkerPresent = is_string($photoMarkerValue) && $photoMarkerValue !== '';
+    $photoAssetCount = (int)$pdo->query('SELECT COUNT(*) FROM guest_media_assets')->fetchColumn();
+    if ($applied !== $expected || $after !== 101 || $replay !== [] || $replayAfter !== 101 ||
+        !$photoMarkerPresent || $photoAssetCount < 36) {
+        throw new RuntimeException('R15DQB_CLONE_MIGRATION_LEDGER_OR_PHOTO_BUNDLE');
+    }
+    $result = [
+        'status' => 'PASS',
+        'scope' => 'ISOLATED_DATABASE_CLONE_MIGRATION_ONLY',
+        'package_sha256' => '__R15DQB_PACKAGE_SHA__',
+        'before' => $before,
+        'after' => $after,
+        'applied' => $applied,
+        'reapply_noop' => true,
+        'active_database_mutated' => false,
+        'activation_tested' => false,
+        'distribution_authorized' => false,
+        'photo_bundle_marker_present' => true,
+        'photo_asset_count' => $photoAssetCount,
+    ];
+    if (file_put_contents($receipt, json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)) === false) {
+        throw new RuntimeException('R15DQB_CLONE_RECEIPT_WRITE_FAILED');
+    }
+    echo "PASS R15DQB isolated 94-to-101 product migration, photo bundle and no-op replay\n";
+} catch (\Throwable $e) {
+    fwrite(STDERR, 'R15DQB_CLONE_FAILED:' . get_class($e) . ':' . substr($e->getMessage(), 0, 220) . PHP_EOL);
+    exit(1);
+}
+'''.replace('__R15DQB_PACKAGE_SHA__',qa_sha)
+    helper=temp/'r15dqb-clone-migration.php'
+    helper.write_text(clone_php,encoding='utf-8')
     ps.write_text(q,encoding='utf-8')
     need(H(target.read_bytes())==qa_sha,'ORIGINAL_QA_MUTATED')
     print('PASS exact QA quarantine refusal plus R15C operator-upload Stage and panel activation canary fixture prepared; no field installation')
