@@ -148,7 +148,7 @@ try {
     activation_receipt=r'''
         var packageSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[6]))).ToLowerInvariant();
         File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-core-receipt.json"),JsonSerializer.Serialize(new {status="PASS",candidate_sha256=packageSha,target_version=version,baseline_version=baseline.Version,stage_id=stageId,operation_id=committed.Operation.OperationId,database_mutation_performed=committed.Operation.DatabaseMutationPerformed,activation_performed=committed.Operation.ActivationPerformed,idempotent_replay=true,distribution_authorized=false,live_cafe_installation=false},AtomicFile.JsonOptions));
-        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-full-receipt.json"),JsonSerializer.Serialize(new { operation=committed.Operation, created=committed.Created, reconciled=committed.Reconciled },AtomicFile.JsonOptions));
+        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!,"r15c-activation-full-receipt.json"),JsonSerializer.Serialize(new { operation=committed.Operation, created=committed.Created, reconciled=replay.Reconciled },AtomicFile.JsonOptions));
 '''
     need(hs.count(activation_anchor)==1,'R186_PANEL_ACTIVATION_RECEIPT_ANCHOR')
     hs=hs.replace(activation_anchor,activation_anchor+activation_receipt)
