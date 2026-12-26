@@ -25,6 +25,8 @@ def main():
     ap.add_argument("--evidence-root",type=Path,required=True)
     ap.add_argument("--historical-reuse",type=Path,required=True)
     ap.add_argument("--out",type=Path,required=True)
+    ap.add_argument("--engine",type=Path,required=True)
+    ap.add_argument("--supervisor",type=Path,required=True)
     a=ap.parse_args()
     package_sha=sha(a.candidate)
     need(package_sha==CANDIDATE_SHA,"R15C_CANDIDATE_SHA")
@@ -35,8 +37,9 @@ def main():
     need(web_sha==WEB_SHA and m["artifacts"]["local-web"]["sha256"]==WEB_SHA,"R15C_WEB_SHA")
     need(m["release_type"]=="local_only" and m["for_install"] is False and m["production_pass"] is False and m["signature"] is None,"QA_CANDIDATE_QUARANTINE")
     need(m["qualification"]["failure_matrix_id"]==MATRIX_ID and m["qualification"]["failure_matrix_cases_required"]==308,"R15C_MATRIX_CONTRACT")
-    need(m["supported_baselines"][0]["package_sha256"]==BASELINE_SHA,"R15C_EXACT_HH_N08_BASELINE")
-    need(m["targets"]["local"]["migration_count"]==101,"R15C_TARGET_MIGRATION_COUNT")
+    baseline=m["supported_baselines"][0]["local"]
+    need(baseline["version"]=="3.0.0-g6.2-workspace.231hh-n08-retired-history-compat-20261211" and baseline["migration_head"]=="0094_item_sale_discount","R15C_EXACT_HH_N08_BASELINE")
+    need(m["targets"]["local"]["migration_head"]=="0101_local_followups_marketing_subscribers" and True,"R15C_TARGET_MIGRATION_COUNT")
     need(m["targets"]["local"]["version"]=="3.0.0-g6.2-workspace.232r15cqa-qa","R15C_TARGET_VERSION")
     sr=read_json(a.repo/"release-ops/source-register.json")
     row=sr["checkpoints"][CHECKPOINT]
@@ -44,6 +47,8 @@ def main():
     approval=row["owner_approval"]
     need(src["git_tree_sha"]=="52596ffea9625e0bd7ac7affd4ab91a1551a7385" and src["zip_sha256"]=="e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916" and src["source_tree_sha256"]=="14dfc41d75eb709d1d405aa395af2ff3511d35741c83855d74ea6fde9e9bf19d","R15C_REGISTERED_SOURCE_PIN")
     need(src["file_count"]==638 and src["migration_count"]==101,"R15C_SOURCE_COUNTS")
+    qa=src["qa_candidate_metadata"]["local-maintenance-update"]
+    need(qa["package_sha256"]==CANDIDATE_SHA and qa["web_sha256"]==WEB_SHA,"R15C_REGISTERED_CANDIDATE_METADATA")
     need(approval["status"]=="APPROVED_FOR_RELEASE_PREPARATION" and approval["component"]=="local" and approval["production_authorized"] is False and approval["installation_authorized"] is False,"R15C_OWNER_APPROVAL_SCOPE")
     active=read_json(a.repo/"release-ops/active-source.json")
     need(active["development_only"] is True and active["source_approved"] is False and active["owner_approval_for_release"] is False,"GLOBAL_RELEASE_GATES_PRESERVED")
@@ -53,6 +58,7 @@ def main():
     c88,_=find_json(a.evidence_root/"c88","receipt.json")
     need(c88["status"]=="PASS_CANDIDATE_READONLY_COMPATIBILITY" and c88["supervisor_version"]=="0.3.31" and c88["console_version"]=="0.1.7","C88_RECOVERY_COMPATIBILITY")
     need(all(c88["checks"].values()) and c88["web_started"] is False and c88["supervisor_stopped"] is True and c88["distribution_authorized"] is False,"C88_RECOVERY_CHECKS")
+    need(sha(a.engine)==c88["binary_sha256"]["SoknaMaintenanceUpdateEngine.exe"] and sha(a.supervisor)==c88["binary_sha256"]["SoknaMaintenanceSupervisor.exe"],"C88_EXACT_PUBLISHED_PAIR_HASHES")
     db,_=find_json(a.evidence_root/"c91-db","receipt.json")
     need(db["status"]=="PASS" and all(db["checks"].values()),"C91_DB_HELPER_CHECKS")
     need(db["candidate_sha256"]==CANDIDATE_SHA and db["web_sha256"]==WEB_SHA and db["baseline_sha256"]==BASELINE_SHA and db["maintenance_ref"]==MAINTENANCE_REF and db["before"]==94 and db["after"]==101,"C91_DB_HELPER_IDENTITY")
@@ -80,6 +86,8 @@ def main():
       },
       "evidence":{
         "historical_engine_reuse_sha256":sha(a.historical_reuse),
+        "engine_sha256":sha(a.engine),
+        "supervisor_sha256":sha(a.supervisor),
         "c88_receipt_sha256":sha(find_json(a.evidence_root/"c88","receipt.json")[1]),
         "c91_db_receipt_sha256":sha(find_json(a.evidence_root/"c91-db","receipt.json")[1]),
         "c91_pair_receipt_sha256":sha(find_json(a.evidence_root/"c91-pair","receipt.json")[1])
