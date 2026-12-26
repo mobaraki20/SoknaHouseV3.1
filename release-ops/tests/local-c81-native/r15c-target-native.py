@@ -307,6 +307,7 @@ try{
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneBefore -eq [string]$env:SOKNA_BASE_LEDGER) 'R15DQB_CLONE_BASELINE_LEDGER'
  $cloneRoot=Join-Path $lab 'r15dqb-clone-root'
  if(Test-Path -LiteralPath $cloneRoot){Remove-Item -LiteralPath $cloneRoot -Recurse -Force}
+ New-Item -ItemType Directory -Force -Path $cloneRoot | Out-Null
  $webRoot=Join-Path $cloneRoot 'Web'
  $dataRoot=Join-Path $cloneRoot 'Data'
  $mediaRoot=Join-Path $dataRoot 'guest-media'
@@ -329,7 +330,7 @@ try{
  }
  Need (Test-Path -LiteralPath $cloneReceipt -PathType Leaf) 'R15DQB_CLONE_MIGRATION_RECEIPT_MISSING'
  $cloneMigrationReceipt=Get-Content -LiteralPath $cloneReceipt -Raw | ConvertFrom-Json
- Need ($cloneMigrationReceipt.status -eq 'PASS' -and $cloneMigrationReceipt.package_sha256 -eq $env:SOKNA_QA_PACKAGE_SHA -and $cloneMigrationReceipt.before -eq 94 -and $cloneMigrationReceipt.after -eq 101 -and $cloneMigrationReceipt.applied.Count -eq 7 -and $cloneMigrationReceipt.reapply_noop -eq $true -and $cloneMigrationReceipt.active_database_mutated -eq $false -and $cloneMigrationReceipt.activation_tested -eq $false -and $cloneMigrationReceipt.distribution_authorized -eq $false) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
+ Need ($cloneMigrationReceipt.status -eq 'PASS' -and $cloneMigrationReceipt.package_sha256 -eq $env:SOKNA_QA_PACKAGE_SHA -and $cloneMigrationReceipt.before -eq 94 -and $cloneMigrationReceipt.after -eq 101 -and $cloneMigrationReceipt.applied.Count -eq 7 -and $cloneMigrationReceipt.reapply_noop -eq $true -and $cloneMigrationReceipt.active_database_mutated -eq $false -and $cloneMigrationReceipt.activation_tested -eq $false -and $cloneMigrationReceipt.distribution_authorized -eq $false -and $cloneMigrationReceipt.photo_bundle_marker_present -eq $true -and [int]$cloneMigrationReceipt.photo_asset_count -ge 36) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
  $cloneAfter=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneAfter -eq [string]$wantLedger) 'R15DQB_CLONE_TARGET_LEDGER'
 ''' + q[b:]
