@@ -310,6 +310,12 @@ try{
  if(Test-Path -LiteralPath $webRoot){Remove-Item -LiteralPath $webRoot -Recurse -Force}
  Expand-Archive -LiteralPath $webZip -DestinationPath $webRoot -Force
  Need ((Test-Path -LiteralPath (Join-Path $webRoot 'bootstrap.php')) -and (Test-Path -LiteralPath (Join-Path $webRoot 'database/migrations') -PathType Container)) 'R15DQB_CLONE_WEB_ROOT_MISSING'
+ $dataRoot=Join-Path $lab 'data'
+ $mediaRoot=Join-Path $dataRoot 'guest-media'
+ New-Item -ItemType Directory -Force -Path $mediaRoot | Out-Null
+ $hostConfig=Join-Path $lab 'config.php'
+ Set-Content -LiteralPath $hostConfig -Value "<?php return ['app'=>['data_dir'=>__DIR__ . '/data']];" -Encoding utf8NoBOM
+ Need ((Test-Path -LiteralPath $hostConfig -PathType Leaf) -and (Test-Path -LiteralPath $mediaRoot -PathType Container)) 'R15DQB_CLONE_PHOTO_HOST_CONFIG_MISSING'
  $cloneMigrationRunner=Join-Path $lab 'r15dqb-migrate-clone.php'
  $phpRunner=@'
 <?php
@@ -337,14 +343,23 @@ try {
     $applied = $runner->migrate();
     $ledger = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
     $last = $applied === [] ? '' : (string)end($applied);
+    $photoMarker = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');
+    $photoMarker->execute(['cafe_photo_bundle.15aban.r137']);
+    $photoMarkerPresent = is_string($photoMarker->fetchColumn()) && $photoMarker->fetchColumn() !== '';
+    $photoAssetCount = (int)$pdo->query('SELECT COUNT(*) FROM guest_media_assets')->fetchColumn();
     if ($ledger !== 101 || count($applied) !== 7 || $last !== '0101_local_followups_marketing_subscribers') {
         throw new RuntimeException('TARGET_LEDGER_ASSERTION');
+    }
+    if (!$photoMarkerPresent || $photoAssetCount < 36) {
+        throw new RuntimeException('PHOTO_BUNDLE_RECEIPT_ASSERTION');
     }
     echo json_encode([
         'status' => 'PASS',
         'applied_count' => count($applied),
         'ledger' => $ledger,
         'last_applied' => $last,
+        'photo_bundle_marker_present' => $photoMarkerPresent,
+        'photo_asset_count' => $photoAssetCount,
     ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
 } catch (\Throwable $e) {
     fwrite(STDERR, 'R15DQB_CLONE_MIGRATION_ERROR:' . get_class($e) . ':' . substr($e->getMessage(), 0, 220) . PHP_EOL);
@@ -362,7 +377,7 @@ try {
  }
  $migrationLine=[string]($migrationOutput | Select-Object -Last 1)
  $migrationReceipt=$migrationLine | ConvertFrom-Json
- Need ($migrationReceipt.status -eq 'PASS' -and [int]$migrationReceipt.applied_count -eq 7 -and [int]$migrationReceipt.ledger -eq [int]$wantLedger -and $migrationReceipt.last_applied -eq '0101_local_followups_marketing_subscribers') 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
+ Need ($migrationReceipt.status -eq 'PASS' -and [int]$migrationReceipt.applied_count -eq 7 -and [int]$migrationReceipt.ledger -eq [int]$wantLedger -and $migrationReceipt.last_applied -eq '0101_local_followups_marketing_subscribers' -and $migrationReceipt.photo_bundle_marker_present -eq $true -and [int]$migrationReceipt.photo_asset_count -ge 36) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
  $cloneAfter=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneAfter -eq [string]$wantLedger) 'R15DQB_CLONE_TARGET_LEDGER'
 ''' + q[b:]
