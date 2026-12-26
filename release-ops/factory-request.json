@@ -4,7 +4,7 @@
   "route": "local-r15c-builder-source-export",
   "checkpoint": "SCM-OPS-LOCAL-C82-R15C-GUEST-RENDERER-FIX-20261226",
   "source_tree": "21ad1191b899873378adaed61e86077b79ecc290",
-  "qa_revision": "c116-r15dqb-native-matrix-post-prep-block",
+  "qa_revision": "c117-r15dqb-native-matrix-ps-syntax-cleanup",
   "producer_run_id": 51857356128,
   "artifact_name": "SCM-OPS-LOCAL-R15DQB-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R15DQB-UPDATE-QA-NOT-INSTALL.zip",
