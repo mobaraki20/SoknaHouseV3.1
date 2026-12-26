@@ -245,8 +245,8 @@
       "short_code": "232r15dqb",
       "version": "3.0.0-g6.2-workspace.232r15dqb-qa",
       "sha256": "3a1d9e4d4af6c279cf54603928c6ac32f487d2a4145d3d7c9ee945a19950f2be",
-      "status": "QA_STATIC_SOURCE_LINEAGE_PASS_NOT_INSTALLABLE",
-      "evidence": "Exact static build run 51934829685 job 160571972969 artifact 17907255814; independent registered-source review run 51934799619 job 160571881561 artifact 17907445200. Source tree 21ad1191b899873378adaed61e86077b79ecc290. Native run 51934829685 job 160572062916 failed final receipt validation; historical controlled fixture asserted installation qualification before final acceptance and is excluded from release qualification. No field installation, valid positive package admission or distribution authorization. Preserve prior component evidence only within original scope."
+      "status": "QA_EXACT_REGISTERED_ADMISSION_AND_SOURCE_LINEAGE_PASS_NOT_INSTALLABLE",
+      "evidence": "Exact static build run 51934829685 job 160571972969 artifact 17907255814; independent registered-source review run 51934799619 job 160571881561 artifact 17907445200. Source tree 21ad1191b899873378adaed61e86077b79ecc290. Native run 51934829685 job 160572062916 failed final receipt validation; historical controlled fixture asserted installation qualification before final acceptance and is excluded from release qualification. No field installation, valid positive package admission or distribution authorization. Preserve prior component evidence only within original scope. Formal exact registered candidate admission using unchanged candidate_admission.py: run 51959800295 job 160650297226, artifact 17916646058, outer ZIP SHA256 a8f96338cc17418033d7cd1ccd51da607ed54b1cc8adf94796e84e7eb71b33eb (2152 bytes, CRC verified), source producer 51933994279. PASS exact bytes; no rebuild. No production authorization, field activation, or new migration qualification. The existing factory admission route now resolves the active registered package rather than a hardcoded prior version. Prior quarantine remains in effect."
     },
     {
       "component": "local",
