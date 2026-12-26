@@ -39,7 +39,7 @@ jobs:
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
-              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review'):
+              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission'):
                   run_id=req['producer_run_id']; artifact=req['artifact_name']
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
                   assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
@@ -834,7 +834,7 @@ jobs:
           retention-days: 30
 
   local-r15c-target-admission:
-    name: Existing formal candidate admission of exact R15C transport (QA only)
+    name: Formal admission of registered Local update bytes (QA only)
     needs: select
     if: needs.select.outputs.route == 'local-r15c-target-admission'
     runs-on: ubuntu-latest
@@ -845,48 +845,90 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL
-          run-id: 51857356128
+          name: ${{ needs.select.outputs.artifact_name }}
+          run-id: ${{ needs.select.outputs.producer_run_id }}
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/r15c-admission-input
-      - name: Invoke unmodified candidate admission with immutable transport provenance
+          path: ${{ runner.temp }}/local-admission-artifact
+      - name: Validate active registered QA package without rebuilding
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json,os,pathlib,hashlib
+          import hashlib, json, os, pathlib, shutil, subprocess, sys, zipfile
           p=pathlib.Path(os.environ['RUNNER_TEMP'])
-          root=p/'r15c-admission-input'
-          file='LOCAL-232R15CQA-UPDATE-QA-NOT-INSTALL.zip'
-          sha='62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635'
-          assert sorted(x.name for x in root.iterdir())==[file]
-          assert hashlib.sha256((root/file).read_bytes()).hexdigest()==sha
-          # Actual producer ID here is the exact-byte transport, not the
-          # original Workspace build. Neither source approval nor field
-          # qualification is claimed by this generic admission.
+          repo=pathlib.Path('release-ops')
+          def read(path):
+              return json.loads(path.read_text(encoding='utf-8-sig'))
+          def need(ok, code):
+              if not ok:
+                  raise SystemExit(code)
+          req=read(repo/'factory-request.json')
+          active=read(repo/'active-source.json')
+          register=read(repo/'source-register.json')
+          ledger=read(repo/'version-registry.json')
+          cp=req['checkpoint']
+          need(active['active_checkpoint']==cp,'LOCAL_ADMISSION_NOT_ACTIVE_CHECKPOINT')
+          need(active['development_only'] is True and active['source_approved'] is False
+               and active['owner_approval_for_release'] is False,'LOCAL_ADMISSION_QA_SCOPE')
+          src=register['checkpoints'][cp]['sources']['local']
+          metadata=src['qa_candidate_metadata']['local-maintenance-update']
+          file=req['candidate_file']
+          sha=metadata['package_sha256']
+          version=metadata['version']
+          need(src['zip_sha256']==metadata['source_pins_sha256']==active['components']['local']['sha256']
+               and req['version']==version and req['source_tree']==src['git_tree_sha'],
+               'LOCAL_ADMISSION_REGISTERED_SOURCE_IDENTITY')
+          rows=[r for r in ledger['observed'] if r.get('component')=='local'
+                and r.get('kind')=='local-update' and r.get('version')==version]
+          need(len(rows)==1 and rows[0]['sha256']==sha,'LOCAL_ADMISSION_VERSION_IDENTITY')
+          root=p/'local-admission-artifact'
+          hits=list(root.rglob(file))
+          need(len(hits)==1 and hits[0].is_file() and not hits[0].is_symlink(),
+               'LOCAL_ADMISSION_PACKAGE_NOT_UNIQUE')
+          package=hits[0]
+          need(hashlib.sha256(package.read_bytes()).hexdigest()==sha,'LOCAL_ADMISSION_PACKAGE_SHA')
+          with zipfile.ZipFile(package) as z:
+              m=json.loads(z.read('release-set.json'))
+          need(m['status']=='QA_ONLY_NOT_INSTALL' and m['for_install'] is False
+               and m['production_pass'] is False and m['signature'] is None
+               and m['release_type']=='local_only','LOCAL_ADMISSION_NOT_QUARANTINED')
+          need(m['targets']['local']['version']==version
+               and m['qa_notes']['source_sha256']==src['zip_sha256']
+               and m['artifacts']['local-web']['sha256']==metadata['web_sha256'],
+               'LOCAL_ADMISSION_MANIFEST_IDENTITY')
+          # The registered package is immutable. Use only its exact bytes as the
+          # existing admission API input; other original artifact members stay intact.
+          input_dir=p/'local-admission-input'
+          input_dir.mkdir(exist_ok=False)
+          shutil.copyfile(package,input_dir/file)
+          contract=p/'r15c-candidate-contract.json'
           spec={'schema':'sokna-candidate-contract-v1','component':'local',
-                'producer':{'run_id':51857356128,'artifact':'SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL'},
+                'producer':{'run_id':req['producer_run_id'],'artifact':req['artifact_name']},
                 'production_authorized':False,
-                'source_authority':{'approved_checkpoint':'SCM-OPS-LOCAL-C82-R15C-SOFTWARE-ONLY-20261225','source_sha256':'e297f0c7bb5aab55e8026a6a34fbe2e3d5561f75b3c95b04bc6f9a951adef916','source_approved_for_release':False},
-                'packages':[{'component':'local','kind':'local-update','file':file,'sha256':sha,'version':'3.0.0-g6.2-workspace.232r15cqa-qa'}],
+                'source_authority':{'approved_checkpoint':cp,'source_sha256':src['zip_sha256'],
+                                    'source_approved_for_release':False},
+                'packages':[{'component':'local','kind':'local-update','file':file,
+                             'sha256':sha,'version':version}],
                 'supporting_files':[]}
-          (p/'r15c-candidate-contract.json').write_text(json.dumps(spec,sort_keys=True,indent=2)+'\n')
-          PY
-          python release-ops/candidate_admission.py --contract "$RUNNER_TEMP/r15c-candidate-contract.json" --artifact-dir "$RUNNER_TEMP/r15c-admission-input" --producer-run-id 51857356128 --artifact-name SCM-OPS-LOCAL-R15C-EXACT-UPDATE-QA-NOT-INSTALL --factory-run-id "$GITHUB_RUN_ID" --report "$RUNNER_TEMP/r15c-candidate-admission-receipt.json"
-          python - <<'PY'
-          import os,json,pathlib
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])
-          r=json.loads((p/'r15c-candidate-admission-receipt.json').read_text())
-          assert r['status']=='QA_EXACT_BYTES_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED' and r['factory_validated_exact_bytes'] is True
-          assert r['built_inside_factory'] is False and r['source_approved'] is False and r['field_host_activation']=='NOT_RUN'
-          assert r['candidate_zip_sha256']==['62000c84eec28430916e3a7591eadf49dd0a3d20665e3051546300ca0568b635']
-          assert r['production_authorized'] is False and r['operator_release_authorized'] is False and not r['errors']
-          print('PASS formal exact-byte transport admission; production and source approval not claimed')
+          contract.write_text(json.dumps(spec,sort_keys=True,indent=2)+'\n',encoding='utf-8')
+          report=p/'r15c-candidate-admission-receipt.json'
+          subprocess.run([sys.executable,str(repo/'candidate_admission.py'),'--contract',str(contract),
+                          '--artifact-dir',str(input_dir),'--producer-run-id',str(req['producer_run_id']),
+                          '--artifact-name',req['artifact_name'],'--factory-run-id',os.environ['GITHUB_RUN_ID'],
+                          '--report',str(report)],check=True)
+          r=read(report)
+          need(r['status']=='QA_EXACT_BYTES_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED'
+               and r['factory_validated_exact_bytes'] is True and r['built_inside_factory'] is False
+               and r['candidate_zip_sha256']==[sha] and not r['errors']
+               and r['source_approved'] is False and r['field_host_activation']=='NOT_RUN'
+               and r['production_authorized'] is False and r['operator_release_authorized'] is False,
+               'LOCAL_ADMISSION_RESULT_INVALID')
+          print('PASS exact registered Local QA admission; no rebuild, no installation or release authorization')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-OPS-LOCAL-R15C-CANDIDATE-ADMISSION-RECEIPT-ONLY
+          name: SCM-OPS-LOCAL-REGISTERED-CANDIDATE-ADMISSION-RECEIPT-ONLY
           path: |
             ${{ runner.temp }}/r15c-candidate-contract.json
             ${{ runner.temp }}/r15c-candidate-admission-receipt.json
