@@ -1159,6 +1159,26 @@
             "installation_authorized": false,
             "operator_authorized": false,
             "installable": false
+          },
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "3a1d9e4d4af6c279cf54603928c6ac32f487d2a4145d3d7c9ee945a19950f2be",
+              "web_sha256": "f08327c939aba7d8a1bd7aa483ef647bf0701be3280467743200db896ef50503",
+              "version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+              "source_pins_sha256": "42f1e4efbf07950cd3f493378e15afb818e7e846dbdf8caf92beefc73b5f63b1",
+              "generated": {
+                "resources/build-provenance.json": "b8fd5f05d292b7a3a9fc73456e4ad3bd93d11cdb47a289c079909c463129b53a",
+                "resources/release-identity-v1.json": "7f6ef672c97cdb79dd2a7eed4d5962024fd8dd3a8813dfca5dd1bf8d2899eabd"
+              },
+              "restamped": {
+                "VERSION.txt": "38bc461f939d688159a97f81e893f84ebaf213892c2a25649779da3826fdc37e",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "0471dec886d917e1ffc7a72bfab01d12083177805c07d548d155fca8275b0d1c"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-c82-r15-shared-manifest.json",
+                "sha256": "ba4c978bd681f2063cee6b6fe95e838a35f1b5f90b755ff779303a21d2236b17"
+              }
+            }
           }
         },
         "public": {
