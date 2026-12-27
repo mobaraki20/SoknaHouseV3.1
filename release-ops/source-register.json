@@ -1930,7 +1930,14 @@
             "reason": "R18 static build, 10 focused release guards, source-to-candidate integrity and static audit passed; 101 migrations unchanged; exact R17 baseline pinned."
           }
         ],
-        "native_attempts": [],
+        "native_attempts": [
+          {
+            "run_id": 52068976330,
+            "status": "FAIL_FACTORY_WIRING",
+            "reason": "OWNER_DELIVERY_SCOPE_EXCLUSION",
+            "correction": "Added the exact approved owner-deliverable artifact scope phrase and synchronized approval source archive/tree pins with the registered R18 source."
+          }
+        ],
         "source_pin": {
           "git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
           "source_tree_sha256": "7152c13d181ca8b64a69be190191107761a2cab0cf1ce5d484f9dd5368eae2b8",
@@ -1985,7 +1992,8 @@
               "Add bounded, redacted API diagnostics with correlation/support ID, SQLSTATE and driver code; never log raw customer, financial or SQL exception text.",
               "Load history only when its tab is opened and surface the support ID for a failed request.",
               "Prepare a Local-only 3.1.1 update from the exact installed 3.1.0 owner-installable baseline.",
-              "Retain the exact 101-migration ledger and all existing security, update, backup, recovery and release gates."
+              "Retain the exact 101-migration ledger and all existing security, update, backup, recovery and release gates.",
+              "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass."
             ],
             "explicit_exclusions": [
               "No Public source or release change.",
@@ -1995,8 +2003,8 @@
               "No installation or activation on the live cafe system."
             ],
             "source_git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
-            "source_archive_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-            "source_tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "source_archive_sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
+            "source_tree_sha256": "7152c13d181ca8b64a69be190191107761a2cab0cf1ce5d484f9dd5368eae2b8",
             "production_authorized": false,
             "installation_authorized": false
           },
@@ -2069,7 +2077,8 @@
           "Add bounded, redacted API diagnostics with correlation/support ID, SQLSTATE and driver code; never log raw customer, financial or SQL exception text.",
           "Load history only when its tab is opened and surface the support ID for a failed request.",
           "Prepare a Local-only 3.1.1 update from the exact installed 3.1.0 owner-installable baseline.",
-          "Retain the exact 101-migration ledger and all existing security, update, backup, recovery and release gates."
+          "Retain the exact 101-migration ledger and all existing security, update, backup, recovery and release gates.",
+          "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass."
         ],
         "explicit_exclusions": [
           "No Public source or release change.",
@@ -2079,8 +2088,8 @@
           "No installation or activation on the live cafe system."
         ],
         "source_git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
-        "source_archive_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-        "source_tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "source_archive_sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
+        "source_tree_sha256": "7152c13d181ca8b64a69be190191107761a2cab0cf1ce5d484f9dd5368eae2b8",
         "production_authorized": false,
         "installation_authorized": false
       },
