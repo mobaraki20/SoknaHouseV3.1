@@ -286,13 +286,13 @@ JS;
         // Show only safe reason/check identifiers, never paths, DB data, credentials
         // or the unfiltered exception message. Keep existing machine JSON contract.
         foreach(['checkpoint','reason'] as $k)if(is_string($extra[$k]??null))self::$diagnostics[$k]=$extra[$k];
-        $reasonCode=$extra['reason']??$code;
+        $reasonCode=$code;
         if(is_string($reasonCode)&&preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$reasonCode))self::$diagnostics['reason_code']=$reasonCode;
         foreach(($extra['runtime']??[]) as $k=>$v)if(is_scalar($v))self::$diagnostics[$k==='reason'?'runtime_reason':$k]=$v;
         foreach(($extra['preflight']['environment']['checks']??[]) as $c){
-            $id=$c['check_id']??null;$status=$c['status']??null;
-            if(!is_string($id)||!preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$id)||$status==='pass')continue;
-            self::$diagnostics[$id]=$status==='fail'?'fail — رد شد':'unknown — نامشخص';
+            $id=$c['check_id']??null;$checkStatus=$c['status']??null;
+            if(!is_string($id)||!preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$id)||$checkStatus==='pass')continue;
+            self::$diagnostics[$id]=$checkStatus==='fail'?'fail — رد شد':'unknown — نامشخص';
             $checkReasonCode=$c['reason_code']??null;
             if(is_string($checkReasonCode)&&preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$checkReasonCode))self::$diagnostics[$id.'_reason_code']=$checkReasonCode;
             $reason=$c['reason']??null;
