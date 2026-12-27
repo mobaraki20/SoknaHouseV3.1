@@ -1410,7 +1410,7 @@ final class RoutinePublicUpdateService
             if($delay>15)throw new PublicUpdateException('first_hop_handoff_unqualified','Restored host-rules timestamp is not qualified.',409);
             if($delay>0)usleep((int)ceil($delay*1000000));
         }
-        $cookie='';
+        $cookie='';$probeObservations=[];
         do{
             $round=true;
             foreach([
@@ -1422,8 +1422,17 @@ final class RoutinePublicUpdateService
                 $headers="Cache-Control: no-cache, max-age=0\r\nPragma: no-cache\r\nConnection: close\r\n";
                 if($cookie!=='')$headers.="Cookie: ".$cookie."\r\n";
                 $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>$lsapi?min(4.0,max(0.1,$remaining)):4,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>$headers],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
+                if(function_exists('error_clear_last'))error_clear_last();
                 unset($http_response_header);$body=@file_get_contents($baseUrl.$path,false,$ctx,0,65536);$status=(string)($http_response_header[0]??'');
                 foreach($http_response_header??[] as $header){if(stripos($header,'Set-Cookie:')===0){$pair=trim(explode(';',substr($header,11),2)[0]);if($pair!=='')$cookie=$pair;break;}}
+                $statusCode=preg_match('~\\AHTTP/\\d(?:\\.\\d)? (\\d{3})(?: |$)~D',$status,$statusMatch)===1?(int)$statusMatch[1]:0;
+                $transportError='';
+                if(!is_string($body)){
+                    $last=error_get_last();$message=strtolower(is_array($last)?(string)($last['message']??''):'');
+                    $transportError=(str_contains($message,'ssl')||str_contains($message,'certificate'))?'tls':((str_contains($message,'timed out'))?'timeout':((str_contains($message,'connection')||str_contains($message,'failed to open stream'))?'transport':'read'));
+                }
+                $probeObservations[]=['route'=>$kind,'status'=>$statusCode,'body_read'=>is_string($body),'body_bytes'=>is_string($body)?strlen($body):0,'login_form'=>is_string($body)&&str_contains($body,'action="?ui=managed&amp;action=login"'),'password_field'=>is_string($body)&&str_contains($body,'id="emergency_password"'),'fence_marker'=>is_string($body)&&str_contains($body,'SOKNA-FENCE-'),'transport_error'=>$transportError];
+                if(count($probeObservations)>4)array_shift($probeObservations);
                 $qualified=$kind==='managed'?$this->firstHopManagedOwnerResponseQualified($status,$body):$this->firstHopDirectManagedResponseQualified($status,$body);
                 if(!$qualified){$failed=$path;$round=false;break;}
             }
@@ -1431,7 +1440,7 @@ final class RoutinePublicUpdateService
             if(!$lsapi||microtime(true)>=$deadline)break;
             usleep(1000000);
         }while(microtime(true)<$deadline);
-        throw new PublicUpdateException('first_hop_handoff_unverified','Installed Emergency route did not converge after restoring target host rules.',409,['route'=>$failed]);
+        throw new PublicUpdateException('first_hop_handoff_unverified','Installed Emergency route did not converge after restoring target host rules.',409,['route'=>$failed,'probe'=>$probeObservations]);
     }
 
     private function firstHopManagedOwnerResponseQualified(string $status,string|false $body):bool
