@@ -24,14 +24,16 @@
           "Apply the same responsive RTL grid, exact desktop search centering, mobile second-row search placement, and keyboard-open search visibility.",
           "Match the Public featured-section title hierarchy, initial schedule/featured rendering, and physical RTL category-arrow direction.",
           "Preserve Local guest ordering, table/session context, event behavior, price rendering, catalog visibility, scheduling, and all existing business/data rules.",
-          "Prepare one cumulative owner-controlled Local update at display version 3.1.3 from the exact previous owner-installable 3.1.2 baseline after applicable QA and native acceptance; keep the 101-migration ledger unchanged."
+          "Prepare one cumulative owner-controlled Local update at display version 3.1.3 from the exact previous owner-installable 3.1.2 baseline after applicable QA and native acceptance; keep the 101-migration ledger unchanged.",
+          "Prepare one owner-deliverable Local-only update artifact at display version 3.1.3 from the exact previous owner-installable 3.1.2 baseline after QA and native acceptance; this is for owner-controlled distribution only."
         ],
         "explicit_exclusions": [
           "No Public source or release change is authorized by this Local approval record.",
           "No live cafe installation, activation or production data mutation.",
           "No security, origin, maintenance, recovery, backup, printing, finance, pairing or update-contract bypass.",
           "No SQL migration changes; preserve all 101 existing migrations.",
-          "No public GitHub Release or public redistribution of the owner package."
+          "No public GitHub Release or public redistribution of the owner package.",
+          "No installation or activation on the live cafe system."
         ],
         "production_authorized": false,
         "installation_authorized": false,
