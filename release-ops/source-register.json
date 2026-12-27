@@ -2407,7 +2407,18 @@
             "functional_drift_count": 0
           }
         ],
-        "native_attempts": [],
+        "native_attempts": [
+          {
+            "workflow_run_id": 52132845724,
+            "job_id": 161203588838,
+            "safe_failure_artifact_id": 17984883452,
+            "status": "BLOCKED_BEFORE_NATIVE_MATRIX_EXECUTION",
+            "reason": "R19QA_NATIVE_MATRIX_PIN_REBIND_FAILED",
+            "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+            "owner_installable_candidate_sha256": "b019112713d2eef38b40403d7320bb78fed1cc5ea3cb0e11ddfffdfe5c16c901",
+            "diagnosis": "The matrix script's existing package pin already equaled the exact candidate SHA. The workflow incorrectly treated a no-op replacement as failure. No native matrix cases executed; candidate and owner package were not admitted."
+          }
+        ],
         "source_pin": {
           "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
           "source_tree_sha256": "c00edcd37b443b180948975a70b4ce10a14977685e719d251ca96a89835236af",
@@ -2442,9 +2453,11 @@
           "production_authorized": false
         },
         "native_update": {
-          "status": "PENDING_EXACT_R18_TO_R19_NATIVE_CANARY",
-          "producer_run_id": 52132526521,
-          "artifact_name": "SCM-OPS-LOCAL-232R19QA-UPDATE-QA-NOT-INSTALL"
+          "status": "BLOCKED_RETRYABLE_EXACT_PIN_ALREADY_MATCHED",
+          "workflow_run_id": 52132845724,
+          "job_id": 161203588838,
+          "reason": "R19QA_NATIVE_MATRIX_PIN_REBIND_FAILED",
+          "next": "Retry the same exact static candidate after allowing the validator to accept an already-matching pin; retain the final SHA/path readback."
         },
         "delivery_export": {
           "status": "NOT_RUN"
@@ -2562,7 +2575,7 @@
           },
           "owner_installable_update": {
             "status": "NOT_RUN",
-            "reason": "Static build stopped at LOCAL_SHARED_MANIFEST_PIN before candidate creation; exact manifest digest and ledger have now been corrected."
+            "reason": "The native canary stopped before matrix execution because an already-correct candidate SHA was incorrectly treated as a failed rebind. Owner package remains unaccepted."
           },
           "archive_bytes": 16599606
         },
