@@ -2492,7 +2492,21 @@
           "field_install_verified": false
         },
         "delivery_export": {
-          "status": "NOT_RUN"
+          "status": "PASS_SINGLE_FILE_OWNER_PACKAGE_EXPORTED",
+          "workflow_run_id": 52134668226,
+          "artifact_id": 17986530141,
+          "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.2",
+          "artifact_outer_sha256": "e89d4cc28c9e5fd462fb796c375b12063781664850cf716faf0b99407d8e2e1c",
+          "package_file": "SOKNA-LOCAL-UPDATE-3.1.2.zip",
+          "package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+          "package_bytes": 9577429,
+          "outer_artifact_wrapper_extracted": true,
+          "inner_package_zip_crc": "PASS",
+          "web_zip_crc": "PASS",
+          "web_sha256": "bd1b6fb8fb0e3db41745bdfc79473ec6660102cb7be165f81d9bf35369054b91",
+          "managed_files": 641,
+          "migration_count": 101,
+          "production_authorized": false
         },
         "source_pin_evidence": {
           "run_id": 52130556659,
@@ -2545,7 +2559,25 @@
           "public_counterpart_unchanged": true,
           "local_public_common_paths_verified_byte_identical": true,
           "reason": "Recomputed the manifest and ledger with validated SHA-256 byte hashing; exact Local/Public host-exception bytes are pinned. The Public source files remain unchanged."
-        }
+        },
+        "private_drive_delivery": {
+          "status": "PASS_PRIVATE_OWNER_DELIVERY",
+          "file_id": "1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo",
+          "url": "https://drive.google.com/file/d/1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo/view?usp=drivesdk",
+          "parent_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+          "file_name": "SOKNA-LOCAL-UPDATE-3.1.2.zip",
+          "mime_type": "application/zip",
+          "size_bytes": 9577429,
+          "sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+          "shared": false,
+          "visibility": "owner_only",
+          "verified_metadata": true,
+          "permission_metadata_available": true,
+          "owner_permission_only": true
+        },
+        "production_authorized": false,
+        "live_cafe_installation": false,
+        "field_install_verified": false
       },
       "sources": {
         "local": {
@@ -2620,7 +2652,21 @@
               "before": 101,
               "after": 101,
               "added": 0
-            }
+            },
+            "display_version": "3.1.2",
+            "owner_artifact_id": 17985319454,
+            "owner_artifact_sha256": "6d81d9160feceee57a7142f9518ebd76f599b3582a93490901be554f39a5b36f",
+            "owner_run_id": 52133215669,
+            "native_run_id": 52133215669,
+            "delivery_export_run_id": 52134668226,
+            "delivery_artifact_id": 17986530141,
+            "final_package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+            "final_package_bytes": 9577429,
+            "private_drive_file_id": "1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo",
+            "private_drive_url": "https://drive.google.com/file/d/1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo/view?usp=drivesdk",
+            "private_drive_visibility": "owner_only",
+            "private_drive_shared": false,
+            "distribution_scope": "PRIVATE_OWNER_DELIVERY_ONLY"
           },
           "archive_bytes": 16599606
         },
@@ -2686,7 +2732,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_PENDING_SINGLE_FILE_EXPORT"
+      "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_QA_ONLY_PRIVATE_DRIVE_DELIVERED"
     }
   }
 }

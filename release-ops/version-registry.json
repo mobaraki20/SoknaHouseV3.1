@@ -341,6 +341,34 @@
       "drive_evidence_file_id": "1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv",
       "drive_package_file_id": "1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL",
       "drive_package_url": "https://drive.google.com/file/d/1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL/view?usp=drivesdk"
+    },
+    {
+      "component": "local",
+      "kind": "local-update",
+      "short_code": "232r19qa",
+      "version": "3.1.2-g6.2-workspace.232r19qa-qa",
+      "display_version": "3.1.2",
+      "sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+      "status": "OWNER_INSTALLABLE_NATIVE_CANARY_PASS_NOT_FIELD_INSTALLED",
+      "evidence": "R19 cumulative Local UX/catalog/order-readback candidate; static build run 52132526521 artifact 17984414199; owner package a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e; native canary run 52133215669 artifact 17985319454; final owner package export run 52134668226 artifact 17986530141; private Drive delivery verified at 1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo. Stage, panel activation, HTTP readback, idempotent replay PASS; 101 migrations unchanged; no live café installation or production authorization.",
+      "owner_package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+      "owner_artifact_id": 17985319454,
+      "owner_artifact_sha256": "6d81d9160feceee57a7142f9518ebd76f599b3582a93490901be554f39a5b36f",
+      "owner_run_id": 52133215669,
+      "native_run_id": 52133215669,
+      "baseline_version": "3.1.1-g6.2-workspace.232r18qa-qa",
+      "baseline_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+      "migration_ledger": {
+        "before": 101,
+        "after": 101,
+        "applied": []
+      },
+      "database_mutation_performed": false,
+      "field_install_verified": false,
+      "production_authorized": false,
+      "distribution_scope": "PRIVATE_OWNER_DELIVERY_ONLY",
+      "private_drive_file_id": "1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo",
+      "private_drive_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",

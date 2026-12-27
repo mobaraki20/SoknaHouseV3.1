@@ -63,16 +63,17 @@
         "native_acceptance": "NOT_RUN",
         "installable": false,
         "production_authorized": false,
-        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
+        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431",
+        "display_version": "3.1.2"
       },
       "last_owner_installable_update": {
         "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
         "run_id": 52133215669,
         "artifact_id": 17985319454,
         "artifact_sha256": "6d81d9160feceee57a7142f9518ebd76f599b3582a93490901be554f39a5b36f",
-        "artifact_name": "SCM-OPS-LOCAL-232R19QA-OWNER-INSTALLABLE",
         "package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
-        "version": "3.1.2-g6.2-workspace.232r19qa-qa",
+        "display_version": "3.1.2",
+        "internal_version": "3.1.2-g6.2-workspace.232r19qa-qa",
         "baseline_version": "3.1.1-g6.2-workspace.232r18qa-qa",
         "native_acceptance": "PASS",
         "migrations": {
@@ -80,6 +81,13 @@
           "after": 101,
           "added": 0
         },
+        "delivery_export_run_id": 52134668226,
+        "delivery_artifact_id": 17986530141,
+        "final_package_file": "SOKNA-LOCAL-UPDATE-3.1.2.zip",
+        "final_package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+        "private_drive_file_id": "1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo",
+        "private_drive_url": "https://drive.google.com/file/d/1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo/view?usp=drivesdk",
+        "private_drive_visibility": "owner_only",
         "production_authorized": false,
         "live_cafe_installation": false,
         "field_install_verified": false
@@ -116,5 +124,5 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_PENDING_SINGLE_FILE_EXPORT"
+  "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_QA_ONLY_PRIVATE_DRIVE_DELIVERED"
 }
