@@ -27,6 +27,7 @@ need("$mtime+12-microtime(true)" in probe and "++$stable===2" in probe,
      "LSAPI must wait for cache convergence and two fresh successful rounds.")
 need("'/emergency.php?ui=managed'" in probe and "'/emergency-next.php'" in probe,
      "probe must verify the existing managed Emergency route and block direct access.")
+need("$ctx,0,65536" in probe, "probe must read enough of the managed Emergency login page to verify its route marker.")
 need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,
      "probe must use no-cache headers.")
 slash = chr(92)

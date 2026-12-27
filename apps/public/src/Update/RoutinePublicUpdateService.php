@@ -1368,7 +1368,7 @@ final class RoutinePublicUpdateService
             foreach($paths as $p){
                 $remaining=$deadline-microtime(true);if($lsapi&&$remaining<=0){$failed=$p;$round=false;break;}
                 $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>$lsapi?min(4.0,max(0.1,$remaining)):4,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>"Cache-Control: no-cache\r\nConnection: close\r\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
-                unset($http_response_header);$body=@file_get_contents($baseUrl.$p.'?sokna_fence_probe='.bin2hex(random_bytes(8)),false,$ctx,0,8193);
+                unset($http_response_header);$body=@file_get_contents($baseUrl.$p.'?sokna_fence_probe='.bin2hex(random_bytes(8)),false,$ctx,0,65536);
                 $status=(string)($http_response_header[0]??'');
                 if(!$this->firstHopFenceResponseQualified($status,$body,$f['token'],$lsapi&&in_array($p,$private,true),$privateBytes[$p]??'')){$failed=$p;$round=false;break;}
             }
