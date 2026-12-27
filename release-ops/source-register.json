@@ -1319,12 +1319,15 @@
             "approval_basis": "Owner requested continuation and completion of the cumulative Local update after installed R15DQB field feedback. Development, testing and release preparation only; no live installation or Public deployment authority.",
             "approved_scope": [
               "Prepare and qualify the cumulative Local-only source and update through the existing factory.",
-              "Retain exact R15DQB origin and all existing safety and release gates."
+              "Retain exact R15DQB origin and all existing safety and release gates.",
+              "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass.",
+              "Run the existing Local-only package, Maintenance, Windows and recovery acceptance paths."
             ],
             "explicit_exclusions": [
               "No Public source or release change.",
               "No live cafe installation or mutation of live data.",
-              "No security, origin, maintenance, recovery or release gate bypass."
+              "No security, origin, maintenance, recovery or release gate bypass.",
+              "No installation or activation on the live cafe system."
             ],
             "source_git_tree_sha": "e351ef90aa75b9192f4085c7892ff0cd254a95f1",
             "source_archive_sha256": "e2d3ce82bf16f0214afbe0fb18046dd86e11ec929c6f4faf471c4946a9e9cd3f",
@@ -1394,12 +1397,15 @@
         "approval_basis": "Owner requested continuation and completion of the cumulative Local update after installed R15DQB field feedback. Development, testing and release preparation only; no live installation or Public deployment authority.",
         "approved_scope": [
           "Prepare and qualify the cumulative Local-only source and update through the existing factory.",
-          "Retain exact R15DQB origin and all existing safety and release gates."
+          "Retain exact R15DQB origin and all existing safety and release gates.",
+          "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass.",
+          "Run the existing Local-only package, Maintenance, Windows and recovery acceptance paths."
         ],
         "explicit_exclusions": [
           "No Public source or release change.",
           "No live cafe installation or mutation of live data.",
-          "No security, origin, maintenance, recovery or release gate bypass."
+          "No security, origin, maintenance, recovery or release gate bypass.",
+          "No installation or activation on the live cafe system."
         ],
         "source_git_tree_sha": "e351ef90aa75b9192f4085c7892ff0cd254a95f1",
         "source_archive_sha256": "e2d3ce82bf16f0214afbe0fb18046dd86e11ec929c6f4faf471c4946a9e9cd3f",

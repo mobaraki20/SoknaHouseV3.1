@@ -32,7 +32,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -1582,6 +1582,217 @@ jobs:
           path: ${{ runner.temp }}/r15c-builder/
           if-no-files-found: error
           retention-days: 30
+
+  local-r16-static-update:
+    name: Build Local update from exact previously accepted R15DQB target
+    needs: select
+    if: needs.select.outputs.route == 'local-r16-static-update'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download exact immutable prior owner package and Maintenance pair evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fLsS -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28" "https://api.github.com/repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17922220063/zip" -o "$RUNNER_TEMP/r15dqb-owner-artifact.zip"
+          curl -fLsS -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28" "https://api.github.com/repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17864252741/zip" -o "$RUNNER_TEMP/r15c-maintenance-evidence.zip"
+          echo "Downloaded exact R15DQB owner package and exact 0.3.31 maintenance pair receipt artifacts"
+      - name: Build exact R16 QA update from previous owner-installable target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, io, json, os, shutil, subprocess, sys, zipfile
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"]); repo=Path.cwd()
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          req=json.loads((repo/"release-ops/factory-request.json").read_text())
+          checkpoint=req["checkpoint"]; version=req["version"]
+          active=json.loads((repo/"release-ops/active-source.json").read_text())
+          register=json.loads((repo/"release-ops/source-register.json").read_text())
+          assert req["scope"]=="QA_ONLY_NOT_INSTALL" and req["production_authorized"] is False
+          assert checkpoint=="SCM-OPS-LOCAL-FIELD-FEEDBACK-20261227"
+          assert active["active_checkpoint"]==checkpoint and active["development_only"] is True
+          assert active["source_approved"] is False and active["owner_approval_for_release"] is False
+          assert active["production_installable"] is False
+          row=register["checkpoints"][checkpoint]; source_pin=row["sources"]["local"]
+          assert source_pin["zip_sha256"]==active["components"]["local"]["sha256"]
+          owner_artifact=(root/"r15dqb-owner-artifact.zip").read_bytes()
+          maintenance_artifact=(root/"r15c-maintenance-evidence.zip").read_bytes()
+          owner_artifact_sha=H(owner_artifact)
+          assert owner_artifact_sha=="099803e51832fd6d1cd1bee27860616187b2e2881565ba8f16f4f3dde170580b","R15DQB_OWNER_ARTIFACT_SHA_DRIFT"
+          assert H(maintenance_artifact)=="7a30368fe07a36c46dc675bbe0ec85128c79aeeaa1eaf8188e71e77a8c9a9b4c","R15C_MAINTENANCE_ARTIFACT_SHA_DRIFT"
+          with zipfile.ZipFile(io.BytesIO(owner_artifact)) as oz:
+              owner_package=oz.read("_temp/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED.zip")
+              owner_receipt_bytes=oz.read("_temp/local-owner-delivery/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED-RECEIPT.json")
+              matrix_bytes=oz.read("_temp/matrix-receipt.json")
+              panel_bytes=oz.read("_temp/r15c-panel-canary-receipt.json")
+              core_bytes=oz.read("_temp/r15c-activation-core-receipt.json")
+              activation_bytes=oz.read("_temp/r15c-activation-full-receipt.json")
+              clone_bytes=oz.read("_temp/clone-migration-receipt.json")
+              quarantine_bytes=oz.read("_temp/quarantine-admission-receipt.json")
+              native_pin_bytes=oz.read("_temp/r15dqb-native-matrix-pin.json")
+          assert H(owner_package)=="acacdfd9c9727aba9ab73258f4aeb43770e604f6b73e02714da62760be36a7af","R15DQB_OWNER_PACKAGE_SHA_DRIFT"
+          owner=json.loads(owner_receipt_bytes); matrix=json.loads(matrix_bytes); panel=json.loads(panel_bytes)
+          core=json.loads(core_bytes); activation=json.loads(activation_bytes); clone=json.loads(clone_bytes)
+          quarantine=json.loads(quarantine_bytes); native_pin=json.loads(native_pin_bytes)
+          with zipfile.ZipFile(io.BytesIO(owner_package)) as pz:
+              release_bytes=pz.read("release-set.json"); release=json.loads(release_bytes)
+              web=pz.read("artifacts/local/web.zip")
+          web_sha=H(web); identity=release["targets"]["local"]
+          assert web_sha=="f08327c939aba7d8a1bd7aa483ef647bf0701be3280467743200db896ef50503","R15DQB_WEB_SHA_DRIFT"
+          assert owner["status"]=="PASS_OWNER_CONTROLLED_LOCAL_UPDATE" and owner["package_sha256"]==H(owner_package)
+          assert owner["native_acceptance"]=="PASS" and owner["owner_installable"] is True
+          assert owner["distribution_authorized"] is True and owner["production_authorized"] is False
+          assert owner["live_cafe_installation"] is False and owner["field_install_verified"] is False
+          assert panel["status"]=="PASS" and panel["candidate_sha256"]==H(owner_package) and panel["web_sha256"]==web_sha
+          assert panel["actual_panel_activation_tested"] and panel["target_web_cutover_tested"] and panel["http_health_readback_tested"]
+          assert panel["database_forward_migration_tested"] and panel["idempotent_replay_tested"]
+          assert core["status"]=="PASS" and core["candidate_sha256"]==H(owner_package) and core["activation_performed"]
+          assert activation["operation"]["state"]=="committed" and activation["operation"]["result_code"]=="CODE_ONLY_INSTALLED_READBACK_VERIFIED"
+          assert activation["operation"]["operation_id"]==core["operation_id"] and activation["operation"]["package_ref"]==core["stage_id"] and activation["reconciled"]
+          assert clone["status"]=="PASS" and clone["package_sha256"]==owner["qa_candidate_sha256"]
+          assert clone["after"]==101 and clone["reapply_noop"] and clone["active_database_mutated"] is False
+          assert quarantine["status"]=="PASS" and quarantine["stage_rejected"] and not quarantine["stage_or_sequence_created"]
+          assert native_pin["status"]=="PASS" and native_pin["candidate_sha256"]==owner["qa_candidate_sha256"]
+          assert matrix["status"]=="PASS" and matrix["target_tree_sha256"]==identity["managed_tree_sha256"]
+          assert matrix["actual_panel_activation_tested"] and matrix["independent_restore"] and matrix["account_rows_unchanged"]
+          assert matrix["restored_account_rows_unchanged"] and matrix["financial_rows_unchanged"] and matrix["customer_balance_preserved"]
+          assert matrix["normal_print_queue_unchanged"] and matrix["media_witness_unchanged"] and matrix["distribution_authorized"] is False
+          with zipfile.ZipFile(io.BytesIO(maintenance_artifact)) as mz:
+              maintenance_receipt=mz.read("maintenance-source-receipt.json")
+          pr=json.loads(maintenance_receipt)
+          assert pr["maintenance_version"]=="0.3.31" and pr["fixed_pair_input_verified"] and pr["published_exe_binary_tested"]
+          assert pr["exact_source_bytes"] and pr["distribution_authorized"] is False
+          evidence_members={
+            "matrix-receipt.json":matrix_bytes,"maintenance-source-receipt.json":maintenance_receipt,
+            "origin-release-set.json":release_bytes,"owner-delivery-receipt.json":owner_receipt_bytes,
+            "panel-canary-receipt.json":panel_bytes,"activation-core-receipt.json":core_bytes,
+            "activation-full-receipt.json":activation_bytes,"clone-migration-receipt.json":clone_bytes,
+            "quarantine-admission-receipt.json":quarantine_bytes,"native-matrix-pin.json":native_pin_bytes
+          }
+          evbuf=io.BytesIO()
+          with zipfile.ZipFile(evbuf,"w",compression=zipfile.ZIP_STORED) as ez:
+              for name,data in sorted(evidence_members.items()):
+                  zi=zipfile.ZipInfo(name,(1980,1,1,0,0,0));zi.create_system=3;zi.external_attr=0o100644<<16
+                  ez.writestr(zi,data)
+          evidence_bytes=evbuf.getvalue(); evidence_sha=H(evidence_bytes)
+          origin_dir=root/"r16-origin-inputs"; origin_dir.mkdir(parents=True,exist_ok=False)
+          baseline_file="r15dqb-origin-web.zip"; evidence_file="r15dqb-owner-target-evidence.zip"
+          (origin_dir/baseline_file).write_bytes(web); (origin_dir/evidence_file).write_bytes(evidence_bytes)
+          contract_path=origin_dir/"maintenance-contract.json"; contract_path.write_bytes(release_bytes)
+          catalog={
+            "format":"sokna-local-origin-catalog-v1","synthetic_only":False,"production_authorized":False,
+            "entries":[{
+              "origin":"full","baseline_kind":"source","file":baseline_file,"sha256":web_sha,
+              "source_archive_sha256":web_sha,"identity":identity,
+              "evidence_mode":"previous-owner-installable-target-v1","owner_package_sha256":H(owner_package),
+              "evidence":{"file":evidence_file,"sha256":evidence_sha,"run_id":str(owner["native_run_id"]),
+                "artifact_id":"17922220063","upstream_artifact_sha256":owner_artifact_sha}
+            }]
+          }
+          catalog_bytes=(json.dumps(catalog,indent=2,sort_keys=True)+"\n").encode()
+          catalog_path=origin_dir/"origin-catalog.json"; catalog_path.write_bytes(catalog_bytes)
+          out=root/"r16-factory-output"
+          command=[sys.executable,"release-ops/factory.py","--route","local-update",
+            "--checkpoint",checkpoint,"--version",version,"--out",str(out),
+            "--origin-catalog",str(catalog_path),"--origin-catalog-sha256",H(catalog_bytes),
+            "--maintenance-contract",str(contract_path),"--maintenance-contract-sha256",H(release_bytes),
+            "--sequence",str(req["qa_sequence"]),"--created-at",req["qa_created_at"],"--expires-at",req["qa_expires_at"]]
+          subprocess.run(command,check=True)
+          factory_result=json.loads((out/"factory-result.json").read_text())
+          assert factory_result["status"]=="PASS_STATIC_QA_NOT_INSTALL","LOCAL_UPDATE_FACTORY_NOT_STATIC_PASS"
+          build=json.loads((out/"candidate/factory-build-receipt.json").read_text())
+          assert build["status"]=="REGISTERED_SOURCE_LOCAL_UPDATE_QA_ONLY" and build["version"]==version
+          assert build["checkpoint"]==checkpoint and build["native_acceptance"]=="NOT_RUN"
+          assert build["operator_authorized"] is False and build["production_authorized"] is False
+          candidate=out/"candidate"/build["update_file"]; candidate_sha=H(candidate.read_bytes())
+          assert candidate.is_file() and candidate_sha==build["update_sha256"]
+          with zipfile.ZipFile(candidate) as cz:
+              manifest=json.loads(cz.read("release-set.json")); web_target=cz.read("artifacts/local/web.zip")
+          assert manifest["supported_baselines"]==[{"local":identity}]
+          assert manifest["database"]["local"]["migration_dag"]==[]
+          assert manifest["targets"]["local"]["migration_head"]==identity["migration_head"]
+          assert manifest["targets"]["local"]["schema_fingerprint"]==identity["schema_fingerprint"]
+          assert H(web_target)==build["web_sha256"]
+          sys.path.insert(0,str(repo/"release-ops"))
+          from audit import audit
+          audited=audit(candidate,expected_kind="local-update",expected_sha=candidate_sha,
+            baseline_catalog=catalog_path,registry=repo/"release-ops/version-registry.json")
+          assert audited["static"]=="PASS" and audited["baseline_count"]==1,"LOCAL_UPDATE_STATIC_AUDIT_FAILED"
+          source_files=list((out/"source").glob("*.zip")); assert len(source_files)==1
+          source_archive=source_files[0]
+          with zipfile.ZipFile(io.BytesIO(web_target)) as wz:
+              web_files={n:wz.read(n) for n in wz.namelist() if not n.endswith("/")}
+          metadata={
+            "package_sha256":candidate_sha,"web_sha256":H(web_target),"version":version,
+            "source_pins_sha256":source_pin["zip_sha256"],
+            "generated":{n:H(web_files[n]) for n in ("resources/build-provenance.json","resources/release-identity-v1.json")},
+            "restamped":{n:H(web_files[n]) for n in ("VERSION.txt","resources/SHARED_STAFF_UI_MANIFEST.json")},
+            "shared_manifest_input":{"file":Path(row["provenance"]["shared_manifest_file"]).relative_to("release-ops").as_posix(),
+              "sha256":row["provenance"]["shared_manifest_sha256"]}
+          }
+          temp_register=repo/"release-ops/.r16-source-register-review.json"
+          row["sources"]["local"]["qa_candidate_metadata"]={"local-maintenance-update":metadata}
+          temp_register.write_text(json.dumps(register,indent=2)+"\n")
+          from source_gate import inspect as inspect_source
+          try: report=inspect_source(source_archive,checkpoint,"local",temp_register,candidate,"local-maintenance-update")
+          finally: temp_register.unlink(missing_ok=True)
+          assert report["source_integrity"]=="PASS" and not report["errors"] and not report["release_blockers"]
+          assert report["exact_qa_candidate_metadata_verified"] is True and report["candidate_comparison"]["functional_drift_count"]==0
+          assert report["qa_candidate_package_sha256"]==candidate_sha and report["candidate_comparison"]["target_version"]==version
+          delivery=root/"r16-candidate-artifact"; delivery.mkdir(parents=True,exist_ok=False)
+          baseline_name=req["rehearsal"]["baseline_file"]
+          baseline_package=delivery/baseline_name; baseline_package.write_bytes(owner_package)
+          baseline_attestation={
+            "status":"PASS_EXACT_PREVIOUS_OWNER_INSTALLABLE_BASELINE",
+            "source_package_sha256":H(owner_package),"normalized_package_sha256":H(owner_package),
+            "package_sha256":H(owner_package),"only_release_id_changed":False,"lab_only":False,
+            "field_host_identity_verified":False,"native_acceptance":"PASS","owner_installable":True,
+            "distribution_authorized":True,"production_authorized":False,"live_cafe_installation":False,
+            "target_version":identity["version"],"normalized_identity":identity,"web_sha256":web_sha,
+            "previous_target_evidence":{
+              "run_id":str(owner["native_run_id"]),"artifact_id":"17922220063","artifact_sha256":owner_artifact_sha,
+              "owner_receipt_sha256":H(owner_receipt_bytes),"panel_canary_receipt_sha256":H(panel_bytes),
+              "activation_receipt_sha256":H(activation_bytes),"matrix_receipt_sha256":H(matrix_bytes)
+            }
+          }
+          (delivery/"baseline-normalization-receipt.json").write_text(json.dumps(baseline_attestation,indent=2,sort_keys=True)+"\n")
+          shutil.copy2(candidate,delivery/candidate.name)
+          shutil.copy2(out/"candidate/factory-build-receipt.json",delivery/"factory-build-receipt.json")
+          shutil.copy2(out/"factory-result.json",delivery/"factory-result.json")
+          shutil.copy2(source_archive,delivery/"source-archive.zip")
+          shutil.copy2(catalog_path,delivery/"origin-catalog.json")
+          shutil.copy2(contract_path,delivery/"maintenance-contract.json")
+          shutil.copy2(origin_dir/baseline_file,delivery/"origin-baseline-web.zip")
+          shutil.copy2(origin_dir/evidence_file,delivery/"origin-target-evidence.zip")
+          (delivery/"source-to-candidate.json").write_text(json.dumps(report,indent=2)+"\n")
+          registration={"checkpoint":checkpoint,"component":"local","qa_candidate_metadata":{"local-maintenance-update":metadata}}
+          (delivery/"candidate-registration-metadata.json").write_text(json.dumps(registration,indent=2)+"\n")
+          summary={"status":"PASS_STATIC_QA_NOT_INSTALL","version":version,"checkpoint":checkpoint,
+            "candidate_file":candidate.name,"candidate_sha256":candidate_sha,"web_sha256":H(web_target),
+            "source_sha256":build["source_sha256"],"origin_version":identity["version"],
+            "origin_web_sha256":web_sha,"origin_owner_package_sha256":H(owner_package),
+            "source_to_candidate_status":report["source_integrity"],"static_audit":"PASS",
+            "migrations_added":0,"native_acceptance":"NOT_RUN","production_authorized":False,
+            "installation_authorized":False,"installable":False}
+          (delivery/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/r16-candidate-artifact/
+          if-no-files-found: error
+          retention-days: 90
 
   local-clean-receipt-layout:
     name: Local Clean native receipt layout regression (no package build)
