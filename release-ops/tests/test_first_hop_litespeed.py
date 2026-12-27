@@ -342,11 +342,85 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         j=post(s,'rollback');wait_get(s,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==V)
         check('native rollback restores exact JX files, ledger and pairing',snapshot(root)==before and state.read_bytes()==statebytes and not marker.exists() and pairing_exact())
         backup_apply(s);handoff(s)
-        normal=client();page=wait_get(normal,console,lambda r:r.status_code==200 and 'name="csrf"' in r.text);pending=state.read_bytes();token=csrf(page)
-        q=normal.post(console+'&action=commit',data={'csrf':token,'confirmation':'commit'},timeout=120);check('unauthenticated Commit cannot mutate ledger',state.read_bytes()==pending and marker.exists())
-        page=normal.post(console+'&action=login',data={'csrf':token,'emergency_password':PASS},timeout=30);assert page.status_code==200,(page.status_code,page.text[:300]);token=csrf(page)
-        q=normal.post(console+'&action=commit',data={'csrf':'0'*48,'confirmation':'commit'},timeout=30);check('installed Commit rejects invalid CSRF',state.read_bytes()==pending and marker.exists())
-        page=normal.post(console+'&action=commit',data={'csrf':token,'confirmation':'commit'},timeout=180);target=exp['target_version'];st=json.loads(state.read_text())
+        normal=client();target=exp['target_version'];pending=state.read_bytes()
+        def owner_view(seconds=45):
+            return wait_get(normal,console,lambda r:r.status_code==200 and 'name="csrf"' in r.text and ('id="emergency_password"' in r.text or 'action="?ui=managed&amp;action=commit"' in r.text),seconds=seconds)
+        def pending_transaction():
+            current=json.loads(state.read_text());journal=current.get('activation_journal') or {}
+            return state.read_bytes()==pending and current.get('active_version')==V and journal.get('phase')=='pending_external_verification' and marker.exists()
+        transient=(502,503,504)
+
+        # A stale LiteSpeed rewrite response is reconciled by a fresh owner GET
+        # before retrying. No POST is replayed unless the journal still proves
+        # the exact pending transaction and the owner view remains unauthenticated.
+        unauth_deadline=time.monotonic()+45;unauth_denied=False
+        while True:
+            remaining=unauth_deadline-time.monotonic()
+            if remaining<=0:raise AssertionError('Unauthenticated owner check did not converge within its bounded budget.')
+            page=owner_view(remaining)
+            if 'id="emergency_password"' not in page.text:raise AssertionError('Fresh Emergency owner unexpectedly authenticated before login.')
+            q=normal.post(console+'&action=commit',data={'csrf':csrf(page),'confirmation':'commit'},timeout=30)
+            if q.status_code in transient:
+                if not pending_transaction():raise AssertionError(('Unauthenticated Commit changed or lost the pending transaction',q.status_code))
+                continue
+            unauth_denied=q.status_code==403 or (q.status_code==200 and 'id="emergency_password"' in q.text)
+            break
+        check('unauthenticated Commit cannot mutate ledger',unauth_denied and pending_transaction())
+
+        # Login is also reconciled by a new read-only GET after any transient
+        # response. If the session became authenticated, do not repeat login.
+        login_deadline=time.monotonic()+45
+        while True:
+            remaining=login_deadline-time.monotonic()
+            if remaining<=0:raise AssertionError('Managed Emergency login did not converge within its bounded budget.')
+            page=owner_view(remaining)
+            if 'id="emergency_password"' not in page.text:break
+            q=normal.post(console+'&action=login',data={'csrf':csrf(page),'emergency_password':PASS},timeout=30)
+            if q.status_code in transient:
+                if not pending_transaction():raise AssertionError(('Login response was transient but transaction state changed',q.status_code))
+                continue
+            if q.status_code!=200:raise AssertionError(('Managed Emergency login failed',q.status_code,q.text[:500]))
+            page=owner_view(max(1,login_deadline-time.monotonic()))
+            if 'id="emergency_password"' in page.text:raise AssertionError('Managed Emergency login did not establish the authenticated owner session.')
+            break
+        check('installed Emergency login establishes authenticated owner view','id="emergency_password"' not in page.text and 'name="csrf"' in page.text)
+
+        # Invalid CSRF must be rejected by the application, not accidentally
+        # counted as a pass because LiteSpeed's temporary fence returned 503.
+        csrf_deadline=time.monotonic()+45
+        while True:
+            remaining=csrf_deadline-time.monotonic()
+            if remaining<=0:raise AssertionError('Invalid-CSRF route did not converge within its bounded budget.')
+            page=owner_view(remaining)
+            if 'id="emergency_password"' in page.text or 'action="?ui=managed&amp;action=commit"' not in page.text:raise AssertionError('Authenticated Commit view is unavailable for CSRF rejection proof.')
+            q=normal.post(console+'&action=commit',data={'csrf':'0'*48,'confirmation':'commit'},timeout=30)
+            if q.status_code in transient:
+                if not pending_transaction():raise AssertionError(('Invalid-CSRF attempt changed or lost the pending transaction',q.status_code))
+                continue
+            break
+        check('installed Commit rejects invalid CSRF',q.status_code==403 and pending_transaction())
+
+        # Valid Commit is retried only after a fresh owner GET proves the exact
+        # transaction is still pending. If a response was lost after success,
+        # the state readback ends the loop without replaying the POST.
+        commit_deadline=time.monotonic()+45;page=None
+        while True:
+            remaining=commit_deadline-time.monotonic()
+            if remaining<=0:raise AssertionError('Installed Emergency Commit did not converge within its bounded budget.')
+            page=owner_view(remaining);st=json.loads(state.read_text());journal=st.get('activation_journal') or {}
+            committed=(st.get('active_version')==target and journal=={} and st.get('pending_verification') is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+            if committed:break
+            if not pending_transaction():raise AssertionError(('Commit reconciliation found an unexpected lifecycle state',st.get('active_version'),journal.get('phase')))
+            if 'action="?ui=managed&amp;action=commit"' not in page.text:raise AssertionError('Fresh authenticated Commit form is unavailable.')
+            q=normal.post(console+'&action=commit',data={'csrf':csrf(page),'confirmation':'commit'},timeout=180)
+            st=json.loads(state.read_text());journal=st.get('activation_journal') or {}
+            committed=(st.get('active_version')==target and journal=={} and st.get('pending_verification') is None and not marker.exists() and not (root/'sokna-first-hop.php').exists())
+            if committed:page=q;break
+            if q.status_code in transient:
+                if not pending_transaction():raise AssertionError(('Transient Commit response did not preserve the exact pending transaction',q.status_code,journal.get('phase')))
+                continue
+            raise AssertionError(('Native Commit did not commit the exact target',q.status_code,q.text[-1000:],journal.get('phase')))
+        st=json.loads(state.read_text())
         with zipfile.ZipFile(package) as z:target_files={r['path']:z.read('payload/'+r['path']) for r in json.loads(z.read('manifest.json'))['files']}
         target_tree=producer.tree(target_files|{'.htaccess':target_files['.htaccess']+suffix})
         if st.get('active_version')!=target:raise AssertionError(('native commit',page.status_code,page.text[-2000:],st.get('activation_journal')))
