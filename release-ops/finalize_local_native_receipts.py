@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import zipfile
 
 
@@ -319,7 +320,45 @@ def main() -> int:
             "owner_delivery_receipt_sha256": sha(owner_receipt_path)
         }
     }
-    write_json(owner / "finalization-receipt.json", finalization)
+    finalization_path = owner / "finalization-receipt.json"
+    write_json(finalization_path, finalization)
+
+    # Recreate the established owner-artifact layout consumed by the next
+    # Local static update workflow; keep the exact historical _temp paths.
+    artifact_root = owner.parent / "owner-artifact"
+    temp_root = artifact_root / "_temp"
+    local_delivery = temp_root / "local-owner-delivery"
+    origin_evidence = temp_root / "r15c-origin-evidence"
+    baseline_root = artifact_root / "SoknaHouseV3.1" / "SoknaHouseV3.1" / "c07-root" / "baseline"
+    exact_root = artifact_root / "SoknaHouseV3.1" / "SoknaHouseV3.1" / "c07-root" / "exact-target"
+    for folder in (local_delivery, origin_evidence, baseline_root, exact_root):
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def copy(src: Path, dst: Path) -> None:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+
+    copy(package, local_delivery / package.name)
+    copy(owner_receipt_path, local_delivery / owner_receipt_path.name)
+    copy(owner_result_path, local_delivery / owner_result_path.name)
+    copy(matrix_path, temp_root / "matrix-receipt.json")
+    copy(core_path, temp_root / "r15c-activation-core-receipt.json")
+    copy(full_path, temp_root / "r15c-activation-full-receipt.json")
+    copy(clone_path, temp_root / "clone-migration-receipt.json")
+    copy(native / "r15c-controlled-package.json", temp_root / "r15c-controlled-package.json")
+    copy(pin_path, temp_root / "r15dqb-native-matrix-pin.json")
+    copy(hist_path, origin_evidence / "historical-engine-reuse.json")
+    copy(qual_path, origin_evidence / "qualification-evidence.json")
+    copy(quarantine_path, temp_root / "quarantine-admission-receipt.json")
+    copy(panel_path, temp_root / "r15c-panel-canary-receipt.json")
+    copy(finalization_path, temp_root / "finalization-receipt.json")
+    copy(baseline_file, baseline_root / baseline_file.name)
+    copy(exact / "baseline-normalization-receipt.json", baseline_root / "baseline-normalization-receipt.json")
+    for name in ("factory-build-receipt.json", "factory-result.json", "source-to-candidate.json", "candidate-registration-metadata.json"):
+        candidate_file = exact / name
+        if candidate_file.is_file():
+            copy(candidate_file, exact_root / name)
+
     print(json.dumps(finalization, ensure_ascii=False, indent=2))
     return 0
 
