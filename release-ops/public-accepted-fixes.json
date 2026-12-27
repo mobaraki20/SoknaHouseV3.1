@@ -97,6 +97,14 @@
     ],
     "local_parity_source_tree": "66c1187455ab153d40559adf55f099578839c378",
     "production_authorized": false,
-    "live_installation_authorized": false
+    "live_installation_authorized": false,
+    "candidate_qa": {
+      "candidate_code": "38D",
+      "scope": "QA_ONLY_NOT_INSTALL",
+      "reason": "Build and run the exact current-source Public update candidate after Local/Public guest-home parity changes; this is CI-only candidate qualification and does not authorize live-host mutation or production installation.",
+      "live_host_mutation": false,
+      "production_authorized": false,
+      "requested_on": "2026-12-27"
+    }
   }
 }
