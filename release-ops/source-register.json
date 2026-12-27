@@ -1567,7 +1567,21 @@
           "qualification_for_new_target": "PASS_NATIVE_R16_OWNER_INSTALLABLE_NOT_FIELD_INSTALLED",
           "static_database_lineage": "PASS_101_UNCHANGED_ZERO_NEW",
           "current_builder_admission": "NOT_RUN"
-        }
+        },
+        "static_attempts": [
+          {
+            "run_id": 52064072918,
+            "status": "FAIL",
+            "reason": "LOCAL_SHARED_EXCEPTION_DRIFT",
+            "correction": "Updated the pinned Local-only ProductShell host exception hash; Public bytes unchanged."
+          },
+          {
+            "run_id": 52064315397,
+            "status": "FAIL",
+            "reason": "LOCAL_PREVIOUS_TARGET_ACTIVATION_CORE_INVALID",
+            "correction": "Factory now accepts a code-only previous update with no DB mutation only when clone evidence proves zero migrations, no active DB mutation and no-op replay."
+          }
+        ]
       },
       "sources": {
         "local": {
@@ -1667,7 +1681,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "NOT_RUN_R17_STATIC_AND_NATIVE_PENDING"
+      "web_qa_status": "R17_STATIC_ATTEMPTS_FAILED_REPAIR_IN_PROGRESS"
     }
   }
 }

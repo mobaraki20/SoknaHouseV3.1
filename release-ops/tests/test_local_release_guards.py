@@ -26,6 +26,12 @@ class LocalVersionPolicyTests(unittest.TestCase):
 
 
 class LocalSnapshotIsolationTests(unittest.TestCase):
+    def test_code_only_previous_target_does_not_require_database_mutation(self):
+        builder = (ROOT / "release-ops/qa-local-public-field-ux-20261202/local-231hf-private-pair/build_local_qa_pair.py").read_text()
+        self.assertIn("code_only_no_db_mutation", builder)
+        self.assertIn("core.get('database_mutation_performed') is False and code_only_no_db_mutation", builder)
+        self.assertIn("op.get('database_mutation_performed') is False and code_only_no_db_mutation", builder)
+
     def test_history_is_not_part_of_main_snapshot(self):
         service = (ROOT / "apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php").read_text()
         start = service.index("public function snapshot")

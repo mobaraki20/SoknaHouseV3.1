@@ -342,9 +342,16 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                      and panel.get('distribution_authorized') is False
                      and panel.get('live_cafe_installation') is False,
                      'LOCAL_PREVIOUS_TARGET_PANEL_CANARY_INVALID')
+                code_only_no_db_mutation = (
+                    clone.get('before') == clone.get('after')
+                    and clone.get('applied') == []
+                    and clone.get('active_database_mutated') is False
+                    and clone.get('reapply_noop') is True
+                )
                 need(core.get('status')=='PASS' and core.get('candidate_sha256')==owner_sha
                      and core.get('activation_performed') is True
-                     and core.get('database_mutation_performed') is True
+                     and (core.get('database_mutation_performed') is True
+                          or (core.get('database_mutation_performed') is False and code_only_no_db_mutation))
                      and core.get('idempotent_replay') is True
                      and core.get('distribution_authorized') is False
                      and core.get('live_cafe_installation') is False,
@@ -356,7 +363,8 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                      and op.get('operation_id')==core.get('operation_id')
                      and op.get('package_ref')==core.get('stage_id')
                      and op.get('activation_performed') is True
-                     and op.get('database_mutation_performed') is True
+                     and (op.get('database_mutation_performed') is True
+                          or (op.get('database_mutation_performed') is False and code_only_no_db_mutation))
                      and activation.get('reconciled') is True,
                      'LOCAL_PREVIOUS_TARGET_ACTIVATION_READBACK_INVALID')
                 old_migrations,_=local_ledger(readzip(buf))
