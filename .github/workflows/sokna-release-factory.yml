@@ -752,7 +752,7 @@ jobs:
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
           sudo /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip" --out "$RUNNER_TEMP/lsapi-proof/receipt.json"
       - name: Store only capability receipt; never produce a package
-        if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') }}
+        if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
         uses: actions/upload-artifact@v4
         with:
           name: SOKNA-PUBLIC-LSAPI-CAPABILITY-PROOF-ONLY
@@ -1331,7 +1331,7 @@ jobs:
 
   public-guest-ui-parity:
     name: Public guest homepage UI parity - responsive Chromium QA
-    if: \${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
