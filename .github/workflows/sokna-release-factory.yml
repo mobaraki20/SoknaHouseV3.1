@@ -826,7 +826,8 @@ jobs:
       fail-fast: false
       matrix:
         runtime: >-
-          ${{ fromJSON((startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
+          # Pair PHP 8.2 Local with PHP-FPM Emergency in one run to compare identical deterministic successor ZIP bytes.
+          ${{ fromJSON((startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
     services:
       mariadb:
         image: mariadb:10.11
