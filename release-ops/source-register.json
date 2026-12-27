@@ -3095,6 +3095,49 @@
         "original_version": "3.0.0-g6.2-workspace.232b",
         "computation_run_id": 52145651025,
         "artifact_upload": "failed_only_due_to_legacy_filename_path"
+      },
+      "owner_installable_update": {
+        "status": "CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING",
+        "package_file": "SOKNA-LOCAL-UPDATE-3.1.3.zip",
+        "package_sha256": "a877fea8fe2aba86fddc4ff3f4f2bf4ba697fbb1e42dd09955e6ee768144717c",
+        "package_bytes": 9578089,
+        "native_run_id": 52151508509,
+        "native_artifact_id": 17992927806,
+        "native_acceptance": "PASS",
+        "owner_installable": true,
+        "distribution_authorized": true,
+        "production_authorized": false,
+        "installation_authorized": false,
+        "field_install_verified": false,
+        "live_installation_performed": false,
+        "delivery_export_run_id": 52151984359,
+        "delivery_export_artifact_id": 17992549604,
+        "drive_folder": "SOKNA CAFE – RELEASES/Local",
+        "drive_file_id": "1Lk7tV3W_Zin7By8obushtbIwvAKk7wI8",
+        "drive_url": "https://drive.google.com/file/d/1Lk7tV3W_Zin7By8obushtbIwvAKk7wI8/view?usp=drivesdk",
+        "delivery_verified_on": "2026-12-27"
+      },
+      "local_guest_ui_parity": {
+        "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+        "test_run_id": 52144830694,
+        "conclusion": "success",
+        "test": "release-ops/tests/local_guest_ui_parity.py",
+        "layouts": 39,
+        "keyboard_search_visible": true,
+        "category_rtl": true
+      },
+      "public_guest_ui_parity": {
+        "branch": "migration/public-n06-qa-20261209",
+        "source_head": "80e7284b40aeb0902051ce8986402bed53383fb2",
+        "test_run_id": 52151890058,
+        "conclusion": "success",
+        "test": "release-ops/tests/public_guest_ui_parity.py",
+        "layouts": 60,
+        "keyboard_search_visible": true,
+        "category_rtl": true,
+        "release_gate_status": "BLOCKED_MISSING_CANDIDATE_QA_OR_HOST_PROOF",
+        "public_installation_performed": false,
+        "production_authorized": false
       }
     }
   }
