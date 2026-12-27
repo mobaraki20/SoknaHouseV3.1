@@ -35,7 +35,24 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "source_approved_for_release_preparation": true
+      "source_approved_for_release_preparation": true,
+      "last_web_qa_static": {
+        "status": "PASS_EXACT_REGISTERED_SOURCE_WEB_STATIC_QA_ONLY",
+        "scope": "Workspace static build using byte-identical existing Local builder; fixture data/browser tests only, native not run",
+        "version": "3.0.0-g6.2-workspace.232r16qa-qa",
+        "file": "LOCAL-232R16QA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+        "web_sha256": "37ba0a1a9e0917eca51353fa3564f2211c721cb5b3a2dc56789c42f82276fbb9",
+        "source_archive_sha256": "e2d3ce82bf16f0214afbe0fb18046dd86e11ec929c6f4faf471c4946a9e9cd3f",
+        "managed_tree_sha256": "fa971f1ef9ff600f1ce7530fe686c42b8b0537090cdf49621b859b87449b412a",
+        "managed_files": 640,
+        "migration_count": 101,
+        "functional_source_drift": 0,
+        "native_acceptance": "NOT_RUN",
+        "production_authorized": false,
+        "installation_authorized": false,
+        "operator_authorized": false,
+        "installable": false
+      }
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
