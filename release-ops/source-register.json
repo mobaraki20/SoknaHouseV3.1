@@ -2308,6 +2308,196 @@
         "installation_authorized": false
       },
       "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_CANARY_NOT_FIELD_INSTALLED"
+    },
+    "SCM-OPS-LOCAL-R19-UX-READBACK-20261227": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-approved cumulative Local 3.1.2 release-preparation source only; not installable and not production-authorized.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
+        "base_commit": "9f6121db7ed92399846f89797a18728de80957e2",
+        "base_local_tree": "8d66a1ff70772668d3566d88302067e53a985444",
+        "local_source_tree": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+        "changed_files": [
+          "public/assets/catalog-workspace.js",
+          "public/assets/foodcost-pricing.js",
+          "public/assets/local-workspace-ux.css",
+          "public/assets/reports-workspace.js",
+          "public/assets/staff-consumption-workspace.js",
+          "public/assets/staff-app/hall-workspace.js",
+          "public/assets/staff-app/local-runtime-adapter.js",
+          "public/assets/jalali-fields.js",
+          "public/catalog/index.php",
+          "public/reports/department.php",
+          "public/reports/export.php",
+          "public/staff-consumption/index.php",
+          "public/staff/api.php",
+          "resources/shared-staff-ui/reports-workspace.php",
+          "src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php",
+          "src/Domain/System/SupportBundleWriter.php",
+          "src/UI/ProductShell.php"
+        ],
+        "unchanged_files": 622,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
+        "shared_manifest_sha256": "d8427cadfa0d37472c60a4ccd83859c6c3053af4f2dd9ca9349716eba88132ee",
+        "shared_common_files": 23,
+        "shared_host_exceptions": 14,
+        "exact_owner_origin": {
+          "version": "3.1.1-g6.2-workspace.232r18qa-qa",
+          "artifact_id": 17960067069,
+          "run_id": 52069228563,
+          "package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+          "web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
+          "artifact_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
+          "qualification_for_new_target": "PASS_NATIVE_R18_OWNER_INSTALLABLE_NOT_FIELD_INSTALLED",
+          "static_database_lineage": "PASS_101_UNCHANGED_ZERO"
+        },
+        "field_failure": {
+          "scope": "20 audited Staff Consumption and Reports/Analysis UX findings plus accepted catalog presentation corrections and the committed-order account-readback issue.",
+          "readback_source_defect": "The Hall projection omits zero-quantity, zero-total accounted rounds while the financial account retains them; the corrected verifier permits only an omitted order with zero total and no items.",
+          "field_acceptance": "NOT_RUN; no installation or live database mutation authorized."
+        },
+        "source_pin_status": "PENDING_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN",
+        "static_attempts": [],
+        "native_attempts": [],
+        "source_pin": {
+          "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+          "source_tree_sha256": "PENDING_SOURCE_PIN",
+          "source_archive_sha256": "PENDING_SOURCE_PIN",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "archive_bytes": null
+        },
+        "static_build": {
+          "status": "NOT_RUN"
+        },
+        "native_update": {
+          "status": "NOT_RUN"
+        },
+        "delivery_export": {
+          "status": "NOT_RUN"
+        }
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
+          "zip_sha256": "PENDING_SOURCE_PIN",
+          "source_tree_sha256": "PENDING_SOURCE_PIN",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+            "component": "local",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "approved_on": "2026-12-27",
+            "approval_basis": "Owner instruction on 2026-12-27: complete the accepted Local UX audit corrections for Staff Consumption and Reports/Analysis, finish catalog presentation corrections, include the confirmed committed-order readback correction, and prepare one cumulative 3.1.2 owner-controlled Local update after factory acceptance. This authorizes package preparation and owner-controlled distribution only; it does not authorize live installation or production deployment.",
+            "approved_scope": [
+              "Complete and package all 20 audited Local UX findings: SC-UI-001 through SC-UI-007, RP-UI-001 through RP-UI-007, SC-FA-001 through SC-FA-003, and RP-FA-001 through RP-FA-003.",
+              "Include the confirmed order-readback correction: an accounted order omitted from Hall display is permitted only when the exact financial account contains that order with zero total and no items; all account, session, line, total and settlement guards remain enforced.",
+              "Complete the previously accepted catalog presentation corrections within the same Local cumulative update.",
+              "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass.",
+              "Build display version 3.1.2 from the exact previous owner-installable Local 3.1.1 baseline and preserve the 101-migration ledger with zero migration changes.",
+              "Preserve Local/Windows service, maintenance, backup, recovery, printing, finance, pairing, security and update contracts; do not create a parallel product or release factory."
+            ],
+            "explicit_exclusions": [
+              "No Public source or release change.",
+              "No live cafe installation or mutation of live business data.",
+              "No security, origin, maintenance, recovery, backup or release gate bypass.",
+              "No weakening of order, preparation, printing, accounting or settlement eligibility checks.",
+              "No public GitHub Release or public redistribution of the owner package.",
+              "No installation or activation on the live cafe system."
+            ],
+            "source_git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+            "source_archive_sha256": "PENDING_SOURCE_PIN",
+            "production_authorized": false,
+            "installation_authorized": false
+          },
+          "source_approved_for_release_preparation": true,
+          "qa_candidate_metadata": {},
+          "owner_installable_update": {
+            "status": "NOT_RUN",
+            "reason": "R19 package has not yet passed static and native factory acceptance."
+          }
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+          "source_tree_sha256": "69b2271612daf92beb726ce87ab5c06d15835e4d9ac17233f5135807a3c2a160",
+          "file_count": 266,
+          "migration_count": 13,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6",
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+              "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "f9dd89a0c9a39a9e6d1689f4996243256954f868c2725f076f555ab688bdd57d",
+                "resources/release-identity-v1.json": "2142711d66ced97278fc79512aa44d0c59b16227b753745ea7288b249c1e914a"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
+              }
+            },
+            "public-update": {
+              "package_sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+              "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "251f4a9af8bead8bf0eee4159cbed885eadecc9940458b528344569eba4545fe",
+                "resources/release-identity-v1.json": "dce20c4fa52abdacd81fdaa694149e9a60354df44722e701e3c65f1ac89d9d29"
+              },
+              "generated": {}
+            }
+          }
+        }
+      },
+      "owner_approval": {
+        "schema": "sokna-local-source-approval-v1",
+        "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+        "component": "local",
+        "status": "APPROVED_FOR_RELEASE_PREPARATION",
+        "approved_on": "2026-12-27",
+        "approval_basis": "Owner instruction on 2026-12-27: complete the accepted Local UX audit corrections for Staff Consumption and Reports/Analysis, finish catalog presentation corrections, include the confirmed committed-order readback correction, and prepare one cumulative 3.1.2 owner-controlled Local update after factory acceptance. This authorizes package preparation and owner-controlled distribution only; it does not authorize live installation or production deployment.",
+        "approved_scope": [
+          "Complete and package all 20 audited Local UX findings: SC-UI-001 through SC-UI-007, RP-UI-001 through RP-UI-007, SC-FA-001 through SC-FA-003, and RP-FA-001 through RP-FA-003.",
+          "Include the confirmed order-readback correction: an accounted order omitted from Hall display is permitted only when the exact financial account contains that order with zero total and no items; all account, session, line, total and settlement guards remain enforced.",
+          "Complete the previously accepted catalog presentation corrections within the same Local cumulative update.",
+          "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass.",
+          "Build display version 3.1.2 from the exact previous owner-installable Local 3.1.1 baseline and preserve the 101-migration ledger with zero migration changes.",
+          "Preserve Local/Windows service, maintenance, backup, recovery, printing, finance, pairing, security and update contracts; do not create a parallel product or release factory."
+        ],
+        "explicit_exclusions": [
+          "No Public source or release change.",
+          "No live cafe installation or mutation of live business data.",
+          "No security, origin, maintenance, recovery, backup or release gate bypass.",
+          "No weakening of order, preparation, printing, accounting or settlement eligibility checks.",
+          "No public GitHub Release or public redistribution of the owner package.",
+          "No installation or activation on the live cafe system."
+        ],
+        "source_git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+        "source_archive_sha256": "PENDING_SOURCE_PIN",
+        "production_authorized": false,
+        "installation_authorized": false
+      },
+      "web_qa_status": "NOT_RUN_R19_SOURCE_PIN_PENDING"
     }
   }
 }

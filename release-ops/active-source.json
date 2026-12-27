@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-active-source-v1",
-  "active_checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
+  "active_checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
   "source_only": true,
   "production_installable": false,
   "development_only": true,
@@ -8,37 +8,36 @@
   "owner_approval_for_release": false,
   "components": {
     "local": {
-      "file": "SOKNA-LOCAL-R18-HISTORY-ISOLATION-20261227-SOFTWARE-ONLY.zip",
-      "sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
-      "files": 638,
+      "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
+      "sha256": "PENDING_SOURCE_PIN",
+      "files": 639,
       "migrations": 101,
-      "git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
+      "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
       "owner_approval": {
         "schema": "sokna-local-source-approval-v1",
-        "checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
+        "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
         "component": "local",
         "status": "APPROVED_FOR_RELEASE_PREPARATION",
         "approved_on": "2026-12-27",
-        "approval_basis": "Owner installed Local 3.1.0 and supplied field evidence showing the Staff Consumption history endpoint still returns an internal error. Continue the approved Local-only correction, preserve all financial and security controls, and prepare one cumulative 3.1.1 owner-controlled update after exact baseline and factory acceptance.",
+        "approval_basis": "Owner instruction on 2026-12-27: complete the accepted Local UX audit corrections for Staff Consumption and Reports/Analysis, finish catalog presentation corrections, include the confirmed committed-order readback correction, and prepare one cumulative 3.1.2 owner-controlled Local update after factory acceptance. This authorizes package preparation and owner-controlled distribution only; it does not authorize live installation or production deployment.",
         "approved_scope": [
-          "Keep staff-consumption history loading independent from the main workspace snapshot.",
-          "Separate canonical history retrieval from optional order, preparation, printing and settlement eligibility checks; if eligibility cannot be proven, keep history readable and fail closed by disabling cancellation.",
-          "Add bounded, redacted API diagnostics with correlation/support ID, SQLSTATE and driver code; never log raw customer, financial or SQL exception text.",
-          "Load history only when its tab is opened and surface the support ID for a failed request.",
-          "Prepare a Local-only 3.1.1 update from the exact installed 3.1.0 owner-installable baseline.",
-          "Retain the exact 101-migration ledger and all existing security, update, backup, recovery and release gates.",
-          "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass."
+          "Complete and package all 20 audited Local UX findings: SC-UI-001 through SC-UI-007, RP-UI-001 through RP-UI-007, SC-FA-001 through SC-FA-003, and RP-FA-001 through RP-FA-003.",
+          "Include the confirmed order-readback correction: an accounted order omitted from Hall display is permitted only when the exact financial account contains that order with zero total and no items; all account, session, line, total and settlement guards remain enforced.",
+          "Complete the previously accepted catalog presentation corrections within the same Local cumulative update.",
+          "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass.",
+          "Build display version 3.1.2 from the exact previous owner-installable Local 3.1.1 baseline and preserve the 101-migration ledger with zero migration changes.",
+          "Preserve Local/Windows service, maintenance, backup, recovery, printing, finance, pairing, security and update contracts; do not create a parallel product or release factory."
         ],
         "explicit_exclusions": [
           "No Public source or release change.",
-          "No live cafe installation or mutation of live data.",
-          "No security, origin, maintenance, recovery or release gate bypass.",
-          "No automatic cancellation or weakening of order/preparation/settlement checks.",
+          "No live cafe installation or mutation of live business data.",
+          "No security, origin, maintenance, recovery, backup or release gate bypass.",
+          "No weakening of order, preparation, printing, accounting or settlement eligibility checks.",
+          "No public GitHub Release or public redistribution of the owner package.",
           "No installation or activation on the live cafe system."
         ],
-        "source_git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
-        "source_archive_sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
-        "source_tree_sha256": "7152c13d181ca8b64a69be190191107761a2cab0cf1ce5d484f9dd5368eae2b8",
+        "source_git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+        "source_archive_sha256": "PENDING_SOURCE_PIN",
         "production_authorized": false,
         "installation_authorized": false
       },

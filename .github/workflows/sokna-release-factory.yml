@@ -56,7 +56,7 @@ jobs:
           PY
 
   local-r18-source-pin:
-    name: Compute exact Local R18 source pins (no package or release)
+    name: Compute exact Local R19 source pins (no package or release)
     needs: select
     if: needs.select.outputs.route == 'local-r18-source-pin'
     runs-on: ubuntu-latest
@@ -101,7 +101,7 @@ jobs:
           source_tree_sha256=sha(''.join(p+':'+sha(b)+'\n' for p,b in sorted(entries.items())).encode())
           migrations=sum(p.startswith('database/migrations/') and p.endswith('.sql') for p in entries)
           original_version=entries['VERSION.txt'].decode().strip()
-          assert len(entries)==638 and migrations==101 and original_version=='3.0.0-g6.2-workspace.232b'
+          assert len(entries)==639 and migrations==101 and original_version=='3.0.0-g6.2-workspace.232b'
           buf=io.BytesIO()
           with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
               for p,data in sorted(entries.items()):
@@ -109,14 +109,14 @@ jobs:
                   z.writestr(info,data)
           archive=buf.getvalue()
           result={'git_tree_sha':tree,'source_tree_sha256':source_tree_sha256,'source_archive_sha256':sha(archive),'file_count':len(entries),'migration_count':migrations,'original_version':original_version,'archive_bytes':len(archive)}
-          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'local-r18-source-pin.json'
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'local-r19-source-pin.json'
           out.write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')
           print('SOURCE_PIN_RESULT='+json.dumps(result,sort_keys=True))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SCM-OPS-LOCAL-232R18QA-SOURCE-PIN
-          path: ${{ runner.temp }}/local-r18-source-pin.json
+          name: SCM-OPS-LOCAL-232R19QA-SOURCE-PIN
+          path: ${{ runner.temp }}/local-r19-source-pin.json
           if-no-files-found: error
 
   local-r15c-origin-bridge:
