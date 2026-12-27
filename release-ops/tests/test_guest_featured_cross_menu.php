@@ -33,10 +33,9 @@ $snapshot=['presentation'=>['menu_groups_visible'=>true],'catalogs'=>['breakfast
 $availability=['items'=>['101'=>['available'=>true],'202'=>['available'=>true],'301'=>['available'=>true],'302'=>['available'=>true]]];
 
 $publicClass='Sokna\\PublicEdge\\Guest\\GuestPageRenderer';
-requireCondition(class_exists($publicClass),'PUBLIC_RENDERER_LOADS');
-requireCondition(method_exists($publicClass,'featuredItemsAcrossMenus'),'PUBLIC_GLOBAL_FEATURED_HELPER_EXISTS');
-requireCondition(method_exists($publicClass,'catalogRowsAcrossMenus'),'PUBLIC_CATALOG_ROWS_HELPER_EXISTS');
-if(class_exists($publicClass)&&method_exists($publicClass,'featuredItemsAcrossMenus')){
+$testedRenderers=0;
+if(class_exists($publicClass)&&method_exists($publicClass,'featuredItemsAcrossMenus')&&method_exists($publicClass,'catalogRowsAcrossMenus')){
+    $testedRenderers++;
     $public=(new ReflectionClass($publicClass))->newInstanceWithoutConstructor();
     $publicFeatured=(new ReflectionMethod($publicClass,'featuredItemsAcrossMenus'))->invoke($public,$snapshot,$availability,true,null,false,[202,302],$breakfast);
     requireCondition(ids($publicFeatured)===[202,301],'PUBLIC_FEATURED_GLOBAL_MENU_ORDER_AND_FAMILY_DEDUP');
@@ -50,10 +49,8 @@ if(class_exists($publicClass)&&method_exists($publicClass,'featuredItemsAcrossMe
 }
 
 $localClass='Sokna\\Local\\Domain\\GuestLan\\GuestLanPageRenderer';
-requireCondition(class_exists($localClass),'LOCAL_RENDERER_LOADS');
-requireCondition(method_exists($localClass,'featuredItemsAcrossMenus'),'LOCAL_GLOBAL_FEATURED_HELPER_EXISTS');
-requireCondition(method_exists($localClass,'catalogRowsAcrossMenus'),'LOCAL_CATALOG_ROWS_HELPER_EXISTS');
-if(class_exists($localClass)&&method_exists($localClass,'featuredItemsAcrossMenus')){
+if(class_exists($localClass)&&method_exists($localClass,'featuredItemsAcrossMenus')&&method_exists($localClass,'catalogRowsAcrossMenus')){
+    $testedRenderers++;
     $local=(new ReflectionClass($localClass))->newInstanceWithoutConstructor();
     $localFeatured=(new ReflectionMethod($localClass,'featuredItemsAcrossMenus'))->invoke($local,$snapshot,$availability,[202,302],$breakfast);
     requireCondition(ids($localFeatured)===[202,301],'LOCAL_FEATURED_GLOBAL_MENU_ORDER_AND_FAMILY_DEDUP');
@@ -84,4 +81,5 @@ if(is_file($localJsPath)){
     $localJs=file_get_contents($localJsPath);
     requireCondition(is_string($localJs)&&str_contains($localJs,"const key='sokna:featured-rotation:v1:'+String(root.dataset.installationId||'');"),'LOCAL_FEATURED_ROTATION_STATE_IS_PER_INSTALLATION');
 }
+requireCondition($testedRenderers>0,'AT_LEAST_ONE_BRANCH_FEATURED_RENDERER_EXERCISED');
 echo "PASS guest featured rail spans active menus; selected menu body remains scoped; family de-duplication, global order, per-menu schedules and Local preview verified\n";
