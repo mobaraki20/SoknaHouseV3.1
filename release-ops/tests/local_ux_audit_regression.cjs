@@ -145,7 +145,7 @@ pass('SC-FA-003','account empty title and explanation render as separate blocks'
 
 pass('RP-FA-001','report date controls stack into one column below 350px',
   uxCss.includes('@media (max-width: 350px)') &&
-  uxCss.includes('grid-template-columns:minmax(0,1fr) !important;'));
+  uxCss.includes('grid-template-columns: minmax(0, 1fr) !important;'));
 
 pass('RP-FA-002','long KPI amounts use full-width cards and non-wrapping tabular values',
   uxCss.includes('grid-column: 1 / -1;') &&
