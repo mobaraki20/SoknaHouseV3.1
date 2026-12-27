@@ -179,8 +179,6 @@ jobs:
           node --check apps/local/public/assets/scds/guest.js
           node --check apps/local/public/assets/guest-content-workspace.js
           php -l release-ops/tests/test_guest_featured_cross_menu.php
-          php release-ops/tests/test_guest_featured_cross_menu.php
           node --check apps/local/public/assets/guest-content-workspace.js
-          php -l release-ops/tests/test_guest_featured_cross_menu.php
           php release-ops/tests/test_guest_featured_cross_menu.php
           python release-ops/tests/local_guest_ui_parity.py

@@ -33,6 +33,9 @@ $snapshot=['presentation'=>['menu_groups_visible'=>true],'catalogs'=>['breakfast
 $availability=['items'=>['101'=>['available'=>true],'202'=>['available'=>true],'301'=>['available'=>true],'302'=>['available'=>true]]];
 
 $publicClass='Sokna\\PublicEdge\\Guest\\GuestPageRenderer';
+requireCondition(class_exists($publicClass),'PUBLIC_RENDERER_LOADS');
+requireCondition(method_exists($publicClass,'featuredItemsAcrossMenus'),'PUBLIC_GLOBAL_FEATURED_HELPER_EXISTS');
+requireCondition(method_exists($publicClass,'catalogRowsAcrossMenus'),'PUBLIC_CATALOG_ROWS_HELPER_EXISTS');
 if(class_exists($publicClass)&&method_exists($publicClass,'featuredItemsAcrossMenus')){
     $public=(new ReflectionClass($publicClass))->newInstanceWithoutConstructor();
     $publicFeatured=(new ReflectionMethod($publicClass,'featuredItemsAcrossMenus'))->invoke($public,$snapshot,$availability,true,null,false,[202,302],$breakfast);
@@ -42,9 +45,14 @@ if(class_exists($publicClass)&&method_exists($publicClass,'featuredItemsAcrossMe
     requireCondition($publicRowsIds===[101,202,301,302],'PUBLIC_CLIENT_ITEM_MAP_CONTAINS_ALL_ACTIVE_MENU_ROWS');
     $publicSelected=(new ReflectionMethod($publicClass,'categoriesWithItems'))->invoke($public,$breakfast,$availability,true,null,[202,302]);
     requireCondition(ids(array_merge(...array_map(static fn(array $category):array=>$category['items']??[],$publicSelected)))===[101],'PUBLIC_SELECTED_MENU_BODY_STAYS_SCOPED');
+    $publicJs=file_get_contents($root.'/apps/public/assets/scds/guest.js');
+    requireCondition(is_string($publicJs)&&str_contains($publicJs,"const key = 'sokna:featured-rotation:v1:' + String(root.dataset.installationId || '');"),'PUBLIC_FEATURED_ROTATION_STATE_IS_PER_INSTALLATION');
 }
 
 $localClass='Sokna\\Local\\Domain\\GuestLan\\GuestLanPageRenderer';
+requireCondition(class_exists($localClass),'LOCAL_RENDERER_LOADS');
+requireCondition(method_exists($localClass,'featuredItemsAcrossMenus'),'LOCAL_GLOBAL_FEATURED_HELPER_EXISTS');
+requireCondition(method_exists($localClass,'catalogRowsAcrossMenus'),'LOCAL_CATALOG_ROWS_HELPER_EXISTS');
 if(class_exists($localClass)&&method_exists($localClass,'featuredItemsAcrossMenus')){
     $local=(new ReflectionClass($localClass))->newInstanceWithoutConstructor();
     $localFeatured=(new ReflectionMethod($localClass,'featuredItemsAcrossMenus'))->invoke($local,$snapshot,$availability,[202,302],$breakfast);
