@@ -2916,7 +2916,7 @@
         "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
         "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431",
         "clean_install_path": {
-          "status": "R20_WEB_CLEAN_QA_ROUTE_PREPARED_PENDING_OWNER_UPDATE_CANARY",
+          "status": "R20_WEB_CLEAN_QA_READY_AFTER_UPDATE_CANARY_PASS",
           "route": "local-r20-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
@@ -2969,8 +2969,6 @@
           "installation_authorized": false,
           "final_distribution_authorized": false,
           "remaining_gates": [
-            "Build and pass the cumulative 3.1.3 owner-controlled update QA/native canary before invoking Clean QA.",
-            "Build and pass the cumulative 3.1.3 owner-controlled update QA/native canary before invoking Clean QA.",
             "Refresh and verify the full offline component input lock from the exact previously qualified component bytes.",
             "Run R20 Web Clean QA on the exact owner-approved R20 source and retain the complete receipt and screenshots.",
             "Complete full Windows clean-installer acceptance for the composed package.",
@@ -3034,7 +3032,7 @@
           },
           "source_approved_for_release_preparation": true,
           "clean_install_web_qa": {
-            "status": "ROUTE_PREPARED_PENDING_OWNER_UPDATE_CANARY",
+            "status": "ROUTE_READY_AFTER_OWNER_UPDATE_CANARY_PASS",
             "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
             "route": "local-r20-web-clean",
             "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
@@ -3054,7 +3052,36 @@
           "source_pin_run_id": 52146527621,
           "source_pin_job_id": 161247429735,
           "source_pin_artifact_id": 17989939138,
-          "source_pin_artifact_sha256": "bff6ea1b1d39d32e3764a181f40f265f7890820b7886652cdca8c2ee528e7943"
+          "source_pin_artifact_sha256": "bff6ea1b1d39d32e3764a181f40f265f7890820b7886652cdca8c2ee528e7943",
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "846ec1f5036a47ae6bb366c4e2330a250996ea520431483a98575db4c35ce382",
+              "web_sha256": "b30af58cb9a98093340eeb2619752a5e17a4f9834fbd64341996374b3052cfb6",
+              "version": "3.1.3-g6.2-workspace.232r20qa-qa",
+              "source_pins_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+              "generated": {
+                "resources/build-provenance.json": "33d53b481799965ba9addfcb58879a6a099408031e0d15a35e788f0d4f739b4c",
+                "resources/release-identity-v1.json": "842a639749c296f4bf670f3b70c2fa84a5379830d319860bf4ac561a85001768"
+              },
+              "restamped": {
+                "VERSION.txt": "250d773c8700490b3f65dca290ea5a950553f200a3dd0c1c82ed10e21b0d21b6",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "960f38af2428f5603d511e97859818a98dbc9da57d89fb45d72bc10a11cdea30"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-field-feedback-20261227-shared-manifest.json",
+                "sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
+              }
+            }
+          },
+          "owner_installable_update": {
+            "package_sha256": "a877fea8fe2aba86fddc4ff3f4f2bf4ba697fbb1e42dd09955e6ee768144717c",
+            "native_run_id": 52151508509,
+            "native_artifact_id": 17992927806,
+            "native_acceptance": "PASS",
+            "owner_installable": true,
+            "production_authorized": false,
+            "installation_authorized": false
+          }
         }
       },
       "source_pin": {

@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r20-delivery-export",
+  "route": "local-r20-web-clean",
   "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
   "source_tree": "66c1187455ab153d40559adf55f099578839c378",
   "qa_revision": "local-guest-ui-parity-20261227",
@@ -44,7 +44,7 @@
   "owner_artifact_name": "SCM-OPS-LOCAL-232R20QA-OWNER-INSTALLABLE",
   "owner_receipt_file": "LOCAL-232R20QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
   "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.3",
-  "request_revision": "R20_SINGLE_OWNER_DOWNLOAD_AFTER_NATIVE_PASS",
+  "request_revision": "R20_CLEAN_WEB_QA_R1",
   "producer_run_id": 52151508509,
   "artifact_name": "SCM-OPS-LOCAL-232R20QA-OWNER-INSTALLABLE"
 }
