@@ -2958,8 +2958,24 @@
             "filename": "LOCAL-232R19CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
             "expected_files": 641,
             "migrations": 101
-          }
+          },
+          "zip_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+          "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+          "source_tree_sha256": "9a020b69f83fd12faa1002914dbc720d85bf288e5ccaae05b51fe334b55972d6",
+          "archive_bytes": 16603485
         }
+      },
+      "source_pin": {
+        "status": "COMPUTED_AWAITING_ARTIFACT_UPLOAD",
+        "git_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+        "source_tree_sha256": "9a020b69f83fd12faa1002914dbc720d85bf288e5ccaae05b51fe334b55972d6",
+        "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+        "archive_bytes": 16603485,
+        "file_count": 639,
+        "migration_count": 101,
+        "original_version": "3.0.0-g6.2-workspace.232b",
+        "computation_run_id": 52145651025,
+        "artifact_upload": "failed_only_due_to_legacy_filename_path"
       }
     }
   }

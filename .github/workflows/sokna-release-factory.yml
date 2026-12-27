@@ -116,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SCM-OPS-LOCAL-232R20QA-SOURCE-PIN
-          path: ${{ runner.temp }}/local-r19-source-pin.json
+          path: ${{ runner.temp }}/local-r20-source-pin.json
           if-no-files-found: error
 
   local-r15c-origin-bridge:
