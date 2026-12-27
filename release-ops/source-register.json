@@ -2417,6 +2417,21 @@
             "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
             "owner_installable_candidate_sha256": "b019112713d2eef38b40403d7320bb78fed1cc5ea3cb0e11ddfffdfe5c16c901",
             "diagnosis": "The matrix script's existing package pin already equaled the exact candidate SHA. The workflow incorrectly treated a no-op replacement as failure. No native matrix cases executed; candidate and owner package were not admitted."
+          },
+          {
+            "workflow_run_id": 52133215669,
+            "artifact_id": 17985319454,
+            "artifact_sha256": "6d81d9160feceee57a7142f9518ebd76f599b3582a93490901be554f39a5b36f",
+            "owner_package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+            "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+            "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+            "matrix_pin": "PASS_ALREADY_EXACT",
+            "panel_canary": "PASS",
+            "activation_core": "PASS",
+            "clone_migration": "PASS",
+            "production_authorized": false,
+            "live_cafe_installation": false,
+            "field_install_verified": false
           }
         ],
         "source_pin": {
@@ -2453,11 +2468,28 @@
           "production_authorized": false
         },
         "native_update": {
-          "status": "BLOCKED_RETRYABLE_EXACT_PIN_ALREADY_MATCHED",
-          "workflow_run_id": 52132845724,
-          "job_id": 161203588838,
-          "reason": "R19QA_NATIVE_MATRIX_PIN_REBIND_FAILED",
-          "next": "Retry the same exact static candidate after allowing the validator to accept an already-matching pin; retain the final SHA/path readback."
+          "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+          "workflow_run_id": 52133215669,
+          "artifact_id": 17985319454,
+          "artifact_sha256": "6d81d9160feceee57a7142f9518ebd76f599b3582a93490901be554f39a5b36f",
+          "artifact_name": "SCM-OPS-LOCAL-232R19QA-OWNER-INSTALLABLE",
+          "owner_package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+          "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+          "native_acceptance": "PASS",
+          "panel_activation": "PASS",
+          "http_health_readback": "PASS",
+          "idempotent_replay": "PASS",
+          "database_mutation_performed": false,
+          "active_database_mutated": false,
+          "migrations": {
+            "before": 101,
+            "after": 101,
+            "added": 0
+          },
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "live_cafe_installation": false,
+          "field_install_verified": false
         },
         "delivery_export": {
           "status": "NOT_RUN"
@@ -2574,8 +2606,21 @@
             }
           },
           "owner_installable_update": {
-            "status": "NOT_RUN",
-            "reason": "The native canary stopped before matrix execution because an already-correct candidate SHA was incorrectly treated as a failed rebind. Owner package remains unaccepted."
+            "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+            "package_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e",
+            "native_acceptance": "PASS",
+            "owner_installable": true,
+            "distribution_authorized": true,
+            "production_authorized": false,
+            "live_cafe_installation": false,
+            "field_install_verified": false,
+            "version": "3.1.2-g6.2-workspace.232r19qa-qa",
+            "baseline_version": "3.1.1-g6.2-workspace.232r18qa-qa",
+            "migrations": {
+              "before": 101,
+              "after": 101,
+              "added": 0
+            }
           },
           "archive_bytes": 16599606
         },
@@ -2641,7 +2686,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PASS_STATIC_QA_NOT_INSTALL_NATIVE_ACCEPTANCE_PENDING"
+      "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_PENDING_SINGLE_FILE_EXPORT"
     }
   }
 }
