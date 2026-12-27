@@ -150,7 +150,7 @@ jobs:
           fi
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
           changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
-          if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed"; then
+          if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed" || grep -Fxq '.github/workflows/local-finance-recovery-regression.yml' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
