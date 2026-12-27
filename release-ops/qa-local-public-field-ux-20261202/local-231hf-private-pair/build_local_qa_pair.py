@@ -408,7 +408,7 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                 pins.extend([H(members[n]) for n in sorted(required)])
             else:
                 need(False,'LOCAL_ORIGIN_EVIDENCE_MODE_UNSUPPORTED')
-                db=analyze(source,'local',proof['checkpoint'],register,p,baseline_kind,row['sha256'],
+        db=analyze(source,'local',proof['checkpoint'],register,p,baseline_kind,row['sha256'],
                    registered_local_lineage=registered_lineage)
         need(db['static']=='PASS','LOCAL_ORIGIN_SQL_LINEAGE_FAILED:'+','.join(db['errors']))
         bases.append({'local':identity})
