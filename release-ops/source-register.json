@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_PREPARATION_API_MATCHER_FIX",
+          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_CUSTOM_PROMPT_TEST_FIX",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2670,16 +2670,15 @@
             "No live café installation or production deployment without separate authorization."
           ],
           "last_attempt": {
-            "workflow_run_id": 52143313812,
-            "job_id": 161237158545,
-            "status": "CLEAN_SETUP_REACHED_BROWSER_REGRESSION",
-            "reason": "STALE_TEST_ENDPOINT_ASSUMPTION",
+            "workflow_run_id": 52143866565,
+            "job_id": 161238914649,
+            "status": "CLEAN_SETUP_REACHED_PREPARATION_CARRYOVER_TEST",
+            "reason": "STALE_NATIVE_DIALOG_TEST_ASSUMPTION",
             "source_exported": true,
             "web_package_built": true,
             "clean_setup_started": true,
-            "failing_assertion": "close_old_followups POST response matcher was hardcoded to /waiter/api.php",
-            "resolution": "Match the exact close_old_followups POST action on the same origin without hardcoding the legacy endpoint path; retain response status and follow-up state assertions.",
-            "r19_ui_smoke_reached": false
+            "diagnosis": "The product uses SoknaUI.prompt backed by dialog[data-app-dialog], not window.prompt/native browser dialog. The test accepted a native dialog, leaving the required reason empty and no API mutation was expected.",
+            "resolution": "Fill the required reason in the product's custom dialog and submit its primary action; assert the close_old_followups POST and subsequent state."
           },
           "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
           "export_gate": {

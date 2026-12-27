@@ -44,7 +44,7 @@
   "owner_artifact_name": "SCM-OPS-LOCAL-232R19QA-OWNER-INSTALLABLE",
   "owner_receipt_file": "LOCAL-232R19QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
   "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.2",
-  "request_revision": "R19_CLEAN_WEB_QA_RETRY6",
+  "request_revision": "R19_CLEAN_WEB_QA_RETRY7",
   "producer_run_id": 52133215669,
   "artifact_name": "SCM-OPS-LOCAL-232R19QA-OWNER-INSTALLABLE"
 }

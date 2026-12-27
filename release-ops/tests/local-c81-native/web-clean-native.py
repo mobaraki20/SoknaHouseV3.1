@@ -404,9 +404,14 @@ try:
                 expect(close_button).to_be_visible()
                 expect(close_button).to_be_enabled()
                 expect(completed_open_card.locator('[data-preparation-action^="close-old:"]')).to_have_count(0)
-                page.once('dialog',lambda dialog:dialog.accept())
-                with page.expect_response(lambda res: res.url.startswith(base) and res.request.method=='POST' and (res.request.post_data_json or {}).get('action')=='close_old_followups',timeout=90000) as ev:
-                    close_button.click()
+                close_button.click()
+                prompt_dialog=page.locator('dialog[data-app-dialog][open]')
+                expect(prompt_dialog).to_be_visible()
+                reason_input=prompt_dialog.locator('[data-dialog-field] input')
+                expect(reason_input).to_be_visible()
+                reason_input.fill('آزمون بستن پیگیری در محیط آزمایشگاهی')
+                with page.expect_response(lambda res: res.request.method=='POST' and 'close_old_followups' in (res.request.post_data or ''),timeout=90000) as ev:
+                    prompt_dialog.locator('[data-dialog-role="primary"]').click()
                 closed_response=ev.value
                 check(closed_response.ok and closed_response.json().get('success') is True and closed_response.json().get('closed_count')==1 and closed_response.json().get('status')=='closed_without_ack','actual_manager_close_old_preparation_followup_after_real_settlement')
                 expect(open_card).to_have_count(0,timeout=60000)
