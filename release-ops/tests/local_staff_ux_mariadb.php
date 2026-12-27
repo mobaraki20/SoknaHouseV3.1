@@ -69,7 +69,16 @@ try{
  $name=$ws->history(null,$u(2),30,0,'علی کاظمی');check($name['pagination']['total']===1&&$name['rows'][0]['consumer_name_snapshot']==='علي‌  كاظمي','Arabic letters and ZWNJ normalize without changing snapshot');
  $items=$ws->history(null,$u(2),30,0,'کیک 001');check($items['pagination']['total']===1&&count($items['rows'])===1&&str_contains($items['rows'][0]['items_summary'],'كيك‌  ۰۰۱'),'item EXISTS no duplicate count or snapshot rewrite');
  $rec=$ws->history(null,$u(2),30,0,'رضا نوری');check($rec['pagination']['total']===2001,'recorder name normalization');
- $status=$ws->history(11,$u(2),30,0,'','corrected','2026-12-27','2026-12-27');check($status['pagination']['total']===1&&$status['rows'][0]['void_precheck']==='corrected','correction and date filters with genuine eligibility');
+ $status=$ws->history(11,$u(2),30,0,'','corrected','2026-12-27','2026-12-27');
+ if($status['pagination']['total']!==1||($status['rows'][0]['void_precheck']??null)!=='corrected'){
+   echo 'fixture diagnostic '.json_encode($status,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR).PHP_EOL;
+   foreach(glob(sys_get_temp_dir().'/'.$db.'/logs/*.jsonl')?:[] as $log)echo file_get_contents($log);
+   // Re-execute the exact product query in this disposable schema only, to
+   // distinguish missing fixture columns from a genuine SQL engine defect.
+   $diag="SELECT sc.id,EXISTS(SELECT 1 FROM orders o WHERE o.id=sc.order_id AND o.status='accounted' AND o.order_context='staff_consumption' AND COALESCE(o.accounting_origin,'regular')<>'late_served' AND COALESCE(o.table_id,0)=0 AND COALESCE(o.session_id,0)=0) valid_order,EXISTS(SELECT 1 FROM order_preparation_claims pc WHERE pc.order_id=sc.order_id) preparation_claimed,EXISTS(SELECT 1 FROM print_jobs pj WHERE pj.entity_id=CAST(sc.order_id AS CHAR) AND pj.entity_type IN ('order','order_reprint') AND pj.job_type IN ('preparation','preparation_reprint') AND pj.status NOT IN ('pending','blocked','cancelled')) preparation_uncertain,EXISTS(SELECT 1 FROM settlement_record_lines sl LEFT JOIN order_items oi ON oi.id=sl.order_item_id WHERE sl.order_id=sc.order_id OR oi.order_id=sc.order_id) external_settlement FROM staff_consumptions sc WHERE sc.id IN (?)";
+   try{$q=$p->prepare($diag);$q->execute([1999]);echo 'eligibility SQL '.json_encode($q->fetchAll(PDO::FETCH_ASSOC),JSON_THROW_ON_ERROR).PHP_EOL;}catch(PDOException $e){echo 'eligibility SQL failure '.$e->getMessage().PHP_EOL;}
+ }
+ check($status['pagination']['total']===1&&($status['rows'][0]['void_precheck']??null)==='corrected','correction and date filters with genuine eligibility');
  $rev=$ws->history(11,$u(2),30,0,'','reversed');check($rev['pagination']['total']===1&&(int)$rev['rows'][0]['id']===2000,'reversed filter');
  reject(fn()=>$ws->history(12,$u(1)),'forbidden',403);reject(fn()=>$ws->history(null,$u(5)),'forbidden',403);reject(fn()=>$ws->history(null,$u(6)),'forbidden',403);reject(fn()=>$ws->history(null,$u(2),30,0,'','all','2026-02-30'),'invalid_history_date',422);
  check(digest($p,'staff_consumptions')===$before&&digest($p,'staff_consumption_lines')===$beforeLines,'read-only history preserves original records');
