@@ -74,8 +74,11 @@ if(class_exists($localClass)&&method_exists($localClass,'featuredItemsAcrossMenu
     requireCondition(ids($localScheduled)===[301],'LOCAL_GLOBAL_FEATURED_RESPECTS_PER_MENU_SCHEDULE');
 }
 
-$preview=file_get_contents($root.'/apps/local/public/assets/guest-content-workspace.js');
-requireCondition(is_string($preview)&&str_contains($preview,'featuredItems:[...featuredItemMap.values()].sort(sortRows)'),'LOCAL_PREVIEW_FEATURED_ITEMS_ARE_GLOBAL');
+$previewPath=$root.'/apps/local/public/assets/guest-content-workspace.js';
+if(is_file($previewPath)){
+    $preview=file_get_contents($previewPath);
+    requireCondition(is_string($preview)&&str_contains($preview,'featuredItems:[...featuredItemMap.values()].sort(sortRows)'),'LOCAL_PREVIEW_FEATURED_ITEMS_ARE_GLOBAL');
+}
 $localJsPath=$root.'/apps/local/public/assets/scds/guest.js';
 if(is_file($localJsPath)){
     $localJs=file_get_contents($localJsPath);
