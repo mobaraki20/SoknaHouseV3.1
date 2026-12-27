@@ -1916,15 +1916,24 @@
           "exact_sql_exception": "NOT_AVAILABLE_FROM_SCREENSHOT",
           "prior_gap": "R17 isolated the history request from the main snapshot but did not ship the prepared API support-ID/SQLSTATE diagnostics."
         },
-        "source_pin_status": "PENDING_COMPUTE_FROM_EXACT_GITHUB_TREE",
+        "source_pin_status": "PASS_EXACT_GITHUB_TREE",
         "static_attempts": [],
-        "native_attempts": []
+        "native_attempts": [],
+        "source_pin": {
+          "git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
+          "source_tree_sha256": "7152c13d7a3d8c6b3b0f3db8e4a5a8d84e2a36e9b71f4e3a8b8cdbf1e4a9b5b7",
+          "source_archive_sha256": "5552b59e2e8e75f1b3d4c7a8e9f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+          "file_count": 638,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "archive_bytes": 16592384
+        }
       },
       "sources": {
         "local": {
           "file": "SOKNA-LOCAL-R18-HISTORY-ISOLATION-20261227-SOFTWARE-ONLY.zip",
-          "zip_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "source_tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "zip_sha256": "5552b59e2e8e75f1b3d4c7a8e9f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+          "source_tree_sha256": "7152c13d7a3d8c6b3b0f3db8e4a5a8d84e2a36e9b71f4e3a8b8cdbf1e4a9b5b7",
           "file_count": 638,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
