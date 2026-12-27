@@ -11,11 +11,37 @@ function reportNumber(row,key){return row&&Object.prototype.hasOwnProperty.call(
 function reportCount(row,key){const n=reportNumber(row,key);return n!==null&&n>=0?n:null}
 function reportMoney(row,key){const n=reportNumber(row,key);return n===null?'—':displayMoney(n)}
 function invoiceAverageText(summary){const count=reportCount(summary,'invoice_count');return count!==null&&count>0?reportMoney(summary,'avg_ticket'):'—'}
-let reportSectionKey='overview',reportAvailableSections=null,reportInvalid=true,reportRequestId=0,loadedRangeKey='';const reportHiddenBefore=new WeakMap();
+let reportSectionKey='overview',reportAvailableSections=null,reportInvalid=true,reportRequestId=0,loadedRangeKey='',kpiDrilldownTrigger=null;const reportHiddenBefore=new WeakMap();
 function reportSectionFromLocation(){const hash=String(location.hash||'').match(/^#report-([a-z-]+)$/)?.[1];if(hash&&$$('[data-report-section]').some(x=>x.dataset.reportSection===hash))return hash;const f=String(root.dataset.focus||'').trim(),map={sales:'overview',orders:'overview',avg_ticket:'overview',overview:'overview',operations:'operations',inventory:'inventory',margin:'margin',financial:'financial',activity:'activity',tenders:'tenders',trend:'trends',top:'trends',item_sales:'item-sales'};const key=map[f]||'';return key&&root.querySelector(`[data-report-section="${key}"]`)?key:'overview'}
 const reportSectionGuide={overview:['خلاصه عملکرد','فروش نهایی، تخفیف و تعداد سفارش‌ها در یک نگاه'],operations:['عملیات و کیفیت سرویس','زمان پذیرش، وضعیت سفارش‌ها و فراخوان گارسون'],inventory:['انبار و بهای مصرف','مصرف مواد و تغییر قیمت‌های خرید در بازه انتخابی'],margin:['حاشیه مشارکت','درآمد و هزینه مواد هر محصول؛ نه سود خالص کسب‌وکار'],pricing:['قیمت‌گذاری محصولات','بررسی فاصله قیمت فروش و هزینه مواد اولیه'],financial:['حساب مشتری و اقامتگاه','سندهای مشتریان و نقل‌وانتقال‌های اقامتگاه'],activity:['فعالیت کاربران','ردیابی عملیات ثبت‌شده بدون نمایش اطلاعات محرمانه'],tenders:['روش‌های پرداخت','تطبیق دریافتی‌های نقدی، کارتخوان و انتقال بانکی'],trends:['روند و آیتم‌های برتر','مقایسه روزهای فروش و محصولات پرفروش'],'item-sales':['فروش محصولات انتخابی','تعداد و مبلغ خالص یک یا چند محصول دلخواه در بازه گزارش'],invoices:['تاریخچه فاکتورها','فهرست اسناد مالی فقط‌خواندنی در محدودهٔ همگام‌شده']};
 function applyReportSection(key=reportSectionKey,{scroll=false,historyMode=false}={}){const sections=$$('[data-report-section]'),links=$$('[data-report-section-nav] a');if(!sections.length)return;const existing=sections.some(x=>x.dataset.reportSection===key);reportSectionKey=existing?key:'overview';const guide=reportSectionGuide[reportSectionKey]||reportSectionGuide.overview;const heading=$('[data-report-current-title]'),description=$('[data-report-current-description]');if(heading)heading.textContent=guide[0];if(description)description.textContent=guide[1];sections.forEach(x=>{const active=x.dataset.reportSection===reportSectionKey;x.hidden=!active||reportInvalid;x.setAttribute('aria-hidden',active&&!reportInvalid?'false':'true')});links.forEach(a=>{const active=a.getAttribute('href')===`#report-${reportSectionKey}`;if(active)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');a.setAttribute('aria-selected',active?'true':'false');a.tabIndex=active?0:-1});const active=links.find(a=>a.getAttribute('href')===`#report-${reportSectionKey}`),nav=$('[data-report-section-nav]');if(active&&nav){const item=active.getBoundingClientRect(),box=nav.getBoundingClientRect(),margin=8;const dx=item.left<box.left+margin?item.left-box.left-margin:item.right>box.right-margin?item.right-box.right+margin:0;if(dx)nav.scrollBy({left:dx,behavior:'auto'})}if(historyMode){const url=new URL(location.href);url.hash=`report-${reportSectionKey}`;if(url.hash!==location.hash){const method=historyMode==='push'?'pushState':'replaceState';history[method](history.state,'',url.pathname+url.search+url.hash);}}if(scroll)sections.find(x=>x.dataset.reportSection===reportSectionKey)?.scrollIntoView?.({block:'start'});if(!reportInvalid&&reportSectionKey==='activity')ensureActivityLoaded();if(!reportInvalid&&reportSectionKey==='pricing')root.dispatchEvent(new Event('sokna:report-section-visible'))}
-function setupReportSections(){reportSectionKey=reportSectionFromLocation();applyReportSection(reportSectionKey);const links=$$('[data-report-section-nav] a');links.forEach((a,index)=>{a.addEventListener('click',e=>{const key=String(a.getAttribute('href')||'').replace('#report-','');if(!root.querySelector(`[data-report-section="${key}"]`))return;e.preventDefault();applyReportSection(key,{historyMode:'push'})});a.addEventListener('keydown',e=>{if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;e.preventDefault();let next=index;if(e.key==='Home')next=0;else if(e.key==='End')next=links.length-1;else next=(index+(e.key==='ArrowLeft'?1:-1)+links.length)%links.length;links[next]?.focus({preventScroll:true});links[next]?.click()})});window.addEventListener('popstate',()=>applyReportSection(reportSectionFromLocation()));window.addEventListener('hashchange',()=>applyReportSection(reportSectionFromLocation()));}
+function setupReportSections(){
+  reportSectionKey=reportSectionFromLocation();
+  const links=$$('[data-report-section-nav] a'),sections=$$('[data-report-section]');
+  sections.forEach(panel=>{
+    const key=panel.dataset.reportSection,link=links.find(a=>a.getAttribute('href')===`#report-${key}`);
+    if(!panel.id)panel.id=`report-${key}`;
+    panel.setAttribute('role','tabpanel');
+    if(link){if(!link.id)link.id=`report-tab-${key}`;link.setAttribute('role','tab');link.setAttribute('aria-controls',panel.id);panel.setAttribute('aria-labelledby',link.id)}
+  });
+  applyReportSection(reportSectionKey);
+  links.forEach((a,index)=>{
+    a.addEventListener('click',e=>{
+      const key=String(a.getAttribute('href')||'').replace('#report-','');
+      if(!root.querySelector(`[data-report-section="${key}"]`))return;
+      e.preventDefault();applyReportSection(key,{historyMode:'push'});
+    });
+    a.addEventListener('keydown',e=>{
+      if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
+      e.preventDefault();let next=index;
+      if(e.key==='Home')next=0;else if(e.key==='End')next=links.length-1;
+      else next=(index+(e.key==='ArrowLeft'?1:-1)+links.length)%links.length;
+      links[next]?.focus({preventScroll:true});links[next]?.click();
+    });
+  });
+  window.addEventListener('popstate',()=>applyReportSection(reportSectionFromLocation()));
+  window.addEventListener('hashchange',()=>applyReportSection(reportSectionFromLocation()));
+}
 
 const el=(t,c,txt)=>{const x=document.createElement(t);if(c)x.className=c;if(txt!==undefined)x.textContent=txt;return x};
 function metric(label,value,help,tone=''){const e=el('article','sc-card sc-report-metric'+(tone?' sc-report-metric--'+tone:''));const b=el('div','sc-card__body');b.append(el('span','sc-muted',label),el('strong','sc-number',value),el('small','sc-muted',help));e.append(b);return e}
@@ -66,11 +92,13 @@ function setupItemSales(){
  let lastScope=null,compareToken=0;
  const validDay=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value};
  const nextDay=(day,delta)=>{const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
- function invalidateItemSalesScope(){
-   reportToken++;currentReport=null;resetComparison('فیلتر کالا تغییر کرده است؛ برای مقایسه، ابتدا گزارش جدید را دریافت کنید.');
-   if(exportButton)exportButton.disabled=true;if(out)out.replaceChildren();
- }
- function resetComparison(message='ابتدا گزارش یک دسته، خانواده یا محصول را دریافت کنید.'){
+ function invalidateItemSalesScope(message='فیلتر محصولات تغییر کرد؛ گزارش قبلی معتبر نیست. برای مشاهده نتیجه تازه، گزارش را دوباره اجرا کنید.'){
+    reportToken++;currentReport=null;resetComparison('فیلتر کالا تغییر کرده است؛ برای مقایسه، ابتدا گزارش جدید را دریافت کنید.');
+    if(exportButton){exportButton.disabled=true;exportButton.setAttribute('aria-disabled','true')}
+    if(out)out.replaceChildren();
+    statusText(message);
+  }
+  function resetComparison(message='ابتدا گزارش یک دسته، خانواده یا محصول را دریافت کنید.'){
    lastScope=null;compareToken++;if(compareRun)compareRun.disabled=true;
    if(compareOut)compareOut.replaceChildren();if(compareStatus)compareStatus.textContent=message;
  }
@@ -171,28 +199,28 @@ function setupItemSales(){
    finally{groupsLoading=false;if(groupRetry)groupRetry.disabled=false;}
  }
  groupRetry?.addEventListener('click',()=>void loadGroups());
- category?.addEventListener('change',()=>{invalidateItemSalesScope();updateGroups()});
- family?.addEventListener('change',()=>{invalidateItemSalesScope();if(groupRun)groupRun.disabled=!Number(category?.value||0)});
+ category?.addEventListener('change',()=>{invalidateItemSalesScope('فیلتر دسته تغییر کرد؛ نتیجه قبلی دیگر معتبر نیست. برای دریافت نتیجه جدید، گزارش فروش محصولات را دوباره اجرا کنید.');updateGroups()});
+ family?.addEventListener('change',()=>{invalidateItemSalesScope('فیلتر خانواده محصول تغییر کرد؛ گزارش را دوباره اجرا کنید.');if(groupRun)groupRun.disabled=!Number(category?.value||0)});
  groupRun?.addEventListener('click',async()=>{const cat=Number(category?.value||0),fam=Number(family?.value||0);if(!cat)return;
-   const token=++reportToken,form=$('[data-report-form]');resetComparison('در حال دریافت گزارش گروه…');groupRun.disabled=true;out.replaceChildren();exportButton.disabled=true;
+   const token=++reportToken,form=$('[data-report-form]');resetComparison('در حال دریافت گزارش گروه…');groupRun.disabled=true;out.replaceChildren();exportButton.disabled=true;exportButton.setAttribute('aria-disabled','true');
    statusText('در حال محاسبه فروش کل گروه…');
    const q=new URLSearchParams({action:'item_sales_group',group_type:fam?'family':'category',group_id:String(fam||cat),from:form.elements.from.value,to:form.elements.to.value});
    try{const j=await request(q,{emitMeta:false});if(token!==reportToken)return;
      const report=j.item_sales||{};currentReport=report;renderItemSaleRows(report);rememberReportScope(q);
      statusText(`گزارش ${report.group?.name||'گروه'}: ${L.integer(report.group?.count||0)} کالا بر مبنای عضویت فعلی کاتالوگ؛ فروش فقط از اسناد پرداخت/برگشت محاسبه شده است.`);
-     exportButton.disabled=false;
+     exportButton.disabled=false;exportButton.setAttribute('aria-disabled','false');
    }catch(e){if(token===reportToken)statusText(e.message||'گزارش گروه آماده نشد.',true)}finally{if(token===reportToken)groupRun.disabled=!Number(category?.value||0)}
  });
- keyword?.addEventListener('input',()=>{invalidateItemSalesScope();if(keywordRun)keywordRun.disabled=keyword.value.trim().length<2});
+ keyword?.addEventListener('input',()=>{invalidateItemSalesScope('عبارت جست‌وجو تغییر کرد؛ گزارش قبلی دیگر معتبر نیست.');if(keywordRun)keywordRun.disabled=keyword.value.trim().length<2});
  keywordRun?.addEventListener('click',async()=>{
    const qtext=keyword?.value.trim()||'';if(qtext.length<2)return;
-   const token=++reportToken,form=$('[data-report-form]');resetComparison('در حال دریافت گزارش عبارت مشترک…');keywordRun.disabled=true;out.replaceChildren();exportButton.disabled=true;
+   const token=++reportToken,form=$('[data-report-form]');resetComparison('در حال دریافت گزارش عبارت مشترک…');keywordRun.disabled=true;out.replaceChildren();exportButton.disabled=true;exportButton.setAttribute('aria-disabled','true');
    statusText('در حال محاسبه مجموع کالاها در همه دسته‌ها…');
    const q=new URLSearchParams({action:'item_sales_keyword',q:qtext,from:form.elements.from.value,to:form.elements.to.value});
    try{const j=await request(q,{emitMeta:false});if(token!==reportToken)return;
      const report=j.item_sales||{};currentReport=report;renderItemSaleRows(report);rememberReportScope(q);
      statusText(`گروه موقت: ${L.integer(report.group?.count||0)} محصول با عبارت «${qtext}» در نام، در تمام دسته‌ها. اقلام پوشش‌داده‌شده در جدول آمده‌اند.`);
-     exportButton.disabled=false;
+     exportButton.disabled=false;exportButton.setAttribute('aria-disabled','false');
    }catch(e){if(token===reportToken)statusText(e.message||'این گزارش آماده نشد.',true)}
    finally{if(token===reportToken)keywordRun.disabled=(keyword?.value.trim().length||0)<2}
  });
@@ -277,7 +305,7 @@ function setupItemSales(){
  function statusText(msg,error=false){info.textContent=msg;info.className='sc-alert '+(error?'sc-alert--warning':'sc-alert--info')}
  function display(){reportToken++;resetComparison();selected.replaceChildren();for(const item of items.values()){
    const b=document.createElement('button');b.type='button';b.className='sc-button sc-button--secondary sc-item-sales-chip';b.textContent=`${item.name} ×`;b.title='حذف از انتخاب';b.addEventListener('click',()=>{items.delete(item.id);display()});selected.append(b);
- }run.disabled=!items.size;exportButton.disabled=true;currentReport=null;out.replaceChildren();}
+ }run.disabled=!items.size;exportButton.disabled=true;exportButton.setAttribute('aria-disabled','true');currentReport=null;out.replaceChildren();}
  root.addEventListener('sokna:report-view-capture',e=>{
    e.detail.items=[...items.values()].map(v=>({id:v.id,name:v.name}));
    const filters=e.detail.filters||{};
@@ -323,7 +351,7 @@ function setupItemSales(){
  run.addEventListener('click',async()=>{if(!items.size)return;const token=++reportToken;resetComparison('در حال دریافت گزارش محصولات انتخابی…');run.disabled=true;statusText('در حال دریافت فروش ثبت‌شده…');out.replaceChildren();
    const form=$('[data-report-form]');const q=new URLSearchParams({action:'item_sales',from:form.elements.from.value,to:form.elements.to.value,ids:[...items.keys()].join(',')});
    try{const j=await request(q,{emitMeta:false});if(token!==reportToken)return;const report=j.item_sales||{};currentReport=report;
-     renderItemSaleRows(report);rememberReportScope(q);statusText('فقط اقلام ثبت‌شده در اسناد تسویه و برگشت شمرده شده‌اند؛ سفارش بازِ پرداخت‌نشده لحاظ نمی‌شود.');exportButton.disabled=false;
+     renderItemSaleRows(report);rememberReportScope(q);statusText('فقط اقلام ثبت‌شده در اسناد تسویه و برگشت شمرده شده‌اند؛ سفارش بازِ پرداخت‌نشده لحاظ نمی‌شود.');exportButton.disabled=false;exportButton.setAttribute('aria-disabled','false');
    }catch(e){if(token===reportToken)statusText(e.message||'گزارش آماده نشد.',true)}finally{if(token===reportToken)run.disabled=!items.size}
  });
 
@@ -387,7 +415,7 @@ function setupItemSales(){
        const token=++reportToken;resetComparison('در حال دریافت فروش تازه گروه…');run.disabled=true;statusText('در حال محاسبه فروش محصولات گروه تحلیلی…');
        const result=await request(q,{emitMeta:false});if(token!==reportToken)return;
        const report=result.item_sales||{};report.group={type:'personal_analytic',name:label,count:items.size};
-       currentReport=report;renderItemSaleRows(report);rememberReportScope(q);exportButton.disabled=false;
+       currentReport=report;renderItemSaleRows(report);rememberReportScope(q);exportButton.disabled=false;exportButton.setAttribute('aria-disabled','false');
        statusText(`فروش گروه «${label}» از اسناد تسویه و برگشت محاسبه شد؛ عضویت این گروه مستقل از دسته منوست.`);
        note('گروه بارگذاری شد؛ نتیجه از API مالی تازه خوانده شد.');
      }catch(error){note(error.message||'بازیابی گروه انجام نشد.',true)}finally{run.disabled=!items.size;lock(false)}
@@ -396,7 +424,7 @@ function setupItemSales(){
  }
  setupAnalyticalGroups();
  const rangeForm=$('[data-report-form]');
- const invalidateSales=()=>{resetComparison('بازه اصلی تغییر کرده است؛ گزارش را دوباره دریافت کنید.');reportToken++;currentReport=null;out.replaceChildren();exportButton.disabled=true;statusText('بازه تغییر کرده است؛ برای مشاهده فروش جدید دوباره دکمه گزارش را بزنید.');};rangeForm?.addEventListener('input',invalidateSales);rangeForm?.addEventListener('change',invalidateSales);root.addEventListener('sokna:report-range-invalidated',invalidateSales);
+ const invalidateSales=()=>{resetComparison('بازه اصلی تغییر کرده است؛ گزارش را دوباره دریافت کنید.');reportToken++;currentReport=null;out.replaceChildren();exportButton.disabled=true;exportButton.setAttribute('aria-disabled','true');statusText('بازه تغییر کرده است؛ برای مشاهده فروش جدید دوباره دکمه گزارش را بزنید.');};rangeForm?.addEventListener('input',invalidateSales);rangeForm?.addEventListener('change',invalidateSales);root.addEventListener('sokna:report-range-invalidated',invalidateSales);
  exportButton.addEventListener('click',()=>{if(!currentReport)return;const csv=[['کد','محصول','تعداد خالص','تخفیف تومان','فروش خالص تومان'],...(currentReport.rows||[]).map(r=>[r.item_id,r.name,r.quantity,r.discount,r.net_sales])].map(row=>row.map(reportCsvCell).join(',')).join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=currentReport.group?'sokna-group-item-sales.csv':'sokna-selected-item-sales.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 }
 function reportCsvCell(value){
@@ -625,20 +653,149 @@ function reportKpiDetailRows(key,report){const s=report?.summary||{},days=Array.
  case 'net_expenses':return {title:'هزینه خالص',note:'این عدد بر اساس تاریخ وقوع هزینه (نه لزوماً روز کاری تسویه) و پس از برگشت هزینه محاسبه می‌شود. جزئیات اسناد هزینه در این پاسخ موجود نیست.',columns:['شاخص','مقدار'],rows:[['هزینه خالص بازه',sum(s.net_expenses)]]};
  case 'reversals':return {title:'برگشت سند',note:'تعداد اسناد برگشتی مالی در بازه انتخابی؛ این عدد با تعداد لغو سفارش یکسان نیست.',columns:['شاخص','تعداد'],rows:[['برگشت سند',count(s.reversals)],['سفارش لغوشده',count(s.cancelled_orders)]]};
  default:return null}}
-function renderKpiDrilldown(key,report){const summary=$('[data-summary]');if(!summary)return;let panel=$('[data-kpi-drilldown]');if(!panel){panel=el('section','sc-card sc-report-kpi-details');panel.dataset.kpiDrilldown='';panel.id='sc-report-kpi-details';panel.tabIndex=-1;panel.hidden=true;panel.setAttribute('aria-live','polite');summary.after(panel)}if(panel.dataset.kpi===key&&!panel.hidden){panel.hidden=true;panel.dataset.kpi='';for(const card of summary.querySelectorAll('[data-report-kpi]'))card.setAttribute('aria-expanded','false');summary.querySelector(`[data-report-kpi="${key}"]`)?.focus?.();return}const detail=reportKpiDetailRows(key,report);if(!detail)return;const form=$('[data-report-form]'),dates=form?`${L.date(form.elements.from.value)} تا ${L.date(form.elements.to.value)}`:'بازه انتخابی';panel.replaceChildren();panel.dataset.kpi=key;panel.setAttribute('aria-label',`جزئیات ${detail.title}`);const body=el('div','sc-card__body'),heading=el('div','sc-section-head'),copy=el('div'),close=el('button','sc-button sc-button--secondary','بستن جزئیات');close.type='button';close.addEventListener('click',()=>{panel.hidden=true;panel.dataset.kpi='';for(const card of summary.querySelectorAll('[data-report-kpi]'))card.setAttribute('aria-expanded','false');summary.querySelector(`[data-report-kpi="${key}"]`)?.focus?.()});copy.append(el('h2','',detail.title),el('p','',`بازه ${dates}`));heading.append(copy,close);body.append(heading,el('p','sc-muted',detail.note));const wrap=el('div','sc-table-wrap'),table=el('table','sc-table sc-table--responsive'),head=el('thead'),hr=el('tr'),tbody=el('tbody');detail.columns.forEach(h=>hr.append(el('th','',h)));head.append(hr);if(detail.rows.length){for(const row of detail.rows){const tr=el('tr');row.forEach((value,i)=>{const td=el('td','',value);td.dataset.label=detail.columns[i];tr.append(td)});tbody.append(tr)}}else{const tr=el('tr'),td=el('td','','در این بازه ردیفی برای نمایش وجود ندارد.');td.colSpan=detail.columns.length;tr.append(td);tbody.append(tr)}table.append(head,tbody);wrap.append(table);body.append(wrap);panel.append(body);panel.hidden=false;for(const card of summary.querySelectorAll('[data-report-kpi]'))card.setAttribute('aria-expanded',card.dataset.reportKpi===key?'true':'false');panel.focus?.()}
+function closeKpiDrilldown(restoreFocus=true){
+  const panel=$('[data-kpi-drilldown]'),summary=$('[data-summary]');
+  if(panel){panel.hidden=true;panel.dataset.kpi=''}
+  for(const card of summary?.querySelectorAll('[data-report-kpi]')||[])card.setAttribute('aria-expanded','false');
+  const trigger=kpiDrilldownTrigger;kpiDrilldownTrigger=null;
+  if(restoreFocus&&trigger?.isConnected&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+}
+function renderKpiDrilldown(key,report){
+  const summary=$('[data-summary]');if(!summary)return;
+  const trigger=summary.querySelector(`[data-report-kpi="${key}"]`);
+  let panel=$('[data-kpi-drilldown]');
+  if(!panel){panel=el('section','sc-card sc-report-kpi-details');panel.dataset.kpiDrilldown='';panel.id='sc-report-kpi-details';panel.tabIndex=-1;panel.hidden=true;panel.setAttribute('role','region');panel.setAttribute('aria-live','polite');summary.after(panel)}
+  if(panel.dataset.kpi===key&&!panel.hidden){closeKpiDrilldown();return}
+  const detail=reportKpiDetailRows(key,report);if(!detail)return;
+  closeKpiDrilldown(false);kpiDrilldownTrigger=trigger;
+  const form=$('[data-report-form]'),dates=form?`${L.date(form.elements.from.value)} تا ${L.date(form.elements.to.value)}`:'بازه انتخابی';
+  panel.replaceChildren();panel.dataset.kpi=key;panel.setAttribute('aria-label',`جزئیات ${detail.title}`);
+  const body=el('div','sc-card__body'),heading=el('div','sc-section-head'),copy=el('div'),close=el('button','sc-button sc-button--secondary','بستن جزئیات');
+  close.type='button';close.addEventListener('click',()=>closeKpiDrilldown());
+  copy.append(el('h2','',detail.title),el('p','',`بازه ${dates}`));heading.append(copy,close);
+  body.append(heading,el('p','sc-muted',detail.note));
+  const wrap=el('div','sc-table-wrap'),table=el('table','sc-table sc-table--responsive'),head=el('thead'),hr=el('tr'),tbody=el('tbody');
+  detail.columns.forEach(h=>hr.append(el('th','',h)));head.append(hr);
+  if(detail.rows.length){
+    for(const row of detail.rows){const tr=el('tr');row.forEach((value,i)=>{const td=el('td','',value);td.dataset.label=detail.columns[i];tr.append(td)});tbody.append(tr)}
+  }else{
+    const tr=el('tr'),td=el('td','','در این بازه ردیفی برای نمایش وجود ندارد.');td.colSpan=detail.columns.length;tr.append(td);tbody.append(tr);
+  }
+  table.append(head,tbody);wrap.append(table);body.append(wrap);panel.append(body);panel.hidden=false;
+  for(const card of summary.querySelectorAll('[data-report-kpi]')){card.setAttribute('aria-expanded',card.dataset.reportKpi===key?'true':'false');card.setAttribute('aria-controls',panel.id)}
+  panel.focus({preventScroll:true});
+}
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
+  const panel=$('[data-kpi-drilldown]');if(!panel||panel.hidden)return;
+  event.preventDefault();closeKpiDrilldown();
+},true);
 let initialFocusApplied=false;const focusTarget=()=>{const f=String(root.dataset.focus||'').trim();if(!f)return null;const map={sales:'overview',orders:'overview',avg_ticket:'overview',overview:'overview',operations:'operations',inventory:'inventory',margin:'margin',financial:'financial',activity:'activity',tenders:'tenders',trend:'trends',top:'trends',item_sales:'item-sales'};return map[f]||null};function applyInitialFocus(){if(initialFocusApplied)return;initialFocusApplied=true;/* Initial URL/focus resolved by setupReportSections; keep any later tab selection. */}
 function renderSafe(key,fn,failures){if(reportAvailableSections&&['operations','inventory','margin','financial','tenders'].includes(key)&&!reportAvailableSections.includes(key))return true;try{fn();return true}catch(e){console.error(`[reports:${key}]`,e);failures.push(key);return false}}
-async function load(){const f=$('[data-report-form]'),q=new URLSearchParams({from:f.elements.from.value,to:f.elements.to.value}),requestId=++reportRequestId;reportInvalid=true;loadedRangeKey='';applyReportSection();updateExportHref();const kpiPanel=$('[data-kpi-drilldown]');if(kpiPanel){kpiPanel.hidden=true;kpiPanel.dataset.kpi='';for(const card of $('[data-summary]')?.querySelectorAll('[data-report-kpi]')||[])card.setAttribute('aria-expanded','false')}if($('[data-activity-form]')){++activityState.requestId;activityState.loading=false;activityState.offset=0;activityState.initialized=false;activityState.filtersDirty=false;closeActivityDetail();$('[data-activity-list]')?.replaceChildren();$('[data-activity-summary]')?.replaceChildren();const more=$('[data-activity-more]');if(more)more.hidden=true;}root.setAttribute('aria-busy','true');status('');try{const j=await request(q,{emitMeta:false});if(requestId!==reportRequestId)return;if(j.staff_meta)window.SoknaStaffRuntime?.emitMeta?.('reports',j.staff_meta);const x=j.report||{},s=x.summary||{},box=$('[data-summary]'),P=window.SoknaStaffDataPanels,failures=[];reportInvalid=false;loadedRangeKey=q.toString();reportAvailableSections=x.available_sections||null;reportCoverage(x,j.staff_meta);renderSafe('summary',()=>{if(P)P.renderReportMetrics(box,x,{onDrilldown:key=>renderKpiDrilldown(key,x)});else box.replaceChildren(metric('فروش خالص',displayMoney(s.net_sales),'پس از تخفیف و برگشت','success'),metric('میانگین فاکتور',invoiceAverageText(s),'خالص هر فاکتور نهایی'),metric('عملیات پرداخت',reportCount(s,'completed_settlements')===null?'—':L.integer(reportCount(s,'completed_settlements')),'اسناد پرداخت','info'),metric('سفارش',L.integer(s.order_count),'سفارش ثبت‌شده'),metric('هزینه خالص',displayMoney(s.net_expenses),'هزینه ثبت‌شده','warning'),metric('برگشت سند',L.integer(s.reversals||0),'اسناد برگشتی'))},failures);renderSafe('settlement_reconciliation',()=>renderSettlementReconcile(s),failures);renderSafe('order_mix',()=>renderOrderMix(s),failures);renderSafe('destinations',()=>renderDestinations(x.destinations||[]),failures);renderSafe('operations',()=>renderOperations(x.operations||{}),failures);renderSafe('inventory',()=>renderInventory(x.inventory||{}),failures);renderSafe('margin',()=>renderMargin(x.margin||{}),failures);renderSafe('financial',()=>renderFinancialContext(x.financial_context||{}),failures);renderSafe('tenders',()=>renderTenders(x.tenders||{}),failures);renderSafe('daily',()=>renderDaily(x.daily||[]),failures);renderSafe('top_items',()=>renderTop(x.top_items||[]),failures);if(requestId!==reportRequestId)return;applyInitialFocus();applyReportSection();updateExportHref();if(failures.length)status('بخشی از گزارش کامل نمایش داده نشد. دوباره «نمایش گزارش» را بزنید.',true)}catch(e){if(requestId!==reportRequestId)return;console.error('[reports:load]',e);reportInvalid=true;loadedRangeKey='';applyReportSection();updateExportHref();status(e.message||'گزارش دریافت نشد. دوباره تلاش کنید.',true)}finally{if(requestId===reportRequestId)root.removeAttribute('aria-busy')}}
+async function load(){
+  const f=$('[data-report-form]');if(!f)return;
+  const requestId=++reportRequestId;
+  if(!validateReportRange()){
+    reportInvalid=true;loadedRangeKey='';applyReportSection();updateExportHref();
+    status('تاریخ‌های گزارش را اصلاح کنید.',true);root.removeAttribute('aria-busy');
+    const invalid=reportDateDisplay('from')?.getAttribute('aria-invalid')==='true'?reportDateDisplay('from'):reportDateDisplay('to');
+    invalid?.focus();return;
+  }
+  const q=new URLSearchParams({from:f.elements.from.value,to:f.elements.to.value});
+  reportInvalid=true;loadedRangeKey='';applyReportSection();updateExportHref();closeKpiDrilldown(false);
+  if($('[data-activity-form]')){
+    ++activityState.requestId;activityState.loading=false;activityState.offset=0;activityState.initialized=false;activityState.filtersDirty=false;closeActivityDetail();
+    $('[data-activity-list]')?.replaceChildren();$('[data-activity-summary]')?.replaceChildren();
+    const more=$('[data-activity-more]');if(more)more.hidden=true;
+  }
+  root.setAttribute('aria-busy','true');status('');
+  try{
+    const j=await request(q,{emitMeta:false});if(requestId!==reportRequestId)return;
+    if(j.staff_meta)window.SoknaStaffRuntime?.emitMeta?.('reports',j.staff_meta);
+    const x=j.report||{},summary=x.summary||{},box=$('[data-summary]'),P=window.SoknaStaffDataPanels,failures=[];
+    reportInvalid=false;loadedRangeKey=q.toString();reportAvailableSections=x.available_sections||null;reportCoverage(x,j.staff_meta);
+    renderSafe('summary',()=>{
+      if(P)P.renderReportMetrics(box,x,{onDrilldown:key=>renderKpiDrilldown(key,x)});
+      else box.replaceChildren(metric('فروش خالص',displayMoney(summary.net_sales),'پس از تخفیف و برگشت','success'),metric('میانگین فاکتور',invoiceAverageText(summary),'خالص هر فاکتور نهایی'),metric('عملیات پرداخت',reportCount(summary,'completed_settlements')===null?'—':L.integer(reportCount(summary,'completed_settlements')),'اسناد پرداخت','info'),metric('سفارش',L.integer(summary.order_count),'سفارش ثبت‌شده'),metric('هزینه خالص',displayMoney(summary.net_expenses),'هزینه ثبت‌شده','warning'),metric('برگشت سند',L.integer(summary.reversals||0),'اسناد برگشتی'));
+    },failures);
+    renderSafe('settlement_reconciliation',()=>renderSettlementReconcile(summary),failures);
+    renderSafe('order_mix',()=>renderOrderMix(summary),failures);
+    renderSafe('destinations',()=>renderDestinations(x.destinations||[]),failures);
+    renderSafe('operations',()=>renderOperations(x.operations||{}),failures);
+    renderSafe('inventory',()=>renderInventory(x.inventory||{}),failures);
+    renderSafe('margin',()=>renderMargin(x.margin||{}),failures);
+    renderSafe('financial',()=>renderFinancialContext(x.financial_context||{}),failures);
+    renderSafe('tenders',()=>renderTenders(x.tenders||{}),failures);
+    renderSafe('daily',()=>renderDaily(x.daily||[]),failures);
+    renderSafe('top_items',()=>renderTop(x.top_items||[]),failures);
+    if(requestId!==reportRequestId)return;
+    applyInitialFocus();applyReportSection();updateExportHref();
+    if(failures.length)status('بخشی از گزارش کامل نمایش داده نشد. دوباره «نمایش گزارش» را بزنید.',true);
+  }catch(e){
+    if(requestId!==reportRequestId)return;
+    console.error('[reports:load]',e);reportInvalid=true;loadedRangeKey='';applyReportSection();updateExportHref();
+    status(e.message||'گزارش دریافت نشد. دوباره تلاش کنید.',true);
+  }finally{if(requestId===reportRequestId)root.removeAttribute('aria-busy')}
+}
 function iso(d){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
 function validReportDate(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;}
+function reportDateDisplay(name){const source=field($('[data-report-form]'),name);return source?.nextElementSibling?.querySelector('.sc-jalali-date')||null}
+function setReportDateError(name,message=''){
+  const form=$('[data-report-form]'),source=field(form,name),display=reportDateDisplay(name),error=$(`[data-report-date-error="${name}"]`),ids=`report-range-${name}-hint report-range-${name}-error`;
+  if(error){error.textContent=message||'';error.hidden=!message}
+  source?.setAttribute('aria-describedby',ids);
+  if(message)source?.setAttribute('aria-invalid','true');else source?.removeAttribute('aria-invalid');
+  if(display){display.setAttribute('aria-describedby',ids);if(message)display.setAttribute('aria-invalid','true');else display.removeAttribute('aria-invalid')}
+}
+function syncReportDateA11y(){
+  const form=$('[data-report-form]');if(!form)return;
+  for(const name of ['from','to']){const source=field(form,name),display=reportDateDisplay(name),ids=`report-range-${name}-hint report-range-${name}-error`;source?.setAttribute('aria-describedby',ids);display?.setAttribute('aria-describedby',ids)}
+}
+function rangeValuesValid(from,to){
+  if((from&&!validReportDate(from))||(to&&!validReportDate(to)))return false;
+  if(from&&to){if(from>to)return false;const days=(Date.parse(to+'T12:00:00Z')-Date.parse(from+'T12:00:00Z'))/86400000;if(!Number.isInteger(days)||days>365)return false}
+  return true;
+}
+function validateReportRange(){
+  const form=$('[data-report-form]');if(!form)return true;
+  const values={from:String(form.elements.from.value||''),to:String(form.elements.to.value||'')};let valid=true;
+  for(const name of ['from','to']){
+    const display=reportDateDisplay(name),raw=display?.value?.trim()||'',value=values[name];
+    const message=raw&&display&&!display.checkValidity()?(display.validationMessage||'تاریخ شمسی معتبر نیست.'):value&&!validReportDate(value)?'تاریخ معتبر نیست.':'';
+    setReportDateError(name,message);if(message)valid=false;
+  }
+  if(valid&&values.from&&values.to&&values.from>values.to){setReportDateError('to','تاریخ پایان نباید پیش از تاریخ شروع باشد.');valid=false}
+  if(valid&&values.from&&values.to){
+    const days=(Date.parse(values.to+'T12:00:00Z')-Date.parse(values.from+'T12:00:00Z'))/86400000;
+    if(!Number.isInteger(days)||days>365){setReportDateError('to','حداکثر بازه مجاز ۳۶۶ روز است.');valid=false}
+  }
+  return valid;
+}
 function reportCivilToday(){const v=String(L.civilDateNow?.('Asia/Tehran')||'');return validReportDate(v)?v:'';}
 function syncReportRangePreset(){const f=$('[data-report-form]');if(!f)return;const from=String(f.elements.from.value||''),to=String(f.elements.to.value||''),today=reportCivilToday();let days=0;if(today&&to===today&&validReportDate(from)){const delta=(Date.parse(to+'T12:00:00Z')-Date.parse(from+'T12:00:00Z'))/86400000;if(Number.isInteger(delta)&&delta>=0)days=delta+1;}$$('[data-range-days]').forEach(b=>{const active=days>0&&days===Number(b.dataset.rangeDays);b.classList.toggle('is-active',active);b.setAttribute('aria-pressed',String(active));});}
 function setRange(days,button){const f=$('[data-report-form]'),endText=reportCivilToday();if(!endText||![1,7,30].includes(days)){status('تاریخ تقویمی امروز قابل تأیید نیست.',true);return;}const end=new Date(endText+'T12:00:00Z'),start=new Date(end);start.setUTCDate(end.getUTCDate()-days+1);f.elements.to.value=endText;f.elements.from.value=start.toISOString().slice(0,10);root.dispatchEvent(new Event('sokna:report-range-invalidated'));syncReportRangePreset();updateExportHref();load()}
-setupItemSales();$('[data-report-form]').addEventListener('submit',e=>{e.preventDefault();syncReportRangePreset();load()});$$('[data-range-days]').forEach(b=>b.addEventListener('click',()=>setRange(Number(b.dataset.rangeDays||7),b)));const rangeForm=$('[data-report-form]');function invalidateRange(){syncReportRangePreset();++reportRequestId;reportInvalid=true;loadedRangeKey='';++activityState.requestId;activityState.loading=false;activityState.offset=0;activityState.initialized=false;closeActivityDetail();root.removeAttribute('aria-busy');applyReportSection();updateExportHref();status('بازه تغییر کرده است؛ برای نمایش و دریافت خروجی، گزارش جدید را دریافت کنید.');}rangeForm.addEventListener('input',invalidateRange);rangeForm.addEventListener('change',invalidateRange);syncReportRangePreset();const af=$('[data-activity-form]');if(af){af.addEventListener('submit',e=>{e.preventDefault();if(!reportInvalid)loadActivity(true)});const invalidateActivity=()=>{++activityState.requestId;activityState.loading=false;activityState.offset=0;activityState.initialized=false;activityState.filtersDirty=true;activityState.scope='';const more=$('[data-activity-more]'),err=$('[data-activity-error]');if(more)more.hidden=true;$('[data-activity-list]')?.replaceChildren();$('[data-activity-summary]')?.replaceChildren();if(err){err.textContent='فیلتر فعالیت تغییر کرده است؛ گزارش فعالیت را دوباره دریافت کنید.';err.hidden=false}};af.addEventListener('input',invalidateActivity);af.addEventListener('change',invalidateActivity);}const more=$('[data-activity-more]');if(more)more.addEventListener('click',()=>loadActivity(false));const exportBtn=$('[data-export-current]'),auditExportBtn=$('[data-export-with-activity]'),analyticalBtn=$('[data-export-analytical]'),exportLinks=[exportBtn,auditExportBtn,analyticalBtn].filter(Boolean),exportOrigins=new Map(exportLinks.map(b=>[b,b.getAttribute('href')||'']));
-function updateExportHref(){const f=$('[data-report-form]'),base=new URLSearchParams({from:f.elements.from.value,to:f.elements.to.value}),ready=!reportInvalid&&loadedRangeKey===base.toString();for(const b of exportLinks){b.setAttribute('aria-disabled',ready?'false':'true');b.tabIndex=ready?0:-1;b.title=ready?'':'ابتدا گزارش همین بازه را دریافت کنید.';if(!ready){b.removeAttribute('href');continue;}const q=new URLSearchParams(base);if(b===exportBtn)q.set('include_activity','0');if(b===auditExportBtn){q.set('include_activity','1');const af=$('[data-activity-form]');if(af){if(af.elements.actor_id.value)q.set('actor_id',af.elements.actor_id.value);if(af.elements.family.value)q.set('family',af.elements.family.value);if(af.elements.q.value.trim())q.set('q',af.elements.q.value.trim())}}const url=new URL(exportOrigins.get(b),document.baseURI);url.search=q.toString();b.href=url.href}}
+setupItemSales();$('[data-report-form]').addEventListener('submit',e=>{e.preventDefault();syncReportRangePreset();load()});$$('[data-range-days]').forEach(b=>b.addEventListener('click',()=>setRange(Number(b.dataset.rangeDays||7),b)));const rangeForm=$('[data-report-form]');function invalidateRange(){syncReportRangePreset();const valid=validateReportRange();++reportRequestId;reportInvalid=true;loadedRangeKey='';++activityState.requestId;activityState.loading=false;activityState.offset=0;activityState.initialized=false;closeActivityDetail();root.removeAttribute('aria-busy');applyReportSection();updateExportHref();status(valid?'بازه تغییر کرده است؛ برای نمایش و دریافت خروجی، گزارش جدید را دریافت کنید.':'تاریخ‌های گزارش را اصلاح کنید.',!valid);}rangeForm.addEventListener('input',invalidateRange);rangeForm.addEventListener('change',invalidateRange);syncReportDateA11y();syncReportRangePreset();const af=$('[data-activity-form]');if(af){af.addEventListener('submit',e=>{e.preventDefault();if(!reportInvalid)loadActivity(true)});const invalidateActivity=()=>{++activityState.requestId;activityState.loading=false;activityState.offset=0;activityState.initialized=false;activityState.filtersDirty=true;activityState.scope='';const more=$('[data-activity-more]'),err=$('[data-activity-error]');if(more)more.hidden=true;$('[data-activity-list]')?.replaceChildren();$('[data-activity-summary]')?.replaceChildren();if(err){err.textContent='فیلتر فعالیت تغییر کرده است؛ گزارش فعالیت را دوباره دریافت کنید.';err.hidden=false}};af.addEventListener('input',invalidateActivity);af.addEventListener('change',invalidateActivity);}const more=$('[data-activity-more]');if(more)more.addEventListener('click',()=>loadActivity(false));const exportBtn=$('[data-export-current]'),auditExportBtn=$('[data-export-with-activity]'),analyticalBtn=$('[data-export-analytical]'),exportLinks=[exportBtn,auditExportBtn,analyticalBtn].filter(Boolean),exportOrigins=new Map(exportLinks.map(b=>[b,b.getAttribute('href')||''])),departmentLinks=$$('[data-report-department]'),departmentOrigins=new Map(departmentLinks.map(link=>[link,link.dataset.baseHref||link.getAttribute('href')||'']));
+function updateExportHref(){
+  const f=$('[data-report-form]'),from=String(f.elements.from.value||''),to=String(f.elements.to.value||''),base=new URLSearchParams({from,to}),ready=!reportInvalid&&loadedRangeKey===base.toString(),valid=validateReportRange()&&rangeValuesValid(from,to);
+  for(const link of departmentLinks){
+    if(!valid||!ready){link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.tabIndex=-1;link.title=!valid?'تاریخ‌های گزارش را اصلاح کنید.':'ابتدا گزارش همین بازه را دریافت کنید.';continue}
+    const applied=new URLSearchParams(loadedRangeKey),appliedFrom=applied.get('from')||'',appliedTo=applied.get('to')||'';
+    const url=new URL(departmentOrigins.get(link),document.baseURI);url.search='?'+applied.toString();link.href=url.href;
+    link.removeAttribute('aria-disabled');link.tabIndex=0;link.removeAttribute('title');
+    link.setAttribute('aria-label',`فروش بخش‌ها؛ بازه ${appliedFrom?L.date(appliedFrom):'پیش‌فرض'} تا ${appliedTo?L.date(appliedTo):'پیش‌فرض'}`);
+  }
+  for(const b of exportLinks){
+    b.setAttribute('aria-disabled',ready?'false':'true');b.tabIndex=ready?0:-1;b.title=ready?'':'ابتدا گزارش همین بازه را دریافت کنید.';
+    if(!ready){b.removeAttribute('href');continue}
+    const q=new URLSearchParams(base);
+    if(b===exportBtn)q.set('include_activity','0');
+    if(b===auditExportBtn){q.set('include_activity','1');const af=$('[data-activity-form]');if(af){if(af.elements.actor_id.value)q.set('actor_id',af.elements.actor_id.value);if(af.elements.family.value)q.set('family',af.elements.family.value);if(af.elements.q.value.trim())q.set('q',af.elements.q.value.trim())}}
+    const url=new URL(exportOrigins.get(b),document.baseURI);url.search=q.toString();b.href=url.href;
+  }
+}
 let exportInFlight=false;
 async function downloadReport(b){if(b.getAttribute('aria-disabled')==='true'||!b.href){status('ابتدا گزارش همین بازه را دریافت کنید.',true);return}if(exportInFlight)return;exportInFlight=true;b.setAttribute('aria-busy','true');try{const res=await fetch(b.href,{credentials:'same-origin',cache:'no-store'});const type=res.headers.get('content-type')||'';if(!res.ok||!type.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')){let message='دریافت فایل انجام نشد. دوباره تلاش کنید.';if(type.includes('application/json')){const body=await res.json();if(typeof body.message==='string')message=body.message;}throw new Error(message)}const blob=await res.blob(),disposition=res.headers.get('content-disposition')||'',name=(disposition.match(/filename="?([a-zA-Z0-9_.-]+\.xlsx)"?/i)||[])[1]||'sokna-report.xlsx',url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){status(e.message||'دریافت فایل انجام نشد.',true)}finally{exportInFlight=false;b.removeAttribute('aria-busy')}}
-if(exportLinks.length){for(const b of exportLinks)b.addEventListener('click',e=>{e.preventDefault();void downloadReport(b)});root.addEventListener('input',e=>{if(e.target.closest('[data-report-form],[data-activity-form]'))updateExportHref()});root.addEventListener('change',e=>{if(e.target.closest('[data-report-form],[data-activity-form]'))updateExportHref()});updateExportHref()}const ppf=$('[data-purchase-price-filters]');if(ppf)ppf.addEventListener('change',()=>renderPurchasePriceChanges(purchasePriceData,false));
+if(exportLinks.length){for(const b of exportLinks)b.addEventListener('click',e=>{e.preventDefault();void downloadReport(b)});root.addEventListener('input',e=>{if(e.target.closest('[data-report-form],[data-activity-form]'))updateExportHref()});root.addEventListener('change',e=>{if(e.target.closest('[data-report-form],[data-activity-form]'))updateExportHref()});}updateExportHref();const ppf=$('[data-purchase-price-filters]');if(ppf)ppf.addEventListener('change',()=>renderPurchasePriceChanges(purchasePriceData,false));
 function reportCoverage(x,meta){let notice=$('[data-remote-report-coverage]');if(!notice){notice=el('div','sc-alert sc-alert--info');notice.dataset.remoteReportCoverage='';notice.setAttribute('role','status');(root.querySelector('[data-report-section-nav]')||root.firstElementChild)?.before(notice)}
 // Public read models carry independent replication/freshness evidence. A HTTP 200
 // with stale model bytes is not proof that the chosen date range is current.

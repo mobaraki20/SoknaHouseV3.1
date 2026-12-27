@@ -1,12 +1,22 @@
 name: Local migrated finance recovery regression
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Explicit disposable test scope
+        type: choice
+        options:
+          - finance-backup
+          - staff-ux
+        default: finance-backup
   push:
     branches:
       - migration/scm-mig-20261209
     paths:
       - '.github/workflows/local-finance-recovery-regression.yml'
       - 'release-ops/tests/local_finance_recovery_mariadb.php'
+      - 'release-ops/tests/local_staff_ux_mariadb.php'
+      - 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php'
 permissions:
   contents: read
 jobs:
@@ -23,21 +33,46 @@ jobs:
           - 3306:3306
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s
-          --health-timeout=3s
-          --health-retries=18
+          --health-interval=5s --health-timeout=3s --health-retries=18
     env:
       SOKNA_FINANCE_FIXTURE: 'YES'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
           extensions: pdo_mysql, sodium, zlib
           coverage: none
-      - name: Run product financial recovery using migrated disposable databases
+      - name: Run only the affected disposable finance test scopes
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANUAL_SCOPE: ${{ inputs.scope }}
+        shell: bash
         run: |
-          php -l release-ops/tests/local_finance_recovery_mariadb.php
-          php release-ops/tests/local_finance_recovery_mariadb.php
+          set -euo pipefail
+          legacy=false; ux=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            case "$MANUAL_SCOPE" in
+              finance-backup) legacy=true ;;
+              staff-ux) ux=true ;;
+              *) exit 2 ;;
+            esac
+          else
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
+            if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
+            # Preserve the historical behavior for workflow-only changes.
+            if ! $legacy && ! $ux; then legacy=true; fi
+          fi
+          if $legacy; then
+            php -l release-ops/tests/local_finance_recovery_mariadb.php
+            php release-ops/tests/local_finance_recovery_mariadb.php
+          fi
+          if $ux; then
+            php -l release-ops/tests/local_staff_ux_mariadb.php
+            php release-ops/tests/local_staff_ux_mariadb.php
+          fi

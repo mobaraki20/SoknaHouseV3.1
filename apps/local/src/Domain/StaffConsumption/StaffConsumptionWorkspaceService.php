@@ -9,6 +9,7 @@ use Sokna\Local\Core\IdentityRepository;
 use Sokna\Local\Core\Observability;
 use Sokna\Local\Domain\Orders\OrderCatalogService;
 use Sokna\Local\Domain\Orders\OrderCommitException;
+use Sokna\Local\Search\SearchNormalizer;
 use Throwable;
 
 final class StaffConsumptionWorkspaceService
@@ -142,11 +143,18 @@ final class StaffConsumptionWorkspaceService
         if(!in_array($status,['all','posted','reversed','corrected'],true))throw new StaffConsumptionException('invalid_history_status','وضعیت فیلتر معتبر نیست.',422);
         if($status==='corrected')$where.=' AND EXISTS(SELECT 1 FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id)';
         elseif($status!=='all'){$where.=' AND sc.status=?';$params[]=$status;}
-        $query=trim(strtr($query,['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']));
-        if(strlen($query)>300)throw new StaffConsumptionException('invalid_history_query','عبارت جست‌وجو بیش از حد طولانی است.',422);
+        // Search is human text, not an identifier parser: normalize Arabic/Persian
+        // yeh/kaf, digits, ZWNJ and repeated whitespace without changing stored
+        // snapshots or casting document codes (leading zeroes remain significant).
+        $query=SearchNormalizer::normalize($query);
+        if(SearchNormalizer::length($query)>300)throw new StaffConsumptionException('invalid_history_query','عبارت جست‌وجو بیش از حد طولانی است.',422);
         if($query!==''){
             $like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$query).'%';
-            $where.=" AND (sc.public_code LIKE ? ESCAPE '!' OR sc.consumer_name_snapshot LIKE ? ESCAPE '!' OR u.display_name LIKE ? ESCAPE '!' OR EXISTS(SELECT 1 FROM staff_consumption_lines sl WHERE sl.consumption_id=sc.id AND sl.item_name_snapshot LIKE ? ESCAPE '!'))";
+            $code=SearchNormalizer::sqlText('sc.public_code');
+            $consumer=SearchNormalizer::sqlText('sc.consumer_name_snapshot');
+            $recorder=SearchNormalizer::sqlText('u.display_name');
+            $item=SearchNormalizer::sqlText('sl.item_name_snapshot');
+            $where.=" AND ({$code} LIKE ? ESCAPE '!' OR {$consumer} LIKE ? ESCAPE '!' OR {$recorder} LIKE ? ESCAPE '!' OR EXISTS(SELECT 1 FROM staff_consumption_lines sl WHERE sl.consumption_id=sc.id AND {$item} LIKE ? ESCAPE '!'))";
             array_push($params,$like,$like,$like,$like);
         }
         foreach([$from,$to] as $date){

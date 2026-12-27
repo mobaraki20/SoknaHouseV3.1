@@ -13,7 +13,7 @@ try{
     $includeActivity=$mode===null?$canAudit:$mode==='1';
     $actorId=$includeActivity?ActivityFilterInput::actorId($_GET['actor_id']??null):null;
     $bytes=$core->reporting()->currentViewWorkbook((string)($_GET['from']??''),(string)($_GET['to']??''),$includeActivity,$actorId,$includeActivity?ActivityFilterInput::family($_GET['family']??null):null,$includeActivity?(string)($_GET['q']??''):'',$core->auth()->hasCapability('inventory_cost_view',$user));
-    $from=preg_replace('/[^0-9-]/','',(string)($_GET['from']??''));$to=preg_replace('/[^0-9-]/','',(string)($_GET['to']??''));$filename='sokna-report-'.($from?:'from').'-'.($to?:'to').'.xlsx';
+    $from=preg_replace('/[^0-9-]/','',(string)($_GET['from']??''));$to=preg_replace('/[^0-9-]/','',(string)($_GET['to']??''));$filename='sokna-report'.($includeActivity?'-with-activity':'').'-'.($from?:'from').'-'.($to?:'to').'.xlsx';
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="'.$filename.'"');
     header('Content-Length: '.strlen($bytes));header('Cache-Control: no-store');header('X-Content-Type-Options: nosniff');echo $bytes;

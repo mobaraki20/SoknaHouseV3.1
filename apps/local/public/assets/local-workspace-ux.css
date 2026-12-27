@@ -1,0 +1,591 @@
+/*
+ * SOKNA Local workspace-only UX refinements.
+ * Intentionally scoped to the staff-consumption, reports and catalog pages; shared UI assets remain unchanged.
+ */
+
+/* Stronger placeholder and helper-text contrast. */
+body[data-page="staff-consumption"] .sc-control::placeholder,
+body[data-page="reports"] .sc-control::placeholder,
+body[data-page="staff-consumption"] .sc-jalali-control input::placeholder,
+body[data-page="reports"] .sc-jalali-control input::placeholder {
+  color: var(--sc-muted-strong) !important;
+  opacity: 1 !important;
+}
+body[data-page="staff-consumption"] .sc-field__hint,
+body[data-page="reports"] .sc-field__hint,
+body[data-page="staff-consumption"] .sc-history-filter-disclosure summary small,
+body[data-page="reports"] .sc-pricing-table-hint,
+body[data-page="reports"] .sc-department-table-hint {
+  color: var(--sc-muted-strong);
+}
+body[data-page="staff-consumption"] .sc-field__error,
+body[data-page="reports"] .sc-field__error {
+  display: block;
+  color: var(--sc-danger);
+  font-size: .78rem;
+  line-height: 1.7;
+  margin-block-start: .2rem;
+}
+
+/* Staff consumption history: keep the important actions visible at tablet width
+   and make every remaining column reachable by touch and keyboard. */
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 3px;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap table {
+  min-inline-size: 1120px;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap th:first-child,
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap td:first-child {
+  min-inline-size: 125px;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap th:nth-child(2),
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap td:nth-child(2) {
+  min-inline-size: 235px;
+  white-space: normal;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap td:nth-child(2) > * {
+  display: inline-flex;
+  margin-inline-end: .35rem;
+  margin-block: .15rem;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap th[data-history-mobile-details],
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap td[data-history-mobile-details] {
+  display: none;
+}
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap [data-stale="1"] button {
+  opacity: .55;
+}
+body[data-page="staff-consumption"] .sc-history-scroll-hint {
+  display: none;
+  margin-block: .45rem .8rem;
+  font-size: .8rem;
+}
+body[data-page="staff-consumption"] .sc-history-filter-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35rem .8rem;
+  min-height: 44px;
+  cursor: pointer;
+  padding: .55rem .75rem;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-md, .75rem);
+  background: var(--sc-surface);
+  font-weight: 700;
+}
+body[data-page="staff-consumption"] .sc-history-filter-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+body[data-page="staff-consumption"] .sc-history-filter-disclosure[open] > summary {
+  margin-block-end: .65rem;
+}
+body[data-page="staff-consumption"] .sc-history-filter-disclosure summary small {
+  display: block;
+  font-weight: 500;
+  line-height: 1.6;
+}
+body[data-page="staff-consumption"] .sc-history-filter-disclosure form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  align-items: end;
+  gap: .7rem;
+}
+body[data-page="staff-consumption"] .sc-history-filter-disclosure .sc-field {
+  min-inline-size: 0;
+}
+body[data-page="staff-consumption"] [data-history-feedback] {
+  margin-block: .65rem;
+}
+body[data-page="staff-consumption"] .sc-history-card-details summary {
+  cursor: pointer;
+  color: var(--sc-accent);
+  font-weight: 700;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+body[data-page="staff-consumption"] .sc-history-card-details__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem .8rem;
+  margin: .55rem 0 0;
+}
+body[data-page="staff-consumption"] .sc-history-card-details__list > div {
+  min-width: 0;
+  padding-block: .35rem;
+  border-block-end: 1px solid var(--sc-border);
+}
+body[data-page="staff-consumption"] .sc-history-card-details__list dt {
+  color: var(--sc-muted-strong);
+  font-size: .75rem;
+  margin-block-end: .15rem;
+}
+body[data-page="staff-consumption"] .sc-history-card-details__list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quick path to the cart when the two-column workbench becomes a mobile stack. */
+body[data-page="staff-consumption"] .sc-cart-jump {
+  display: none;
+}
+body[data-page="staff-consumption"] #staff-cart-self,
+body[data-page="staff-consumption"] #staff-cart-proxy {
+  scroll-margin-block-start: 5.5rem;
+}
+
+/* Benefit editors: stable heading/actions and numeric alignment in long forms. */
+body[data-page="staff-consumption"] [data-benefit-editor-shell] {
+  min-width: 0;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: .8rem;
+  max-block-size: min(74dvh, 58rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor]:not([hidden]) > h3 {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  background: var(--sc-surface);
+  padding-block: .45rem;
+  margin: 0;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor]:not([hidden]) > .sc-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  background: var(--sc-surface);
+  padding-block: .65rem;
+  border-block-start: 1px solid var(--sc-border);
+}
+body[data-page="staff-consumption"] [data-benefit-view="policy"] th:nth-child(2),
+body[data-page="staff-consumption"] [data-benefit-view="policy"] td:nth-child(2),
+body[data-page="staff-consumption"] [data-benefit-view="policy"] th:nth-child(4),
+body[data-page="staff-consumption"] [data-benefit-view="policy"] td:nth-child(4),
+body[data-page="staff-consumption"] [data-benefit-view="rule"] th:nth-child(5),
+body[data-page="staff-consumption"] [data-benefit-view="rule"] td:nth-child(5) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+body[data-page="staff-consumption"] [data-account-empty] strong {
+  display: block;
+  font-size: 1.02rem;
+  font-weight: 750;
+  line-height: 1.8;
+  margin-block-end: .35rem;
+}
+body[data-page="staff-consumption"] [data-account-empty] small {
+  display: block;
+  color: var(--sc-muted-strong);
+  line-height: 1.9;
+  max-inline-size: 58ch;
+}
+
+/* Reports: tabs wrap instead of disappearing into a horizontal clipped strip. */
+body[data-page="reports"] .sc-report-nav-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: .55rem;
+  overflow: visible;
+}
+body[data-page="reports"] .sc-report-section-nav {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: .4rem;
+  min-inline-size: 0;
+  overflow: visible;
+}
+body[data-page="reports"] .sc-report-section-nav a {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: .5rem .6rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.55;
+}
+body[data-page="reports"] .sc-report-section-nav a[aria-selected="true"] {
+  color: var(--sc-accent);
+  background: var(--sc-accent-soft);
+  border-color: var(--sc-accent);
+  box-shadow: inset 0 -2px 0 var(--sc-accent);
+  font-weight: 750;
+}
+body[data-page="reports"] .sc-report-section-nav a:focus-visible,
+body[data-page="reports"] .sc-report-department-link:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 2px;
+}
+body[data-page="reports"] .sc-report-department-link {
+  flex: 0 0 auto;
+  min-block-size: 44px;
+  margin-inline-start: auto;
+}
+body[data-page="reports"] .sc-report-range-field,
+body[data-page="reports"] .sc-report-range-field .sc-jalali-control {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+body[data-page="reports"] .sc-report-range-field .sc-jalali-control input {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/* Long financial values get a full-width card and a consistent amount/unit line. */
+@media (max-width: 420px) {
+  body[data-page="reports"] [data-summary] [data-report-kpi="gross_sales"],
+  body[data-page="reports"] [data-summary] [data-report-kpi="discount_total"],
+  body[data-page="reports"] [data-summary] [data-report-kpi="net_sales"],
+  body[data-page="reports"] [data-summary] [data-report-kpi="avg_ticket"],
+  body[data-page="reports"] [data-summary] [data-report-kpi="net_expenses"] {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  body[data-page="reports"] [data-summary] [data-report-kpi="gross_sales"] strong,
+  body[data-page="reports"] [data-summary] [data-report-kpi="discount_total"] strong,
+  body[data-page="reports"] [data-summary] [data-report-kpi="net_sales"] strong,
+  body[data-page="reports"] [data-summary] [data-report-kpi="avg_ticket"] strong,
+  body[data-page="reports"] [data-summary] [data-report-kpi="net_expenses"] strong {
+    display: block;
+    white-space: nowrap;
+    direction: rtl;
+    unicode-bidi: isolate;
+    font-size: clamp(.78rem, 3.35vw, .93rem);
+    line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Department report and pricing list: bounded scrolling with sticky headers. */
+body[data-page="reports"] .sc-department-table-wrap,
+body[data-page="reports"] .sc-pricing-table-wrap {
+  max-inline-size: 100%;
+  max-block-size: min(68vh, 46rem);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+body[data-page="reports"] .sc-department-table-wrap:focus-visible,
+body[data-page="reports"] .sc-pricing-table-wrap:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 3px;
+}
+body[data-page="reports"] .sc-department-table-wrap table {
+  min-inline-size: 760px;
+}
+body[data-page="reports"] .sc-pricing-table-wrap table {
+  min-inline-size: 820px;
+}
+body[data-page="reports"] .sc-department-table-wrap thead th,
+body[data-page="reports"] .sc-pricing-table-wrap thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--sc-surface);
+  box-shadow: 0 1px 0 var(--sc-border);
+}
+body[data-page="reports"] .sc-department-table-wrap td[data-field],
+body[data-page="reports"] .sc-department-table-wrap tfoot td,
+body[data-page="reports"] .sc-pricing-table-wrap td:nth-child(n+2) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+body[data-page="reports"] .sc-department-table-hint,
+body[data-page="reports"] .sc-pricing-table-hint {
+  display: none;
+  font-size: .8rem;
+  margin-block: .4rem .65rem;
+}
+body[data-page="reports"] .sc-pricing-table-wrap {
+  max-block-size: min(65vh, 42rem);
+}
+body[data-page="reports"] [data-pricing-pager] {
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+  margin-block-start: .7rem;
+}
+body[data-page="reports"] [data-pricing-pager][hidden] {
+  display: none !important;
+}
+body[data-page="reports"] [data-pricing-pager] .sc-badge {
+  min-inline-size: 6rem;
+  text-align: center;
+}
+
+/* Narrow-screen layouts. */
+@media (max-width: 900px) {
+  body[data-page="reports"] .sc-report-section-nav {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  }
+  body[data-page="reports"] .sc-report-section-nav a {
+    white-space: normal;
+  }
+}
+@media (min-width: 761px) {
+  body[data-page="staff-consumption"] .sc-history-filter-disclosure > summary {
+    display: none;
+  }
+}
+@media (max-width: 1024px) and (min-width: 761px) {
+  body[data-page="staff-consumption"] .sc-history-scroll-hint,
+  body[data-page="reports"] .sc-department-table-hint,
+  body[data-page="reports"] .sc-pricing-table-hint {
+    display: block;
+  }
+}
+@media (max-width: 760px) {
+  body[data-page="staff-consumption"] .sc-cart-jump {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    min-block-size: 44px;
+    margin-block: .45rem .7rem;
+    scroll-margin-block-start: 5rem;
+  }
+  body[data-page="staff-consumption"] .sc-history-filter-disclosure form {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-end: .3rem;
+  }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap {
+    overflow: visible;
+    max-block-size: none;
+  }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap table {
+    min-inline-size: 0;
+  }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap th[data-history-mobile-details] {
+    display: none !important;
+  }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap td[data-history-mobile-hidden] {
+    display: none !important;
+  }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap td[data-history-mobile-details] {
+    display: grid !important;
+  }
+  body[data-page="staff-consumption"] .sc-history-card-details__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-page="staff-consumption"] form[data-benefit-editor]:not([hidden]) {
+    max-block-size: calc(100dvh - 7rem);
+  }
+  body[data-page="reports"] .sc-report-nav-toolbar {
+    align-items: stretch;
+  }
+  body[data-page="reports"] .sc-report-department-link {
+    margin-inline-start: 0;
+    inline-size: 100%;
+  }
+  body[data-page="reports"] .sc-department-table-hint,
+  body[data-page="reports"] .sc-pricing-table-hint {
+    display: block;
+  }
+}
+@media (max-width: 350px) {
+  body[data-page="reports"] .sc-report-range {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  body[data-page="reports"] .sc-report-range-field {
+    grid-column: 1 / -1;
+  }
+  body[data-page="reports"] .sc-report-range-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Completion audit: local navigation geometry, controls and touch spacing. */
+body[data-page="staff-consumption"] :is(.sc-staff-daily-nav,.sc-staff-benefit-tabs),
+body[data-page="reports"] .sc-report-presets {
+  gap: 8px;
+  padding: 4px;
+}
+body[data-page="staff-consumption"] :is(.sc-staff-daily-nav,.sc-staff-benefit-tabs)>button,
+body[data-page="reports"] .sc-report-presets>button { min-block-size: 44px; }
+body[data-page="reports"] .sc-report-section-nav>.sc-tab {
+  min-block-size:44px;
+  block-size:auto;
+  white-space:normal;
+  overflow-wrap:normal;
+  word-break:normal;
+  padding:6px 9px;
+}
+body[data-page="reports"] .sc-report-export-disclosure:not([open])>.sc-report-export-actions { display:none; }
+body[data-page="reports"] .sc-report-export-actions { border-inline-start:0; padding:8px; }
+body[data-page="reports"] .sc-report-export-actions>.sc-button {
+  min-inline-size:0; max-inline-size:100%; min-block-size:44px;
+  block-size:auto; white-space:normal; overflow-wrap:normal; line-height:1.55;
+}
+body[data-page="reports"] :is(.sc-report-coverage-disclosure,.sc-item-sales-individual,.sc-item-sales-period-compare)>summary {
+  min-block-size:44px; box-sizing:border-box; padding-block:10px;
+  line-height:1.7; color:var(--sc-text);
+}
+body[data-page="reports"] :is(.sc-report-coverage-disclosure,.sc-item-sales-individual,.sc-item-sales-period-compare)>summary:focus-visible {
+  outline:2px solid var(--sc-focus); outline-offset:2px;
+}
+body[data-page="reports"] .sc-report-basis-help>summary { min-inline-size:44px; min-block-size:44px; }
+body[data-page="staff-consumption"] .sc-staff-history-table-wrap [data-consumption-void] {
+  min-inline-size:0; max-inline-size:100%; white-space:normal;
+  block-size:auto; min-block-size:44px; line-height:1.65;
+}
+@media (max-width:900px) {
+  body[data-page="reports"] .sc-reports-workspace>.sc-report-nav-toolbar {
+    display:grid!important; grid-template-columns:minmax(0,1fr); gap:8px;
+    min-inline-size:0; max-inline-size:100%; align-content:start;
+  }
+  body[data-page="reports"] .sc-report-nav-toolbar>.sc-report-section-nav {
+    display:grid!important; grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-auto-rows:minmax(44px,auto); gap:8px!important;
+    min-inline-size:0; inline-size:100%; max-inline-size:100%;
+    padding:4px; box-sizing:border-box; overflow:visible!important;
+  }
+  body[data-page="reports"] .sc-report-nav-toolbar>.sc-report-department-link {
+    inline-size:100%; min-inline-size:0; max-inline-size:100%;
+    margin:0; box-sizing:border-box; justify-self:stretch;
+  }
+  body[data-page="reports"] .sc-report-nav-toolbar .sc-report-section-nav>.sc-tab {
+    margin:0!important; inline-size:100%; min-inline-size:0!important;
+    max-inline-size:100%; box-sizing:border-box; line-height:1.45;
+  }
+}
+@media (max-width:620px) {
+  body[data-page="reports"] .sc-report-nav-toolbar>.sc-report-section-nav {
+    grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px!important;
+  }
+  body[data-page="reports"] .sc-report-nav-toolbar .sc-report-section-nav>.sc-tab {
+    padding:6px 3px!important; font-size:.75rem;
+  }
+  body[data-page="reports"] .sc-report-presets>button { flex:1 1 0; min-inline-size:0; padding-inline:4px; }
+  body[data-page="reports"] .sc-report-range>.sc-report-range-actions { min-inline-size:0; }
+  body[data-page="staff-consumption"] .sc-shell__content>.sc-workspace>.sc-local-nav>.sc-tabs { gap:8px!important; }
+  body[data-page="staff-consumption"] :is(.sc-staff-daily-nav,.sc-staff-benefit-tabs)>button { padding-inline:4px; }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap td:nth-child(2) { min-inline-size:0; }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap td:nth-child(2)>* { margin-inline-end:0; max-inline-size:100%; }
+  body[data-page="staff-consumption"] .sc-staff-history-table-wrap [data-consumption-void] { inline-size:100%; justify-content:center; }
+}
+@media (max-width:350px) {
+  body[data-page="reports"] .sc-report-nav-toolbar>.sc-report-section-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* Catalog item editor: keep educational guidance in its existing help dialog. */
+body[data-page="catalog"] .sc-catalog-item-editor .sc-entity-editor__fields { align-items:end; gap:10px 12px; }
+body[data-page="catalog"] .sc-catalog-item-editor [data-item-discount-editor] { display:contents; }
+body[data-page="catalog"] .sc-catalog-item-editor [data-item-discount-preview] {
+  grid-column:1/-1; color:var(--sc-muted-strong); line-height:1.65;
+}
+body[data-page="catalog"] .sc-catalog-item-editor [data-item-discount-value]:not([hidden]) { grid-column:1/-1; }
+body[data-page="catalog"] .sc-catalog-item-editor .sc-catalog-station-label {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  position:relative; min-block-size:1.5rem;
+}
+body[data-page="catalog"] .sc-catalog-item-editor .sc-catalog-station-label .sc-catalog-info {
+  flex:0 0 32px; inline-size:32px; block-size:32px; min-inline-size:32px; min-block-size:32px;
+}
+body[data-page="catalog"] .sc-catalog-item-editor .sc-entity-editor__fields .sc-control { min-inline-size:0; }
+body[data-page="catalog"] .sc-catalog-item-editor :is([data-item-menus],[data-item-tags],[data-item-days],.sc-entity-editor__checks) {
+  display:grid; gap:6px 10px; min-inline-size:0;
+}
+body[data-page="catalog"] .sc-catalog-item-editor :is([data-item-menus],[data-item-tags],[data-item-days],.sc-entity-editor__checks) label {
+  display:flex; align-items:center; gap:8px; padding:4px 8px; min-block-size:36px;
+  box-sizing:border-box; min-inline-size:0; line-height:1.65; text-align:start;
+  white-space:normal; word-break:normal; overflow-wrap:normal;
+}
+body[data-page="catalog"] .sc-catalog-item-editor :is([data-item-menus],[data-item-tags],[data-item-days],.sc-entity-editor__checks) input[type="checkbox"] {
+  flex:0 0 auto; margin:0;
+}
+body[data-page="catalog"] .sc-catalog-item-editor .sc-field__label { color:var(--sc-text); line-height:1.55; }
+body[data-page="catalog"] .sc-catalog-item-editor :is(.sc-jalali-control,.sc-time-control) { min-inline-size:0; max-inline-size:100%; }
+body[data-page="catalog"] .sc-catalog-item-editor :is(.sc-jalali-date,.sc-time-display,[data-item-exact-time]) {
+  direction:ltr; unicode-bidi:isolate; text-align:center; font-variant-numeric:tabular-nums;
+  min-inline-size:0;
+}
+body[data-page="catalog"] .sc-catalog-item-editor [data-item-exact-dates] { margin-block-start:8px; }
+body[data-page="catalog"] .sc-catalog-item-editor .sc-entity-editor__section[aria-labelledby="catalog-item-schedule"] { gap:10px; }
+body[data-page="catalog"] .sc-catalog-item-editor .sc-control::placeholder { color:var(--sc-muted-strong); opacity:1; }
+@media (max-width:620px) {
+  body[data-page="catalog"] .sc-catalog-item-editor :is(.sc-entity-editor__fields,.sc-entity-editor__split) { grid-template-columns:minmax(0,1fr); }
+  body[data-page="catalog"] .sc-catalog-item-editor .sc-catalog-station-label .sc-catalog-info { min-inline-size:44px; min-block-size:44px; }
+  body[data-page="catalog"] .sc-catalog-item-editor :is([data-item-menus],[data-item-tags],[data-item-days],.sc-entity-editor__checks) label { min-block-size:44px; }
+  body[data-page="catalog"] .sc-catalog-item-editor [data-item-date-range] .sc-form-grid { grid-template-columns:minmax(0,1fr); }
+}
+/* The generic centered dialog transform must not apply to a full-screen editor. */
+@media (max-width:620px) {
+  body[data-page="catalog"] dialog.sc-catalog-item-editor[open] {
+    inset:0!important; margin:0!important; transform:none!important;
+    inline-size:100%!important; max-inline-size:100%!important;
+  }
+  body[data-page="catalog"] .sc-catalog-item-editor .sc-entity-editor__head { min-inline-size:0; }
+  body[data-page="catalog"] .sc-catalog-item-editor .sc-entity-editor__head>div { flex-wrap:wrap; }
+  body[data-page="catalog"] .sc-catalog-item-editor .sc-entity-editor__footer { min-inline-size:0; }
+}
+
+body[data-page="staff-consumption"] .sc-order-categories { gap:8px; }
+body[data-page="catalog"] .sc-catalog-item-editor [data-item-days] { grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr)); }
+
+/* Populated-state follow-up: stretch benefit fields and keep the sticky actions
+   opaque across the entire editor, including the space beside short selects. */
+body[data-page="staff-consumption"] form[data-benefit-editor]:not([hidden]) {
+  align-items:stretch;
+  scroll-padding-block:3.6rem 6.5rem;
+  scroll-margin-block-start:5.5rem;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor] > .sc-field {
+  inline-size:100%; min-inline-size:0; max-inline-size:100%; align-self:stretch;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor] > .sc-field > :is(.sc-control,.sc-jalali-control,.sc-time-control) {
+  inline-size:100%; min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor] > .sc-actions {
+  align-self:stretch; inline-size:100%; box-sizing:border-box; flex-shrink:0;
+}
+body[data-page="staff-consumption"] form[data-benefit-editor] > h3 { align-self:stretch; }
+@media (max-width:760px) {
+  body[data-page="staff-consumption"] form[data-benefit-editor]:not([hidden]) {scroll-margin-block-start:8rem;max-block-size:calc(100dvh - 13rem); }
+  body[data-page="catalog"] :is(.sc-catalog-section-help,.sc-catalog-metric-help)>summary {
+    min-inline-size:44px;min-block-size:44px;inline-size:44px;block-size:44px;
+  }
+  body[data-page="catalog"] .sc-catalog-metric-label {gap:6px;}
+  body[data-page="catalog"] .sc-catalog-metric-label>span {overflow-wrap:normal;word-break:normal;}
+  body[data-page="catalog"] .sc-catalog-item-editor .sc-dialog__close {min-inline-size:44px;min-block-size:44px;}
+}
+body[data-page="catalog"] [data-catalog-workspace] > .sc-local-nav > .sc-tabs,
+body[data-page="catalog"] [data-catalog-workspace] > [data-panel] > .sc-section-head > .sc-actions,
+body[data-page="catalog"] [data-catalog-workspace] > .sc-local-nav > .sc-actions {gap:8px!important;}
+
+/* The datetime wrapper already dedicates its second row to the time slot.
+   Keep the input and clock button beside each other inside that slot; the
+   older shared mobile input rule otherwise places the input on a third row. */
+@media (max-width:520px) {
+  body[data-page="staff-consumption"] .sc-jalali-control[data-jalali-control="datetime-local"] .sc-jalali-time-slot { direction:rtl; }
+  body[data-page="staff-consumption"] .sc-jalali-control[data-jalali-control="datetime-local"] .sc-jalali-time-slot > .sc-jalali-time {
+    grid-column:1; grid-row:1; border-block-start:0!important;
+  }
+  body[data-page="staff-consumption"] .sc-jalali-control[data-jalali-control="datetime-local"] .sc-jalali-time-slot > .sc-jalali-time-trigger {
+    grid-column:2; grid-row:1;
+  }
+}
