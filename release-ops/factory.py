@@ -299,7 +299,7 @@ def local_registered_build(repo, out, checkpoint, version, update=None):
          'EXPLICIT_DEVELOPMENT_SOURCE_REQUIRED')
     need(file_sha(repo / IDENTITY) == IDENTITY_SHA, 'LOCAL_IDENTITY_CONTRACT_PIN')
     shared_rel, shared_sha = local_shared_pin(repo, checkpoint, doc(ops / 'source-register.json'))
-    src = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', out / 'source')
+    src = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', out / 'source', purpose='local-clean-qa' if update is None else 'source')
     dest = out / ('candidate' if update else 'web-qa')
     args = [sys.executable, str(repo / LOCAL_BUILDER),
             '--update-from-source' if update else '--clean-from-source',
@@ -350,7 +350,10 @@ def validate_local_clean_native_receipt_members(members):
     optional = {'schedule-editor.png', 'guest-theme-preview.png', 'guest-banner-manual-controls.png',
         'preparation-carryover-close.png', 'preparation-carryover-real-checkout.png',
         'preparation-carryover-open-guard.png', 'preparation-newest-first.png',
-        'reports-top-pagination.png', 'subscriber-archive.png'}
+        'reports-top-pagination.png', 'subscriber-archive.png',
+        'r19-staff-consumption-history-desktop.png', 'r19-staff-consumption-history-mobile.png',
+        'r19-staff-consumption-report-desktop.png', 'r19-reports-overview-desktop.png',
+        'r19-reports-operations-mobile.png'}
     need(required <= set(members) and set(members) <= required | optional,
          'CLEAN_NATIVE_RECEIPT_LAYOUT')
     for screenshot in (required | optional) & set(members):
@@ -411,7 +414,7 @@ def local_clean_composition(repo, out, checkpoint, version, web_path, receipt_pa
          'CLEAN_WEB_NATIVE_EVIDENCE_MISMATCH')
     # Export only source for byte parity; do not invoke the Web producer or re-reserve the version.
     with tempfile.TemporaryDirectory() as td:
-        source = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', Path(td))
+        source = export(repo, 'local', ops / 'active-source.json', ops / 'source-register.json', Path(td), purpose='local-clean-qa')
         src = checked_entries(source.read_bytes(), 'current-local-source')
     web = web_path.read_bytes()
     need(sha(web) == web_sha, 'CLEAN_WEB_CHANGED_AFTER_PIN')

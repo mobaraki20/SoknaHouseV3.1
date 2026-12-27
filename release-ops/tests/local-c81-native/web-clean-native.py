@@ -70,7 +70,7 @@ elif request['route'] == 'local-r19-web-clean':
     source_register = json.loads((P(__file__).resolve().parents[2] / 'source-register.json').read_text())
     source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
     digest = None
-    pass_status = 'PASS_EXACT_R19_WEB_CLEAN_SETUP_AND_UI_SMOKE_SCOPE'
+    pass_status = 'PASS_EXACT_R19_WEB_QA_BROWSER_SETUP_SCOPE'
 else:
     checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
 assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
