@@ -20,6 +20,7 @@ on:
       - 'release-ops/first-hop/**'
       - 'release-ops/tests/prepare_first_hop_target.py'
       - 'release-ops/tests/test_first_hop_browser.py'
+      - 'release-ops/public-accepted-fixes.json'
       - 'release-ops/tests/first_hop_cut_unlink.c'
       - 'release-ops/tests/test_foundation_authority.php'
   workflow_dispatch:
