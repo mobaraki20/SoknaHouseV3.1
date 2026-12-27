@@ -1391,6 +1391,65 @@ final class RoutinePublicUpdateService
         return true;
     }
 
+    /** Verify the restored target rules have displaced the temporary SOKNA-FENCE.
+     * LiteSpeed may cache rewrite rules after the file rename; the handoff is not
+     * complete until the existing Emergency managed view is actually reachable. */
+    private function firstHopProbeInstalledOwner(string $baseUrl,array $journal):void
+    {
+        $f=$journal['first_hop_web_fence']??null;
+        if(!is_array($f)||!is_string($f['base_path']??null))throw new PublicUpdateException('first_hop_handoff_unqualified','Installed Emergency route identity is missing.',409);
+        $this->firstHopProbeOrigin($baseUrl,$f['base_path']);
+        $runtime=PublicUpdatePreflight::firstHopFileRuntime();
+        $lsapi=($runtime['qualified']??false)===true&&($runtime['server']??'')==='litespeed'&&($runtime['handler']??'')==='lsapi';
+        $htaccess=$this->componentRoot.'/.htaccess';
+        $deadline=microtime(true)+24;$stable=0;$failed='/emergency.php?ui=managed';
+        if($lsapi){
+            clearstatcache(true,$htaccess);$mtime=@filemtime($htaccess);
+            if(!is_int($mtime)||$mtime>time()+120)throw new PublicUpdateException('first_hop_handoff_unqualified','Restored host-rules timestamp is not qualified.',409);
+            $delay=max(0,$mtime+12-microtime(true));
+            if($delay>15)throw new PublicUpdateException('first_hop_handoff_unqualified','Restored host-rules timestamp is not qualified.',409);
+            if($delay>0)usleep((int)ceil($delay*1000000));
+        }
+        $cookie='';
+        do{
+            $round=true;
+            foreach([
+                ['/emergency.php?ui=managed','managed'],
+                ['/emergency-next.php','direct'],
+            ] as [$path,$kind]){
+                $remaining=$deadline-microtime(true);
+                if($lsapi&&$remaining<=0){$failed=$path;$round=false;break;}
+                $headers="Cache-Control: no-cache, max-age=0\\r\\nPragma: no-cache\\r\\nConnection: close\\r\\n";
+                if($cookie!=='')$headers.="Cookie: ".$cookie."\\r\\n";
+                $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>$lsapi?min(4.0,max(0.1,$remaining)):4,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>$headers],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
+                unset($http_response_header);$body=@file_get_contents($baseUrl.$path,false,$ctx,0,8193);$status=(string)($http_response_header[0]??'');
+                foreach($http_response_header??[] as $header){if(stripos($header,'Set-Cookie:')===0){$pair=trim(explode(';',substr($header,11),2)[0]);if($pair!=='')$cookie=$pair;break;}}
+                $qualified=$kind==='managed'?$this->firstHopManagedOwnerResponseQualified($status,$body):$this->firstHopDirectManagedResponseQualified($status,$body);
+                if(!$qualified){$failed=$path;$round=false;break;}
+            }
+            if($round){if(!$lsapi||++$stable===2)return;}else $stable=0;
+            if(!$lsapi||microtime(true)>=$deadline)break;
+            usleep(1000000);
+        }while(microtime(true)<$deadline);
+        throw new PublicUpdateException('first_hop_handoff_unverified','Installed Emergency route did not converge after restoring target host rules.',409,['route'=>$failed]);
+    }
+
+    private function firstHopManagedOwnerResponseQualified(string $status,string|false $body):bool
+    {
+        return is_string($body)
+            && preg_match('~\\AHTTP/\\d(?:\\.\\d)? 200(?: |$)~D',$status)===1
+            && !str_contains($body,'SOKNA-FENCE-')
+            && str_contains($body,'action="?ui=managed&amp;action=login"')
+            && str_contains($body,'id="emergency_password"');
+    }
+
+    private function firstHopDirectManagedResponseQualified(string $status,string|false $body):bool
+    {
+        return is_string($body)
+            && preg_match('~\\AHTTP/\\d(?:\\.\\d)? (?:403|404)(?: |$)~D',$status)===1
+            && !str_contains($body,'SOKNA-FENCE-');
+    }
+
     private function firstHopProbeOrigin(string $baseUrl,string $basePath):void
     {
         $u=parse_url($baseUrl);
@@ -1545,6 +1604,10 @@ final class RoutinePublicUpdateService
                 }
                 $this->firstHopMixedInventory($reference,$baselineHtaccess,$j,$b,$rec,$m,$entrySha,true);
                 $this->healthCheck();
+                // LiteSpeed can retain the temporary 503 rewrite after the on-disk
+                // .htaccess has been restored. Do not hand off to Emergency until
+                // the installed managed route is freshly observable over HTTPS.
+                $this->firstHopProbeInstalledOwner($baseUrl,$j);
                 if($j['phase']!=='pending_external_verification'){
                     $s['activation_journal']['phase']='pending_external_verification';
                     $s['pending_verification']=$this->firstHopPending($s['activation_journal'],$s['staged']);

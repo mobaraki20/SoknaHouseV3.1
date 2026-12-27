@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Source contract for the existing Emergency handoff after a first-hop file apply."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+source = (ROOT / "apps/public/src/Update/RoutinePublicUpdateService.php").read_text(encoding="utf-8")
+
+def need(ok, message):
+    if not ok:
+        raise SystemExit("FAIL: " + message)
+
+handoff_start = source.index("private function handoffFirstHop(")
+handoff_end = source.index("private function firstHopCommitEvidence(", handoff_start)
+handoff = source[handoff_start:handoff_end]
+need("firstHopProbeInstalledOwner($baseUrl,$j)" in handoff,
+     "handoff must verify the installed Emergency route before pending_external_verification.")
+need(handoff.index("firstHopMixedInventory(") < handoff.index("firstHopProbeInstalledOwner(") < handoff.index("pending_external_verification"),
+     "route convergence probe must run after target inventory verification and before handoff commit state.")
+
+start = source.index("private function firstHopProbeInstalledOwner(")
+end = source.index("private function firstHopProbeOrigin(", start)
+probe = source[start:end]
+need("PublicUpdatePreflight::firstHopFileRuntime()" in probe and "($runtime['server']??'')==='litespeed'" in probe,
+     "probe must detect the actual LiteSpeed/LSAPI runtime.")
+need("$mtime+12-microtime(true)" in probe and "++$stable===2" in probe,
+     "LSAPI must wait for cache convergence and two fresh successful rounds.")
+need("'/emergency.php?ui=managed'" in probe and "'/emergency-next.php'" in probe,
+     "probe must verify the existing managed Emergency route and block direct access.")
+need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,
+     "probe must avoid stale HTTP response reuse.")
+need("action=\"?ui=managed&amp;action=login\"" in source and "id=\"emergency_password\"" in source,
+     "managed Emergency response must be identified by its existing login form, not a third UI.")
+need("SOKNA-FENCE-" in source and "first_hop_handoff_unverified" in source,
+     "stale temporary fence must prevent handoff.")
+print("PASS: existing Emergency handoff waits for LiteSpeed rewrite convergence; no new UI or credential.")
