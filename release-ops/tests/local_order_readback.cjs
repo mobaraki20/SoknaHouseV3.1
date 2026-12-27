@@ -70,4 +70,16 @@ assert.ok(api.includes('$readbackReasonCodes=['),'server validates reason codes'
 assert.ok(support.includes("$entry['reason_code']"),'support bundle preserves allowlisted reason codes');
 assert.ok(support.includes("'public/assets/staff-app/hall-workspace.js'"),'support bundle hashes installed Hall frontend');
 assert.ok(support.includes("'public/assets/staff-app/local-runtime-adapter.js'"),'support bundle hashes installed intent adapter');
+function quotedCodes(source,marker){
+ const start=source.indexOf(marker);
+ const end=source.indexOf('];',start);
+ assert.ok(start>=0&&end>start,'reason-code allowlist marker '+marker);
+ return [...source.slice(start,end).matchAll(/'([a-z0-9_]+)'/g)].map(m=>m[1]).sort();
+}
+const apiCodes=quotedCodes(api,'$readbackReasonCodes=[');
+const supportCodes=quotedCodes(support,'$reasonCodes=[');
+const predicateCodes=[...verifierSource.matchAll(/return '([a-z0-9_]+)'/g)].map(m=>m[1]);
+predicateCodes.push('snapshot_financial_stale','snapshot_remote_stale','intent_storage_unconfirmed','readback_request_failed','readback_unclassified');
+assert.deepEqual([...new Set(predicateCodes)].sort(),apiCodes,'every client reason is accepted by the server');
+assert.deepEqual(apiCodes,supportCodes,'server and support-bundle allowlists stay identical');
 console.log('PASS readback reason-code transport and installed-file evidence contract');

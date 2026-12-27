@@ -89,6 +89,8 @@ jobs:
             php -l apps/local/src/Domain/Orders/OrderWorkspaceService.php
             php -l apps/local/public/staff/api.php
             php -l apps/local/src/Domain/System/SupportBundleWriter.php
+            node --check apps/local/public/assets/staff-app/hall-workspace.js
+            node --check apps/local/public/assets/staff-app/local-runtime-adapter.js
             node --check release-ops/tests/local_order_readback.cjs
             node release-ops/tests/local_order_readback.cjs
           fi
