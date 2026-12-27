@@ -1580,8 +1580,34 @@
             "status": "FAIL",
             "reason": "LOCAL_PREVIOUS_TARGET_ACTIVATION_CORE_INVALID",
             "correction": "Factory now accepts a code-only previous update with no DB mutation only when clone evidence proves zero migrations, no active DB mutation and no-op replay."
+          },
+          {
+            "run_id": 52064503152,
+            "status": "PASS",
+            "reason": "Static QA and source-to-candidate integrity passed; no new migrations; owner installability and native canary still pending."
           }
-        ]
+        ],
+        "static_build": {
+          "status": "PASS_STATIC_QA_NOT_INSTALL",
+          "run_id": 52064503152,
+          "artifact_id": 17957638537,
+          "artifact_sha256": "46ab953756a4efc754ba64edd1ab6b2099e3cc7c48866fd0dbe9dd223a1138b8",
+          "candidate_sha256": "14c5f6569bd3e83381b9dd9b9f169650815378f9f7a1c15e82d7ae26af19d767",
+          "web_sha256": "85699d46c024694709ede0e36fd6f246eab4d78da8d1f4e694415b1a9f1be985",
+          "version": "3.1.0-g6.2-workspace.232r17qa-qa",
+          "baseline_version": "3.0.0-g6.2-workspace.232r16qb-qa",
+          "baseline_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+          "migrations": {
+            "before": 101,
+            "after": 101,
+            "added": 0
+          },
+          "source_to_candidate": "PASS",
+          "static_audit": "PASS",
+          "native_acceptance": "NOT_RUN",
+          "installable": false,
+          "production_authorized": false
+        }
       },
       "sources": {
         "local": {
@@ -1619,7 +1645,26 @@
             "installation_authorized": false
           },
           "source_approved_for_release_preparation": true,
-          "qa_candidate_metadata": {}
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "14c5f6569bd3e83381b9dd9b9f169650815378f9f7a1c15e82d7ae26af19d767",
+              "web_sha256": "85699d46c024694709ede0e36fd6f246eab4d78da8d1f4e694415b1a9f1be985",
+              "version": "3.1.0-g6.2-workspace.232r17qa-qa",
+              "source_pins_sha256": "a1ce76d1986c1ff9ed75f0e1e00cac006097da6b5230700ba900bffe9c7f2f06",
+              "generated": {
+                "resources/build-provenance.json": "a1586a74ce4503614888e3f3a72f82d961d88365464738bc9a8f5814d03172ce",
+                "resources/release-identity-v1.json": "bf28f531cb0559a692ff249a58cfac5ce4484da88d74dd2d291c4ef6495e8882"
+              },
+              "restamped": {
+                "VERSION.txt": "65d3e99676a90cf40c6fa559d51f79ff9c9c86a66b17de1d1c5156521ae5cb16",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "8045c8e18a200b167c0adfd57921520fcdc9676765194badb23496096e92cb3b"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-field-feedback-20261227-shared-manifest.json",
+                "sha256": "d8427cadfa0d37472c60a4ccd83859c6c3053af4f2dd9ca9349716eba88132ee"
+              }
+            }
+          }
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -1681,7 +1726,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "R17_STATIC_ATTEMPTS_FAILED_REPAIR_IN_PROGRESS"
+      "web_qa_status": "PASS_STATIC_QA_NOT_INSTALL_NATIVE_PENDING"
     }
   }
 }

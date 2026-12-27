@@ -39,7 +39,28 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "source_approved_for_release_preparation": true
+      "source_approved_for_release_preparation": true,
+      "last_web_qa_static": {
+        "status": "PASS_STATIC_QA_NOT_INSTALL",
+        "run_id": 52064503152,
+        "artifact_id": 17957638537,
+        "artifact_sha256": "46ab953756a4efc754ba64edd1ab6b2099e3cc7c48866fd0dbe9dd223a1138b8",
+        "candidate_sha256": "14c5f6569bd3e83381b9dd9b9f169650815378f9f7a1c15e82d7ae26af19d767",
+        "web_sha256": "85699d46c024694709ede0e36fd6f246eab4d78da8d1f4e694415b1a9f1be985",
+        "version": "3.1.0-g6.2-workspace.232r17qa-qa",
+        "baseline_version": "3.0.0-g6.2-workspace.232r16qb-qa",
+        "baseline_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+        "migrations": {
+          "before": 101,
+          "after": 101,
+          "added": 0
+        },
+        "source_to_candidate": "PASS",
+        "static_audit": "PASS",
+        "native_acceptance": "NOT_RUN",
+        "installable": false,
+        "production_authorized": false
+      }
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
