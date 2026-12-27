@@ -2362,24 +2362,28 @@
           "web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
           "artifact_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
           "qualification_for_new_target": "PASS_NATIVE_R18_OWNER_INSTALLABLE_NOT_FIELD_INSTALLED",
-          "static_database_lineage": "PASS_101_UNCHANGED_ZERO"
+          "static_database_lineage": "PASS_101_UNCHANGED_ZERO",
+          "source_archive_baseline_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b"
         },
         "field_failure": {
           "scope": "20 audited Staff Consumption and Reports/Analysis UX findings plus accepted catalog presentation corrections and the committed-order account-readback issue.",
           "readback_source_defect": "The Hall projection omits zero-quantity, zero-total accounted rounds while the financial account retains them; the corrected verifier permits only an omitted order with zero total and no items.",
           "field_acceptance": "NOT_RUN; no installation or live database mutation authorized."
         },
-        "source_pin_status": "PENDING_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN",
+        "source_pin_status": "PASS_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN",
         "static_attempts": [],
         "native_attempts": [],
         "source_pin": {
           "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
-          "source_tree_sha256": "PENDING_SOURCE_PIN",
-          "source_archive_sha256": "PENDING_SOURCE_PIN",
+          "source_tree_sha256": "4398171441cbdd9189e2f5f76821d1b1610c76ee31d9e5ba8cf09e49333b2267",
+          "source_archive_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
           "file_count": 639,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "archive_bytes": null
+          "archive_bytes": 16599562,
+          "workflow_run_id": 52128152716,
+          "artifact_id": 17983760786,
+          "artifact_sha256": "749a295b0265d853499edd6ba506caa83247d29ed2eb60d8169c20533d09b451"
         },
         "static_build": {
           "status": "NOT_RUN"
@@ -2389,13 +2393,20 @@
         },
         "delivery_export": {
           "status": "NOT_RUN"
+        },
+        "source_pin_evidence": {
+          "run_id": 52128152716,
+          "artifact_id": 17983760786,
+          "artifact_sha256": "749a295b0265d853499edd6ba506caa83247d29ed2eb60d8169c20533d09b451",
+          "result": "PASS",
+          "url": "https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/52128152716"
         }
       },
       "sources": {
         "local": {
           "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
-          "zip_sha256": "PENDING_SOURCE_PIN",
-          "source_tree_sha256": "PENDING_SOURCE_PIN",
+          "zip_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
+          "source_tree_sha256": "4398171441cbdd9189e2f5f76821d1b1610c76ee31d9e5ba8cf09e49333b2267",
           "file_count": 639,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
@@ -2424,7 +2435,7 @@
               "No installation or activation on the live cafe system."
             ],
             "source_git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
-            "source_archive_sha256": "PENDING_SOURCE_PIN",
+            "source_archive_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
             "production_authorized": false,
             "installation_authorized": false
           },
@@ -2433,7 +2444,8 @@
           "owner_installable_update": {
             "status": "NOT_RUN",
             "reason": "R19 package has not yet passed static and native factory acceptance."
-          }
+          },
+          "archive_bytes": 16599562
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -2497,7 +2509,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "NOT_RUN_R19_SOURCE_PIN_PENDING"
+      "web_qa_status": "PENDING_R19_STATIC_QA"
     }
   }
 }
