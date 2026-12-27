@@ -9,6 +9,7 @@ on:
           - finance-backup
           - staff-ux
           - order-readback
+          - local-ui
         default: finance-backup
   push:
     branches:
@@ -24,6 +25,16 @@ on:
       - 'apps/local/public/staff/api.php'
       - 'apps/local/src/Domain/System/SupportBundleWriter.php'
       - 'release-ops/tests/local_order_readback.cjs'
+      - 'release-ops/tests/local_ux_audit_regression.cjs'
+      - 'apps/local/public/assets/jalali-fields.js'
+      - 'apps/local/public/assets/reports-workspace.js'
+      - 'apps/local/public/assets/foodcost-pricing.js'
+      - 'apps/local/public/assets/staff-consumption-workspace.js'
+      - 'apps/local/public/assets/local-workspace-ux.css'
+      - 'apps/local/resources/shared-staff-ui/reports-workspace.php'
+      - 'apps/local/public/staff-consumption/index.php'
+      - 'apps/local/public/reports/department.php'
+      - 'apps/local/assets/scds/tokens.css'
 permissions:
   contents: read
 jobs:
@@ -60,12 +71,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          legacy=false; ux=false; readback=false
+          legacy=false; ux=false; readback=false; local_ui=false
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             case "$MANUAL_SCOPE" in
               finance-backup) legacy=true ;;
               staff-ux) ux=true ;;
               order-readback) readback=true ;;
+              local-ui) local_ui=true ;;
               *) exit 2 ;;
             esac
           else
@@ -74,8 +86,9 @@ jobs:
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
             if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed"; then readback=true; fi
+            if grep -Fxq 'release-ops/tests/local_ux_audit_regression.cjs' <<< "$changed" || grep -Fxq 'apps/local/public/assets/jalali-fields.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/reports-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/foodcost-pricing.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-consumption-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/local-workspace-ux.css' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/reports-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/staff-consumption/index.php' <<< "$changed" || grep -Fxq 'apps/local/public/reports/department.php' <<< "$changed" || grep -Fxq 'apps/local/assets/scds/tokens.css' <<< "$changed"; then local_ui=true; fi
             # Preserve the historical behavior for workflow-only changes.
-            if ! $legacy && ! $ux && ! $readback; then legacy=true; fi
+            if ! $legacy && ! $ux && ! $readback && ! $local_ui; then legacy=true; fi
           fi
           if $legacy; then
             php -l release-ops/tests/local_finance_recovery_mariadb.php
@@ -93,4 +106,15 @@ jobs:
             node --check apps/local/public/assets/staff-app/local-runtime-adapter.js
             node --check release-ops/tests/local_order_readback.cjs
             node release-ops/tests/local_order_readback.cjs
+          fi
+          if $local_ui; then
+            php -l apps/local/resources/shared-staff-ui/reports-workspace.php
+            php -l apps/local/public/staff-consumption/index.php
+            php -l apps/local/public/reports/department.php
+            node --check apps/local/public/assets/jalali-fields.js
+            node --check apps/local/public/assets/reports-workspace.js
+            node --check apps/local/public/assets/foodcost-pricing.js
+            node --check apps/local/public/assets/staff-consumption-workspace.js
+            node --check release-ops/tests/local_ux_audit_regression.cjs
+            node release-ops/tests/local_ux_audit_regression.cjs
           fi

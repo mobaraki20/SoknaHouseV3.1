@@ -40,7 +40,7 @@ if($reportFromDate instanceof \DateTimeImmutable && $reportToDate instanceof \Da
   </div>
   </details><details class="sc-report-basis-help" data-report-basis-help><summary aria-label="راهنمای محاسبه فروش" title="راهنمای محاسبه فروش">i</summary><p class="sc-muted sc-report-sales-basis">فروش نهایی شامل مالیات، پس از تخفیف و برگشت است؛ مبلغ فروش لزوماً دریافتی نقدی یا کارتخوان نیست. برای دریافتی‌ها بخش پرداخت‌ها را ببینید.</p></details></div>
   <div class="sc-alert" role="status" aria-live="polite" data-status hidden></div>
-  <div class="sc-visually-hidden" data-report-section-intro aria-live="polite" aria-atomic="true"><h2 data-report-current-title>خلاصه عملکرد</h2><p data-report-current-description>مهم‌ترین شاخص‌های فروش و تخفیف را در یک نگاه ببین.</p></div>
+  <div class="sc-visually-hidden" data-report-section-intro role="status" aria-live="polite" aria-atomic="true" aria-labelledby="report-current-title" aria-describedby="report-current-description"><h2 id="report-current-title" data-report-current-title>خلاصه عملکرد.</h2><p id="report-current-description" data-report-current-description>مهم‌ترین شاخص‌های فروش و تخفیف را در یک نگاه ببین.</p></div>
   <section class="sc-report-section-anchor" id="report-overview" data-report-section="overview" role="tabpanel" aria-labelledby="report-tab-overview" aria-hidden="false">
   
   <div class="sc-summary-grid sc-report-summary" data-summary></div>
