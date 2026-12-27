@@ -64,7 +64,7 @@
     {
       "id": "public-first-hop-transition-entry",
       "path": "src/Update/TransitionBrowserEntry.php",
-      "sha256": "99b022229a09c5f1ea090d46b8e61366c9ac7be6c9412ccc0298d7ba646b1ba6"
+      "sha256": "99a32c0c30e45c951628f10bed7aa309951653cfdf7fd47fef634916c0df3ae4"
     }
   ]
 }
