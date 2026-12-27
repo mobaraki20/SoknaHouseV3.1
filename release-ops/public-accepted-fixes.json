@@ -4,12 +4,12 @@
     {
       "id": "public-guest-multisize-price-range",
       "path": "src/Guest/GuestPageRenderer.php",
-      "sha256": "fcf50796c88f682728de0c2a5404e065ce9ba664f94417df264b499b30b9a216"
+      "sha256": "571a600c095e29aeece29203cbf1e07d4371dfcac2b802c3fd0745ddc9b748ed"
     },
     {
       "id": "public-guest-price-range-and-featured-rotation",
       "path": "assets/scds/guest.js",
-      "sha256": "6fff91052b241882db265ccd7cdc4278d051d2d88b1493758c00f7b96732fd4d"
+      "sha256": "0c97dff71e4ebadc46980fbc36d70891b8ab627819959cf6640bc2e316b10a7d"
     },
     {
       "id": "public-guest-compact-campaign-strip-and-featured-cards",
@@ -93,9 +93,11 @@
     "changes": [
       "Responsive RTL header: brand right, centered search, table/events left; search moves below the top row on narrow screens and stays visible with the mobile keyboard.",
       "Featured title normalized to 1.1rem across legacy and R2 typography variants.",
-      "Retain first-paint scheduled featured-card selection and physical RTL category-arrow direction already present in Public JavaScript."
+      "Retain first-paint scheduled featured-card selection and physical RTL category-arrow direction already present in Public JavaScript.",
+      "Build the featured rail from every active guest-visible menu, independent of the currently selected menu; preserve each selected menu's category body and menu membership.",
+      "Scope the five-per-visit featured rotation state per installation, not per selected menu."
     ],
-    "local_parity_source_tree": "66c1187455ab153d40559adf55f099578839c378",
+    "local_parity_source_tree": "ab04fc14727979a5496893bc39f31a9bd7bb8bbd",
     "production_authorized": false,
     "live_installation_authorized": false,
     "candidate_qa": {
@@ -105,6 +107,8 @@
       "live_host_mutation": false,
       "production_authorized": false,
       "requested_on": "2026-12-27"
-    }
+    },
+    "featured_rail_scope": "all active guest-visible menus; only active, guest-visible, schedule-eligible and available items are shown",
+    "rotation_scope": "per installation"
   }
 }
