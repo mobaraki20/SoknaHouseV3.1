@@ -4,12 +4,12 @@
   "route": "local-r17-target-native",
   "checkpoint": "SCM-OPS-LOCAL-R17-REGRESSION-FIX-20261227",
   "source_tree": "9fd1ac17c64d9f4914842b3970b49af65f5be41a",
-  "qa_revision": "r17-staff-consumption-isolation-version-310-20261227-r3",
+  "qa_revision": "r17-staff-consumption-isolation-version-310-20261227-r4",
   "candidate_artifact_name": "SCM-OPS-LOCAL-232R17QA-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R17QA-UPDATE-QA-NOT-INSTALL.zip",
   "rehearsal": {
     "baseline_repo": "mobaraki20/SoknaHouseV3.1",
-    "baseline_run_id": 52056718281,
+    "baseline_run_id": 52055451820,
     "baseline_artifact_id": 17955095634,
     "baseline_artifact_name": "SCM-OPS-LOCAL-232R16QB-OWNER-INSTALLABLE",
     "baseline_artifact_sha256": "4c018b9259e90e5778c351519442f2d2b3be8fc66ad74762a227ba3f0020dbd1",
@@ -30,13 +30,14 @@
     "clone_migration_receipt_member": "_temp/clone-migration-receipt.json",
     "quarantine_admission_receipt_member": "_temp/quarantine-admission-receipt.json",
     "native_matrix_pin_member": "_temp/r15dqb-native-matrix-pin.json",
-    "maintenance_source_receipt_member": "maintenance-source-receipt.json"
+    "maintenance_source_receipt_member": "maintenance-source-receipt.json",
+    "baseline_artifact_run_id": 52056718281
   },
   "version": "3.1.0-g6.2-workspace.232r17qa-qa",
   "qa_sequence": 202612270007,
-  "qa_created_at": "2026-12-27T15:20:00Z",
+  "qa_created_at": "2026-12-27T15:30:00Z",
   "qa_expires_at": "2027-01-26T00:00:00Z",
-  "owner_sequence": 202612270008,
+  "owner_sequence": 202612270009,
   "producer_run_id": 52064503152,
   "artifact_name": "SCM-OPS-LOCAL-232R17QA-UPDATE-QA-NOT-INSTALL"
 }

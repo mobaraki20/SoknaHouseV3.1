@@ -1561,12 +1561,13 @@
         "exact_owner_origin": {
           "version": "3.0.0-g6.2-workspace.232r16qb-qa",
           "artifact_id": 17955095634,
-          "run_id": 52056718281,
+          "run_id": 52055451820,
           "package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
           "web_sha256": "c204f35a66d338074175fa7f126316fb38a7634764bdd87d3c55f9aec854b179",
           "qualification_for_new_target": "PASS_NATIVE_R16_OWNER_INSTALLABLE_NOT_FIELD_INSTALLED",
           "static_database_lineage": "PASS_101_UNCHANGED_ZERO_NEW",
-          "current_builder_admission": "NOT_RUN"
+          "current_builder_admission": "NOT_RUN",
+          "artifact_run_id": 52056718281
         },
         "static_attempts": [
           {
@@ -1607,7 +1608,15 @@
           "native_acceptance": "NOT_RUN",
           "installable": false,
           "production_authorized": false
-        }
+        },
+        "native_attempts": [
+          {
+            "run_id": 52064669712,
+            "status": "FAIL",
+            "reason": "OWNER_DELIVERY_PREVIOUS_TARGET_ATTESTATION",
+            "correction": "Distinguished the R16 native canary run id from the later workflow run that uploaded its owner-installable artifact."
+          }
+        ]
       },
       "sources": {
         "local": {
