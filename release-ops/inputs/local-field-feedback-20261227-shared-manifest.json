@@ -1,8 +1,8 @@
 {
-  "artifact_sha256": "d1b0378df851ded639833c55fd2d783791a5938475474a9631445b2c49145741",
+  "artifact_sha256": "8f9454efefb72f260e6005ab8427f1d4a30fdf7358bea17ee9aa0e52477ff2f7",
   "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
   "authority": "local-build-time",
-  "classification_note": "Local field-feedback follow-up: exact existing common bytes and Public host retained; Local optional report controls and Local host-adapter changes registered. No Public release or runtime acceptance implied.",
+  "classification_note": "R19 Local-only UX refresh: 22 shared paths remain byte-identical across Local and Public; 15 host exceptions are explicitly preserved, including the Local Jalali field UX adapter. This ledger proves byte identity, not visual or behavioral acceptance. No Public source bytes are changed.",
   "contract": "shared-staff-ui-v2",
   "files": [
     {
@@ -31,13 +31,6 @@
       "public_path": "assets/global-search.js",
       "sha256": "d2e39359a5df41b1db0fa73b12d1f0aa91abc174082bdbc6f4a949f771d4637b",
       "size": 6553,
-      "transform": "byte"
-    },
-    {
-      "local_path": "public/assets/jalali-fields.js",
-      "public_path": "assets/jalali-fields.js",
-      "sha256": "32359d7a38cd5341195b44f08e1e2d3f0e01668adcf2b36764bf88a982aa4936",
-      "size": 24722,
       "transform": "byte"
     },
     {
@@ -182,6 +175,18 @@
     },
     {
       "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "public/assets/jalali-fields.js",
+      "local_sha256": "a15cc55a5a078327a2022f8bfe6707005582eb16ca90920f1fd25dffa521d2a2",
+      "local_size_bytes": 25246,
+      "owner": "local-jalali-field-ux",
+      "public_path": "assets/jalali-fields.js",
+      "public_sha256": "32359d7a38cd5341195b44f08e1e2d3f0e01668adcf2b36764bf88a982aa4936",
+      "public_size_bytes": 24722,
+      "reason": "R19 Local-only Jalali form UX change is included in the approved Local staff-consumption and reporting audit. The Public counterpart remains unchanged; retain the Local host adapter rather than silently changing Public behavior.",
+      "reviewed_at": "2026-12-27"
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "public/assets/operations-workspace.js",
       "local_sha256": "7e6c3d4965cf88445eac341d25253a1b76f8beb3521157c206bfb92835143b2a",
       "local_size_bytes": 153439,
@@ -207,8 +212,8 @@
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "public/assets/reports-workspace.js",
-      "local_sha256": "ae4b5b7c83b22a1f482abe66bcd0d7287a39fb73212a6ae14e1758b68ea6b64c",
-      "local_size_bytes": 141261,
+      "local_sha256": "9ed55afade3ef1bd55037245d28c018f0a9e74b3fd0a973722c08523b1375438",
+      "local_size_bytes": 147729,
       "owner": "report-host-capability-adapter",
       "public_path": "assets/reports-workspace.js",
       "public_sha256": "65ecd89c2c7f2fda8c3395fe26d6bf3f53fab690ae737e110cbc84cb540e7dd2",
@@ -218,8 +223,8 @@
     },
     {
       "local_path": "public/assets/staff-app/hall-workspace.js",
-      "local_sha256": "7553fd51dfa3765a570529db0941a1c7d0e0a2d40ee76e547f79d98128b5ede8",
-      "local_size_bytes": 181677,
+      "local_sha256": "fc6b7c46c273a945a600f631edd705d4ea6581a5713eede474a345dd27d5779c",
+      "local_size_bytes": 183414,
       "owner": "public-action-readiness-hall",
       "public_path": "assets/staff-app/hall-workspace.js",
       "public_sha256": "eec47dc3e8dd85a80b1c49fc228d1a41473ddecbae2219ceedcfa56872095287",
@@ -248,44 +253,44 @@
     },
     {
       "local_path": "public/assets/staff-app/runtime.js",
-      "local_sha256": "4c7c806150eeb434724a3f3e5271452b5ed98bd4afd044dce7f0b2cc8ec31fe0",
+      "local_sha256": "4e07dcdc7759d5e95a8f4f314dd4c4a5d76db2b0ac653af5079a046449f13d76",
       "local_size_bytes": 3066,
       "owner": "public-action-readiness-runtime",
       "public_path": "assets/staff-app/runtime.js",
-      "public_sha256": "b40530540f1dbbbca407500eb2901a957e30796681ea6c0edbf173ecd0247375",
+      "public_sha256": "b95871bc077d4cf032ce62671a6ca2f32dbc0a1440bb4d09c598ca50e3bd5677",
       "public_size_bytes": 3089,
       "reason": "Public owns command/readiness messaging and transport recovery semantics."
     },
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "public/assets/subscribers-workspace.js",
-      "local_sha256": "c68179df20a4f6ae755e73c280cacde7f549cf467c3cb602b0ce2d0d31fdf45e",
+      "local_sha256": "b9f9d36ddef688fb1316e008e6acf36184676bc65f1986fc82c5faf928d68fb4",
       "local_size_bytes": 44509,
       "owner": "subscribers-host-capabilities",
       "public_path": "assets/subscribers-workspace.js",
-      "public_sha256": "733a9a933307289b9a20f083826620b843a4ff2ddaed5d9dd46e57e1036a74b5",
+      "public_sha256": "382bdd7459efe5a5f5b8bd9de0be04380168ba22b537b922e697390711947448",
       "public_size_bytes": 21108,
       "reason": "Local has client ledger pagination/payment and write forms; Public has projected account read and feature gating.",
       "reviewed_at": "2026-10-24"
     },
     {
       "local_path": "resources/shared-staff-ui/dashboard-workspace.php",
-      "local_sha256": "005662f893535e77b2b3cdc7c6b045c9d1f8e33214c3b11767a69091c651171d",
+      "local_sha256": "528608f02475fa8097436951b2fbcd1a47583e2c65e70feeead815cd7c1e3527",
       "local_size_bytes": 10104,
       "owner": "public-finance-conflict-guard",
       "public_path": "resources/shared-staff-ui/dashboard-workspace.php",
-      "public_sha256": "28c85139f0cc2a7e973f0bbc63cd2dd2a57647699ee0c17da70a9098472c572c",
+      "public_sha256": "8fda3f2853cdf776b9b73907da54ba24bf05135b681b57fbc32d36fed36f2204",
       "public_size_bytes": 10434,
       "reason": "Public guards stale/conflicting finance projections; Local shows authoritative report. Keep host-specific dashboard templates; desktop Local must not change."
     },
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "resources/shared-staff-ui/operations-workspace.php",
-      "local_sha256": "79a27a5a51a363b503ae5dfcc9cf0ccac77c198f0b29e0a4f0b0a0847dc7eeac",
+      "local_sha256": "1147fb15cb5a584c043378806a0cc0c18dc79b8b4a90140dbd926dddad82f422",
       "local_size_bytes": 67790,
       "owner": "operations-host-markup",
       "public_path": "resources/shared-staff-ui/operations-workspace.php",
-      "public_sha256": "a1ef18ebae70a6da26a680523109d9579f82a42b0f78e50296edb18ec4ae2179",
+      "public_sha256": "379a282acf5f4612b112f29f0356ab0a18cefd8b6493c06f74e3b0838e7d2e75",
       "public_size_bytes": 61540,
       "reason": "Local renders task-page flow and dirty guards; Public renders read-limited legacy dialogs; migration requires operation adapter work.",
       "reviewed_at": "2026-10-24"
@@ -293,11 +298,11 @@
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "resources/shared-staff-ui/reports-workspace.php",
-      "local_sha256": "20ad7decf232a0b2f17b48d52cb2afed56330f40999cc5e09f0d1e1360f06f0f",
-      "local_size_bytes": 32963,
+      "local_sha256": "3c9ee24c9d54ad264eab17e61d046fe7fdcee5d9211faa27cc6dde432cdc1202",
+      "local_size_bytes": 34516,
       "owner": "report-host-capability-adapter",
       "public_path": "resources/shared-staff-ui/reports-workspace.php",
-      "public_sha256": "9c6807d311fadc96a49b76ea7c5d71f7a03c96633ce77db507d86beffaef43d2",
+      "public_sha256": "40b166c326b89bade29f3c49a88e7568ddde24884b34fc321c99754ef177f140",
       "public_size_bytes": 32163,
       "reason": "Local-only optional audit export and department report capabilities; Public rendering remains on its existing capability contract.",
       "reviewed_at": "2026-12-27"
@@ -305,28 +310,28 @@
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "resources/shared-staff-ui/subscribers-workspace.php",
-      "local_sha256": "edee7e56146f0f0e695f5432dba9c7931de1a2afda9b5c28d41868c144406f97",
+      "local_sha256": "285c755088e3742af312b731d593276c45237478a9b3d2f00376125603f2bd01",
       "local_size_bytes": 6564,
       "owner": "local-subscriber-archive-filter",
       "public_path": "resources/shared-staff-ui/subscribers-workspace.php",
-      "public_sha256": "f935d4870a510726c740c39fc872aaf6077bb1b10ec23029ea33eb6943643a0f",
+      "public_sha256": "9a25e488022025b6eac443f795f70c50c354bfcf16d7251cde2377ab704a668c",
       "public_size_bytes": 6483,
       "reason": "Local adds an administrator-only archived-customer status filter. Public retains its separate projected and permission-gated subscriber workflow; preserve this Local-only archive capability as a host exception.",
       "reviewed_at": "2026-12-25"
     },
     {
       "local_path": "src/UI/ProductShell.php",
-      "local_sha256": "696f9d3d460a355fe1f0146b9e557f29762e250fc06936f58f9c22658199e4ed",
-      "local_size_bytes": 29032,
+      "local_sha256": "7e7637e1bf36da11f7c232b398a90835bb55dbcadab262bd62b4e283f6720853",
+      "local_size_bytes": 29240,
       "owner": "host-specific-shell-adapter",
       "public_path": "src/UI/ProductShell.php",
-      "public_sha256": "802ade02ea14bbf3f3cf1bc5d0b8886ed47360d2428949167299fb678b55ed67",
+      "public_sha256": "1eeddb609b937974c335b506d8f564708d1ad8c85ada33c90c4065ecafbb1ca6",
       "public_size_bytes": 28619,
       "reason": "H321+ Local host adapter retained; owner-approved Local-only version display now prioritizes the product major.minor.patch label over internal workspace identifiers. Public shell bytes and its identity projection remain unchanged.",
       "reviewed_at": "2026-12-27"
     }
   ],
-  "local_version": "3.0.0-g6.2-workspace.232b",
+  "local_version": "3.1.2-g6.2-workspace.232r19qa-qa",
   "runtime_dependency_on_local_assets": false,
   "schema": 2
 }

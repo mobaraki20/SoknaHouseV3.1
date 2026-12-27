@@ -166,5 +166,5 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PENDING_R19_STATIC_QA"
+  "web_qa_status": "PENDING_R19_STATIC_QA_AFTER_SHARED_MANIFEST_REFRESH"
 }
