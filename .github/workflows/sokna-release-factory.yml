@@ -28,6 +28,7 @@ on:
       - 'apps/public/assets/scds/guest.js'
       - 'release-ops/tests/public_guest_ui_parity.py'
       - 'release-ops/tests/public-guest-featured-rotation.test.cjs'
+      - 'release-ops/tests/test_guest_featured_cross_menu.php'
       - 'release-ops/tests/first_hop_cut_unlink.c'
       - 'release-ops/tests/test_foundation_authority.php'
   workflow_dispatch:
@@ -885,6 +886,7 @@ jobs:
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: |
           php release-ops/tests/test_public_guest_price_range.php
+          php release-ops/tests/test_guest_featured_cross_menu.php
           node --check apps/public/assets/scds/guest.js
           node --test release-ops/tests/public-guest-featured-rotation.test.cjs
       # Verify the two approved Public entrypoints converge on one engine; no third Routine UI.

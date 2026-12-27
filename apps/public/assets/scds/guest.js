@@ -502,7 +502,7 @@
     const signature = rows.map(row => row.id + ':' + row.category + ':' + row.position).sort().join('|');
     if (signature === featuredRotationSignature) return;
     featuredRotationSignature = signature;
-    const key = 'sokna:featured-rotation:v1:' + String(root.dataset.installationId || '') + ':' + String(root.dataset.scheduleMenuKey || 'main');
+    const key = 'sokna:featured-rotation:v1:' + String(root.dataset.installationId || '');
     let state = {};
     try { state = JSON.parse(window.localStorage.getItem(key) || '{}'); } catch (_) {}
     const result = window.SoknaFeaturedRotation.select(rows, state);
