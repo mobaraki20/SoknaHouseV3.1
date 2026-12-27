@@ -32,14 +32,14 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r16-target-native','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
-              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native'):
+              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native','local-r16-target-native'):
                   run_id=req['producer_run_id']; artifact=req['artifact_name']
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
                   assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
@@ -468,15 +468,16 @@ jobs:
   local-r15c-target-native:
     name: Exact R15DQB Supervisor Stage Activate and HH clone migration canary
     needs: select
-    if: needs.select.outputs.route == 'local-r15c-target-native'
+    if: needs.select.outputs.route == 'local-r16-target-native'
     runs-on: windows-2022
     timeout-minutes: 45
     env:
       SOKNA_R186_CI_ONLY: 'YES'
-      SOKNA_ORIGIN: 'HH'
+      SOKNA_ORIGIN: 'R15DQB'
       SOKNA_FAULT: 'none'
-      SOKNA_BASE_LEDGER: '94'
+      SOKNA_BASE_LEDGER: '101'
       SOKNA_TARGET_LEDGER: '101'
+      SOKNA_EXPECTED_MIGRATION_DAG: '[]'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -517,6 +518,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - uses: actions/download-artifact@v4
+        if: needs.select.outputs.route == 'local-r15c-target-native'
         with:
           repository: mobaraki20/SoknaCafeV3
           name: SOKNA-HH-N08-DISPOSABLE-NATIVE-PANEL-windows-2022
@@ -555,6 +557,15 @@ jobs:
           github-token: ${{ github.token }}
           path: c07-root/exact-target
       - uses: actions/download-artifact@v4
+        if: needs.select.outputs.route == 'local-r16-target-native'
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          name: SCM-OPS-LOCAL-232R15DQB-OWNER-INSTALLABLE
+          run-id: 51972699772
+          github-token: ${{ github.token }}
+          path: c07-root/r15dqb-owner-origin
+      - uses: actions/download-artifact@v4
+        if: needs.select.outputs.route == 'local-r15c-target-native'
         with:
           name: SCM-OPS-LOCAL-R15C-HH-ORIGIN-BRIDGE-AND-MAINTENANCE-RECEIPTS
           run-id: 51825717506
