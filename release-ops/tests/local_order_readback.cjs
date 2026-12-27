@@ -39,7 +39,7 @@ function check(name,actual,expected){
 check('committed order verifies when a previous zero-line accounted round is omitted from Hall display',
  verify(pending,latest,snapshot,financial,true),null);
 check('readback identifies a round projection with more rounds than accounted-order count',
- verify(pending,{...latest,order_rounds:[currentRound,currentRound]},snapshot,financial,true),'order_round_projection_mismatch');
+ verify(pending,{...latest,table:{...latest.table,order_round_count:1},order_rounds:[currentRound,currentRound]},{...snapshot,order_round_count:1},financial,true),'order_round_projection_mismatch');
 check('readback identifies snapshot session mismatch',
  verify(pending,latest,{...snapshot,session_id:10},financial,true),'table_session_mismatch');
 check('readback identifies a missing financial account',
