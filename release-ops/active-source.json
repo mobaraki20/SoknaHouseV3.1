@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-active-source-v1",
-  "active_checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+  "active_checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
   "source_only": true,
   "production_installable": false,
   "development_only": true,
@@ -8,38 +8,35 @@
   "owner_approval_for_release": false,
   "components": {
     "local": {
-      "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
-      "sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+      "file": "SOKNA-LOCAL-R20-GUEST-UI-PARITY-20261227-SOFTWARE-ONLY.zip",
       "files": 639,
       "migrations": 101,
-      "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+      "git_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
       "owner_approval": {
         "schema": "sokna-local-source-approval-v1",
-        "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+        "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
         "component": "local",
         "status": "APPROVED_FOR_RELEASE_PREPARATION",
         "approved_on": "2026-12-27",
-        "approval_basis": "Owner instruction on 2026-12-27: complete the accepted Local UX audit corrections for Staff Consumption and Reports/Analysis, finish catalog presentation corrections, include the confirmed committed-order readback correction, and prepare one cumulative 3.1.2 owner-controlled Local update after factory acceptance. This authorizes package preparation and owner-controlled distribution only; it does not authorize live installation or production deployment.",
+        "approval_basis": "Owner instruction on 2026-12-27: keep the Local guest LAN menu aligned with the Public guest menu wherever the same guest-facing experience and behavior apply, and prepare the cumulative publication of the resulting corrections. This authorizes Local source changes, QA, package preparation and owner-controlled distribution only; it does not authorize live installation, activation or production mutation.",
         "approved_scope": [
-          "Complete and package all 20 audited Local UX findings: SC-UI-001 through SC-UI-007, RP-UI-001 through RP-UI-007, SC-FA-001 through SC-FA-003, and RP-FA-001 through RP-FA-003.",
-          "Include the confirmed order-readback correction: an accounted order omitted from Hall display is permitted only when the exact financial account contains that order with zero total and no items; all account, session, line, total and settlement guards remain enforced.",
-          "Complete the previously accepted catalog presentation corrections within the same Local cumulative update.",
-          "Prepare one owner-deliverable Local-only update artifact after all applicable gates pass.",
-          "Build display version 3.1.2 from the exact previous owner-installable Local 3.1.1 baseline and preserve the 101-migration ledger with zero migration changes.",
-          "Preserve Local/Windows service, maintenance, backup, recovery, printing, finance, pairing, security and update contracts; do not create a parallel product or release factory."
+          "Move Local guest-menu search into the header between the brand and left-side actions, matching the Public guest-menu layout.",
+          "Apply the same responsive RTL grid, exact desktop search centering, mobile second-row search placement, and keyboard-open search visibility.",
+          "Match the Public featured-section title hierarchy, initial schedule/featured rendering, and physical RTL category-arrow direction.",
+          "Preserve Local guest ordering, table/session context, event behavior, price rendering, catalog visibility, scheduling, and all existing business/data rules.",
+          "Prepare one cumulative owner-controlled Local update at display version 3.1.3 from the exact previous owner-installable 3.1.2 baseline after applicable QA and native acceptance; keep the 101-migration ledger unchanged."
         ],
         "explicit_exclusions": [
-          "No Public source or release change.",
-          "No live cafe installation or mutation of live business data.",
-          "No security, origin, maintenance, recovery, backup or release gate bypass.",
-          "No weakening of order, preparation, printing, accounting or settlement eligibility checks.",
-          "No public GitHub Release or public redistribution of the owner package.",
-          "No installation or activation on the live cafe system."
+          "No Public source or release change is authorized by this Local approval record.",
+          "No live cafe installation, activation or production data mutation.",
+          "No security, origin, maintenance, recovery, backup, printing, finance, pairing or update-contract bypass.",
+          "No SQL migration changes; preserve all 101 existing migrations.",
+          "No public GitHub Release or public redistribution of the owner package."
         ],
-        "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
-        "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
         "production_authorized": false,
-        "installation_authorized": false
+        "installation_authorized": false,
+        "distribution_authorized": true,
+        "source_git_tree_sha": "66c1187455ab153d40559adf55f099578839c378"
       },
       "source_approved_for_release_preparation": true,
       "last_web_qa_static": {
@@ -113,9 +110,7 @@
         "drive_package_url": "https://drive.google.com/file/d/1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL/view?usp=drivesdk",
         "drive_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
         "drive_package_bytes": 9563703
-      },
-      "source_tree_sha256": "c00edcd37b443b180948975a70b4ce10a14977685e719d251ca96a89835236af",
-      "archive_bytes": 16599606
+      }
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -125,5 +120,5 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED_FIELD_INSTALL_PENDING"
+  "web_qa_status": "R20_GUEST_UI_PARITY_SOURCE_ONLY_QA_PENDING"
 }

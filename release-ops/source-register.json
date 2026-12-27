@@ -2873,6 +2873,83 @@
         "installation_authorized": false
       },
       "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED_FIELD_INSTALL_PENDING"
+    },
+    "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-approved Local guest UI parity scope; release preparation and private owner-controlled distribution only. No live installation or production deployment.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+        "base_commit": "a3dca896b797d6b19d903b84b53a0edcb116191e",
+        "base_local_tree": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+        "local_source_tree": "66c1187455ab153d40559adf55f099578839c378",
+        "changed_files": [
+          "public/assets/scds/guest.css",
+          "public/assets/scds/guest.js",
+          "src/Domain/GuestLan/GuestLanPageRenderer.php"
+        ],
+        "unchanged_files": 636,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
+        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-R20-GUEST-UI-PARITY-20261227-SOFTWARE-ONLY.zip",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
+            "component": "local",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "approved_on": "2026-12-27",
+            "approval_basis": "Owner instruction on 2026-12-27: keep the Local guest LAN menu aligned with the Public guest menu wherever the same guest-facing experience and behavior apply, and prepare the cumulative publication of the resulting corrections. This authorizes Local source changes, QA, package preparation and owner-controlled distribution only; it does not authorize live installation, activation or production mutation.",
+            "approved_scope": [
+              "Move Local guest-menu search into the header between the brand and left-side actions, matching the Public guest-menu layout.",
+              "Apply the same responsive RTL grid, exact desktop search centering, mobile second-row search placement, and keyboard-open search visibility.",
+              "Match the Public featured-section title hierarchy, initial schedule/featured rendering, and physical RTL category-arrow direction.",
+              "Preserve Local guest ordering, table/session context, event behavior, price rendering, catalog visibility, scheduling, and all existing business/data rules.",
+              "Prepare one cumulative owner-controlled Local update at display version 3.1.3 from the exact previous owner-installable 3.1.2 baseline after applicable QA and native acceptance; keep the 101-migration ledger unchanged."
+            ],
+            "explicit_exclusions": [
+              "No Public source or release change is authorized by this Local approval record.",
+              "No live cafe installation, activation or production data mutation.",
+              "No security, origin, maintenance, recovery, backup, printing, finance, pairing or update-contract bypass.",
+              "No SQL migration changes; preserve all 101 existing migrations.",
+              "No public GitHub Release or public redistribution of the owner package."
+            ],
+            "production_authorized": false,
+            "installation_authorized": false,
+            "distribution_authorized": true,
+            "source_git_tree_sha": "66c1187455ab153d40559adf55f099578839c378"
+          },
+          "source_approved_for_release_preparation": true,
+          "clean_install_web_qa": {
+            "status": "ROUTE_PREPARED_NOT_RUN",
+            "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+            "source_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+            "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+            "version": "3.1.2-g6.2-workspace.232r19cqa-qa",
+            "filename": "LOCAL-232R19CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+            "expected_files": 641,
+            "migrations": 101
+          }
+        }
+      }
     }
   }
 }

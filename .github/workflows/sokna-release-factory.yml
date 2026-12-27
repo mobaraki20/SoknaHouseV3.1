@@ -56,7 +56,7 @@ jobs:
           PY
 
   local-r18-source-pin:
-    name: Compute exact Local R19 source pins (no package or release)
+    name: Compute exact Local R20 source pins (no package or release)
     needs: select
     if: needs.select.outputs.route == 'local-r18-source-pin'
     runs-on: ubuntu-latest
@@ -109,13 +109,13 @@ jobs:
                   z.writestr(info,data)
           archive=buf.getvalue()
           result={'git_tree_sha':tree,'source_tree_sha256':source_tree_sha256,'source_archive_sha256':sha(archive),'file_count':len(entries),'migration_count':migrations,'original_version':original_version,'archive_bytes':len(archive)}
-          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'local-r19-source-pin.json'
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'local-r20-source-pin.json'
           out.write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')
           print('SOURCE_PIN_RESULT='+json.dumps(result,sort_keys=True))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SCM-OPS-LOCAL-232R19QA-SOURCE-PIN
+          name: SCM-OPS-LOCAL-232R20QA-SOURCE-PIN
           path: ${{ runner.temp }}/local-r19-source-pin.json
           if-no-files-found: error
 

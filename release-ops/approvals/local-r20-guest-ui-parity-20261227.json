@@ -21,5 +21,6 @@
   ],
   "production_authorized": false,
   "installation_authorized": false,
-  "distribution_authorized": false
+  "distribution_authorized": true,
+  "source_git_tree_sha": "66c1187455ab153d40559adf55f099578839c378"
 }
