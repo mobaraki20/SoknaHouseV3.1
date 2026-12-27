@@ -482,17 +482,43 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     source_archive=candidate.parent/'source-archive.zip'
     csha,bsha=file_sha(candidate),file_sha(baseline)
     baseline_receipt=doc(baseline.parent/'baseline-normalization-receipt.json')
-    need(file_sha(source_archive)==source_sha and baseline.name==request['rehearsal']['baseline_file']
-         and baseline_receipt['status']=='PASS_LAB_BASELINE_IDENTITY_NORMALIZATION'
-         and baseline_receipt['source_package_sha256']==request['rehearsal']['baseline_source_sha256']
-         and baseline_receipt['normalized_package_sha256']==bsha
-         and baseline_receipt['only_release_id_changed'] is True and baseline_receipt['lab_only'] is True
-         and baseline_receipt['field_host_identity_verified'] is False,'OWNER_DELIVERY_SOURCE_OR_BASELINE_PIN')
+    baseline_mode=baseline_receipt.get('status')
+    need(file_sha(source_archive)==source_sha and baseline.name==request['rehearsal']['baseline_file'],
+         'OWNER_DELIVERY_SOURCE_OR_BASELINE_PIN')
+    if baseline_mode=='PASS_LAB_BASELINE_IDENTITY_NORMALIZATION':
+        need(baseline_receipt['source_package_sha256']==request['rehearsal']['baseline_source_sha256']
+             and baseline_receipt['normalized_package_sha256']==bsha
+             and baseline_receipt['only_release_id_changed'] is True
+             and baseline_receipt['lab_only'] is True
+             and baseline_receipt['field_host_identity_verified'] is False,
+             'OWNER_DELIVERY_LAB_BASELINE_NORMALIZATION')
+    elif baseline_mode=='PASS_EXACT_PREVIOUS_OWNER_INSTALLABLE_BASELINE':
+        pins=baseline_receipt.get('previous_target_evidence') or {}
+        rehearsal=request['rehearsal']
+        need(baseline_receipt.get('source_package_sha256')==bsha==rehearsal['baseline_source_sha256']
+             and baseline_receipt.get('normalized_package_sha256')==bsha
+             and baseline_receipt.get('only_release_id_changed') is False
+             and baseline_receipt.get('lab_only') is False
+             and baseline_receipt.get('field_host_identity_verified') is False
+             and baseline_receipt.get('native_acceptance')=='PASS'
+             and baseline_receipt.get('owner_installable') is True
+             and baseline_receipt.get('distribution_authorized') is True
+             and baseline_receipt.get('production_authorized') is False
+             and baseline_receipt.get('live_cafe_installation') is False
+             and str(pins.get('run_id'))==str(rehearsal.get('baseline_run_id'))
+             and str(pins.get('artifact_id'))==str(rehearsal.get('baseline_artifact_id'))
+             and pins.get('artifact_sha256')==rehearsal.get('baseline_artifact_sha256')
+             and all(re.fullmatch(r'[a-f0-9]{64}',str(pins.get(k,''))) for k in
+                     ('artifact_sha256','owner_receipt_sha256','panel_canary_receipt_sha256',
+                      'activation_receipt_sha256','matrix_receipt_sha256')),
+             'OWNER_DELIVERY_PREVIOUS_TARGET_ATTESTATION')
+    else:
+        raise ValueError('OWNER_DELIVERY_BASELINE_ATTESTATION_REQUIRED')
     need(build['status']=='REGISTERED_SOURCE_LOCAL_UPDATE_QA_ONLY' and build['checkpoint']==checkpoint
          and build['source_sha256']==source_sha and build['update_file']==candidate.name
          and build['update_sha256']==csha and build['version']==request['version']
          and build['operator_authorized'] is False and build['production_authorized'] is False
-         and build['native_acceptance']=='NOT_RUN' and build['migrations']==101,
+         and build['native_acceptance']=='NOT_RUN' and isinstance(build.get('migrations'),int) and build['migrations']>0,
          'OWNER_DELIVERY_BUILD_RECEIPT')
     need(lineage['source_integrity']=='PASS' and not lineage['errors'] and not lineage['release_blockers']
          and lineage['sha256']==source_sha and lineage['release_authorized'] is False
@@ -520,6 +546,7 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     base_web=zmap(base_outer['artifacts/local/web.zip']); target_web=zmap(web)
     base_sql={n:v for n,v in base_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
     target_sql={n:v for n,v in target_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
+    need(build['migrations']==len(target_sql),'OWNER_DELIVERY_BUILD_MIGRATION_COUNT')
     base_migration_names=sorted(base_sql)
     target_migration_names=sorted(target_sql)
     need(bool(base_sql) and len(target_sql)>=len(base_sql)
