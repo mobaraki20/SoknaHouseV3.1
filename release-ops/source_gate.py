@@ -23,15 +23,21 @@ def approved_local_clean_qa(checkpoint_id: str, item: dict, source: dict) -> boo
     owner = source.get("owner_installable_update") or {}
     approval = source.get("owner_approval") or {}
     clean_path = (item.get("provenance") or {}).get("clean_install_path") or {}
+    expected_route = {
+        "SCM-OPS-LOCAL-R19-UX-READBACK-20261227": "local-r19-web-clean",
+        "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227": "local-r20-web-clean",
+    }.get(checkpoint_id)
+    status_prefix = "R20_WEB_CLEAN_QA_" if checkpoint_id.endswith("R20-GUEST-UI-PARITY-20261227") else "R19_WEB_CLEAN_QA_"
     return (
         item.get("status") == "OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED"
         and item.get("source_approved") is True
         and item.get("owner_approval_for_release") is True
         and item.get("development_only") is False
         and source.get("source_approved_for_release_preparation") is True
-        and clean_path.get("route") == "local-r19-web-clean"
+        and expected_route is not None
+        and clean_path.get("route") == expected_route
         and clean_path.get("owner_authorized_scope") == "QA_ONLY_NOT_INSTALL"
-        and str(clean_path.get("status", "")).startswith("R19_WEB_CLEAN_QA_")
+        and str(clean_path.get("status", "")).startswith(status_prefix)
         and approval.get("status") == "APPROVED_FOR_RELEASE_PREPARATION"
         and approval.get("checkpoint") == checkpoint_id
         and approval.get("source_git_tree_sha") == source.get("git_tree_sha")

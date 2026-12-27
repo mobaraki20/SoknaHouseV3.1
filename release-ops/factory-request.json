@@ -44,5 +44,5 @@
   "owner_artifact_name": "SCM-OPS-LOCAL-232R20QA-OWNER-INSTALLABLE",
   "owner_receipt_file": "LOCAL-232R20QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
   "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.3",
-  "request_revision": "R20_GUEST_UI_PARITY_SOURCE_PIN_RETRY2"
+  "request_revision": "R20_SOURCE_PIN_RETRY2"
 }

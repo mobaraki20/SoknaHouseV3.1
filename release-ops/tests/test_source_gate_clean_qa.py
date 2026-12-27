@@ -109,6 +109,19 @@ class CleanQASourcePurposeTests(unittest.TestCase):
         self.assertFalse(approved_local_clean_qa(checkpoint_id, item, source))
 
 
+    def test_exact_owner_approved_r20_checkpoint_is_allowed_only_for_r20_clean_qa(self):
+        checkpoint_id, source, item = fixture()
+        r20_checkpoint = "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227"
+        source["owner_approval"]["checkpoint"] = r20_checkpoint
+        item["provenance"]["clean_install_path"].update({
+            "route": "local-r20-web-clean",
+            "status": "R20_WEB_CLEAN_QA_ROUTE_PREPARED_PENDING_OWNER_UPDATE_CANARY",
+        })
+        self.assertTrue(approved_local_clean_qa(r20_checkpoint, item, source))
+        self.assertFalse(approved_local_clean_qa(checkpoint_id, item, source))
+        item["provenance"]["clean_install_path"]["route"] = "local-r19-web-clean"
+        self.assertFalse(approved_local_clean_qa(r20_checkpoint, item, source))
+
     def test_export_uses_registered_tree_when_checkout_has_later_local_changes(self):
         import hashlib
         import io

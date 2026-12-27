@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_PINNED_TREE_REGRESSION_FIX",
+          "status": "R19_WEB_CLEAN_QA_SUPERSEDED_BY_R20_GUEST_UI_PARITY",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2717,7 +2717,8 @@
               "resolution": "Export only from the registered Git tree object, verify the object exists, retain exact file/hash/migration/archive checks, fetch full history for this QA job, and add an integration regression proving later working-tree changes are not exported."
             }
           ],
-          "source_export_mode": "REGISTERED_TREE_OBJECT_HASH_VERIFIED"
+          "source_export_mode": "REGISTERED_TREE_OBJECT_HASH_VERIFIED",
+          "superseded_by_checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227"
         }
       },
       "sources": {
@@ -2913,7 +2914,69 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
-        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
+        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431",
+        "clean_install_path": {
+          "status": "R20_WEB_CLEAN_QA_ROUTE_PREPARED_PENDING_OWNER_UPDATE_CANARY",
+          "route": "local-r20-web-clean",
+          "workflow_job": "local-c81-web-clean",
+          "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
+          "source_git_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+          "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
+          "display_version": "3.1.3",
+          "qa_internal_version": "3.1.3-g6.2-workspace.232r20cqa-qa",
+          "expected_clean_web_files": 641,
+          "expected_migrations": 101,
+          "qa_web_artifact_name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-QA-NOT-INSTALL",
+          "qa_web_filename": "LOCAL-232R20CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+          "final_private_owner_filename": "SOKNA-LOCAL-CLEAN-3.1.3.zip",
+          "route_coverage": {
+            "exact_source_pin": true,
+            "clean_setup_and_binding": true,
+            "exact_101_migration_catalog": true,
+            "inherited_r15_clean_browser_regressions": true,
+            "inherited_r15b_catalog_preview_regressions": true,
+            "staff_consumption_ui_desktop_mobile_smoke": true,
+            "reports_ui_desktop_mobile_smoke": true,
+            "staff_consumption_mariadb_regression": true,
+            "staff_consumption_history_isolation_regression": true,
+            "local_guest_ui_parity_source_regression_reused": true,
+            "screenshot_evidence": true,
+            "production_authorized": false,
+            "live_installation_authorized": false
+          },
+          "reused_prior_evidence": {
+            "local_guest_ui_parity": {
+              "run_id": 52144830694,
+              "job_id": 161241886252,
+              "conclusion": "success",
+              "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+              "test": "release-ops/tests/local_guest_ui_parity.py"
+            },
+            "r19_clean_setup_partial": {
+              "run_id": 52143866565,
+              "artifact_id": 17989143284,
+              "status": "PARTIAL_FAIL_AFTER_CLEAN_SETUP_AND_R19_UI_SMOKE",
+              "reusable_only_for_unchanged_staff_consumption_and_reports_ui_bytes": true,
+              "not_a_clean_install_pass": true
+            }
+          },
+          "prerequisites": {
+            "owner_installable_update_canary_pass": true,
+            "source_approval_for_release_preparation": true,
+            "exact_source_archive_pin": true
+          },
+          "production_authorized": false,
+          "installation_authorized": false,
+          "final_distribution_authorized": false,
+          "remaining_gates": [
+            "Complete R20 source pin and register exact archive/tree hashes.",
+            "Build and pass the cumulative 3.1.3 owner-controlled update QA/native canary before invoking Clean QA.",
+            "Refresh and verify the full offline component input lock from the exact previously qualified component bytes.",
+            "Run R20 Web Clean QA on the exact owner-approved R20 source and retain the complete receipt and screenshots.",
+            "Complete full Windows clean-installer acceptance for the composed package.",
+            "Prepare and verify the private owner Clean package export; no live café installation."
+          ]
+        }
       },
       "sources": {
         "local": {
@@ -2950,14 +3013,17 @@
           },
           "source_approved_for_release_preparation": true,
           "clean_install_web_qa": {
-            "status": "ROUTE_PREPARED_NOT_RUN",
-            "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
-            "source_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
-            "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
-            "version": "3.1.2-g6.2-workspace.232r19cqa-qa",
-            "filename": "LOCAL-232R19CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+            "status": "ROUTE_PREPARED_PENDING_OWNER_UPDATE_CANARY",
+            "checkpoint": "SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227",
+            "route": "local-r20-web-clean",
+            "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+            "version": "3.1.3-g6.2-workspace.232r20cqa-qa",
+            "filename": "LOCAL-232R20CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
             "expected_files": 641,
-            "migrations": 101
+            "migrations": 101,
+            "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
+            "production_authorized": false,
+            "installation_authorized": false
           },
           "zip_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
           "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
