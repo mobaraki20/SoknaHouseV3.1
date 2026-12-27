@@ -3752,7 +3752,7 @@ jobs:
           active=json.loads((repo/"release-ops/active-source.json").read_text())
           register=json.loads((repo/"release-ops/source-register.json").read_text())
           assert req["scope"]=="QA_ONLY_NOT_INSTALL" and req["production_authorized"] is False
-          assert checkpoint==req["checkpoint"] and checkpoint=="SCM-OPS-LOCAL-R20-UX-READBACK-20261227"
+          assert checkpoint==req["checkpoint"] and checkpoint=="SCM-OPS-LOCAL-R20-GUEST-UI-PARITY-20261227"
           assert active["active_checkpoint"]==checkpoint and active["development_only"] is True
           assert active["source_approved"] is False and active["owner_approval_for_release"] is False
           assert active["production_installable"] is False
