@@ -873,6 +873,7 @@ jobs:
           php release-ops/tests/test_public_guest_price_range.php
           node --check apps/public/assets/scds/guest.js
           node --test release-ops/tests/public-guest-featured-rotation.test.cjs
+      # Verify the two approved Public entrypoints converge on one engine; no third Routine UI.
       - name: Public Local/Emergency shared update-engine contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: python release-ops/tests/test_public_two_route_shared_engine.py
