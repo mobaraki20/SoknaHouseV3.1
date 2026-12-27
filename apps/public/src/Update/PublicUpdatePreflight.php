@@ -117,6 +117,36 @@ final class PublicUpdatePreflight
         }
         return true;
     }
+    /** Return only a safe machine code; never serialize PDO messages, DSNs,
+     * database names, account names, or configuration values into diagnostics. */
+    private static function databaseFailureCode(Throwable $e):string
+    {
+        $message=$e->getMessage();
+        $known=[
+            'db_update_backup_catalog_not_qualified','db_update_backup_source_unqualified',
+            'db_update_backup_catalog_mismatch','db_update_backup_sql_pin_mismatch',
+            'db_update_backup_connection_invalid','db_preflight_driver_invalid',
+            'db_preflight_version_unknown','db_preflight_version_unsupported',
+            'backup_table_catalog_mismatch','backup_unsupported_table',
+            'backup_unsupported_schema_object','backup_identifier_unsupported',
+            'backup_migration_catalog_mismatch','db_preflight_charset_unsupported',
+            'backup_ddl_invalid','backup_generated_column_unsupported',
+            'db_preflight_size_unknown','db_grants_schema_unsupported',
+            'Public migration ledger is not an exact catalog prefix.',
+            'Public migration directory does not exist.',
+            'Public migration ledger discovery failed.',
+            'Could not acquire the Public migration lock.',
+        ];
+        if(in_array($message,$known,true))return preg_match('/\A[a-z][a-z0-9_]{2,79}\z/D',$message)?$message:'db_migration_catalog_unqualified';
+        if(str_starts_with($message,'Required Public config value '))return 'db_config_value_missing';
+        if($e instanceof \PDOException){
+            $info=$e->errorInfo??null;
+            $state=is_array($info)?(string)($info[0]??''):(string)$e->getCode();
+            return preg_match('/\A[A-Z0-9]{5}\z/D',$state)?'pdo_sqlstate_'.$state:'pdo_query_failed';
+        }
+        return 'database_inspection_unavailable';
+    }
+
     public static function inspect(string $root,string $storage,string $basePath,string $phase,int $packageBytes,array $files,array $deletes,\Closure $database,?string $firstHopEntrySha=null):array
     {
         $checks=[];
@@ -168,15 +198,28 @@ final class PublicUpdatePreflight
         if($safe&&$s!==null&&is_writable($s))try{$probeOk=self::probe($s);}catch(Throwable){}
         $add('filesystem_atomic',$probeOk,$probeOk?'lock/write/fsync/rename/readback':'not established','private scratch atomic write and lock','آزمون موقت بدون تغییر فایل زنده');
         $runtimeOk=!array_filter($checks,static fn($c)=>$c['status']!=='pass');
-        $db=null;
-        if($runtimeOk){try{$db=$database();}catch(Throwable){}}
-        $add('database_profile',is_array($db)?(($db['ok']??false)===true):null,is_array($db)?$db:['available'=>false],'read-only live DB metadata and exact backup profile','عدم احراز دیتابیس مانع عملیات است');
-        // Metadata alone cannot prove DDL grants or isolated restore. Do not
-        // accidentally turn a partial qualification candidate into an activation.
+        $db=null;$dbCallbackInvoked=false;$dbFailure=null;
+        if($runtimeOk){
+            $dbCallbackInvoked=true;
+            try{$db=$database();}catch(Throwable $e){$dbFailure=self::databaseFailureCode($e);}
+        }
+        $dbObserved=is_array($db)?$db:['available'=>false,'callback_invoked'=>$dbCallbackInvoked,'reason_code'=>$dbFailure??'not_invoked'];
+        $add('database_profile',is_array($db)?(($db['ok']??false)===true):null,$dbObserved,'read-only live DB metadata and exact backup profile','عدم احراز دیتابیس مانع عملیات است');
+        // Metadata, grants, the persistent archive key, and isolated restore
+        // readiness are independent facts. Each remains fail-closed and visible.
         if(in_array($phase,['activate_prepare','activate'],true)){
-            $add('db_write_grants',is_array($db)&&($db['write_grants_verified']??false)===true?true:null,is_array($db)?($db['write_grants_missing']??[]):'unverified','verified required database privileges','مجوزهای تغییر دیتابیس باید اثبات شوند');
-            if($phase==='activate_prepare')$add('db_restore_target',is_array($db)&&($db['restore_target_ready']??false)===true?true:null,'isolated scratch readiness','isolated destination capability; exact restore proof before mutation','آمادگی مقصد مستقل؛ اثبات بازیابی در قفل Writer و پیش از تغییر فایل انجام می‌شود');
-            else $add('db_restore_readiness',is_array($db)&&($db['restore_verified']??false)===true?true:null,is_array($db)?($db['restore_proof_sha256']??'unverified'):'unverified','qualified isolated logical restore','پیش از تغییر فایل محصول، بازیابی واقعی همان نسخه پشتیبان باید اثبات شود');
+            $keyOk=is_array($db)&&is_bool($db['backup_key_verified']??null)?$db['backup_key_verified']:null;
+            $add('db_backup_key',$keyOk,is_array($db)?($keyOk===true?'verified':'unavailable'):'unverified','existing persistent encryption root usable for authenticated DB backup','کلید پایدار موجود باید قابل استفاده باشد؛ کلید تازه ساخته نمی‌شود');
+            $grantsOk=is_array($db)&&is_bool($db['write_grants_verified']??null)?$db['write_grants_verified']:null;
+            $add('db_write_grants',$grantsOk,is_array($db)?['verified'=>$db['write_grants_verified']??null,'missing'=>$db['write_grants_missing']??[]]:'unverified','verified required database privileges','مجوزهای تغییر دیتابیس باید اثبات شوند');
+            if($phase==='activate_prepare'){
+                $restoreTargetOk=is_array($db)&&is_bool($db['restore_target_ready']??null)?$db['restore_target_ready']:null;
+                $restoreObserved=is_array($db)?['ready'=>$db['restore_target_ready']??null,'mode'=>$db['restore_target_mode']??'unavailable']:'unverified';
+                $add('db_restore_target',$restoreTargetOk,$restoreObserved,'isolated destination capability; exact restore proof before mutation','آمادگی مقصد مستقل؛ اثبات بازیابی در قفل Writer و پیش از تغییر فایل انجام می‌شود');
+            }else{
+                $restoreVerified=is_array($db)&&is_bool($db['restore_verified']??null)?$db['restore_verified']:null;
+                $add('db_restore_readiness',$restoreVerified,is_array($db)?($db['restore_proof_sha256']??'unverified'):'unverified','qualified isolated logical restore','پیش از تغییر فایل محصول، بازیابی واقعی همان نسخه پشتیبان باید اثبات شود');
+            }
         }
         $expanded=0;$preimage=0;
         foreach($files as $e)$expanded+=(int)($e['size']??0);

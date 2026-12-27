@@ -47,7 +47,7 @@ def pack(p, d):
 
 def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     # Candidate mode builds fresh release-intent bytes, never relabels a QA ZIP.
-    assert candidate_code in ('37q','37u','37y','37z')
+    assert candidate_code in ('37q','37u','37y','37z','380')
     V = '3.0.0-g3.6-workspace.'+candidate_code if source_commit is not None else globals()['V']
     if source_commit is not None:
         import subprocess

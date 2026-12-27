@@ -324,7 +324,31 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                     checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
                     check('actual HTTP preflight accepts only exact temporary route and owner',all(checks[n]['status']=='pass' for n in ('document_root','request_route','https','private_storage','filesystem_atomic')))
                     if runtime_proof:check('first-hop preflight explicitly qualifies the actual SAPI before backup',checks['first_hop_file_runtime']['status']=='pass' and checks['first_hop_file_runtime']['observed']['sapi']==('fpm-fcgi' if fpm else 'apache2handler'))
-                    check('actual MariaDB profile, grants and isolated namespace readiness',all(checks[n]['status']=='pass' for n in ('database_profile','db_write_grants','db_restore_target')) and checks['database_profile']['observed']['restore_target_mode']=='isolated_namespace')
+                    check('actual MariaDB profile, grants, archive key and isolated namespace readiness',all(checks[n]['status']=='pass' for n in ('database_profile','db_backup_key','db_write_grants','db_restore_target')) and checks['database_profile']['observed']['restore_target_mode']=='isolated_namespace')
+                    # Inject disposable fixture config faults only; restore the exact original bytes before any backup.
+                    config_path=root/'config.php';original_config=config_path.read_bytes()
+                    live_config=json.loads(subprocess.check_output(['php','-r','$c=require $argv[1];echo json_encode($c);',str(config_path)],text=True))
+                    def write_config(value):
+                        encoded=json.dumps(value,separators=(',',':'))
+                        rendered=subprocess.check_output(['php','-r','echo var_export(json_decode($argv[1],true),true);',encoded],text=True)
+                        config_path.write_text('<?php return '+rendered+';',encoding='utf-8')
+                    invalid_key_cfg=json.loads(json.dumps(live_config))
+                    invalid_key_cfg['relay']['secret_encryption_key_base64']='invalid'
+                    write_config(invalid_key_cfg)
+                    r,j=post(s,url,action='preflight');key_checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
+                    key_wire=json.dumps(j,ensure_ascii=False)
+                    check('missing archive key is isolated from DB metadata and remains a hard blocker',
+                          r.status_code==409 and key_checks['database_profile']['status']=='pass' and key_checks['db_backup_key']['status']=='fail' and key_checks['db_write_grants']['status']=='pass' and key_checks['db_restore_target']['status']=='pass' and 'scm-fixture-only-password' not in key_wire and 'scm_first_hop_qa' not in key_wire)
+                    bad_db_cfg=json.loads(json.dumps(live_config));bad_db_cfg['db']['pass']='wrong-fixture-password'
+                    write_config(bad_db_cfg)
+                    r,j=post(s,url,action='preflight');failed_checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
+                    observed=failed_checks['database_profile']['observed'];db_wire=json.dumps(j,ensure_ascii=False);reason=str(observed.get('reason_code',''))
+                    check('DB authentication failure is safely classified without credential disclosure',
+                          r.status_code==409 and failed_checks['database_profile']['status']=='unknown' and observed.get('callback_invoked') is True and (reason.startswith('pdo_sqlstate_') or reason=='pdo_query_failed') and 'wrong-fixture-password' not in db_wire and 'scm-fixture-only-password' not in db_wire and 'scm_first_hop_qa' not in db_wire)
+                    config_path.write_bytes(original_config)
+                    r,j=post(s,url,action='preflight');checks={c['check_id']:c for c in j['preflight']['environment']['checks']}
+                    check('restored fixture configuration requalifies the complete DB preflight',
+                          r.status_code==200 and all(checks[n]['status']=='pass' for n in ('database_profile','db_backup_key','db_write_grants','db_restore_target')))
                     check('read-only preflight not a verified restore or mutation license',checks['database_profile']['observed']['restore_verified'] is False and j['mutation_authorized'] is False and j['preflight']['mutation_authorized'] is False)
                     # No product/ledger mutation and no backup artifacts created by preflight.
                     check('preflight made no backup or activation journal',not (storage/'maintenance-v4/public-db-recovery-v1').exists() and not (storage/'routine-update-v2/activation.lock').exists())

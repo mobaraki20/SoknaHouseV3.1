@@ -86,22 +86,27 @@ final class PublicUpdateDbBackupProvider
         $profile=($this->profile)($context);
         if(!is_array($profile)||!is_array($profile['tables']??null)||!is_array($profile['versions']??null))throw new RuntimeException('db_update_backup_catalog_not_qualified');
         $pdo=($this->connection)();if(!$pdo instanceof PDO)throw new RuntimeException('db_update_backup_connection_invalid');
-        $key=$this->loadKey();
-        try{
-            $meta=PublicDatabaseRecovery::inspect($pdo,$profile['tables'],$profile['versions']);
-            $meta['restore_target_ready']=false;
-            if($this->restoreTarget!==null){
-                try{$scratch=($this->restoreTarget)();if($scratch instanceof PDO){PublicDatabaseRecovery::assertScratch($pdo,$scratch);$meta['restore_target_ready']=true;}}catch(\Throwable){}
-            }
-            elseif($this->allowNamespace&&$meta['write_grants_verified']){
-                try{PublicRestoreNamespace::compile($profile,'sr_'.str_repeat('0',16).'_');$meta['restore_target_ready']=true;$meta['restore_target_mode']='isolated_namespace';}catch(\Throwable){}
-            }
-            $proof=$this->verifiedRestore;
-            $meta['restore_verified']=is_array($proof)&&($proof['source_version']??null)===($context['source_version']??null)&&hash_equals($meta['schema_observed_sha256'],(string)($proof['proof']['schema_sha256']??''));
-            if($meta['restore_verified'])$meta['restore_proof_sha256']=hash('sha256',json_encode($proof['proof'],JSON_THROW_ON_ERROR));
-            return $meta;
+        // Database metadata and backup-key readiness are separate admission
+        // facts. A missing encryption root must never hide an otherwise valid
+        // read-only DB profile, but it must remain a hard activation blocker.
+        $key=null;$keyVerified=false;
+        try{$key=$this->loadKey();$keyVerified=true;}
+        catch(\Throwable){$keyVerified=false;}
+        finally{if(is_string($key)&&function_exists('sodium_memzero'))sodium_memzero($key);}
+
+        $meta=PublicDatabaseRecovery::inspect($pdo,$profile['tables'],$profile['versions']);
+        $meta['backup_key_verified']=$keyVerified;
+        $meta['restore_target_ready']=false;
+        if($this->restoreTarget!==null){
+            try{$scratch=($this->restoreTarget)();if($scratch instanceof PDO){PublicDatabaseRecovery::assertScratch($pdo,$scratch);$meta['restore_target_ready']=true;}}catch(\Throwable){}
         }
-        finally{if(function_exists('sodium_memzero'))sodium_memzero($key);}
+        elseif($this->allowNamespace&&$meta['write_grants_verified']){
+            try{PublicRestoreNamespace::compile($profile,'sr_'.str_repeat('0',16).'_');$meta['restore_target_ready']=true;$meta['restore_target_mode']='isolated_namespace';}catch(\Throwable){}
+        }
+        $proof=$this->verifiedRestore;
+        $meta['restore_verified']=is_array($proof)&&($proof['source_version']??null)===($context['source_version']??null)&&hash_equals($meta['schema_observed_sha256'],(string)($proof['proof']['schema_sha256']??''));
+        if($meta['restore_verified'])$meta['restore_proof_sha256']=hash('sha256',json_encode($proof['proof'],JSON_THROW_ON_ERROR));
+        return $meta;
     }
     public function prepare(array $context): void
     {

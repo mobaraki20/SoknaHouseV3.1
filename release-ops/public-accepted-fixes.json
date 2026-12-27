@@ -65,6 +65,16 @@
       "id": "public-first-hop-transition-entry",
       "path": "src/Update/TransitionBrowserEntry.php",
       "sha256": "99a32c0c30e45c951628f10bed7aa309951653cfdf7fd47fef634916c0df3ae4"
+    },
+    {
+      "id": "public-database-backup-key-preflight-separation",
+      "path": "src/Backup/PublicUpdateDbBackupProvider.php",
+      "sha256": "05109648b45330b6972b4127d87b9d797a7a2ec1e3cf352e0b767d998148811f"
+    },
+    {
+      "id": "public-preflight-safe-db-diagnostics",
+      "path": "src/Update/PublicUpdatePreflight.php",
+      "sha256": "3732713e376fd3587c36106196fe4ade30df42412a24218cbb386103d544ef78"
     }
   ]
 }
