@@ -159,7 +159,7 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "R20_GUEST_UI_PARITY_WEB_BROWSER_AND_DATABASE_QA_PASS_NO_PERSISTENT_REPORT_OVERFLOW_NOT_INSTALL",
+  "web_qa_status": "R20_R7_WEB_QA_PASS_88_CHECKS_53_SCREENSHOTS_FULL_STAFF_AND_REPORTS_UI_AUDIT_NOT_INSTALLER",
   "update_qa_status": "R20_OWNER_UPDATE_NATIVE_PASS_PRIVATE_DRIVE_DELIVERED_WEB_QA_PASS_FULL_CLEAN_UNQUALIFIED",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
@@ -253,6 +253,181 @@
     "public_release_authorized": false
   },
   "last_web_qa_clean": {
+    "status": "PASS_R20_WEB_QA_BROWSER_SETUP_DATABASE_AND_FULL_UI_AUDIT_NOT_INSTALLER",
+    "run_id": 52166298615,
+    "job_id": 161310757657,
+    "head_sha": "ef17353a96175c64fc269bc7ae84ee3f8c2d4e70",
+    "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+    "source_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+    "version": "3.1.3-g6.2-workspace.232r20cqa-qa",
+    "web_qa_file": "LOCAL-232R20CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+    "web_qa_sha256": "bbca4837a51bffc45ca2acc8e51176d8bf4262c3009a17343c9e038088cdb4cc",
+    "web_qa_artifact": {
+      "id": 17998742312,
+      "name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-QA-NOT-INSTALL",
+      "bytes": 9575521,
+      "github_artifact_digest": "sha256:cfff15ca2c31a1fe9f3c8f3112b86e7e76d439bae90b2d4943045cd127427331"
+    },
+    "receipt_artifact": {
+      "id": 17998552142,
+      "name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-RECEIPT-ONLY",
+      "bytes": 11131401,
+      "github_artifact_digest": "sha256:8d1215740ba2d89acc23073d028fe45e7ad3b7ff7b5b9cdd035fe51f10ea836e",
+      "verified_download_sha256": "8d1215740ba2d89acc23073d028fe45e7ad3b7ff7b5b9cdd035fe51f10ea836e"
+    },
+    "receipt_status": "PASS_EXACT_R20_WEB_QA_BROWSER_SETUP_SCOPE",
+    "receipt_checks": 88,
+    "all_receipt_checks_passed": true,
+    "receipt_members": 56,
+    "screenshot_count": 53,
+    "browser_clean_setup": "PASS",
+    "setup_health": "PASS_101",
+    "installed_state_and_version_binding": "PASS",
+    "binding_lock_identity": "PASS",
+    "staff_consumption_ui_desktop_mobile": "PASS_NO_HORIZONTAL_PAGE_OVERFLOW",
+    "reports_ui_desktop_mobile": "PASS_NO_HORIZONTAL_PAGE_OVERFLOW",
+    "staff_consumption_mariadb": {
+      "status": "PASS",
+      "engine": "MariaDB 11.4.14",
+      "native_pdo_prepares": "PASS"
+    },
+    "history_isolation_regression": "PASS",
+    "reports_and_xlsx_mariadb": {
+      "status": "PASS",
+      "migrations_applied": 101
+    },
+    "r20_full_ui_audit": {
+      "status": "CAPTURED",
+      "scope": "all visible staff-consumption main/subtabs and every available report section",
+      "viewports": [
+        {
+          "width": 1366,
+          "height": 920
+        },
+        {
+          "width": 390,
+          "height": 844
+        }
+      ],
+      "staff_consumption_steps": [
+        "staff-daily-self",
+        "staff-daily-proxy",
+        "staff-daily-history",
+        "staff-benefits-policy",
+        "staff-benefits-rule",
+        "staff-benefits-profile",
+        "staff-benefits-override",
+        "staff-accounts",
+        "staff-reports"
+      ],
+      "reports_sections": [
+        "report-overview",
+        "report-operations",
+        "report-inventory",
+        "report-margin",
+        "report-pricing",
+        "report-financial",
+        "report-activity",
+        "report-tenders",
+        "report-trends",
+        "report-item-sales"
+      ],
+      "benefit_editor_forms": [
+        "policy",
+        "rule",
+        "profile",
+        "override"
+      ],
+      "screenshot_count": 38
+    },
+    "report_shell_geometry": {
+      "desktop": {
+        "viewport": 1366,
+        "document_scroll_width": 1351,
+        "body_scroll_width": 1351,
+        "client_width": 1366,
+        "nav_left": 1103.5750732421875,
+        "nav_right": 1355.5750732421875,
+        "within_viewport": true
+      },
+      "mobile": {
+        "viewport": 390,
+        "document_scroll_width": 390,
+        "body_scroll_width": 390,
+        "client_width": 390,
+        "within_viewport": true
+      }
+    },
+    "screenshot_evidence": [
+      "guest-banner-manual-controls.png",
+      "guest-theme-preview.png",
+      "installed-hall.png",
+      "preparation-carryover-close.png",
+      "preparation-carryover-open-guard.png",
+      "preparation-carryover-real-checkout.png",
+      "preparation-newest-first.png",
+      "r20-audit-reports-activity-desktop.png",
+      "r20-audit-reports-activity-mobile.png",
+      "r20-audit-reports-financial-desktop.png",
+      "r20-audit-reports-financial-mobile.png",
+      "r20-audit-reports-inventory-desktop.png",
+      "r20-audit-reports-inventory-mobile.png",
+      "r20-audit-reports-item-sales-desktop.png",
+      "r20-audit-reports-item-sales-mobile.png",
+      "r20-audit-reports-margin-desktop.png",
+      "r20-audit-reports-margin-mobile.png",
+      "r20-audit-reports-operations-desktop.png",
+      "r20-audit-reports-overview-desktop.png",
+      "r20-audit-reports-overview-mobile.png",
+      "r20-audit-reports-operations-mobile.png",
+      "r20-audit-reports-pricing-desktop.png",
+      "r20-audit-reports-pricing-mobile.png",
+      "r20-audit-reports-tenders-desktop.png",
+      "r20-audit-reports-tenders-mobile.png",
+      "r20-audit-reports-trends-desktop.png",
+      "r20-audit-reports-trends-mobile.png",
+      "r20-audit-staff-accounts-desktop.png",
+      "r20-audit-staff-accounts-mobile.png",
+      "r20-audit-staff-benefits-form-override-desktop.png",
+      "r20-audit-staff-benefits-form-override-mobile.png",
+      "r20-audit-staff-benefits-form-policy-mobile.png",
+      "r20-audit-staff-benefits-form-policy-desktop.png",
+      "r20-audit-staff-benefits-form-profile-desktop.png",
+      "r20-audit-staff-benefits-form-profile-mobile.png",
+      "r20-audit-staff-benefits-form-rule-desktop.png",
+      "r20-audit-staff-benefits-form-rule-mobile.png",
+      "r20-audit-staff-daily-history-desktop.png",
+      "r20-audit-staff-daily-history-mobile.png",
+      "r20-audit-staff-daily-proxy-desktop.png",
+      "r20-audit-staff-daily-proxy-mobile.png",
+      "r20-audit-staff-daily-self-desktop.png",
+      "r20-audit-staff-daily-self-mobile.png",
+      "r20-audit-staff-reports-desktop.png",
+      "r20-audit-staff-reports-mobile.png",
+      "r20-reports-operations-mobile.png",
+      "r20-reports-overview-desktop.png",
+      "r20-staff-consumption-history-desktop.png",
+      "r20-staff-consumption-history-mobile.png",
+      "r20-staff-consumption-report-desktop.png",
+      "r20-staff-consumption-report-mobile.png",
+      "reports-top-pagination.png",
+      "subscriber-archive.png"
+    ],
+    "full_clean_factory": {
+      "status": "BLOCKED",
+      "reason": "LOCAL_CLEAN_COMPOSED_NATIVE_INSTALL_AND_RELEASE_UNQUALIFIED",
+      "REG003": "NOT_RUN",
+      "native_acceptance": "NOT_RUN",
+      "formal_candidate_admission": "NOT_RUN",
+      "windows_clean_installer_tested": false,
+      "final_private_clean_package_export": "NOT_PREPARED"
+    },
+    "production_authorized": false,
+    "installation_authorized": false,
+    "live_cafe_installation": false,
+    "field_install_verified": false
+  },
+  "prior_web_qa_clean": {
     "status": "PASS_R20_WEB_QA_BROWSER_SETUP_AND_DATABASE_REGRESSION_NOT_INSTALL",
     "run_id": 52163334456,
     "job_id": 161301293911,
@@ -359,73 +534,6 @@
       "formal_candidate_admission": "NOT_RUN",
       "windows_clean_installer_tested": false,
       "final_private_clean_package_export": "NOT_PREPARED"
-    },
-    "production_authorized": false,
-    "installation_authorized": false,
-    "live_cafe_installation": false,
-    "field_install_verified": false
-  },
-  "prior_web_qa_clean": {
-    "status": "PASS_R20_WEB_QA_BROWSER_SETUP_AND_DATABASE_REGRESSION_NOT_INSTALL",
-    "run_id": 52153643714,
-    "job_id": 161270207654,
-    "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
-    "source_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
-    "version": "3.1.3-g6.2-workspace.232r20cqa-qa",
-    "web_qa_file": "LOCAL-232R20CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
-    "web_qa_sha256": "bbca4837a51bffc45ca2acc8e51176d8bf4262c3009a17343c9e038088cdb4cc",
-    "web_qa_artifact": {
-      "id": 17993602195,
-      "name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-QA-NOT-INSTALL",
-      "bytes": 9575521,
-      "github_artifact_digest": "sha256:bc528754b0b3adba0d8be912be428604d8cd45afe7f058ca87ad2f7378a285fd"
-    },
-    "receipt_artifact": {
-      "id": 17993886081,
-      "name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-RECEIPT-ONLY",
-      "bytes": 1625941,
-      "github_artifact_digest": "sha256:2a6dbc1b08c0b9fb76273116f2d420846e6f743150883253dc6df44112511307"
-    },
-    "browser_clean_setup": "PASS",
-    "local_clean_qa_source_export_purpose_gate": "PASS",
-    "staff_consumption_mariadb": {
-      "status": "PASS",
-      "engine": "MariaDB 11.4.14",
-      "native_pdo_prepares": "PASS",
-      "checks": [
-        "2001-row pagination and clamp",
-        "self-scope and date/ID ordering",
-        "literal LIKE escaping and leading zeros",
-        "Persian/Arabic normalization and ZWNJ",
-        "correction/date/reversed filters",
-        "authorization refusals",
-        "read-only history preservation",
-        "print safety and fail-closed eligibility",
-        "payment, waiver, reversal, idempotency and ledger balance",
-        "audit and intended-row mutation boundaries"
-      ]
-    },
-    "history_isolation_regression": "PASS",
-    "reports_and_xlsx_mariadb": {
-      "status": "PASS",
-      "migrations_applied": 101,
-      "checks": [
-        "sales day independent from payment day",
-        "daily totals and zero values",
-        "department and item sales without double counting",
-        "activity pagination and identifier",
-        "2001-event workbook rejected with 422",
-        "2000-event XLSX contains original identifiers",
-        "restricted workbook excludes gated worksheets",
-        "settlement rows unchanged"
-      ]
-    },
-    "full_clean_factory": {
-      "status": "BLOCKED",
-      "reason": "LOCAL_CLEAN_COMPONENT_COMPOSITION_AND_NATIVE_INSTALL_UNQUALIFIED",
-      "REG003": "NOT_RUN",
-      "native_acceptance": "NOT_RUN",
-      "formal_candidate_admission": "NOT_RUN"
     },
     "production_authorized": false,
     "installation_authorized": false,

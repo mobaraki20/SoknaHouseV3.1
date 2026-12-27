@@ -369,6 +369,16 @@
       "distribution_scope": "PRIVATE_OWNER_DELIVERY_ONLY",
       "private_drive_file_id": "1q7NM2NcMXWSkeHU-2UCVEJITfkXgvXNo",
       "private_drive_sha256": "a094ed2d78b3b5102e9055a0507d50676622ad08e32afc54200950b62927a87e"
+    },
+    {
+      "component": "local",
+      "kind": "local-clean",
+      "short_code": "232r20cqa",
+      "version": "3.1.3-g6.2-workspace.232r20cqa-qa",
+      "sha256": "bbca4837a51bffc45ca2acc8e51176d8bf4262c3009a17343c9e038088cdb4cc",
+      "status": "QA_EXACT_WEB_BROWSER_SETUP_NATIVE_PASS_NOT_INSTALLER",
+      "evidence": "R7 run 52166298615 job 161310757657; Web artifact 17998742312; receipt artifact 17998552142 SHA256 8d1215740ba2d89acc23073d028fe45e7ad3b7ff7b5b9cdd035fe51f10ea836e. 88/88 checks; 641 managed files; 101 migrations; 53 screenshots including full staff-consumption (9 tabs), all 10 reports sections and 4 benefit editor forms at desktop/mobile. Exact source tree 66c1187455ab153d40559adf55f099578839c378. No Windows Clean installer, field or production authorization.",
+      "web_native_receipt_sha256": "8d1215740ba2d89acc23073d028fe45e7ad3b7ff7b5b9cdd035fe51f10ea836e"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
