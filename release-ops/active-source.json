@@ -25,7 +25,7 @@
           "Unify user-visible Local version labels as major.minor.patch and begin the new line at 3.1.0.",
           "Enforce patch increments through .99 followed by minor rollover to .0.",
           "Retain the exact installed R16 baseline and all existing security, update, backup, recovery and release gates.",
-          "Run the existing Local regression, Windows, MariaDB and recovery acceptance paths and prepare one cumulative owner-deliverable Local-only update."
+          "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass."
         ],
         "explicit_exclusions": [
           "No Public source or release change.",

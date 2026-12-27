@@ -316,13 +316,14 @@
     },
     {
       "local_path": "src/UI/ProductShell.php",
-      "local_sha256": "11434e7ec3c484f1359e7baa8e2d28204459ecf5095b00802bb0175cd949fee1",
+      "local_sha256": "696f9d3d460a355fe1f0146b9e557f29762e250fc06936f58f9c22658199e4ed",
       "local_size_bytes": 29032,
       "owner": "host-specific-shell-adapter",
       "public_path": "src/UI/ProductShell.php",
       "public_sha256": "802ade02ea14bbf3f3cf1bc5d0b8886ed47360d2428949167299fb678b55ed67",
       "public_size_bytes": 28619,
-      "reason": "H321+: Local injects user:<id> projection owner; Public loads public-device.js and consumes projected identity. Current account UI preferences also use host-specific persistence endpoints/CSRF while retaining the same visual/SCDS contract."
+      "reason": "H321+ Local host adapter retained; owner-approved Local-only version display now prioritizes the product major.minor.patch label over internal workspace identifiers. Public shell bytes and its identity projection remain unchanged.",
+      "reviewed_at": "2026-12-27"
     }
   ],
   "local_version": "3.0.0-g6.2-workspace.232b",

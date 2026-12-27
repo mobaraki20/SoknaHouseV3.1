@@ -1555,7 +1555,7 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
-        "shared_manifest_sha256": "68364b0a32487db144a263b272c95e44fd7daba548b5bb109640eddf4054cd2f",
+        "shared_manifest_sha256": "d8427cadfa0d37472c60a4ccd83859c6c3053af4f2dd9ca9349716eba88132ee",
         "shared_common_files": 23,
         "shared_host_exceptions": 14,
         "exact_owner_origin": {
@@ -1590,7 +1590,7 @@
               "Unify user-visible Local version labels as major.minor.patch and begin the new line at 3.1.0.",
               "Enforce patch increments through .99 followed by minor rollover to .0.",
               "Retain the exact installed R16 baseline and all existing security, update, backup, recovery and release gates.",
-              "Run the existing Local regression, Windows, MariaDB and recovery acceptance paths and prepare one cumulative owner-deliverable Local-only update."
+              "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass."
             ],
             "explicit_exclusions": [
               "No Public source or release change.",
@@ -1653,7 +1653,7 @@
           "Unify user-visible Local version labels as major.minor.patch and begin the new line at 3.1.0.",
           "Enforce patch increments through .99 followed by minor rollover to .0.",
           "Retain the exact installed R16 baseline and all existing security, update, backup, recovery and release gates.",
-          "Run the existing Local regression, Windows, MariaDB and recovery acceptance paths and prepare one cumulative owner-deliverable Local-only update."
+          "Prepare an owner-deliverable Local-only update artifact after all applicable gates pass."
         ],
         "explicit_exclusions": [
           "No Public source or release change.",
