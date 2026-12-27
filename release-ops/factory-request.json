@@ -44,7 +44,7 @@
   "owner_artifact_name": "SCM-OPS-LOCAL-232R20QA-OWNER-INSTALLABLE",
   "owner_receipt_file": "LOCAL-232R20QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
   "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.3",
-  "request_revision": "R20_CLEAN_WEB_QA_R4_STAFF_REPORT_DESKTOP_MOBILE_OVERFLOW",
+  "request_revision": "R20_CLEAN_WEB_QA_R5_STAFF_REPORT_SHELL_GEOMETRY_DIAGNOSTIC",
   "producer_run_id": 52151508509,
   "artifact_name": "SCM-OPS-LOCAL-232R20QA-OWNER-INSTALLABLE"
 }
