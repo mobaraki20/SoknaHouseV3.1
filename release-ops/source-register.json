@@ -3128,7 +3128,7 @@
       },
       "public_guest_ui_parity": {
         "branch": "migration/public-n06-qa-20261209",
-        "source_head": "80e7284b40aeb0902051ce8986402bed53383fb2",
+        "source_head": "053a047f940dc999e55b67d09d62a7fead5bbc70",
         "test_run_id": 52151890058,
         "conclusion": "success",
         "test": "release-ops/tests/public_guest_ui_parity.py",
@@ -3137,7 +3137,70 @@
         "category_rtl": true,
         "release_gate_status": "BLOCKED_MISSING_CANDIDATE_QA_OR_HOST_PROOF",
         "public_installation_performed": false,
-        "production_authorized": false
+        "production_authorized": false,
+        "source_tree_sha256": "b765af128a1a282e6560cd0c0ad2d47212d7b517ec9bf9ae8e99aeb43a9b71ee",
+        "ui_test_run_id": 52151890058,
+        "ui_test_conclusion": "success",
+        "ui_test_layouts": 60,
+        "candidate_qa_run_id": 52153578590,
+        "candidate_artifact_id": 17993536571,
+        "candidate_artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",
+        "candidate_artifact_sha256": "020ff26a4979a69e57722c096787978b908c5d38a29297e643436def29fecba3",
+        "candidate_package_sha256": "c2d54c07dc4e2f9d4956c54fddd73d22caa6284739166b93706676024cb47322",
+        "candidate_version": "3.0.0-g3.6-workspace.38d",
+        "wrapper_artifact_id": 17992399478,
+        "wrapper_artifact_name": "SOKNA-PUBLIC-38D-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED",
+        "wrapper_sha256": "90e99cf2cf69a6a9364a39c5a50e03a53af2f2358f9f5a9c517c2cac2af54a0b",
+        "runtime_matrix": {
+          "status": "PASS_6_OF_6",
+          "receipts": [
+            {
+              "runtime": "mod_php",
+              "artifact_id": 17993257433,
+              "sha256": "94d90cafaf55366f74f147b62ec68d90765bac2d479347837f80625460fea150"
+            },
+            {
+              "runtime": "php_fpm",
+              "artifact_id": 17993197529,
+              "sha256": "bf7896c4b745254cabc62d8b4691208ea3afc5d537d4a5fc4f5ddbc0a0b1d7b"
+            },
+            {
+              "runtime": "mod_php_active_cache",
+              "artifact_id": 17992858449,
+              "sha256": "c90e14c97c432053907eed07467113acba1db175805c48d2013c00d715e6dfcb"
+            },
+            {
+              "runtime": "php82_mod_php",
+              "artifact_id": 17993920342,
+              "sha256": "5718ae87a1f797ff9e04fa59db1ef30dc2bf02a049fcf093edbb5cfc59d3be36"
+            },
+            {
+              "runtime": "litespeed_browser",
+              "artifact_id": 17994011488,
+              "sha256": "dad221241e98d873075a2baadfd539cb6921164200d43faeae9b199ed8d2ba7e"
+            },
+            {
+              "runtime": "litespeed",
+              "artifact_id": 17994170958,
+              "sha256": "4d3e9aa38f9895b0a22c905986c4f81534719875af796bde9de4231675153555"
+            }
+          ]
+        },
+        "factory_gate_run_id": 52153578590,
+        "factory_gate_job_id": 161271570283,
+        "final_receipt_job_id": 161271641851,
+        "final_receipt_artifact_id": 17992894649,
+        "final_receipt_sha256": "e60e79d865ae5d795c19d92946a2aa488b7ad64480b6cbbcbfe7cbae81b2e3ef",
+        "factory_gate_status": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
+        "source_approved": false,
+        "field_host_accepted": false,
+        "field_host_activation": "NOT_RUN",
+        "field_host_backup_restore": "NOT_RUN",
+        "baseline_qualification": "NOT_PROVEN_BY_STATIC_AUDIT",
+        "database_migration_path": "NOT_PROVEN_BY_STATIC_AUDIT",
+        "release_ready": false,
+        "operator_package_created": false,
+        "blocker": "Exact current-source 38D candidate and all six native runtime receipts pass, but source approval, live-host origin/baseline qualification, and field backup/restore evidence are absent. No product activation or database mutation occurred."
       }
     }
   }
