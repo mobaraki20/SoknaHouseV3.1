@@ -2352,7 +2352,7 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
-        "shared_manifest_sha256": "7cafaae9c9029095190734d6b63d91fae367b54a12cafa4f3eda3bb42524095d",
+        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431",
         "shared_common_files": 22,
         "shared_host_exceptions": 15,
         "exact_owner_origin": {
@@ -2387,6 +2387,14 @@
             "reason": "LOCAL_SHARED_FILE_DRIFT",
             "candidate_created": false,
             "resolution": "Shared manifest refreshed against current Local/Public source bytes; static build must be rerun."
+          },
+          {
+            "workflow_run_id": 52131956474,
+            "job_id": 161200748392,
+            "status": "BLOCKED",
+            "reason": "LOCAL_SHARED_MANIFEST_PIN",
+            "candidate_created": false,
+            "resolution": "Manifest digest and shared ledger corrected using verified SHA-256; rerun required."
           }
         ],
         "native_attempts": [],
@@ -2403,9 +2411,9 @@
           "artifact_sha256": "3f989fdacf333819af41ffe1832975d0ee17656c9c3b77c0eda7819297714976"
         },
         "static_build": {
-          "status": "BLOCKED_LOCAL_SHARED_FILE_DRIFT",
-          "workflow_run_id": 52130787434,
-          "job_id": 161196973421,
+          "status": "BLOCKED_LOCAL_SHARED_MANIFEST_PIN",
+          "workflow_run_id": 52131956474,
+          "job_id": 161200748392,
           "candidate_created": false
         },
         "native_update": {
@@ -2456,14 +2464,15 @@
           "status": "PASS_CURRENT_LOCAL_PUBLIC_BYTES_RECONCILED",
           "file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
           "previous_sha256": "d8427cadfa0d37472c60a4ccd83859c6c3053af4f2dd9ca9349716eba88132ee",
-          "current_sha256": "7cafaae9c9029095190734d6b63d91fae367b54a12cafa4f3eda3bb42524095d",
-          "ledger_sha256": "8f9454efefb72f260e6005ab8427f1d4a30fdf7358bea17ee9aa0e52477ff2f7",
+          "superseded_incorrect_pin": "7cafaae9c9029095190734d6b63d91fae367b54a12cafa4f3eda3bb42524095d",
+          "current_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431",
+          "ledger_sha256": "c53c6703bdf22b6851143dfe6d82f6fa2d503becaf360b50cd7ad8f56ab5cadc",
           "common_files": 22,
           "host_exceptions": 15,
           "new_local_host_exception": "public/assets/jalali-fields.js",
           "public_counterpart_unchanged": true,
           "local_public_common_paths_verified_byte_identical": true,
-          "reason": "The R19 Local Jalali field helper changed while the Public counterpart stayed at its prior bytes; it is now explicitly recorded as a host exception. Existing host exceptions were re-pinned to current exact Local/Public bytes. No Public source file was changed."
+          "reason": "Recomputed the manifest and ledger with validated SHA-256 byte hashing; exact Local/Public host-exception bytes are pinned. The Public source files remain unchanged."
         }
       },
       "sources": {
@@ -2507,7 +2516,7 @@
           "qa_candidate_metadata": {},
           "owner_installable_update": {
             "status": "NOT_RUN",
-            "reason": "Static build stopped at LOCAL_SHARED_FILE_DRIFT before candidate creation; shared manifest has now been refreshed and exact source pin remains unchanged."
+            "reason": "Static build stopped at LOCAL_SHARED_MANIFEST_PIN before candidate creation; exact manifest digest and ledger have now been corrected."
           },
           "archive_bytes": 16599606
         },
