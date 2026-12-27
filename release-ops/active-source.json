@@ -55,6 +55,44 @@
         "installation_authorized": false,
         "operator_authorized": false,
         "installable": false
+      },
+      "last_owner_installable_update": {
+        "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+        "version": "3.0.0-g6.2-workspace.232r16qb-qa",
+        "qa_candidate_sha256": "9de52dc7f0da96651de7a0a6d6cb5eb416979de032f1aa303b88a6812901a5a6",
+        "web_sha256": "c204f35a66d338074175fa7f126316fb38a7634764bdd87d3c55f9aec854b179",
+        "owner_package_file": "LOCAL-232R16QB-UPDATE-OWNER-CONTROLLED.zip",
+        "owner_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+        "owner_receipt_sha256": "3f9602bce578825c2b4f0ea7ecdf9a9b4bbd8584c32a4fe9c198fbd03d25fd0a",
+        "owner_artifact_id": 17955095634,
+        "owner_artifact_name": "SCM-OPS-LOCAL-232R16QB-OWNER-INSTALLABLE",
+        "owner_artifact_sha256": "4c018b9259e90e5778c351519442f2d2b3be8fc66ad74762a227ba3f0020dbd1",
+        "owner_run_id": 52056718281,
+        "native_run_id": 52055451820,
+        "native_acceptance": "PASS",
+        "baseline_version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+        "baseline_package_sha256": "acacdfd9c9727aba9ab73258f4aeb43770e604f6b73e02714da62760be36a7af",
+        "migration_ledger": {
+          "before": 101,
+          "after": 101,
+          "applied": []
+        },
+        "field_install_verified": false,
+        "live_cafe_installation": false,
+        "production_authorized": false,
+        "distribution_authorized": true,
+        "receipts": {
+          "finalization": "ab9f2a166083d1e7fccb63773a375d4a823ef400e801b3871eedc9652294db8b",
+          "matrix": "0f7fd99c7515cbb22f44e86f73660b7abf27989c93149efc0865663ea1450b54",
+          "activation_core": "d8c71e5d0803a041413e3aa9a8e3fa447e259200ea72f8edf487caf35f3b9508",
+          "activation_full": "03e0a9e4b5d7956609845d42b7e3971535075bfb14e0e02d149996c70587eb48",
+          "clone_migration": "e2a91e8f8e960c288578511bf96ada92eeb2b7f7fba46988e244fb9841951b85",
+          "historical_engine_reuse": "f90c1124d24fc7bccc2768f3c4f5154593de357e126b4bff4b2d935b2a25f678",
+          "qualification": "8c3a9390534e47a740211c05ce1673df9b23165faae339cc74cfe01d00c933c7",
+          "native_matrix_pin": "54b5124f6131af25f52a278defad16aa2ab606f0ff973546e8eb21416ea1ba65",
+          "quarantine": "e383b2ee02fe6855939cf13ecf3b135144a8907928c079e2a4513251b3e29ad0",
+          "panel": "41c8429b95d112ba251d4c0968d46500109dd0db1f06da90d7258289135ae517"
+        }
       }
     },
     "public": {

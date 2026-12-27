@@ -1296,9 +1296,47 @@
           "run_id": 51972699772,
           "package_sha256": "acacdfd9c9727aba9ab73258f4aeb43770e604f6b73e02714da62760be36a7af",
           "web_sha256": "f08327c939aba7d8a1bd7aa483ef647bf0701be3280467743200db896ef50503",
-          "qualification_for_new_target": "NOT_RUN",
+          "qualification_for_new_target": "PASS_NATIVE_R16_OWNER_INSTALLABLE_NOT_FIELD_INSTALLED",
           "static_database_lineage": "PASS_101_UNCHANGED_ZERO_NEW",
           "current_builder_admission": "REFUSED_LOCAL_HISTORICAL_RELEASE_SET_NOT_PINNED"
+        },
+        "native_update": {
+          "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+          "version": "3.0.0-g6.2-workspace.232r16qb-qa",
+          "qa_candidate_sha256": "9de52dc7f0da96651de7a0a6d6cb5eb416979de032f1aa303b88a6812901a5a6",
+          "web_sha256": "c204f35a66d338074175fa7f126316fb38a7634764bdd87d3c55f9aec854b179",
+          "owner_package_file": "LOCAL-232R16QB-UPDATE-OWNER-CONTROLLED.zip",
+          "owner_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+          "owner_receipt_sha256": "3f9602bce578825c2b4f0ea7ecdf9a9b4bbd8584c32a4fe9c198fbd03d25fd0a",
+          "owner_artifact_id": 17955095634,
+          "owner_artifact_name": "SCM-OPS-LOCAL-232R16QB-OWNER-INSTALLABLE",
+          "owner_artifact_sha256": "4c018b9259e90e5778c351519442f2d2b3be8fc66ad74762a227ba3f0020dbd1",
+          "owner_run_id": 52056718281,
+          "native_run_id": 52055451820,
+          "native_acceptance": "PASS",
+          "baseline_version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+          "baseline_package_sha256": "acacdfd9c9727aba9ab73258f4aeb43770e604f6b73e02714da62760be36a7af",
+          "migration_ledger": {
+            "before": 101,
+            "after": 101,
+            "applied": []
+          },
+          "field_install_verified": false,
+          "live_cafe_installation": false,
+          "production_authorized": false,
+          "distribution_authorized": true,
+          "receipts": {
+            "finalization": "ab9f2a166083d1e7fccb63773a375d4a823ef400e801b3871eedc9652294db8b",
+            "matrix": "0f7fd99c7515cbb22f44e86f73660b7abf27989c93149efc0865663ea1450b54",
+            "activation_core": "d8c71e5d0803a041413e3aa9a8e3fa447e259200ea72f8edf487caf35f3b9508",
+            "activation_full": "03e0a9e4b5d7956609845d42b7e3971535075bfb14e0e02d149996c70587eb48",
+            "clone_migration": "e2a91e8f8e960c288578511bf96ada92eeb2b7f7fba46988e244fb9841951b85",
+            "historical_engine_reuse": "f90c1124d24fc7bccc2768f3c4f5154593de357e126b4bff4b2d935b2a25f678",
+            "qualification": "8c3a9390534e47a740211c05ce1673df9b23165faae339cc74cfe01d00c933c7",
+            "native_matrix_pin": "54b5124f6131af25f52a278defad16aa2ab606f0ff973546e8eb21416ea1ba65",
+            "quarantine": "e383b2ee02fe6855939cf13ecf3b135144a8907928c079e2a4513251b3e29ad0",
+            "panel": "41c8429b95d112ba251d4c0968d46500109dd0db1f06da90d7258289135ae517"
+          }
         }
       },
       "sources": {
@@ -1352,6 +1390,78 @@
             "installation_authorized": false,
             "operator_authorized": false,
             "installable": false
+          },
+          "owner_installable_update": {
+            "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+            "version": "3.0.0-g6.2-workspace.232r16qb-qa",
+            "qa_candidate_sha256": "9de52dc7f0da96651de7a0a6d6cb5eb416979de032f1aa303b88a6812901a5a6",
+            "web_sha256": "c204f35a66d338074175fa7f126316fb38a7634764bdd87d3c55f9aec854b179",
+            "owner_package_file": "LOCAL-232R16QB-UPDATE-OWNER-CONTROLLED.zip",
+            "owner_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+            "owner_receipt_sha256": "3f9602bce578825c2b4f0ea7ecdf9a9b4bbd8584c32a4fe9c198fbd03d25fd0a",
+            "owner_artifact_id": 17955095634,
+            "owner_artifact_name": "SCM-OPS-LOCAL-232R16QB-OWNER-INSTALLABLE",
+            "owner_artifact_sha256": "4c018b9259e90e5778c351519442f2d2b3be8fc66ad74762a227ba3f0020dbd1",
+            "owner_run_id": 52056718281,
+            "native_run_id": 52055451820,
+            "native_acceptance": "PASS",
+            "baseline_version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+            "baseline_package_sha256": "acacdfd9c9727aba9ab73258f4aeb43770e604f6b73e02714da62760be36a7af",
+            "migration_ledger": {
+              "before": 101,
+              "after": 101,
+              "applied": []
+            },
+            "field_install_verified": false,
+            "live_cafe_installation": false,
+            "production_authorized": false,
+            "distribution_authorized": true,
+            "receipts": {
+              "finalization": "ab9f2a166083d1e7fccb63773a375d4a823ef400e801b3871eedc9652294db8b",
+              "matrix": "0f7fd99c7515cbb22f44e86f73660b7abf27989c93149efc0865663ea1450b54",
+              "activation_core": "d8c71e5d0803a041413e3aa9a8e3fa447e259200ea72f8edf487caf35f3b9508",
+              "activation_full": "03e0a9e4b5d7956609845d42b7e3971535075bfb14e0e02d149996c70587eb48",
+              "clone_migration": "e2a91e8f8e960c288578511bf96ada92eeb2b7f7fba46988e244fb9841951b85",
+              "historical_engine_reuse": "f90c1124d24fc7bccc2768f3c4f5154593de357e126b4bff4b2d935b2a25f678",
+              "qualification": "8c3a9390534e47a740211c05ce1673df9b23165faae339cc74cfe01d00c933c7",
+              "native_matrix_pin": "54b5124f6131af25f52a278defad16aa2ab606f0ff973546e8eb21416ea1ba65",
+              "quarantine": "e383b2ee02fe6855939cf13ecf3b135144a8907928c079e2a4513251b3e29ad0",
+              "panel": "41c8429b95d112ba251d4c0968d46500109dd0db1f06da90d7258289135ae517"
+            }
+          },
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "9de52dc7f0da96651de7a0a6d6cb5eb416979de032f1aa303b88a6812901a5a6",
+              "web_sha256": "c204f35a66d338074175fa7f126316fb38a7634764bdd87d3c55f9aec854b179",
+              "version": "3.0.0-g6.2-workspace.232r16qb-qa",
+              "source_pins_sha256": "e2d3ce82bf16f0214afbe0fb18046dd86e11ec929c6f4faf471c4946a9e9cd3f",
+              "generated": {
+                "resources/build-provenance.json": "9d85f511fa140347b343d49d114ad7e9e9d27ffa098a50402860db3fa4f3b556",
+                "resources/release-identity-v1.json": "f08819c3a35ae60074bf6380efabdabbf073f694035231cc7fa1f589cd31d52d"
+              },
+              "restamped": {
+                "VERSION.txt": "b31043a0603940068e3f0c5856fb8d7c391047b72aa32cda6bf1fd0890ee691c",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "f0b5edfdfc6cb58b366d98dd3bcf46689c79573ef95d64133242fd4270e62b13"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-field-feedback-20261227-shared-manifest.json",
+                "sha256": "68364b0a32487db144a263b272c95e44fd7daba548b5bb109640eddf4054cd2f"
+              },
+              "owner_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+              "owner_artifact_id": 17955095634,
+              "owner_artifact_sha256": "4c018b9259e90e5778c351519442f2d2b3be8fc66ad74762a227ba3f0020dbd1",
+              "native_run_id": 52055451820,
+              "native_acceptance": "PASS",
+              "baseline_version": "3.0.0-g6.2-workspace.232r15dqb-qa",
+              "baseline_package_sha256": "acacdfd9c9727aba9ab73258f4aeb43770e604f6b73e02714da62760be36a7af",
+              "migration_ledger": {
+                "before": 101,
+                "after": 101,
+                "applied": []
+              },
+              "field_install_verified": false,
+              "production_authorized": false
+            }
           }
         },
         "public": {
@@ -1413,7 +1523,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PASS_EXACT_REGISTERED_SOURCE_WEB_STATIC_QA_ONLY"
+      "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_CANARY_NOT_FIELD_INSTALLED"
     }
   }
 }
