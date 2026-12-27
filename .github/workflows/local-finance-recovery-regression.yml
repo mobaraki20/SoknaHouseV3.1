@@ -39,6 +39,8 @@ on:
       - 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php'
       - 'apps/local/public/assets/scds/guest.css'
       - 'apps/local/public/assets/scds/guest.js'
+      - 'apps/local/public/assets/guest-content-workspace.js'
+      - 'release-ops/tests/test_guest_featured_cross_menu.php'
       - 'release-ops/tests/local_guest_ui_parity.py'
 permissions:
   contents: read
@@ -93,7 +95,7 @@ jobs:
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
             if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed"; then readback=true; fi
-            if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed" || grep -Fxq '.github/workflows/local-finance-recovery-regression.yml' <<< "$changed"; then guest_ui=true; fi
+            if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/guest-content-workspace.js' <<< "$changed" || grep -Fxq 'release-ops/tests/test_guest_featured_cross_menu.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed" || grep -Fxq '.github/workflows/local-finance-recovery-regression.yml' <<< "$changed"; then guest_ui=true; fi
             if grep -Fxq 'release-ops/tests/local_ux_audit_regression.cjs' <<< "$changed" || grep -Fxq 'apps/local/public/assets/jalali-fields.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/reports-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/foodcost-pricing.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-consumption-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/local-workspace-ux.css' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/reports-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/staff-consumption/index.php' <<< "$changed" || grep -Fxq 'apps/local/public/reports/department.php' <<< "$changed" || grep -Fxq 'apps/local/assets/scds/tokens.css' <<< "$changed"; then local_ui=true; fi
             # Preserve the historical behavior for workflow-only changes.
             if ! $legacy && ! $ux && ! $readback && ! $local_ui && ! $guest_ui; then legacy=true; fi
@@ -175,4 +177,7 @@ jobs:
           set -euo pipefail
           php -l apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php
           node --check apps/local/public/assets/scds/guest.js
+          node --check apps/local/public/assets/guest-content-workspace.js
+          php -l release-ops/tests/test_guest_featured_cross_menu.php
+          php release-ops/tests/test_guest_featured_cross_menu.php
           python release-ops/tests/local_guest_ui_parity.py
