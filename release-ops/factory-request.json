@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r18-static-update",
+  "route": "local-r18-target-native",
   "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
   "source_tree": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
   "qa_revision": "local-20-ux-audit-findings-catalog-presentation-and-order-readback-20261227",
@@ -44,5 +44,7 @@
   "owner_artifact_name": "SCM-OPS-LOCAL-232R19QA-OWNER-INSTALLABLE",
   "owner_receipt_file": "LOCAL-232R19QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
   "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.2",
-  "request_revision": "R19_STATIC_BUILD_RETRY6"
+  "request_revision": "R19_NATIVE_ACCEPTANCE_START1",
+  "producer_run_id": 52132526521,
+  "artifact_name": "SCM-OPS-LOCAL-232R19QA-UPDATE-QA-NOT-INSTALL"
 }

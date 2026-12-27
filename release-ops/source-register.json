@@ -2395,6 +2395,16 @@
             "reason": "LOCAL_SHARED_MANIFEST_PIN",
             "candidate_created": false,
             "resolution": "Manifest digest and shared ledger corrected using verified SHA-256; rerun required."
+          },
+          {
+            "workflow_run_id": 52132526521,
+            "artifact_id": 17984414199,
+            "artifact_sha256": "c56afcca13549ffcebe2d71b09afc1a46b1bbbf7753f2b1c7ed756e2eca4f04c",
+            "status": "PASS_STATIC_QA_NOT_INSTALL",
+            "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+            "web_sha256": "bd1b6fb8fb0e3db41745bdfc79473ec6660102cb7be165f81d9bf35369054b91",
+            "source_integrity": "PASS",
+            "functional_drift_count": 0
           }
         ],
         "native_attempts": [],
@@ -2411,13 +2421,30 @@
           "artifact_sha256": "3f989fdacf333819af41ffe1832975d0ee17656c9c3b77c0eda7819297714976"
         },
         "static_build": {
-          "status": "BLOCKED_LOCAL_SHARED_MANIFEST_PIN",
-          "workflow_run_id": 52131956474,
-          "job_id": 161200748392,
-          "candidate_created": false
+          "status": "PASS_STATIC_QA_NOT_INSTALL",
+          "workflow_run_id": 52132526521,
+          "artifact_id": 17984414199,
+          "artifact_sha256": "c56afcca13549ffcebe2d71b09afc1a46b1bbbf7753f2b1c7ed756e2eca4f04c",
+          "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+          "web_sha256": "bd1b6fb8fb0e3db41745bdfc79473ec6660102cb7be165f81d9bf35369054b91",
+          "source_to_candidate": "PASS",
+          "static_audit": "PASS",
+          "functional_drift_count": 0,
+          "baseline_version": "3.1.1-g6.2-workspace.232r18qa-qa",
+          "baseline_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+          "migrations": {
+            "before": 101,
+            "after": 101,
+            "added": 0
+          },
+          "native_acceptance": "NOT_RUN",
+          "installable": false,
+          "production_authorized": false
         },
         "native_update": {
-          "status": "NOT_RUN"
+          "status": "PENDING_EXACT_R18_TO_R19_NATIVE_CANARY",
+          "producer_run_id": 52132526521,
+          "artifact_name": "SCM-OPS-LOCAL-232R19QA-UPDATE-QA-NOT-INSTALL"
         },
         "delivery_export": {
           "status": "NOT_RUN"
@@ -2513,7 +2540,26 @@
             "installation_authorized": false
           },
           "source_approved_for_release_preparation": true,
-          "qa_candidate_metadata": {},
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+              "web_sha256": "bd1b6fb8fb0e3db41745bdfc79473ec6660102cb7be165f81d9bf35369054b91",
+              "version": "3.1.2-g6.2-workspace.232r19qa-qa",
+              "source_pins_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+              "generated": {
+                "resources/build-provenance.json": "cf4aaf5b83698c8a7661f29fd7eff2ab6fd59a314fbd778658a49d29b551c505",
+                "resources/release-identity-v1.json": "f72baf958b11b9549a35b7b2984ca60df869297e14d1f713426d3f0124dd1e24"
+              },
+              "restamped": {
+                "VERSION.txt": "991bbe87b238f69cb3769707a3d5b18c3964fb24c41ae7b8ef248ecef2ecff33",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-field-feedback-20261227-shared-manifest.json",
+                "sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
+              }
+            }
+          },
           "owner_installable_update": {
             "status": "NOT_RUN",
             "reason": "Static build stopped at LOCAL_SHARED_MANIFEST_PIN before candidate creation; exact manifest digest and ledger have now been corrected."
@@ -2582,7 +2628,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PENDING_R19_STATIC_QA"
+      "web_qa_status": "PASS_STATIC_QA_NOT_INSTALL_NATIVE_ACCEPTANCE_PENDING"
     }
   }
 }

@@ -44,15 +44,15 @@
       "source_approved_for_release_preparation": true,
       "last_web_qa_static": {
         "status": "PASS_STATIC_QA_NOT_INSTALL",
-        "run_id": 52068767721,
-        "artifact_id": 17959501794,
-        "artifact_sha256": "405587d476a3f874bc951f58c889089aaffcb0b7f058ab821315a00e97f75419",
-        "candidate_sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
-        "web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
-        "version": "3.1.1-g6.2-workspace.232r18qa-qa",
-        "baseline_version": "3.1.0-g6.2-workspace.232r17qa-qa",
-        "baseline_package_sha256": "668e3fb09c8728d86278472150a445dc29e153ddd4a4667d7600e58eba450de4",
-        "baseline_web_sha256": "85699d46c024694709ede0e36fd6f246eab4d78da8d1f4e694415b1a9f1be985",
+        "run_id": 52132526521,
+        "artifact_id": 17984414199,
+        "artifact_sha256": "c56afcca13549ffcebe2d71b09afc1a46b1bbbf7753f2b1c7ed756e2eca4f04c",
+        "candidate_sha256": "5aa6418fa2a8ab5a8f2f0c2b6f6a0c51ac18b64a27ee6dd9e783c89381c650e3",
+        "web_sha256": "bd1b6fb8fb0e3db41745bdfc79473ec6660102cb7be165f81d9bf35369054b91",
+        "version": "3.1.2-g6.2-workspace.232r19qa-qa",
+        "baseline_version": "3.1.1-g6.2-workspace.232r18qa-qa",
+        "baseline_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+        "baseline_web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
         "migrations": {
           "before": 101,
           "after": 101,
@@ -62,7 +62,8 @@
         "static_audit": "PASS",
         "native_acceptance": "NOT_RUN",
         "installable": false,
-        "production_authorized": false
+        "production_authorized": false,
+        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431"
       },
       "last_owner_installable_update": {
         "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
@@ -166,5 +167,5 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PENDING_R19_STATIC_QA_AFTER_SHARED_MANIFEST_PIN_CORRECTION"
+  "web_qa_status": "PASS_STATIC_QA_NOT_INSTALL_NATIVE_ACCEPTANCE_PENDING"
 }
