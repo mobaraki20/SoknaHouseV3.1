@@ -17,7 +17,9 @@ $dsn='mysql:host=127.0.0.1;port=3306;charset=utf8mb4';
 $opts=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false];
 $admin=new PDO($dsn,'root','fixture-db-only',$opts);
 $mariaVersion=(string)$admin->query('SELECT VERSION()')->fetchColumn();
-check(str_starts_with($mariaVersion,'11.4.')&&$admin->getAttribute(PDO::ATTR_EMULATE_PREPARES)===false,'MariaDB 11.4 native PDO prepares');
+$nativePrepares=$admin->getAttribute(PDO::ATTR_EMULATE_PREPARES);
+check(str_starts_with($mariaVersion,'11.4.'),'MariaDB 11.4 supported patch line ('.$mariaVersion.')');
+check(in_array($nativePrepares,[false,0,'0'],true),'PDO native prepares enabled (emulate='.var_export($nativePrepares,true).')');
 $db='sokna_staff_ux_fixture_'.bin2hex(random_bytes(6));
 $admin->exec('CREATE DATABASE '.$db.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
 try{
