@@ -1,0 +1,60 @@
+{
+  "format": "sokna-public-accepted-fixes-v1",
+  "required_files": [
+    {
+      "id": "public-guest-multisize-price-range",
+      "path": "src/Guest/GuestPageRenderer.php",
+      "sha256": "1933ef9d2ce2a7f4f7475ed7f91f860db74cb67ca30f2c4597f596c5836b0cb8"
+    },
+    {
+      "id": "public-guest-price-range-and-featured-rotation",
+      "path": "assets/scds/guest.js",
+      "sha256": "bafd09c9cfc4b269e2f19565ab83ade0b8344137913db3052a0b1371c86cc50a"
+    },
+    {
+      "id": "public-guest-compact-campaign-strip-and-featured-cards",
+      "path": "assets/scds/guest.css",
+      "sha256": "66980c611a0116a243043e2abc12543876d584363401f5b0a4e8f1a96b9a8bf9"
+    },
+    {
+      "id": "public-local-update-shared-engine-entry",
+      "path": "src/Http/EmergencyLocalHttpAdapter.php",
+      "sha256": "35ecfcc32b1f4f59d21a4eb18ed5a1b2b2aa9313fcdd386c6f5c09a4a02f2e28"
+    },
+    {
+      "id": "public-shared-updater-singleton",
+      "path": "src/Core/Bootstrap.php",
+      "sha256": "9fad3fc39376940b62ff1ccba33be6e04a0e1fc3e5ca7904e6e4210cbab8f42f"
+    },
+    {
+      "id": "public-emergency-shared-engine-bridge",
+      "path": "src/Update/IndependentEmergencyRoutineBridge.php",
+      "sha256": "a9edd11c1be8a6af3bf773494ed994ff7d162b7bf08555c9cd7c0d3a3241cd22"
+    },
+    {
+      "id": "public-routine-transaction-engine",
+      "path": "src/Update/RoutinePublicUpdateService.php",
+      "sha256": "8e4e6a9ee6f6c977fe011723d5d3db8ca5691ed490072f1e35a93aefa9448859"
+    },
+    {
+      "id": "public-host-handler-classification",
+      "path": "src/Update/PublicHostHandler.php",
+      "sha256": "dc338260dc26a40cea7518681d5eb1ca164ac248e3a156433c48688f25ad0362"
+    },
+    {
+      "id": "public-emergency-managed-view",
+      "path": "emergency-next.php",
+      "sha256": "e56b5204cbe8301de7ca3d61e42b242c26e0acbc666dff1f09314aa5246d56f6"
+    },
+    {
+      "id": "public-independent-recovery",
+      "path": "src/Recovery/StableRecoveryService.php",
+      "sha256": "ab277f391daa61feda0a148358586ba405bd355e2f4c706acfb9985d08d4be56"
+    },
+    {
+      "id": "public-host-handler-and-emergency-routing",
+      "path": ".htaccess",
+      "sha256": "2a283af54e39b66743d9ee00583c7eb72ff779f3f64ce3a072770c55bc58882b"
+    }
+  ]
+}
