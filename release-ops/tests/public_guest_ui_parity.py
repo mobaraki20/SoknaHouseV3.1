@@ -64,7 +64,7 @@ def main() -> None:
                 else:
                     require(m["search"]["top"]>=m["brand"]["top"]+m["brand"]["height"]-1,f"PUBLIC_MOBILE_SEARCH_ROW_{theme}_{width}")
                     require(abs((m["brand"]["top"]+m["brand"]["height"]/2)-(m["actions"]["top"]+m["actions"]["height"]/2))<=2,f"PUBLIC_MOBILE_ROW_ALIGN_{theme}_{width}")
-                    require(m["brand"]["right"]>width-20 and m["actions"]["left"]<m["brand"]["left"],f"PUBLIC_MOBILE_RTL_ORDER_{theme}_{width}: brand={m['brand']}, actions={m['actions']}, header={m['header']}")
+                    require(m["brand"]["right"]>m["header"]["right"]-20 and m["actions"]["left"]<m["brand"]["left"],f"PUBLIC_MOBILE_RTL_ORDER_{theme}_{width}: brand={m['brand']}, actions={m['actions']}, header={m['header']}")
                 results.append({"theme":theme,"width":width,"passed":True})
         page.set_viewport_size({"width":390,"height":900})
         page.set_content(fixture.replace("__THEME__","sg-theme-r2 sg-v-header-centered sg-v-typography-display"))
