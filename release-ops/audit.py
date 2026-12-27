@@ -547,7 +547,12 @@ def audit(path: pathlib.Path, expected_kind="auto", expected_sha=None, baseline_
                 gap(result, "FULL_DELTA_ORIGIN_CATALOG_NOT_AUDITED")
         if source_dir:
             for rel, (digest, _) in payload.items():
-                if rel in ("resources/build-provenance.json", "resources/release-identity-v1.json"):
+                # These four files are intentionally generated or versioned by the
+                # candidate assembler. Their contracts are checked by the package
+                # manifest and owner/version validators; all executable/product bytes
+                # remain subject to exact source equivalence.
+                if rel in ("resources/build-provenance.json", "resources/release-identity-v1.json",
+                           "VERSION.txt", "src/Update/emergency-owner-v1.json"):
                     continue
                 source = source_dir / rel
                 if not source.is_file() or sha(source.read_bytes()) != digest:

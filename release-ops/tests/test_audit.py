@@ -366,9 +366,34 @@ class ReleaseAudit(unittest.TestCase):
     def test_source_snapshot_mismatch(self):
         source = self.dir / "source"
         source.mkdir()
-        (source / "VERSION.txt").write_text("wrong", encoding="utf-8")
+        (source / "assets").mkdir()
+        (source / "assets/product-ui.css").write_text("wrong", encoding="utf-8")
         r = a.audit(self.public(), source_dir=source)
         self.assertIn("PACKAGE_DIFFERS_FROM_DECLARED_SOURCE", r["errors"])
+
+    def test_source_snapshot_ignores_only_candidate_generated_version_metadata(self):
+        package = self.public()
+        source = self.dir / "source-generated"
+        source.mkdir()
+        with zipfile.ZipFile(package) as z:
+            m = json.loads(z.read("manifest.json"))
+            for row in m["files"]:
+                rel = row["path"]
+                if rel in ("resources/build-provenance.json", "resources/release-identity-v1.json",
+                           "VERSION.txt", "src/Update/emergency-owner-v1.json"):
+                    continue
+                target = source / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(z.read("payload/" + rel))
+        (source / "VERSION.txt").write_text("older-version\\n", encoding="utf-8")
+        owner = source / "src/Update/emergency-owner-v1.json"
+        owner.parent.mkdir(parents=True, exist_ok=True)
+        owner.write_text('{"release_version":"older-version"}\\n', encoding="utf-8")
+        r = a.audit(package, source_dir=source)
+        self.assertEqual(r["static"], "PASS", r)
+        (source / "assets/product-ui.css").write_text("changed executable source", encoding="utf-8")
+        r2 = a.audit(package, source_dir=source)
+        self.assertIn("PACKAGE_DIFFERS_FROM_DECLARED_SOURCE", r2["errors"])
 
     def test_accepted_fix_disappeared(self):
         accepted = self.dir / "accepted.json"

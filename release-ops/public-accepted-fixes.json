@@ -55,6 +55,21 @@
       "id": "public-host-handler-and-emergency-routing",
       "path": ".htaccess",
       "sha256": "2a283af54e39b66743d9ee00583c7eb72ff779f3f64ce3a072770c55bc58882b"
+    },
+    {
+      "id": "public-release-version-file",
+      "path": "VERSION.txt",
+      "sha256": "cd2a32991553d4dd6f6cb7c0355176dd6bae60ab0e28cd4eb942bd4249561763"
+    },
+    {
+      "id": "public-emergency-owner-version-binding",
+      "path": "src/Update/emergency-owner-v1.json",
+      "sha256": "89e0d78c6e782140c0f077c9835662d77ce310625a7c1df37b952eb2e03d5450"
+    },
+    {
+      "id": "public-emergency-owner-implementation",
+      "path": "src/Update/EmergencyOwnerCandidate.php",
+      "sha256": "78824f2771928fd55f59938c3fbea06941dd4c094e6a60f929d6de3f49f00fd5"
     }
   ]
 }
