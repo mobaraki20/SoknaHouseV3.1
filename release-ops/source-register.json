@@ -1921,19 +1921,19 @@
         "native_attempts": [],
         "source_pin": {
           "git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
-          "source_tree_sha256": "7152c13d7a3d8c6b3b0f3db8e4a5a8d84e2a36e9b71f4e3a8b8cdbf1e4a9b5b7",
-          "source_archive_sha256": "5552b59e2e8e75f1b3d4c7a8e9f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+          "source_tree_sha256": "7152c13d181ca8b64a69be190191107761a2cab0cf1ce5d484f9dd5368eae2b8",
+          "source_archive_sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
           "file_count": 638,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "archive_bytes": 16592384
+          "archive_bytes": 16541189
         }
       },
       "sources": {
         "local": {
           "file": "SOKNA-LOCAL-R18-HISTORY-ISOLATION-20261227-SOFTWARE-ONLY.zip",
-          "zip_sha256": "5552b59e2e8e75f1b3d4c7a8e9f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
-          "source_tree_sha256": "7152c13d7a3d8c6b3b0f3db8e4a5a8d84e2a36e9b71f4e3a8b8cdbf1e4a9b5b7",
+          "zip_sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
+          "source_tree_sha256": "7152c13d181ca8b64a69be190191107761a2cab0cf1ce5d484f9dd5368eae2b8",
           "file_count": 638,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",

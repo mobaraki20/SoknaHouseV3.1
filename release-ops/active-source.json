@@ -9,7 +9,7 @@
   "components": {
     "local": {
       "file": "SOKNA-LOCAL-R18-HISTORY-ISOLATION-20261227-SOFTWARE-ONLY.zip",
-      "sha256": "5552b59e2e8e75f1b3d4c7a8e9f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+      "sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
       "files": 638,
       "migrations": 101,
       "git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
