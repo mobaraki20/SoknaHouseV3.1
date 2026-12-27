@@ -6,6 +6,7 @@ namespace Sokna\Local\Domain\StaffConsumption;
 use PDO;
 use Sokna\Local\Core\Capabilities;
 use Sokna\Local\Core\IdentityRepository;
+use Sokna\Local\Core\Observability;
 use Sokna\Local\Domain\Orders\OrderCatalogService;
 use Sokna\Local\Domain\Orders\OrderCommitException;
 use Throwable;
@@ -24,6 +25,7 @@ final class StaffConsumptionWorkspaceService
         private readonly StaffConsumptionFoundationService $foundation,
         private readonly OrderCatalogService $catalog,
         private readonly StaffBenefitCalculationService $benefits,
+        private readonly Observability $observability,
     ) {}
 
     public function snapshot(array $user): array
@@ -35,9 +37,8 @@ final class StaffConsumptionWorkspaceService
         $canConsume=$access['staff_consumption_self']||$access['staff_consumption_proxy'];
         $catalog=$canConsume?$this->catalog->staffCatalogRows():[];
         $catalogGroups=$canConsume?$this->catalog->staffCatalogGroups():[];
-        // The workspace snapshot must remain available even if the optional history
-        // query encounters a schema/data issue. History is loaded through its own
-        // paginated endpoint after the main workspace has rendered.
+        // Keep the daily-consumption snapshot independent from the read-only history query.
+        // History has its own paginated endpoint and is loaded only when the operator opens it.
         $history=['rows'=>[],'pagination'=>['total'=>0,'offset'=>0,'limit'=>30,'has_more'=>false]];
         return [
             'success'=>true,
@@ -155,6 +156,10 @@ final class StaffConsumptionWorkspaceService
         if($from!==''&&$to!==''&&$from>$to)throw new StaffConsumptionException('invalid_history_range','تاریخ شروع نباید پس از پایان باشد.',422);
         if($from!==''){$where.=' AND sc.business_date>=?';$params[]=$from;}
         if($to!==''){$where.=' AND sc.business_date<=?';$params[]=$to;}
+
+        // The readable history list depends only on the canonical consumption,
+        // user, correction and line records. Optional order/printing/settlement
+        // eligibility checks run separately and can never hide the history rows.
         $scope=" FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id WHERE {$where}";
         $count=$this->pdo->prepare('SELECT COUNT(*)'.$scope);$count->execute($params);$total=(int)$count->fetchColumn();
         $offset=max(0,min($offset,intdiv(max(0,$total-1),$limit)*$limit));
@@ -162,19 +167,53 @@ final class StaffConsumptionWorkspaceService
             "u.display_name recorder_name,sc.menu_value_amount,sc.benefit_amount,sc.discount_amount,sc.payable_amount,sc.known_cost_amount," .
             "sc.business_date,sc.business_shift_key,sc.created_at,sc.status,c.id correction_id,c.disposition,COALESCE(c.corrected_payable_amount,sc.payable_amount) corrected_payable_amount," .
             "EXISTS(SELECT 1 FROM personnel p WHERE p.id=sc.consumer_personnel_id AND p.active=1 AND p.archived_at IS NULL) active_personnel," .
-            "EXISTS(SELECT 1 FROM orders o WHERE o.id=sc.order_id AND o.status='accounted' AND o.order_context='staff_consumption' AND COALESCE(o.accounting_origin,'regular')<>'late_served' AND COALESCE(o.table_id,0)=0 AND COALESCE(o.session_id,0)=0) valid_order," .
             "EXISTS(SELECT 1 FROM staff_consumptions later WHERE later.consumer_personnel_id=sc.consumer_personnel_id AND later.business_date=sc.business_date AND later.status='posted' AND later.id>sc.id) later_dependency," .
-            "EXISTS(SELECT 1 FROM order_preparation_claims pc WHERE pc.order_id=sc.order_id) preparation_claimed," .
-            "EXISTS(SELECT 1 FROM print_jobs pj WHERE pj.entity_id=CAST(sc.order_id AS CHAR) AND pj.entity_type IN ('order','order_reprint') AND pj.job_type IN ('preparation','preparation_reprint') AND pj.status NOT IN ('pending','blocked','cancelled')) preparation_uncertain," .
-            "EXISTS(SELECT 1 FROM settlement_record_lines sl LEFT JOIN order_items oi ON oi.id=sl.order_item_id WHERE sl.order_id=sc.order_id OR oi.order_id=sc.order_id) external_settlement," .
             "(SELECT GROUP_CONCAT(CONCAT(l.item_name_snapshot,' × ',l.quantity) ORDER BY l.id SEPARATOR '، ') FROM staff_consumption_lines l WHERE l.consumption_id=sc.id) items_summary " .
             "FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id LEFT JOIN staff_consumption_corrections c ON c.id=(SELECT MAX(cx.id) FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id) WHERE {$where} ORDER BY sc.business_date DESC,sc.id DESC LIMIT {$limit} OFFSET {$offset}";
         $q=$this->pdo->prepare($sql);$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+
+        $eligibilityById=[];$eligibilityFailed=false;
+        if($rows!==[]){
+            $ids=array_values(array_map(static fn(array $row):int=>(int)$row['id'],$rows));
+            $marks=implode(',',array_fill(0,count($ids),'?'));
+            $eligibilitySql="SELECT sc.id," .
+                "EXISTS(SELECT 1 FROM orders o WHERE o.id=sc.order_id AND o.status='accounted' AND o.order_context='staff_consumption' AND COALESCE(o.accounting_origin,'regular')<>'late_served' AND COALESCE(o.table_id,0)=0 AND COALESCE(o.session_id,0)=0) valid_order," .
+                "EXISTS(SELECT 1 FROM order_preparation_claims pc WHERE pc.order_id=sc.order_id) preparation_claimed," .
+                "EXISTS(SELECT 1 FROM print_jobs pj WHERE pj.entity_id=CAST(sc.order_id AS CHAR) AND pj.entity_type IN ('order','order_reprint') AND pj.job_type IN ('preparation','preparation_reprint') AND pj.status NOT IN ('pending','blocked','cancelled')) preparation_uncertain," .
+                "EXISTS(SELECT 1 FROM settlement_record_lines sl LEFT JOIN order_items oi ON oi.id=sl.order_item_id WHERE sl.order_id=sc.order_id OR oi.order_id=sc.order_id) external_settlement " .
+                "FROM staff_consumptions sc WHERE sc.id IN ({$marks})";
+            try{
+                $eligibilityQuery=$this->pdo->prepare($eligibilitySql);$eligibilityQuery->execute($ids);
+                foreach($eligibilityQuery->fetchAll(PDO::FETCH_ASSOC) as $eligibilityRow)$eligibilityById[(int)$eligibilityRow['id']]=$eligibilityRow;
+                if(count($eligibilityById)!==count($ids))throw new \RuntimeException('HISTORY_ELIGIBILITY_ROW_MISSING');
+            }catch(Throwable $e){
+                $eligibilityFailed=true;$correlationId=$this->observability->correlationId();$sqlState=null;$driverCode=null;
+                if($e instanceof \PDOException&&is_array($e->errorInfo??null)){
+                    $sqlState=is_scalar($e->errorInfo[0]??null)?(string)$e->errorInfo[0]:null;
+                    $driverCode=is_scalar($e->errorInfo[1]??null)?(string)$e->errorInfo[1]:null;
+                }
+                $this->observability->logEvent('warning','staff_consumption.history_eligibility_failed',[
+                    'exception_class'=>get_class($e),'exception_code'=>(string)$e->getCode(),
+                    'sql_state'=>$sqlState,'driver_code'=>$driverCode,
+                    'error_fingerprint'=>substr(hash('sha256',get_class($e).'|'.$e->getMessage()),0,20),
+                    'page_rows'=>count($rows),
+                ],$correlationId);
+            }
+        }
+
         foreach($rows as &$row){
-            $row['void_precheck']=self::historyVoidPrecheck($row);
-            $row['preparation_state']=!empty($row['preparation_claimed'])?'claimed':(!empty($row['preparation_uncertain'])?'uncertain':(!empty($row['valid_order'])?'no_dispatch_evidence':'unknown'));
             $row['correction_review']=$row['status']==='posted'&&!empty($row['active_personnel']);
-            foreach(['active_personnel','valid_order','later_dependency','preparation_claimed','preparation_uncertain','external_settlement'] as $key)unset($row[$key]);
+            if($eligibilityFailed){
+                // Fail closed: history remains readable, but no cancellation hint
+                // or action is offered while preparation/settlement eligibility is unknown.
+                $row['void_precheck']='eligibility_unavailable';$row['preparation_state']='unknown';
+            }else{
+                $eligibility=$eligibilityById[(int)$row['id']]??[];
+                $row=array_merge($row,$eligibility);
+                $row['void_precheck']=self::historyVoidPrecheck($row);
+                $row['preparation_state']=!empty($row['preparation_claimed'])?'claimed':(!empty($row['preparation_uncertain'])?'uncertain':(!empty($row['valid_order'])?'no_dispatch_evidence':'unknown'));
+            }
+            foreach(['active_personnel','later_dependency','valid_order','preparation_claimed','preparation_uncertain','external_settlement'] as $key)unset($row[$key]);
         }unset($row);
         return ['rows'=>$rows,'pagination'=>['total'=>$total,'offset'=>$offset,'limit'=>$limit,'has_more'=>$offset+count($rows)<$total]];
     }

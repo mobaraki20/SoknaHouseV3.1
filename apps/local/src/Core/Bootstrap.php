@@ -390,7 +390,7 @@ final class Bootstrap
     {
         return $this->staffConsumptionWorkspace ??= new StaffConsumptionWorkspaceService(
             $this->database(), $this->identityRepository(), $this->capabilities(), $this->personnel(),
-            $this->staffConsumptionFoundation(), $this->orderCatalog(), $this->staffBenefitCalculation()
+            $this->staffConsumptionFoundation(), $this->orderCatalog(), $this->staffBenefitCalculation(), $this->observability
         );
     }
 

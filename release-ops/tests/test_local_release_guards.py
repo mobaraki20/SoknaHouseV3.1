@@ -65,6 +65,35 @@ class LocalSnapshotIsolationTests(unittest.TestCase):
             body = js[start:end]
             self.assertLess(body.index(before), body.index(after))
 
+    def test_history_optional_eligibility_is_separate_and_fail_closed(self):
+        service = (ROOT / "apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php").read_text()
+        base = service.split('$sql="SELECT', 1)[1].split('$q=$this->pdo->prepare($sql)', 1)[0]
+        for optional in ("FROM orders", "order_preparation_claims", "print_jobs", "settlement_record_lines", "accounting_origin"):
+            self.assertNotIn(optional, base)
+        self.assertIn("staff_consumption.history_eligibility_failed", service)
+        self.assertIn("eligibility_unavailable", service)
+        self.assertIn("private readonly Observability $observability", service)
+        bootstrap = (ROOT / "apps/local/src/Core/Bootstrap.php").read_text()
+        self.assertIn("$this->staffBenefitCalculation(), $this->observability", bootstrap)
+        import subprocess
+        result = subprocess.run(["php", str(ROOT / "release-ops/tests/test_local_staff_history_isolation.php")], capture_output=True, text=True, check=True)
+        self.assertIn("PASS history remains readable", result.stdout)
+
+    def test_history_api_reports_safe_support_id_and_sqlstate(self):
+        api = (ROOT / "apps/local/public/staff-consumption/api.php").read_text()
+        js = (ROOT / "apps/local/public/assets/staff-consumption-workspace.js").read_text()
+        self.assertIn("staff_consumption.api_failed", api)
+        self.assertIn("sql_state", api)
+        self.assertIn("driver_code", api)
+        self.assertIn("support_id", api)
+        self.assertIn("کد پیگیری", js)
+        self.assertIn("eligibility_unavailable", js)
+
+    def test_history_load_occurs_only_when_history_tab_is_opened(self):
+        js = (ROOT / "apps/local/public/assets/staff-consumption-workspace.js").read_text()
+        self.assertIn('root.querySelector(\'[data-tab="history"]\')?.addEventListener', js)
+        self.assertIn('panel&&!panel.hidden&&snap', js)
+
 
 if __name__ == "__main__":
     unittest.main()

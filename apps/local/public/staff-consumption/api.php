@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Sokna\Local\UI\WebAction;
 
 $core=require dirname(__DIR__).'/_app.php';
+$action='unknown';
 $user=WebAction::requireAny($core,[
     'staff_consumption_self','staff_consumption_proxy','staff_benefit_manage','staff_account_manage','staff_consumption_reports',
 ]);
@@ -18,7 +19,7 @@ try{
         WebAction::json(['success'=>false,'code'=>'invalid_action','message'=>'عملیات معتبر نیست.'],422);
     }
 
-    $data=WebAction::requireMutation();$action=(string)($data['action']??'');
+    $data=WebAction::requireMutation();$action=(string)($data['action']??'unknown');
     if($action==='quote_self')WebAction::json($core->staffConsumptionWorkspace()->quoteSelf($data,$user));
     if($action==='quote_proxy')WebAction::json($core->staffConsumptionWorkspace()->quoteForPersonnel((int)($data['personnel_id']??0),$data,$user));
     if($action==='post_self')WebAction::json($core->staffConsumptionPosting()->postSelf($data,$user));
@@ -35,6 +36,22 @@ try{
     WebAction::json(['success'=>false,'code'=>'invalid_action','message'=>'عملیات معتبر نیست.'],422);
 }catch(\Throwable $e){
     if(property_exists($e,'httpStatus'))WebAction::knownFailure($e);
-    error_log('staff consumption web action: '.$e->getMessage());
-    WebAction::json(['success'=>false,'code'=>'internal_error','message'=>'عملیات مصرف پرسنل انجام نشد.'],500);
+    $observability=$core->observability();
+    $correlationId=$observability->correlationId();
+    $supportId=substr($correlationId,0,12);
+    $sqlState=null;$driverCode=null;
+    if($e instanceof \PDOException&&is_array($e->errorInfo??null)){
+        $sqlState=is_scalar($e->errorInfo[0]??null)?(string)$e->errorInfo[0]:null;
+        $driverCode=is_scalar($e->errorInfo[1]??null)?(string)$e->errorInfo[1]:null;
+    }
+    $observability->logEvent('error','staff_consumption.api_failed',[
+        'action'=>$action,
+        'exception_class'=>get_class($e),
+        'exception_code'=>(string)$e->getCode(),
+        'sql_state'=>$sqlState,
+        'driver_code'=>$driverCode,
+        'error_fingerprint'=>substr(hash('sha256',get_class($e).'|'.$e->getMessage()),0,20),
+    ],$correlationId);
+    error_log('staff consumption web action failed; support_id='.$supportId);
+    WebAction::json(['success'=>false,'code'=>'internal_error','message'=>'عملیات مصرف پرسنل انجام نشد.','support_id'=>$supportId],500);
 }
