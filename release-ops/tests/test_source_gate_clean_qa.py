@@ -130,9 +130,9 @@ class CleanQASourcePurposeTests(unittest.TestCase):
             git("config", "user.name", "SOKNA QA")
             git("config", "user.email", "qa@example.invalid")
             files = {
-                "VERSION.txt": b"3.1.2-test\\n",
-                "README.md": b"pinned local source\\n",
-                "database/migrations/0001_test.sql": b"CREATE TABLE qa_fixture (id INT PRIMARY KEY);\\n",
+                "VERSION.txt": b"3.1.2-test\n",
+                "README.md": b"pinned local source\n",
+                "database/migrations/0001_test.sql": b"CREATE TABLE qa_fixture (id INT PRIMARY KEY);\n",
             }
             for rel, data in files.items():
                 target = repo / "apps" / "local" / rel
@@ -144,7 +144,7 @@ class CleanQASourcePurposeTests(unittest.TestCase):
 
             sha = lambda data: hashlib.sha256(data).hexdigest()
             source_digest = sha("".join(
-                path + ":" + sha(data) + "\\n" for path, data in sorted(files.items())
+                path + ":" + sha(data) + "\n" for path, data in sorted(files.items())
             ).encode())
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
@@ -159,7 +159,7 @@ class CleanQASourcePurposeTests(unittest.TestCase):
             # Advance the working branch with a different Local tree. Export must
             # still use the owner-registered tree object, never the newer checkout.
             changed = repo / "apps" / "local" / "README.md"
-            changed.write_bytes(b"later unapproved working-tree change\\n")
+            changed.write_bytes(b"later unapproved working-tree change\n")
             git("add", "apps/local/README.md")
             git("commit", "-m", "later branch change outside registered source")
             self.assertNotEqual(git("rev-parse", "HEAD:apps/local"), pinned_tree)

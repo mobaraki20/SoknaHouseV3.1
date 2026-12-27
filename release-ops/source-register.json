@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_REGISTERED_TREE_EXPORT_FIX",
+          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_PINNED_TREE_REGRESSION_FIX",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2670,15 +2670,15 @@
             "No live café installation or production deployment without separate authorization."
           ],
           "last_attempt": {
-            "workflow_run_id": 52144496630,
-            "job_id": 161240894973,
-            "status": "BLOCKED_BEFORE_WEB_BUILD",
-            "reason": "CHECKOUT_SOURCE_TREE_NOT_PINNED",
+            "workflow_run_id": 52145552003,
+            "job_id": 161244296634,
+            "status": "BLOCKED_IN_SOURCE_EXPORT_REGRESSION",
+            "reason": "SOURCE_CONTENT_PIN_MISMATCH_IN_TEST_FIXTURE",
             "source_exported": false,
             "web_package_built": false,
             "native_clean_setup_run": false,
-            "diagnosis": "The exporter compared the owner-approved apps/local tree 92c0f157907b9333166e7f9b3ef2cf57aa3327f0 against mutable HEAD:apps/local after later commits had advanced that subtree. The route also used a shallow checkout, so the pinned historical tree object was not guaranteed to be present.",
-            "resolution": "Export only from the registered Git tree object, verify the object exists, retain exact file/hash/migration/archive checks, fetch full history for this QA job, and add an integration regression proving later working-tree changes are not exported."
+            "diagnosis": "The new integration fixture encoded literal backslash-n bytes instead of newline bytes, so its expected source-tree digest did not match the test archive. This is a regression-fixture construction error, not a product source or release-pin failure.",
+            "resolution": "Correct the fixture byte/string newline literals and rerun the same narrow source-export test plus R19 Web Clean QA."
           },
           "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
           "export_gate": {
@@ -2704,6 +2704,17 @@
               "diagnosis": "The exact web clean setup, 101-migration health, owner login, R19 desktop/mobile UI smoke, subscriber archive/restore and real checkout guard all passed. The browser reached SoknaUI.prompt and filled its required reason, but no close_old_followups POST was observed within the 90-second wait. The exact cause remains unproven; the earlier native-browser-dialog diagnosis was incorrect.",
               "resolution": "Fill the required reason in the product's custom dialog and submit its primary action; assert the close_old_followups POST and subsequent state.",
               "corrected_diagnosis": true
+            },
+            {
+              "workflow_run_id": 52144496630,
+              "job_id": 161240894973,
+              "status": "BLOCKED_BEFORE_WEB_BUILD",
+              "reason": "CHECKOUT_SOURCE_TREE_NOT_PINNED",
+              "source_exported": false,
+              "web_package_built": false,
+              "native_clean_setup_run": false,
+              "diagnosis": "The exporter compared the owner-approved apps/local tree 92c0f157907b9333166e7f9b3ef2cf57aa3327f0 against mutable HEAD:apps/local after later commits had advanced that subtree. The route also used a shallow checkout, so the pinned historical tree object was not guaranteed to be present.",
+              "resolution": "Export only from the registered Git tree object, verify the object exists, retain exact file/hash/migration/archive checks, fetch full history for this QA job, and add an integration regression proving later working-tree changes are not exported."
             }
           ],
           "source_export_mode": "REGISTERED_TREE_OBJECT_HASH_VERIFIED"
