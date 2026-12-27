@@ -32,7 +32,7 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r16-target-native','local-r17-static-update','local-r17-target-native','local-r16-finalize','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r16-target-native','local-r17-static-update','local-r17-target-native','local-r18-source-pin','local-r16-finalize','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
@@ -54,6 +54,70 @@ jobs:
                   for k,v in {'producer_run_id':p['candidate_run_id'],'artifact_name':p['candidate_artifact'],'rehearsal_baseline_repo':p['baseline_repo'],'rehearsal_baseline_run':p['baseline_run_id'],'rehearsal_baseline_artifact':p['baseline_artifact'],'rehearsal_maintenance_ref':p['maintenance_ref']}.items():
                       f.write(k+'='+str(v)+'\n')
           PY
+
+  local-r18-source-pin:
+    name: Compute exact Local R18 source pins (no package or release)
+    needs: select
+    if: needs.select.outputs.route == 'local-r18-source-pin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compute deterministic source tree and archive pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, io, json, os, pathlib, subprocess, zipfile
+          root=pathlib.Path('.')
+          req=json.loads((root/'release-ops/factory-request.json').read_text())
+          active=json.loads((root/'release-ops/active-source.json').read_text())
+          register=json.loads((root/'release-ops/source-register.json').read_text())
+          checkpoint=req['checkpoint']
+          assert req['route']=='local-r18-source-pin' and req['source_pin_only'] is True
+          assert active['active_checkpoint']==checkpoint
+          cp=register['checkpoints'][checkpoint]
+          pin=cp['sources']['local']
+          assert cp['status']=='SOURCE_ONLY_NOT_INSTALLABLE'
+          tree=subprocess.check_output(['git','rev-parse','HEAD:apps/local']).decode().strip()
+          assert tree==req['source_tree']==pin['git_tree_sha']
+          entries={}
+          raw=subprocess.check_output(['git','ls-tree','-r','-z',tree])
+          for row in raw.split(b'\0'):
+              if not row: continue
+              meta,path=row.split(b'\t',1)
+              mode,kind,oid=meta.decode('ascii').split()
+              path=path.decode('utf-8')
+              parts=pathlib.PurePosixPath(path).parts
+              if mode!='100644' or kind!='blob' or path in entries or path.startswith('/') or '\\' in path or '..' in parts or '.git' in parts:
+                  raise ValueError('UNSUPPORTED_SOURCE_TREE_ENTRY')
+              entries[path]=subprocess.check_output(['git','cat-file','blob',oid])
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          source_tree_sha256=sha(''.join(p+':'+sha(b)+'\n' for p,b in sorted(entries.items())).encode())
+          migrations=sum(p.startswith('database/migrations/') and p.endswith('.sql') for p in entries)
+          original_version=entries['VERSION.txt'].decode().strip()
+          assert len(entries)==638 and migrations==101 and original_version=='3.0.0-g6.2-workspace.232b'
+          buf=io.BytesIO()
+          with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
+              for p,data in sorted(entries.items()):
+                  info=zipfile.ZipInfo(p,(1980,1,1,0,0,0));info.create_system=3;info.external_attr=0o100644<<16
+                  z.writestr(info,data)
+          archive=buf.getvalue()
+          result={'git_tree_sha':tree,'source_tree_sha256':source_tree_sha256,'source_archive_sha256':sha(archive),'file_count':len(entries),'migration_count':migrations,'original_version':original_version,'archive_bytes':len(archive)}
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'local-r18-source-pin.json'
+          out.write_text(json.dumps(result,sort_keys=True,indent=2)+'\n')
+          print('SOURCE_PIN_RESULT='+json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCM-OPS-LOCAL-232R18QA-SOURCE-PIN
+          path: \${{ runner.temp }}/local-r18-source-pin.json
+          if-no-files-found: error
 
   local-r15c-origin-bridge:
     name: Exact HH origin bridge + Maintenance 0.3.31 same-artifact receipts (QA only)
