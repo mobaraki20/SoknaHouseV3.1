@@ -41,3 +41,61 @@ html.sg-layer-open{overflow:hidden!important}
 .sg-category-rail .sg-menu-picker__option:hover,.sg-category-rail .sg-menu-picker__option.is-active{background:color-mix(in srgb,var(--sg-primary) 10%,var(--sg-surface));color:var(--sg-primary)}
 .sg-category-rail .sg-category-nav{flex:1 1 auto;min-inline-size:0}
 @media(max-width:720px){.sg-category-rail .sg-menu-picker{min-inline-size:88px;max-inline-size:130px;margin-inline-end:6px}.sg-category-rail .sg-menu-picker>summary{min-block-size:40px;padding:5px 8px}}
+
+/* Public home: keep the brand, search and table/events in one deliberate RTL header. */
+body.sg-body .sg-app .sg-header-inner{
+  display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;
+  gap:14px;direction:rtl;
+}
+body.sg-body .sg-app .sg-brand{order:1;flex:0 1 auto;min-inline-size:0}
+.sg-app .sg-header-search{order:2;flex:1 1 460px;width:100%;max-width:460px;max-inline-size:460px;min-width:0;inline-size:100%;min-inline-size:0;margin-inline:auto}
+body.sg-body .sg-app .sg-header-actions{order:3;flex:0 0 auto;min-inline-size:0;margin:0}
+.sg-app .sg-header-search .sg-search{inline-size:100%;max-inline-size:none;margin:0;position:relative}
+.sg-app .sg-header-search .sg-search-results{
+  position:absolute;inset-block-start:calc(100% + 6px);inset-inline:0;z-index:70;
+  max-block-size:min(62dvh,520px);overflow:auto;margin:0;padding:12px;
+  border:1px solid var(--sg-line);border-radius:16px;background:var(--sg-surface);
+  box-shadow:var(--sg-shadow-raised);
+}
+.sg-app .sg-header-search .sg-search-panel{overflow:visible}
+
+/* The category rail is always physically RTL; arrows point toward their movement. */
+body.sg-body .sg-app .sg-category-rail{direction:rtl;flex-direction:row}
+body.sg-body .sg-app .sg-category-rail .sg-category-nav{direction:rtl}
+
+/* Match the featured title to ordinary section headings, including display themes. */
+.sg-app .sg-featured>header strong,
+body.sg-body.sg-theme-r2.sg-v-typography-display .sg-app .sg-featured>header strong{
+  font-size:1.1rem;line-height:1.5;
+}
+
+@media(max-width:720px){
+  body.sg-body .sg-app .sg-header-inner{
+    flex-wrap:wrap;gap:8px 10px;padding:8px 10px 10px;
+  }
+  body.sg-body .sg-app .sg-brand{order:1;flex:1 1 auto}
+  body.sg-body .sg-app .sg-header-actions{order:2;flex:0 0 auto;margin:0}
+  body.sg-body .sg-app .sg-header-search{order:3;flex:1 0 100%;width:100%;max-width:none;max-inline-size:none;inline-size:100%;margin:0}
+  .sg-app .sg-header-actions{gap:4px;align-self:center}
+  .sg-app .sg-header-actions .sg-header-events,
+  .sg-app .sg-header-actions .sg-table-badge{
+    min-inline-size:0;min-block-size:42px;padding:4px 7px;
+    flex-direction:row;gap:4px;font-size:.66rem;
+  }
+  .sg-app .sg-header-search .sg-search-input-wrap{min-block-size:44px}
+  .sg-app .sg-header-search .sg-search-open,
+  .sg-app .sg-header-search .sg-search-clear{inline-size:36px;block-size:36px}
+  .sg-app .sg-header-search .sg-search input{min-block-size:42px}
+  .sg-app .sg-header-search .sg-search-results{max-block-size:min(58dvh,460px)}
+}
+
+/* When the mobile keyboard opens, keep the focused search field visible. */
+@media(max-width:560px){
+  body.sg-body .sg-app.sg-keyboard-open .sg-header{display:block}
+  body.sg-body .sg-app.sg-keyboard-open .sg-header .sg-brand,
+  body.sg-body .sg-app.sg-keyboard-open .sg-header .sg-header-actions{display:none}
+  body.sg-body .sg-app.sg-keyboard-open .sg-header-inner{flex-wrap:nowrap;min-block-size:0;padding:4px 10px}
+  body.sg-body .sg-app.sg-keyboard-open .sg-header-search{order:1;flex:1 0 100%;width:100%;max-width:none;max-inline-size:none;margin:0}
+  body.sg-body .sg-app.sg-search-active.sg-keyboard-open .sg-header-search .sg-search-results{max-block-size:calc(var(--sg-visual-height,100dvh) - 230px)}
+}
+
