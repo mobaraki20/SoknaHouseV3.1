@@ -129,8 +129,8 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "R20_GUEST_UI_PARITY_SOURCE_ONLY_QA_PENDING",
-  "update_qa_status": "R20_UPDATE_PASS_PRIVATE_DRIVE_DELIVERED_CLEAN_QA_PENDING",
+  "web_qa_status": "R20_GUEST_UI_PARITY_BROWSER_SETUP_AND_DATABASE_QA_PASS_NOT_INSTALL",
+  "update_qa_status": "R20_OWNER_UPDATE_NATIVE_PASS_PRIVATE_DRIVE_DELIVERED_WEB_QA_PASS_FULL_CLEAN_UNQUALIFIED",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "run_id": 52151195603,
@@ -221,5 +221,72 @@
     "production_authorized": false,
     "live_installation_authorized": false,
     "public_release_authorized": false
+  },
+  "last_web_qa_clean": {
+    "status": "PASS_R20_WEB_QA_BROWSER_SETUP_AND_DATABASE_REGRESSION_NOT_INSTALL",
+    "run_id": 52153643714,
+    "job_id": 161270207654,
+    "source_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+    "source_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+    "version": "3.1.3-g6.2-workspace.232r20cqa-qa",
+    "web_qa_file": "LOCAL-232R20CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+    "web_qa_sha256": "bbca4837a51bffc45ca2acc8e51176d8bf4262c3009a17343c9e038088cdb4cc",
+    "web_qa_artifact": {
+      "id": 17993602195,
+      "name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-QA-NOT-INSTALL",
+      "bytes": 9575521,
+      "github_artifact_digest": "sha256:bc528754b0b3adba0d8be912be428604d8cd45afe7f058ca87ad2f7378a285fd"
+    },
+    "receipt_artifact": {
+      "id": 17993886081,
+      "name": "SCM-OPS-LOCAL-R20-WEB-CLEAN-RECEIPT-ONLY",
+      "bytes": 1625941,
+      "github_artifact_digest": "sha256:2a6dbc1b08c0b9fb76273116f2d420846e6f743150883253dc6df44112511307"
+    },
+    "browser_clean_setup": "PASS",
+    "local_clean_qa_source_export_purpose_gate": "PASS",
+    "staff_consumption_mariadb": {
+      "status": "PASS",
+      "engine": "MariaDB 11.4.14",
+      "native_pdo_prepares": "PASS",
+      "checks": [
+        "2001-row pagination and clamp",
+        "self-scope and date/ID ordering",
+        "literal LIKE escaping and leading zeros",
+        "Persian/Arabic normalization and ZWNJ",
+        "correction/date/reversed filters",
+        "authorization refusals",
+        "read-only history preservation",
+        "print safety and fail-closed eligibility",
+        "payment, waiver, reversal, idempotency and ledger balance",
+        "audit and intended-row mutation boundaries"
+      ]
+    },
+    "history_isolation_regression": "PASS",
+    "reports_and_xlsx_mariadb": {
+      "status": "PASS",
+      "migrations_applied": 101,
+      "checks": [
+        "sales day independent from payment day",
+        "daily totals and zero values",
+        "department and item sales without double counting",
+        "activity pagination and identifier",
+        "2001-event workbook rejected with 422",
+        "2000-event XLSX contains original identifiers",
+        "restricted workbook excludes gated worksheets",
+        "settlement rows unchanged"
+      ]
+    },
+    "full_clean_factory": {
+      "status": "BLOCKED",
+      "reason": "LOCAL_CLEAN_COMPONENT_COMPOSITION_AND_NATIVE_INSTALL_UNQUALIFIED",
+      "REG003": "NOT_RUN",
+      "native_acceptance": "NOT_RUN",
+      "formal_candidate_admission": "NOT_RUN"
+    },
+    "production_authorized": false,
+    "installation_authorized": false,
+    "live_cafe_installation": false,
+    "field_install_verified": false
   }
 }
