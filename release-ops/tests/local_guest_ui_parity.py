@@ -59,6 +59,19 @@ def main() -> None:
             "previewFeaturedRows(featuredCandidates)" in preview,
             "LOCAL_PREVIEW_FEATURED_ACROSS_MENUS")
 
+    require("private function featuredItemsAcrossMenus" in renderer and
+            "private function catalogRowsAcrossMenus" in renderer,
+            "LOCAL_FEATURED_CANDIDATES_ACROSS_ALL_MENUS")
+    require("$featuredItems = $this->featuredItemsAcrossMenus(" in renderer and
+            "$catalogRows = $this->catalogRowsAcrossMenus(" in renderer,
+            "LOCAL_FEATURED_GLOBAL_PROJECTION")
+    require("const key='sokna:featured-rotation:v1:'+String(root.dataset.installationId||'');" in js,
+            "LOCAL_FEATURED_ROTATION_PER_INSTALLATION")
+    preview = (ROOT / "apps/local/public/assets/guest-content-workspace.js").read_text(encoding="utf-8")
+    require("featuredItems:[...featuredItemMap.values()].sort(sortRows)" in preview and
+            "previewFeaturedRows(featuredCandidates)" in preview,
+            "LOCAL_PREVIEW_FEATURED_ACROSS_MENUS")
+
     fixture = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"></head>
 <body class="sg-body sg-mode-public sg-theme-v2 __VARIANT__"><div class="sg-app" data-sg-app>
 <header class="sg-header"><div class="sg-header-inner">
