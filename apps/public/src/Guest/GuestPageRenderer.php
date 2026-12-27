@@ -101,8 +101,9 @@ foreach ($categories as $category) {
         if (is_array($item) && !empty($item['featured']) && !empty($item['available'])) $featuredItems[] = $item;
     }
 }
-// Keep every featured candidate in the document. The guest runtime rotates
-// five visible cards per visit, prioritising category diversity.
+// Keep every eligible featured candidate in the document; the guest runtime
+// rotates five visible cards per visit, prioritising category diversity.
+// Do not impose a storage or server-side five-item cap here.
 usort($featuredItems,static function(array $a,array $b):int {
     $ap=(int)($a['featured_position']??1000000000);
     $bp=(int)($b['featured_position']??1000000000);
