@@ -247,6 +247,99 @@ try:
                     f'{ui_prefix}-reports-operations-mobile.png'
                 ]
                 save()
+                if request['route'] == 'local-r20-web-clean':
+                    # Expanded UX audit capture: every staff-consumption workspace and every
+                    # report section, at desktop and mobile widths. No business actions are submitted.
+                    audit_screenshots = []
+                    audit_steps = []
+
+                    def capture_audit_screen(name, viewport_name):
+                        page.wait_for_timeout(300)
+                        geometry = page.evaluate("() => ({viewport:window.innerWidth, document:document.documentElement.scrollWidth, body:document.body.scrollWidth})")
+                        check(geometry['document'] <= geometry['viewport'] + 2, f'r20_audit_{name}_{viewport_name}_no_horizontal_overflow')
+                        filename = f'r20-audit-{name}-{viewport_name}.png'
+                        page.screenshot(path=str(out/filename), full_page=True)
+                        audit_screenshots.append(filename)
+                        audit_steps.append({'step':name,'viewport':viewport_name,'document_width':geometry['document'],'body_width':geometry['body'],'viewport_width':geometry['viewport']})
+
+                    def capture_audit_both(name):
+                        page.set_viewport_size({'width':1366,'height':920})
+                        capture_audit_screen(name,'desktop')
+                        page.set_viewport_size({'width':390,'height':844})
+                        capture_audit_screen(name,'mobile')
+                        page.set_viewport_size({'width':1366,'height':920})
+
+                    page.goto(base+'/staff-consumption/')
+                    staff=page.locator('[data-staff-consumption-workspace]')
+                    expect(staff).to_be_visible(timeout=60000)
+                    expect(staff.locator('[data-panel="daily"]')).to_be_visible()
+                    daily_subtabs = staff.locator('.sc-staff-daily-nav [data-tab]').evaluate_all("(nodes) => nodes.map(node => node.getAttribute('data-tab'))")
+                    for daily_key in daily_subtabs:
+                        tab=staff.locator(f'.sc-staff-daily-nav [data-tab="{daily_key}"]')
+                        tab.click()
+                        expect(staff.locator(f'[data-panel="{daily_key}"]')).to_be_visible(timeout=30000)
+                        capture_audit_both('staff-daily-'+daily_key)
+
+                    for main_key in ('management','accounts','reports'):
+                        main_tab=staff.locator(f'.sc-tabs [data-tab="{main_key}"]')
+                        if main_tab.count()==0:
+                            continue
+                        main_tab.click()
+                        expect(staff.locator(f'[data-panel="{main_key}"]')).to_be_visible(timeout=30000)
+                        if main_key == 'management':
+                            benefit_keys=staff.locator('[data-benefit-tab]').evaluate_all("(nodes) => nodes.map(node => node.getAttribute('data-benefit-tab'))")
+                            for benefit_key in benefit_keys:
+                                benefit_tab=staff.locator(f'[data-benefit-tab="{benefit_key}"]')
+                                benefit_tab.click()
+                                expect(benefit_tab).to_have_attribute('aria-selected','true')
+                                capture_audit_both('staff-benefits-'+benefit_key)
+                        else:
+                            capture_audit_both('staff-'+main_key)
+
+                    page.goto(base+'/reports/')
+                    reports=page.locator('[data-reports]')
+                    expect(reports).to_be_visible(timeout=60000)
+                    report_tab_ids=reports.locator('[data-report-section-nav] a').evaluate_all("(nodes) => nodes.map(node => node.id)")
+                    report_sections=[]
+                    for tab_id in report_tab_ids:
+                        report_tab=page.locator('#'+tab_id)
+                        href=report_tab.get_attribute('href') or ''
+                        section_id=href.lstrip('#')
+                        if not section_id:
+                            continue
+                        report_tab.click()
+                        expect(report_tab).to_have_attribute('aria-selected','true',timeout=30000)
+                        expect(page.locator('#'+section_id)).to_be_visible(timeout=60000)
+                        report_sections.append(section_id)
+                        capture_audit_both('reports-'+section_id.replace('report-',''))
+
+                    page.set_viewport_size({'width':1366,'height':920})
+                    page.goto(base+'/staff-consumption/')
+                    staff=page.locator('[data-staff-consumption-workspace]')
+                    expect(staff).to_be_visible(timeout=60000)
+                    staff.locator('.sc-tabs [data-tab="reports"]').click()
+                    expect(staff.locator('[data-panel="reports"]')).to_be_visible(timeout=60000)
+                    kpi_grid=staff.locator('.sc-staff-report-panel .sc-summary-grid').evaluate("""el => {
+                        const style=getComputedStyle(el), cards=[...el.children].map(card=>{const r=card.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,top:r.top,bottom:r.bottom}});
+                        return {columns:style.gridTemplateColumns.split(' ').length,gap:style.gap,width:el.getBoundingClientRect().width,cards};
+                    }""")
+                    receipt['r20_staff_report_kpi_grid_geometry_before_fix']=kpi_grid
+                    receipt['r20_full_ui_audit']={
+                        'status':'CAPTURED',
+                        'scope':'all visible staff-consumption main/subtabs and every available report section',
+                        'viewports':[{'width':1366,'height':920},{'width':390,'height':844}],
+                        'staff_consumption_steps':[
+                            'staff-daily-self','staff-daily-proxy','staff-daily-history',
+                            'staff-benefits-policy','staff-benefits-rule','staff-benefits-profile','staff-benefits-override',
+                            'staff-accounts','staff-reports'
+                        ],
+                        'reports_sections':report_sections,
+                        'screenshot_count':len(audit_screenshots),
+                        'screenshots':audit_screenshots,
+                        'geometry_checks':audit_steps,
+                        'notes':['Screenshots use a clean QA database; empty states are real and populated-data density is not inferred from them.','No consumption, payment, waiver, benefit, or report mutation was submitted during capture.']
+                    }
+                    save()
             if request['route'] == 'local-r11-web-clean':
                 # Real authenticated form, actual HTTP POST and fresh DB-backed readback.
                 # No intercepted requests, forced checkbox state or simulated publication.
