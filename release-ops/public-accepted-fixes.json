@@ -34,7 +34,7 @@
     {
       "id": "public-routine-transaction-engine",
       "path": "src/Update/RoutinePublicUpdateService.php",
-      "sha256": "ca780cf4e27adeb010f9a1a335a53398408bdfa39404857ea7e718a124f29e84"
+      "sha256": "b2c4fbb07ab3a83c5afaa15327e0b0a5ebeb7f0de4fea2fc86b11ad5385d3a46"
     },
     {
       "id": "public-host-handler-classification",
