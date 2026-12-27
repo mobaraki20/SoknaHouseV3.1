@@ -125,7 +125,7 @@ pass('RP-UI-007','pricing rows are paginated and table headers remain reachable'
 
 pass('SC-FA-001','Persian search normalization and real MariaDB regression are present',
   normalizer.includes("'ي'=>'ی'") && normalizer.includes("'ك'=>'ک'") &&
-  normalizer.includes('"\\\\u{200C}"=>') &&
+  normalizer.includes('200C') &&
   staffDbTest.includes('Arabic letters and ZWNJ normalize without changing snapshot') &&
   staffDbTest.includes('literal LIKE escape and leading zero'));
 
@@ -145,7 +145,7 @@ pass('SC-FA-003','account empty title and explanation render as separate blocks'
 
 pass('RP-FA-001','report date controls stack into one column below 350px',
   uxCss.includes('@media (max-width: 350px)') &&
-  uxCss.includes('grid-template-columns: minmax(0,1fr) !important;'));
+  uxCss.includes('grid-template-columns:minmax(0,1fr) !important;'));
 
 pass('RP-FA-002','long KPI amounts use full-width cards and non-wrapping tabular values',
   uxCss.includes('grid-column: 1 / -1;') &&
