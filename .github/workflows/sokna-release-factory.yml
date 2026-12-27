@@ -486,14 +486,14 @@ jobs:
           repository: mobaraki20/SoknaHouseV3.1
           name: ${{ needs.select.outputs.artifact_name }}
           run-id: ${{ needs.select.outputs.producer_run_id }}
-          github-token: ${{ github.token }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: native-evidence
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaHouseV3.1
           name: SCM-OPS-LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL
           run-id: 52053959174
-          github-token: ${{ github.token }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: exact-target
       - name: Rebuild the exact same owner package from pinned bytes; no native rerun
         shell: bash
