@@ -213,7 +213,7 @@ async function complete(password,expected){
             const h=await r.json();
             if(!r.ok||h.ok!==true||h.version!==expected.target_version||h.database!=='ready'||h.pending_migrations!==0||h.routine_update?.active_version!==expected.target_version||h.routine_update?.pending_verification!==false||h.routine_update?.maintenance_release_pending!==false)throw failure('commit_health_unverified');
             say('ارتقا با موفقیت انجام شد.\nنسخه: '+expected.target_version);return;
-        }catch(e){if(!e.transient||Date.now()>=deadline)throw e;await sleep(1500);}
+        }catch(e){if(!e.transient||attempt===29||Date.now()>=deadline)throw e;await sleep(1500);}
     }
 }
 async function run(password){
