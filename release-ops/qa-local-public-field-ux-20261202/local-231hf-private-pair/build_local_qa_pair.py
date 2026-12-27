@@ -302,6 +302,10 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                      and owner.get('production_deployment_authorized') is False
                      and owner.get('live_cafe_installation') is False
                      and owner.get('field_install_verified') is False
+                     and owner.get('native_run_id')==int(ev['run_id'])
+                     and owner.get('panel_canary_receipt_sha256')==H(members['panel-canary-receipt.json'])
+                     and owner.get('activation_full_receipt_sha256')==H(members['activation-full-receipt.json'])
+                     and owner.get('clone_migration_receipt_sha256')==H(members['clone-migration-receipt.json'])
                      and owner.get('target_version')==identity['version']
                      and owner.get('web_sha256')==row['sha256'],
                      'LOCAL_PREVIOUS_OWNER_DELIVERY_RECEIPT_INVALID')
@@ -328,6 +332,8 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                      and panel.get('candidate_sha256')==owner_sha
                      and panel.get('qa_candidate_sha256')==qa_sha
                      and panel.get('web_sha256')==row['sha256']
+                     and panel.get('baseline_migrations')==clone.get('before')
+                     and panel.get('target_migrations')==clone.get('after')
                      and panel.get('actual_panel_activation_tested') is True
                      and panel.get('target_web_cutover_tested') is True
                      and panel.get('http_health_readback_tested') is True
@@ -377,6 +383,9 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
                      and native_pin.get('matrix_pack_variable_bound_to_target') is True,
                      'LOCAL_PREVIOUS_TARGET_NATIVE_PIN_INVALID')
                 need(br.get('status')=='PASS' and br.get('target_tree_sha256')==identity['managed_tree_sha256']
+                     and br.get('candidate_sha256')==qa_sha
+                     and br.get('migrations')==clone.get('after')
+                     and bool(br.get('phase'))
                      and br.get('actual_panel_activation_tested') is True
                      and br.get('independent_restore') is True
                      and br.get('account_rows_unchanged') is True
