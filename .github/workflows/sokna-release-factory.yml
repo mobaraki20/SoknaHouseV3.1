@@ -874,6 +874,7 @@ jobs:
           node --check apps/public/assets/scds/guest.js
           node --test release-ops/tests/public-guest-featured-rotation.test.cjs
       # Verify the two approved Public entrypoints converge on one engine; no third Routine UI.
+      # Exercise the generated-metadata exclusions used by the exact-source audit.
       - name: Public release audit source-generation contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: python release-ops/tests/test_audit.py
