@@ -1419,8 +1419,8 @@ final class RoutinePublicUpdateService
             ] as [$path,$kind]){
                 $remaining=$deadline-microtime(true);
                 if($lsapi&&$remaining<=0){$failed=$path;$round=false;break;}
-                $headers="Cache-Control: no-cache, max-age=0\\r\\nPragma: no-cache\\r\\nConnection: close\\r\\n";
-                if($cookie!=='')$headers.="Cookie: ".$cookie."\\r\\n";
+                $headers="Cache-Control: no-cache, max-age=0\r\nPragma: no-cache\r\nConnection: close\r\n";
+                if($cookie!=='')$headers.="Cookie: ".$cookie."\r\n";
                 $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>$lsapi?min(4.0,max(0.1,$remaining)):4,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>$headers],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
                 unset($http_response_header);$body=@file_get_contents($baseUrl.$path,false,$ctx,0,8193);$status=(string)($http_response_header[0]??'');
                 foreach($http_response_header??[] as $header){if(stripos($header,'Set-Cookie:')===0){$pair=trim(explode(';',substr($header,11),2)[0]);if($pair!=='')$cookie=$pair;break;}}

@@ -4,12 +4,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 source = (ROOT / "apps/public/src/Update/RoutinePublicUpdateService.php").read_text(encoding="utf-8")
+emergency = (ROOT / "apps/public/emergency-next.php").read_text(encoding="utf-8")
 
 def need(ok, message):
     if not ok:
         raise SystemExit("FAIL: " + message)
 
-handoff_start = source.index("private function handoffFirstHop(")
+handoff_start = source.index("public function handoffFirstHopFiles(")
 handoff_end = source.index("private function firstHopCommitEvidence(", handoff_start)
 handoff = source[handoff_start:handoff_end]
 need("firstHopProbeInstalledOwner($baseUrl,$j)" in handoff,
@@ -26,7 +27,7 @@ need("$mtime+12-microtime(true)" in probe and "++$stable===2" in probe,
      "LSAPI must wait for cache convergence and two fresh successful rounds.")
 need("'/emergency.php?ui=managed'" in probe and "'/emergency-next.php'" in probe,
      "probe must verify the existing managed Emergency route and block direct access.")
-need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,
+need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,\n     "probe must use no-cache headers.")\nneed("Cache-Control: no-cache, max-age=0\\\\r\\\\nPragma: no-cache\\\\r\\\\nConnection: close\\\\r\\\\n" in probe,
      "probe must avoid stale HTTP response reuse.")
 need("action=\"?ui=managed&amp;action=login\"" in source and "id=\"emergency_password\"" in source,
      "managed Emergency response must be identified by its existing login form, not a third UI.")
