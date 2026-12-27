@@ -292,9 +292,15 @@ $clientJson=json_encode(array_values($clientItems),JSON_UNESCAPED_UNICODE|JSON_U
             . '<script type="application/json" data-sg-acceptance-json>' . $acceptanceJson . '</script>'
             . '<script type="application/json" data-sg-public-tables-json>' . $publicTablesJson . '</script>';
 
+        $searchIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>';
+        $closeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
         $html .= '<header class="sg-header"><div class="sg-header-inner"><div class="sg-brand">'
             . '<span class="sg-brand-mark" aria-hidden="true"><img src="' . self::e((string)$brand['logo-256']) . '" alt=""></span>'
             . '<div><strong>' . self::e($displayName) . '</strong><span>' . self::e($this->copy($copy,'menu_subtitle','منوی عمومی')) . '</span></div></div>';
+        $html .= '<div class="sg-header-search"><section id="sg-menu-search" class="sg-search" data-sg-search-zone aria-label="جست‌وجوی منو"><div class="sg-search-panel">'
+            . '<div class="sg-search-input-wrap"><button type="button" class="sg-search-open" data-sg-search-open aria-label="شروع جست‌وجو">'.$searchIcon.'</button><input id="sgMenuSearch" data-sg-search type="search" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="' . self::e($this->copy($copy,'search_label','جست‌وجوی منو')) . '" placeholder="' . self::e($this->copy($copy,'search_placeholder','نام نوشیدنی یا غذا را بنویسید')) . '"><button type="button" class="sg-search-clear" data-sg-search-clear aria-label="پاک‌کردن جست‌وجو" hidden>'.$closeIcon.'</button></div>'
+            . '<div class="sg-search-results" data-sg-search-results hidden><div class="sg-search-results-head"><div><strong>نتایج جست‌وجو</strong><small data-sg-search-count></small></div><button type="button" data-sg-search-back>بازگشت به منو</button></div><div class="sg-search-result-list" data-sg-search-result-list></div></div>'
+            . '</div></section></div>';
         if ($events !== [] || $table !== null) {
             $html .= '<div class="sg-header-actions">';
             if ($events !== []) $html .= '<button type="button" class="sg-header-events" data-sg-open-events aria-label="دیدن رویدادهای سکنا"><span aria-hidden="true">▣</span><b>رویدادها</b></button>';
@@ -324,12 +330,6 @@ $clientJson=json_encode(array_values($clientItems),JSON_UNESCAPED_UNICODE|JSON_U
         }
 
         $html .= '<main class="sg-main">';
-        $searchIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="m16 16 4 4"></path></svg>';
-        $closeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
-        $html .= '<section id="sg-menu-search" class="sg-search" data-sg-search-zone aria-label="جست‌وجوی منو"><div class="sg-search-panel">'
-            . '<div class="sg-search-input-wrap"><button type="button" class="sg-search-open" data-sg-search-open aria-label="شروع جست‌وجو">'.$searchIcon.'</button><input id="sgMenuSearch" data-sg-search type="search" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="' . self::e($this->copy($copy,'search_label','جست‌وجوی منو')) . '" placeholder="' . self::e($this->copy($copy,'search_placeholder','نام نوشیدنی یا غذا را بنویسید')) . '"><button type="button" class="sg-search-clear" data-sg-search-clear aria-label="پاک‌کردن جست‌وجو" hidden>'.$closeIcon.'</button></div>'
-            . '<div class="sg-search-results" data-sg-search-results hidden><div class="sg-search-results-head"><div><strong>نتایج جست‌وجو</strong><small data-sg-search-count></small></div><button type="button" data-sg-search-back>بازگشت به منو</button></div><div class="sg-search-result-list" data-sg-search-result-list></div></div>'
-            . '</div></section>';
 
         // Menu chooser scrolls away; ONLY the category navigation may remain sticky.
         // Keep one native, accessible link per menu and preserve the current table QR token.
