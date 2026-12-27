@@ -3200,8 +3200,39 @@
         "database_migration_path": "NOT_PROVEN_BY_STATIC_AUDIT",
         "release_ready": false,
         "operator_package_created": false,
-        "blocker": "Exact current-source 38D candidate and all six native runtime receipts pass, but source approval, live-host origin/baseline qualification, and field backup/restore evidence are absent. No product activation or database mutation occurred."
-      }
+        "blocker": "Exact current-source 38D candidate and all six native runtime receipts pass, but source approval, live-host origin/baseline qualification, and field backup/restore evidence are absent. No product activation or database mutation occurred.",
+        "failed_attempts": [
+          {
+            "run_id": 52149779162,
+            "reason": "Responsive test harness used an overly strict viewport-edge assumption for the RTL brand; product layout order was correct. Assertion corrected to header-relative geometry."
+          },
+          {
+            "run_id": 52150308513,
+            "reason": "Desktop centering assertion compared against viewport width including scrollbar rather than actual header container."
+          },
+          {
+            "run_id": 52151078955,
+            "reason": "Centering assertion compared against documentElement.clientWidth, while the actual header container is narrower within the app shell; corrected to header bounding-box center."
+          }
+        ],
+        "final_ui_test_run_id": 52151890058,
+        "final_ui_test_result": "PASS_60_LAYOUTS",
+        "candidate_qa_result": "PASS_6_OF_6_RUNTIME_LANES"
+      },
+      "local_update_qa_attempts": [
+        {
+          "run_id": 52150896073,
+          "result": "FAILED",
+          "reason": "Factory workflow held a stale R20-UX-READBACK checkpoint assertion; no owner package was produced.",
+          "resolution": "Updated the exact R20 checkpoint pin; subsequent static update run passed.",
+          "followup_run_id": 52151195603
+        },
+        {
+          "run_id": 52151195603,
+          "result": "PASS",
+          "scope": "Exact cumulative Local 3.1.3 update candidate from R19 owner-installable baseline."
+        }
+      ]
     }
   }
 }
