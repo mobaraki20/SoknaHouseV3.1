@@ -866,6 +866,7 @@ jobs:
           sudo update-alternatives --set php /usr/bin/php8.2
           php -r 'if (PHP_VERSION_ID < 80200 || PHP_VERSION_ID >= 80300 || !class_exists(ZipArchive::class) || !extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, PHP_EOL;'
           find apps/public -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
+      # Guard the Public guest-menu range, featured-rotation, and compact-banner contract.
       - name: Public guest menu presentation regression
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: |
