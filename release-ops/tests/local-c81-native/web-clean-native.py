@@ -288,11 +288,24 @@ try:
                         expect(staff.locator(f'[data-panel="{main_key}"]')).to_be_visible(timeout=30000)
                         if main_key == 'management':
                             benefit_keys=staff.locator('[data-benefit-tab]').evaluate_all("(nodes) => nodes.map(node => node.getAttribute('data-benefit-tab'))")
+                            benefit_form_screenshots = []
                             for benefit_key in benefit_keys:
                                 benefit_tab=staff.locator(f'[data-benefit-tab="{benefit_key}"]')
                                 benefit_tab.click()
                                 expect(benefit_tab).to_have_attribute('aria-selected','true')
-                                capture_audit_both('staff-benefits-'+benefit_key)
+                                new_button=staff.locator(f'[data-benefit-new="{benefit_key}"]')
+                                expect(new_button).to_be_visible()
+                                new_button.click()
+                                editor=staff.locator(f'[data-benefit-editor="{benefit_key}"]')
+                                expect(editor).to_be_visible(timeout=30000)
+                                capture_audit_both('staff-benefits-form-'+benefit_key)
+                                benefit_form_screenshots.extend([
+                                    f'{ui_prefix}-audit-staff-benefits-form-{benefit_key}-desktop.png',
+                                    f'{ui_prefix}-audit-staff-benefits-form-{benefit_key}-mobile.png'
+                                ])
+                                cancel=editor.locator('[data-benefit-editor-cancel]')
+                                cancel.click()
+                                expect(editor).to_be_hidden(timeout=30000)
                         else:
                             capture_audit_both('staff-'+main_key)
 
@@ -334,6 +347,8 @@ try:
                             'staff-accounts','staff-reports'
                         ],
                         'reports_sections':report_sections,
+                        'benefit_editor_forms':benefit_keys,
+                        'benefit_form_screenshots':benefit_form_screenshots,
                         'screenshot_count':len(audit_screenshots),
                         'screenshots':audit_screenshots,
                         'geometry_checks':audit_steps,
