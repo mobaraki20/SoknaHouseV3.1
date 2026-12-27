@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Low-cost regression guards for Local snapshot isolation and product versioning."""
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "release-ops"))
+from audit import local_product_version_step_valid, next_product_version
+
+
+class LocalVersionPolicyTests(unittest.TestCase):
+    def test_patch_increments(self):
+        self.assertEqual(next_product_version("3.1.0"), "3.1.1")
+        self.assertEqual(next_product_version("3.1.98"), "3.1.99")
+
+    def test_patch_rolls_over_at_99(self):
+        self.assertEqual(next_product_version("3.1.99"), "3.2.0")
+
+    def test_owner_approved_transition_and_future_steps(self):
+        self.assertTrue(local_product_version_step_valid("3.0.0-legacy", "3.1.0-build"))
+        self.assertTrue(local_product_version_step_valid("3.1.0-build", "3.1.1-build"))
+        self.assertTrue(local_product_version_step_valid("3.1.99-build", "3.2.0-build"))
+        self.assertFalse(local_product_version_step_valid("3.1.0-build", "3.1.2-build"))
+        self.assertFalse(local_product_version_step_valid("3.1.99-build", "3.1.100-build"))
+
+
+class LocalSnapshotIsolationTests(unittest.TestCase):
+    def test_history_is_not_part_of_main_snapshot(self):
+        service = (ROOT / "apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php").read_text()
+        start = service.index("public function snapshot")
+        end = service.index("public function quote", start)
+        self.assertNotIn("$this->historyPage", service[start:end])
+        history_start = service.index("public function history(")
+        history_end = service.index("public function corrections", history_start)
+        self.assertIn("$this->historyPage", service[history_start:history_end])
+
+    def test_history_load_is_independent_and_async(self):
+        js = (ROOT / "apps/local/public/assets/staff-consumption-workspace.js").read_text()
+        start = js.index("function resetHistoryFromSnapshot")
+        end = js.index("\n", start)
+        body = js[start:end]
+        self.assertIn("loadHistory()", body)
+        self.assertNotIn("snap.history", body)
+
+    def test_user_visible_version_prefers_semver(self):
+        shell = (ROOT / "apps/local/src/UI/ProductShell.php").read_text()
+        start = shell.index("private static function displayVersion")
+        end = shell.index("private static function roleLabel", start)
+        body = shell[start:end]
+        self.assertLess(body.index("/^v?"), body.index("workspace\\."))
+        for rel, anchor, before, after in [
+            ("apps/local/public/assets/system-diagnostics.js","function shortVersion","raw.match(/^v?","raw.match(/(?:^|[-+])workspace"),
+            ("apps/local/public/assets/connections-workspace.js","const shortVersion=","raw.match(/^v?","raw.match(/(?:^|[-+])workspace")
+        ]:
+            js = (ROOT / rel).read_text()
+            start = js.index(anchor)
+            end = js.index(";", start) + 1
+            body = js[start:end]
+            self.assertLess(body.index(before), body.index(after))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -400,6 +400,38 @@ def short_version_code(version: str) -> str:
     return m.group(1).lower() if m else ""
 
 
+def product_version_tuple(version: str) -> tuple[int, int, int]:
+    match = re.match(r"^v?(\d+)\.(\d+)\.(\d+)(?:$|[-+])", str(version).strip())
+    if not match:
+        raise ValueError("LOCAL_PRODUCT_VERSION_NOT_SEMVER")
+    result = tuple(int(part) for part in match.groups())
+    if result[2] > 99:
+        raise ValueError("LOCAL_PRODUCT_VERSION_PATCH_ABOVE_99")
+    return result
+
+
+def next_product_version(version: str) -> str:
+    major, minor, patch = product_version_tuple(version)
+    if patch < 99:
+        patch += 1
+    else:
+        minor += 1
+        patch = 0
+    return f"{major}.{minor}.{patch}"
+
+
+def local_product_version_step_valid(current: str, target: str) -> bool:
+    try:
+        current_tuple = product_version_tuple(current)
+        target_tuple = product_version_tuple(target)
+    except ValueError:
+        return False
+    # Owner-approved one-time transition from the legacy 3.0.0 line to 3.1.0.
+    if current_tuple == (3, 0, 0) and target_tuple == (3, 1, 0):
+        return True
+    return target_tuple == product_version_tuple(next_product_version(current))
+
+
 def check_version_registry(path: pathlib.Path | None, result: dict) -> None:
     if path is None:
         gap(result, "VERSION_REGISTRY_NOT_CHECKED")

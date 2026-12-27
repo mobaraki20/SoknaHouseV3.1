@@ -35,9 +35,10 @@ final class StaffConsumptionWorkspaceService
         $canConsume=$access['staff_consumption_self']||$access['staff_consumption_proxy'];
         $catalog=$canConsume?$this->catalog->staffCatalogRows():[];
         $catalogGroups=$canConsume?$this->catalog->staffCatalogGroups():[];
+        // The workspace snapshot must remain available even if the optional history
+        // query encounters a schema/data issue. History is loaded through its own
+        // paginated endpoint after the main workspace has rendered.
         $history=['rows'=>[],'pagination'=>['total'=>0,'offset'=>0,'limit'=>30,'has_more'=>false]];
-        if($access['staff_consumption_reports'])$history=$this->historyPage(null,30);
-        elseif($self!==null)$history=$this->historyPage((int)$self['id'],30);
         return [
             'success'=>true,
             'module_enabled'=>$this->moduleEnabled(),

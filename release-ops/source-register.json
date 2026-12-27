@@ -1524,6 +1524,150 @@
         "installation_authorized": false
       },
       "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_CANARY_NOT_FIELD_INSTALLED"
+    },
+    "SCM-OPS-LOCAL-R17-REGRESSION-FIX-20261227": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-directed R16 field regression and version-policy continuation; exact Local source and QA evidence only. No live installation, Public change or production authority.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-FIELD-FEEDBACK-20261227",
+        "base_commit": "57b81ae54915863c4c36d35b966ab21212940760",
+        "base_local_tree": "e351ef90aa75b9192f4085c7892ff0cd254a95f1",
+        "local_source_tree": "9fd1ac17c64d9f4914842b3970b49af65f5be41a",
+        "changed_files": [
+          "public/assets/connections-workspace.js",
+          "public/assets/staff-consumption-workspace.js",
+          "public/assets/system-diagnostics.js",
+          "src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php",
+          "src/UI/ProductShell.php"
+        ],
+        "unchanged_files": 633,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
+        "shared_manifest_sha256": "68364b0a32487db144a263b272c95e44fd7daba548b5bb109640eddf4054cd2f",
+        "shared_common_files": 23,
+        "shared_host_exceptions": 14,
+        "exact_owner_origin": {
+          "version": "3.0.0-g6.2-workspace.232r16qb-qa",
+          "artifact_id": 17955095634,
+          "run_id": 52056718281,
+          "package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+          "web_sha256": "c204f35a66d338074175fa7f126316fb38a7634764bdd87d3c55f9aec854b179",
+          "qualification_for_new_target": "PASS_NATIVE_R16_OWNER_INSTALLABLE_NOT_FIELD_INSTALLED",
+          "static_database_lineage": "PASS_101_UNCHANGED_ZERO_NEW",
+          "current_builder_admission": "NOT_RUN"
+        }
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-R17-REGRESSION-FIX-20261227-SOFTWARE-ONLY.zip",
+          "zip_sha256": "a1ce76d1986c1ff9ed75f0e1e00cac006097da6b5230700ba900bffe9c7f2f06",
+          "source_tree_sha256": "813e1d399b66c1b8473e603ba5b6fad752046bc94d243b10e5de0f3e5d1ce318",
+          "file_count": 638,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "9fd1ac17c64d9f4914842b3970b49af65f5be41a",
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "checkpoint": "SCM-OPS-LOCAL-R17-REGRESSION-FIX-20261227",
+            "component": "local",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "approved_on": "2026-12-27",
+            "approval_basis": "Owner supplied the R16 field support bundle, identified the staff-consumption workspace failure and inconsistent visible version labels, and explicitly directed the Local version line to begin at 3.1.0. Development, testing and release preparation only; no live installation or Public deployment authority.",
+            "approved_scope": [
+              "Isolate optional staff-consumption history loading from the main Local workspace snapshot.",
+              "Unify user-visible Local version labels as major.minor.patch and begin the new line at 3.1.0.",
+              "Enforce patch increments through .99 followed by minor rollover to .0.",
+              "Retain the exact installed R16 baseline and all existing security, update, backup, recovery and release gates.",
+              "Run the existing Local regression, Windows, MariaDB and recovery acceptance paths and prepare one cumulative owner-deliverable Local-only update."
+            ],
+            "explicit_exclusions": [
+              "No Public source or release change.",
+              "No live cafe installation or mutation of live data.",
+              "No security, origin, maintenance, recovery or release gate bypass.",
+              "No installation or activation on the live cafe system."
+            ],
+            "source_git_tree_sha": "9fd1ac17c64d9f4914842b3970b49af65f5be41a",
+            "source_archive_sha256": "a1ce76d1986c1ff9ed75f0e1e00cac006097da6b5230700ba900bffe9c7f2f06",
+            "source_tree_sha256": "813e1d399b66c1b8473e603ba5b6fad752046bc94d243b10e5de0f3e5d1ce318",
+            "production_authorized": false,
+            "installation_authorized": false
+          },
+          "source_approved_for_release_preparation": true,
+          "qa_candidate_metadata": {}
+        },
+        "public": {
+          "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
+          "zip_sha256": "4ff5c73583c127c541db37e3d8cd6921bd935af497ec5579449991ed3f67764e",
+          "source_tree_sha256": "69b2271612daf92beb726ce87ab5c06d15835e4d9ac17233f5135807a3c2a160",
+          "file_count": 266,
+          "migration_count": 13,
+          "original_version": "3.0.0-g3.6-workspace.35ju-ui-only-qa",
+          "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6",
+          "qa_candidate_metadata": {
+            "public-root-clean": {
+              "package_sha256": "a955960ab54fba06ec5c7198831244b2b65ab91af86298c9754427333e698527",
+              "version": "3.0.0-g3.6-workspace.35jy-scm-mig-r06-qa-20261209",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "f9dd89a0c9a39a9e6d1689f4996243256954f868c2725f076f555ab688bdd57d",
+                "resources/release-identity-v1.json": "2142711d66ced97278fc79512aa44d0c59b16227b753745ea7288b249c1e914a"
+              },
+              "generated": {
+                "tools/clean-install-identity-v1.json": "826b7e8cb0482a4bcf5791dcd8820a7ba7e58ac5d8f8049fea2c79dc05e804bc"
+              }
+            },
+            "public-update": {
+              "package_sha256": "11200a22b22303d1f080ff662160e76bd678dbb6167fd6c97ee838a0e0f069e4",
+              "version": "3.0.0-g3.6-workspace.35jz-scm-mig-r07-update-qa",
+              "restamped": {
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "4107139dbadaf457f71b726495077c67dea40ccc1e68801d93156c4ba6e8dbf5",
+                "resources/build-provenance.json": "251f4a9af8bead8bf0eee4159cbed885eadecc9940458b528344569eba4545fe",
+                "resources/release-identity-v1.json": "dce20c4fa52abdacd81fdaa694149e9a60354df44722e701e3c65f1ac89d9d29"
+              },
+              "generated": {}
+            }
+          }
+        }
+      },
+      "owner_approval": {
+        "schema": "sokna-local-source-approval-v1",
+        "checkpoint": "SCM-OPS-LOCAL-R17-REGRESSION-FIX-20261227",
+        "component": "local",
+        "status": "APPROVED_FOR_RELEASE_PREPARATION",
+        "approved_on": "2026-12-27",
+        "approval_basis": "Owner supplied the R16 field support bundle, identified the staff-consumption workspace failure and inconsistent visible version labels, and explicitly directed the Local version line to begin at 3.1.0. Development, testing and release preparation only; no live installation or Public deployment authority.",
+        "approved_scope": [
+          "Isolate optional staff-consumption history loading from the main Local workspace snapshot.",
+          "Unify user-visible Local version labels as major.minor.patch and begin the new line at 3.1.0.",
+          "Enforce patch increments through .99 followed by minor rollover to .0.",
+          "Retain the exact installed R16 baseline and all existing security, update, backup, recovery and release gates.",
+          "Run the existing Local regression, Windows, MariaDB and recovery acceptance paths and prepare one cumulative owner-deliverable Local-only update."
+        ],
+        "explicit_exclusions": [
+          "No Public source or release change.",
+          "No live cafe installation or mutation of live data.",
+          "No security, origin, maintenance, recovery or release gate bypass.",
+          "No installation or activation on the live cafe system."
+        ],
+        "source_git_tree_sha": "9fd1ac17c64d9f4914842b3970b49af65f5be41a",
+        "source_archive_sha256": "a1ce76d1986c1ff9ed75f0e1e00cac006097da6b5230700ba900bffe9c7f2f06",
+        "source_tree_sha256": "813e1d399b66c1b8473e603ba5b6fad752046bc94d243b10e5de0f3e5d1ce318",
+        "production_authorized": false,
+        "installation_authorized": false
+      },
+      "web_qa_status": "NOT_RUN_R17_STATIC_AND_NATIVE_PENDING"
     }
   }
 }

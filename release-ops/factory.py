@@ -443,7 +443,7 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     """Assemble a private owner-installable Local update; no live-cafe or production authorization."""
     import io
     from datetime import datetime
-    from audit import short_version_code
+    from audit import short_version_code, local_product_version_step_valid
     def zmap(raw):
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             names=z.namelist()
@@ -540,6 +540,8 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     base_outer=zmap(baseline.read_bytes())
     need(set(base_outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_BASELINE_LAYOUT')
     base_manifest=parse_json(base_outer['release-set.json'],'baseline.release-set.json')
+    need(local_product_version_step_valid(base_manifest['targets']['local']['version'], version),
+         'OWNER_DELIVERY_PRODUCT_VERSION_STEP')
     need(manifest['supported_baselines']==[{'local':base_manifest['targets']['local']}]
          and baseline_receipt['normalized_identity']==base_manifest['targets']['local']
          and baseline_receipt['web_sha256']==sha(base_outer['artifacts/local/web.zip']),
