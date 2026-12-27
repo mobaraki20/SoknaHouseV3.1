@@ -668,7 +668,7 @@ jobs:
           if($candidateSha-cne$build.update_sha256 -or $sourceSha-cne$build.source_sha256 -or $sourceToCandidate.source_integrity-ne'PASS' -or $sourceToCandidate.candidate_comparison.functional_drift_count-ne0){throw 'R16_SOURCE_TO_CANDIDATE_LINEAGE_INVALID'}
           if($build.checkpoint-cne$request.checkpoint -or $build.native_acceptance-ne'NOT_RUN' -or $build.production_authorized -or $build.operator_authorized){throw 'R16_STATIC_BUILD_SCOPE_INVALID'}
           if($baselineReceipt.status-ne'PASS_EXACT_PREVIOUS_OWNER_INSTALLABLE_BASELINE' -or $baselineReceipt.source_package_sha256-cne$request.rehearsal.baseline_source_sha256 -or $baselineReceipt.native_acceptance-ne'PASS' -or !$baselineReceipt.owner_installable -or !$baselineReceipt.distribution_authorized -or $baselineReceipt.production_authorized -or $baselineReceipt.live_cafe_installation){throw 'R16_PREVIOUS_OWNER_BASELINE_ATTESTATION_INVALID'}
-          if($historical.status-ne'PASS' -or $historical.failure_matrix_cases_reused-ne308){throw 'R16_HISTORICAL_ENGINE_REUSE_NOT_PASS'}
+          if($historical.status-ne'PASS' -or $historical.failure_matrix_cases_required-ne308){throw 'R16_HISTORICAL_ENGINE_REUSE_NOT_PASS'}
           if($previous.status-ne'PASS_PRECANARY_QUALIFICATION_EVIDENCE' -or $previous.qualification.failure_matrix_cases_required-ne308 -or !$previous.qualification.real_windows -or !$previous.qualification.real_mariadb -or !$previous.qualification.recovery_console_web_down -or !$previous.qualification.business_backup_consistency_real_mariadb){throw 'R16_PREVIOUS_PRECANARY_EVIDENCE_INVALID'}
           $previous.candidate_sha256=$build.update_sha256
           $previous.web_sha256=$build.web_sha256
@@ -677,6 +677,9 @@ jobs:
           $previous.checkpoint=$request.checkpoint
           $previous.baseline_version=$request.rehearsal.baseline_version
           $previous.baseline_package_sha256=$request.rehearsal.baseline_source_sha256
+          $previous.baseline_sha256=$request.rehearsal.baseline_source_sha256
+          $previous.maintenance_ref=$request.rehearsal.maintenance_ref
+          $previous.source_to_candidate_sha256=(Get-FileHash 'exact-target/source-to-candidate.json' -Algorithm SHA256).Hash.ToLowerInvariant()
           $previous.origin_evidence_sha256=$evidenceSha
           $previous.historical_engine_reuse_sha256=(Get-FileHash "$env:RUNNER_TEMP/r15c-origin-evidence/historical-engine-reuse.json" -Algorithm SHA256).Hash.ToLowerInvariant()
           $previous.native_acceptance='PENDING_CURRENT_TARGET_NATIVE_CANARY'
