@@ -86,20 +86,11 @@ final class GuestLanPageRenderer
         $snapshot = $this->scheduleMenuSnapshot($snapshot,$availability);
         $catalog = $this->catalog($snapshot, trim((string)($query['menu'] ?? '')));
         $scheduleVisibleIds=$this->scheduleVisibleIds($catalog,$snapshot,$availability);
-        $categories = $this->categoriesWithItems($catalog, $availability, $scheduleVisibleIds, (array)($snapshot['featured_order']??[]));
-$featuredItems = [];
-foreach ($categories as $category) {
-    foreach ((array)($category['items'] ?? []) as $item) {
-        if (is_array($item) && !empty($item['featured']) && !empty($item['available'])) $featuredItems[] = $item;
-    }
-}
-// The featured rail uses the independent Local catalog order. Preserve
-// existing category sequence for legacy/unspecified featured items.
-usort($featuredItems,static function(array $a,array $b):int {
-    $ap=(int)($a['featured_position']??1000000000);
-    $bp=(int)($b['featured_position']??1000000000);
-    return ($ap<=>$bp) ?: ((int)($a['id']??0)<=>(int)($b['id']??0));
-});
+        $featuredOrder=(array)($snapshot['featured_order']??[]);
+        $categories = $this->categoriesWithItems($catalog, $availability, $scheduleVisibleIds, $featuredOrder);
+        // Featured candidates are global across active guest menus; the main catalog
+        // remains scoped to the guest's selected menu.
+        $featuredItems = $this->featuredItemsAcrossMenus($snapshot, $availability, $featuredOrder, $catalog);
 
         $menus = $this->menus($snapshot);
         $selectedMenuKey = (string)($catalog['menu_key'] ?? '');
@@ -155,7 +146,7 @@ usort($featuredItems,static function(array $a,array $b):int {
         $acceptanceMap = is_array($availability['order_acceptance'] ?? null) ? $availability['order_acceptance'] : ['cafe' => $acceptance, 'kitchen' => $acceptance, 'bar' => $acceptance];
         $acceptanceMessages = is_array($availability['order_acceptance_messages'] ?? null) ? $availability['order_acceptance_messages'] : [];
         $clientItems = [];
-        $catalogRows = array_values(array_filter((array)($catalog['items'] ?? []),'is_array'));
+        $catalogRows = $this->catalogRowsAcrossMenus($snapshot, $catalog);
         $catalogById=[];foreach($catalogRows as $row){$id=(int)($row['id']??0);if($id>0)$catalogById[$id]=$row;}
         $availabilityItems=is_array($availability['items']??null)?$availability['items']:[];
         $scheduleClosed=array_fill_keys(array_map('intval',is_array($availability['guest_schedule_closed_ids']??null)?$availability['guest_schedule_closed_ids']:[]),true);
@@ -721,6 +712,51 @@ usort($featuredItems,static function(array $a,array $b):int {
         $snapshot['menus']=array_values(array_filter((array)($snapshot['menus']??[]),static fn($m):bool=>is_array($m)&&isset($catalogs[(string)($m['menu_key']??'')])));
         if($catalogs===[]){$snapshot['categories']=[];$snapshot['items']=[];}
         return $snapshot;
+    }
+
+    /** Build the featured rail from every active guest menu without merging the menu bodies. */
+    private function featuredItemsAcrossMenus(array $snapshot,array $availability,array $featuredOrder,array $fallbackCatalog): array
+    {
+        $catalogs=array_filter((array)($snapshot['catalogs']??[]),'is_array');
+        if($catalogs===[]){$key=trim((string)($fallbackCatalog['menu_key']??'main'))?:'main';$catalogs=[$key=>$fallbackCatalog];}
+        $seen=[];$featured=[];
+        foreach($catalogs as $key=>$catalog){
+            $catalog['menu_key']=trim((string)($catalog['menu_key']??$catalog['menu']['menu_key']??$key));
+            $visibleIds=$this->scheduleVisibleIds($catalog,$snapshot,$availability);
+            foreach($this->categoriesWithItems($catalog,$availability,$visibleIds,$featuredOrder) as $category){
+                foreach((array)($category['items']??[]) as $item){
+                    if(!is_array($item)||empty($item['featured'])||empty($item['available']))continue;
+                    $id=(int)($item['id']??0);if($id<1)continue;
+                    $familyId=!empty($item['display_family'])?(int)($item['variant_family_id']??0):0;
+                    $identity=$familyId>0?'family:'.$familyId:'item:'.$id;
+                    if(isset($seen[$identity]))continue;
+                    $seen[$identity]=true;$featured[]=$item;
+                }
+            }
+        }
+        usort($featured,static function(array $a,array $b):int{
+            $ap=(int)($a['featured_position']??1000000000);$bp=(int)($b['featured_position']??1000000000);
+            return ($ap<=>$bp) ?: ((int)($a['id']??0)<=>(int)($b['id']??0));
+        });
+        return $featured;
+    }
+
+    /** Keep every guest-visible menu item available to the shared client state map. */
+    private function catalogRowsAcrossMenus(array $snapshot,array $fallbackCatalog): array
+    {
+        $rows=[];
+        foreach((array)($snapshot['catalogs']??[]) as $catalog){
+            if(!is_array($catalog))continue;
+            foreach((array)($catalog['items']??[]) as $item){
+                if(!is_array($item))continue;$id=(int)($item['id']??0);
+                if($id>0&&!isset($rows[$id]))$rows[$id]=$item;
+            }
+        }
+        if($rows===[])foreach((array)($fallbackCatalog['items']??[]) as $item){
+            if(!is_array($item))continue;$id=(int)($item['id']??0);
+            if($id>0&&!isset($rows[$id]))$rows[$id]=$item;
+        }
+        return array_values($rows);
     }
 
     private function categoriesWithItems(array $catalog, array $availability, ?array $scheduleVisibleIds=null, array $featuredOrder=[]): array

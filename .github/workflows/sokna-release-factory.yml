@@ -4445,6 +4445,8 @@ jobs:
           test "$rc" -eq 2
           cp "$RUNNER_TEMP/c81-web-factory/factory-result.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-result.json"
           cp "$RUNNER_TEMP/c81-web-factory/web-qa/factory-build-receipt.json" "$RUNNER_TEMP/c81-web-clean-receipt/factory-build-receipt.json"
+      - name: Verify global featured rail across active guest menus without merging menu bodies
+        run: php release-ops/tests/test_guest_featured_cross_menu.php
       - name: Native exact package clean setup and binding verification
         shell: bash
         run: |
