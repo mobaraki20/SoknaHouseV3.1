@@ -192,6 +192,17 @@ try:
                 expect(staff.locator('[data-panel="reports"]')).to_be_visible(timeout=60000)
                 expect(staff.locator('[data-report-load]')).to_be_visible()
                 page.screenshot(path=str(out/f'{ui_prefix}-staff-consumption-report-desktop.png'),full_page=True)
+                report_desktop_geometry = page.evaluate("() => ({viewport:window.innerWidth, document:document.documentElement.scrollWidth, body:document.body.scrollWidth, client:document.documentElement.clientWidth})")
+                receipt[f'{ui_prefix}_staff_consumption_report_desktop_geometry'] = report_desktop_geometry
+                save()
+                check(report_desktop_geometry['document'] <= report_desktop_geometry['viewport'] + 2, f'{ui_prefix}_staff_consumption_report_no_horizontal_page_overflow_desktop')
+                page.set_viewport_size({'width':390,'height':844})
+                page.screenshot(path=str(out/f'{ui_prefix}-staff-consumption-report-mobile.png'),full_page=True)
+                report_mobile_geometry = page.evaluate("() => ({viewport:window.innerWidth, document:document.documentElement.scrollWidth, body:document.body.scrollWidth, client:document.documentElement.clientWidth})")
+                receipt[f'{ui_prefix}_staff_consumption_report_mobile_geometry'] = report_mobile_geometry
+                save()
+                check(report_mobile_geometry['document'] <= report_mobile_geometry['viewport'] + 2, f'{ui_prefix}_staff_consumption_report_no_horizontal_page_overflow_mobile')
+                page.set_viewport_size({'width':1366,'height':920})
                 page.goto(base+'/reports/')
                 reports=page.locator('[data-reports]')
                 expect(reports).to_be_visible(timeout=60000)
@@ -210,6 +221,7 @@ try:
                     f'{ui_prefix}-staff-consumption-history-desktop.png',
                     f'{ui_prefix}-staff-consumption-history-mobile.png',
                     f'{ui_prefix}-staff-consumption-report-desktop.png',
+                    f'{ui_prefix}-staff-consumption-report-mobile.png',
                     f'{ui_prefix}-reports-overview-desktop.png',
                     f'{ui_prefix}-reports-operations-mobile.png'
                 ]
