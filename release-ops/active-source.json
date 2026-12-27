@@ -9,7 +9,7 @@
   "components": {
     "local": {
       "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
-      "sha256": "PENDING_SOURCE_PIN",
+      "sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
       "files": 639,
       "migrations": 101,
       "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
@@ -37,7 +37,7 @@
           "No installation or activation on the live cafe system."
         ],
         "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
-        "source_archive_sha256": "PENDING_SOURCE_PIN",
+        "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
         "production_authorized": false,
         "installation_authorized": false
       },
@@ -155,8 +155,8 @@
         "drive_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
         "drive_package_bytes": 9563703
       },
-      "source_tree_sha256": "PENDING_SOURCE_PIN",
-      "archive_bytes": null
+      "source_tree_sha256": "c00edcd37b443b180948975a70b4ce10a14977685e719d251ca96a89835236af",
+      "archive_bytes": 16599606
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -166,5 +166,5 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PENDING_R19_STATIC_QA_AFTER_INVENTORY_FIX"
+  "web_qa_status": "PENDING_R19_STATIC_QA"
 }

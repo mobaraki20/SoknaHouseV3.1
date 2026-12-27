@@ -2317,7 +2317,7 @@
       "development_only": true,
       "provenance": {
         "parent_checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
-        "base_commit": "d46fc57632ba4d4a09a2f13ff1caa02192a3432c",
+        "base_commit": "5ad083cc36e9c0bef6a2e855a6d5726298fad48f",
         "base_local_tree": "8d66a1ff70772668d3566d88302067e53a985444",
         "local_source_tree": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
         "changed_files": [
@@ -2371,7 +2371,7 @@
           "readback_source_defect": "The Hall projection omits zero-quantity, zero-total accounted rounds while the financial account retains them; the corrected verifier permits only an omitted order with zero total and no items.",
           "field_acceptance": "NOT_RUN; no installation or live database mutation authorized."
         },
-        "source_pin_status": "PENDING_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN_AFTER_INVENTORY_CORRECTION",
+        "source_pin_status": "PASS_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN_AFTER_INVENTORY_CORRECTION",
         "static_attempts": [
           {
             "workflow_run_id": 52130231044,
@@ -2384,17 +2384,18 @@
         "native_attempts": [],
         "source_pin": {
           "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
-          "source_tree_sha256": "PENDING_SOURCE_PIN",
-          "source_archive_sha256": "PENDING_SOURCE_PIN",
+          "source_tree_sha256": "c00edcd37b443b180948975a70b4ce10a14977685e719d251ca96a89835236af",
+          "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
           "file_count": 639,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "archive_bytes": null
+          "archive_bytes": 16599606,
+          "workflow_run_id": 52130556659,
+          "artifact_id": 17984481729,
+          "artifact_sha256": "3f989fdacf333819af41ffe1832975d0ee17656c9c3b77c0eda7819297714976"
         },
         "static_build": {
-          "status": "BLOCKED_LOCAL_SOURCE_INVENTORY_SCOPE",
-          "workflow_run_id": 52130231044,
-          "job_id": 161195177316
+          "status": "NOT_RUN_AFTER_CORRECTED_SOURCE_PIN"
         },
         "native_update": {
           "status": "NOT_RUN"
@@ -2403,11 +2404,11 @@
           "status": "NOT_RUN"
         },
         "source_pin_evidence": {
-          "run_id": 52128152716,
-          "artifact_id": 17983760786,
-          "artifact_sha256": "749a295b0265d853499edd6ba506caa83247d29ed2eb60d8169c20533d09b451",
+          "run_id": 52130556659,
+          "artifact_id": 17984481729,
+          "artifact_sha256": "3f989fdacf333819af41ffe1832975d0ee17656c9c3b77c0eda7819297714976",
           "result": "PASS",
-          "url": "https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/52128152716"
+          "url": "https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/52130556659"
         },
         "inventory_correction": {
           "status": "CORRECTED",
@@ -2424,6 +2425,14 @@
             "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
             "source_archive_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
             "status": "PASS_SOURCE_PIN_SUPERSEDED_AFTER_MANAGED_INVENTORY_CORRECTION"
+          },
+          {
+            "workflow_run_id": 52130556659,
+            "artifact_id": 17984481729,
+            "artifact_sha256": "3f989fdacf333819af41ffe1832975d0ee17656c9c3b77c0eda7819297714976",
+            "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+            "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+            "status": "PASS_EXACT_SOURCE_PIN_AFTER_MANAGED_INVENTORY_CORRECTION"
           }
         ],
         "source_pin_evidence_previous": {
@@ -2436,8 +2445,8 @@
       "sources": {
         "local": {
           "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
-          "zip_sha256": "PENDING_SOURCE_PIN",
-          "source_tree_sha256": "PENDING_SOURCE_PIN",
+          "zip_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+          "source_tree_sha256": "c00edcd37b443b180948975a70b4ce10a14977685e719d251ca96a89835236af",
           "file_count": 639,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
@@ -2466,7 +2475,7 @@
               "No installation or activation on the live cafe system."
             ],
             "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
-            "source_archive_sha256": "PENDING_SOURCE_PIN",
+            "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
             "production_authorized": false,
             "installation_authorized": false
           },
@@ -2476,7 +2485,7 @@
             "status": "NOT_RUN",
             "reason": "R19 static builder rejected the incomplete managed-file inventory before candidate creation; inventory corrected and source pin must be refreshed."
           },
-          "archive_bytes": null
+          "archive_bytes": 16599606
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -2536,11 +2545,11 @@
           "No installation or activation on the live cafe system."
         ],
         "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
-        "source_archive_sha256": "PENDING_SOURCE_PIN",
+        "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PENDING_R19_STATIC_QA_AFTER_INVENTORY_FIX"
+      "web_qa_status": "PENDING_R19_STATIC_QA"
     }
   }
 }
