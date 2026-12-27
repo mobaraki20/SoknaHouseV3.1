@@ -145,7 +145,7 @@ def inspect(path: pathlib.Path, checkpoint: str, component: str, register: pathl
                     result["candidate_comparison"] = compare_candidate(z, files, candidate, component, route, result, pin, register)
         result["source_integrity"] = "PASS" if not result["errors"] else "FAIL"
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
-        issue(result, "SOURCE_INSPECTION_ERROR_" + type(exc).__name__)
+        issue(result, "SOURCE_INSPECTION_ERROR_" + type(exc).__name__ + ":" + str(exc))
     result["errors"].sort()
     result["release_blockers"].sort()
     result["not_proven"] = [

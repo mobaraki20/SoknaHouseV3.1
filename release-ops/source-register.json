@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_SOURCE_GATE_SCOPE_FIX",
+          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_SOURCE_INSPECTION_DIAGNOSTIC",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2670,15 +2670,15 @@
             "No live café installation or production deployment without separate authorization."
           ],
           "last_attempt": {
-            "workflow_run_id": 52142179052,
-            "job_id": 161233522766,
+            "workflow_run_id": 52142647438,
+            "job_id": 161235021631,
             "status": "BLOCKED_BEFORE_WEB_BUILD",
-            "reason": "SOURCE_CHECKPOINT_NOT_VERIFIED_SOURCE_ONLY",
-            "source_exported": false,
+            "reason": "PINNED_SOURCE_NOT_VERIFIED_SOURCE_INSPECTION_ERROR_ValueError",
+            "source_exported": true,
             "web_package_created": false,
             "native_clean_setup_run": false,
-            "distribution_authorized": false,
-            "resolution": "Carry the exact same narrowly scoped local-clean-qa purpose through source_gate and intake, and add positive/negative authorization regression cases. Default source-purpose remains SOURCE_ONLY_NOT_INSTALLABLE-only."
+            "authorization_gate_regression": "PASS_5_TESTS",
+            "next": "Expose exact ValueError detail from the source audit; keep source and ZIP pin checks unchanged."
           },
           "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
           "export_gate": {
