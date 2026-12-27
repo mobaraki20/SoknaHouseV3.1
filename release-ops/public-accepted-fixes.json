@@ -4,7 +4,7 @@
     {
       "id": "public-guest-multisize-price-range",
       "path": "src/Guest/GuestPageRenderer.php",
-      "sha256": "47c80f761e5593e006e7c38bc0f8351bccfd61677689685773903fcb7fb4beb5"
+      "sha256": "194a4088282dbf90b53198360b4f422ff5ae98e44be7ac244b6daf240a14e8f8"
     },
     {
       "id": "public-guest-price-range-and-featured-rotation",
@@ -34,7 +34,7 @@
     {
       "id": "public-routine-transaction-engine",
       "path": "src/Update/RoutinePublicUpdateService.php",
-      "sha256": "7d3e5117cb1fd1ea58ecb3ba8b8f6124ace4b1d0ba74ca77f7e0ff89a09dd4e4"
+      "sha256": "ffcc95f7de4861faba3b34078648e0e3e59b4e47298f6f0f17c71c2ed705225a"
     },
     {
       "id": "public-host-handler-classification",
