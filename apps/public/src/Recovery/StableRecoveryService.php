@@ -530,16 +530,16 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
         return $map;
     };
     $map=$readMap();
+    // Snapshot host-owned runtime files before repair. Their legitimate
+    // post-commit changes must not block repair, but this operation must not
+    // alter them.
+    $runtimeBefore=$readRuntime();
     $digest=static function(array $m):string{ksort($m,SORT_STRING);$h=hash_init('sha256');foreach($m as $r=>$sha)hash_update($h,$r."\0".$sha."\n");return hash_final($h);};
-    $legacyTree=$s['active_managed_tree_sha256']??null;
-    if(!is_string($legacyTree)||!preg_match('/^[a-f0-9]{64}$/D',$legacyTree))throw new RuntimeException('Committed preserved-resource identity unavailable.');
-    $verifyTrees=static function(array $productMap)use($rel,$ownerHash,$tree,$legacyTree,$digest,$readRuntime):void{
+    $verifyTree=static function(array $productMap)use($rel,$ownerHash,$tree,$digest):void{
         $expected=$productMap;$expected[$rel]=$ownerHash;
         if(!hash_equals($tree,$digest($expected)))throw new RuntimeException('Exact active product cannot be proved.');
-        $legacy=$expected+$readRuntime();
-        if(!hash_equals($legacyTree,$digest($legacy)))throw new RuntimeException('Preserved host-owned resources cannot be proved.');
     };
-    if($st!==false){$current=$map;$current[$rel]=(string)hash_file('sha256',$dst);if(hash_equals($ownerHash,$current[$rel])){$verifyTrees($map);return;}}
+    if($st!==false){$current=$map;$current[$rel]=(string)hash_file('sha256',$dst);if(hash_equals($ownerHash,$current[$rel])){$verifyTree($map);if($readRuntime()!==$runtimeBefore)throw new RuntimeException('Host-owned runtime resources changed during recovery repair.');return;}}
     // The entry already selected a verified copy of THIS implementation.
     // Reuse it instead of searching and trusting a second candidate.
     $suffix='/payload/'.$rel;$zipSuffix='#payload/'.$rel;
@@ -553,7 +553,7 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
         $stage=substr($source,0,-strlen($suffix));$bytes=sr_read_exact($source,1048576);
     }else throw new RuntimeException('Exact committed Recovery stage unavailable.');
     if(dirname($stage)!==$base.'/staged/'.$v||realpath($stage)!==$stage||!preg_match('/^[a-f0-9]{64}$/D',basename($stage))||!is_string($bytes)||strlen($bytes)<1||strlen($bytes)>1048576||!hash_equals($ownerHash,hash('sha256',$bytes)))throw new RuntimeException('Repair source identity differs.');
-    $verifyTrees($map);
+    $verifyTree($map);
     token_get_all($bytes,TOKEN_PARSE);
     // Copy to private storage on the SAME filesystem; only the final rename
     // changes live bytes. An interruption before rename leaves no live orphan.
@@ -563,7 +563,7 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
     try{$h=fopen($tmp,'wb');if(!is_resource($h))throw new RuntimeException('Temporary file unavailable.');try{if(!chmod($tmp,0600)||fwrite($h,$bytes)!==strlen($bytes)||!fflush($h)||!fsync($h))throw new RuntimeException('Repair write failed.');}finally{fclose($h);}
         if(!hash_equals(hash('sha256',$bytes),(string)hash_file('sha256',$tmp))||!hash_equals($raw,sr_read_exact($state,4194304))||!chmod($tmp,0644))throw new RuntimeException('Atomic repair failed.');
         $cache=sr_prepare_code_replacement($tmp,$dst);if(!rename($tmp,$dst))throw new RuntimeException('Atomic repair failed.');sr_verify_code_replacement($dst,$cache);
-        clearstatcache(true,$dst);$actual=$readMap();$actual[$rel]=(string)hash_file('sha256',$dst);$verifyTrees($actual);if(!hash_equals($raw,sr_read_exact($state,4194304)))throw new RuntimeException('Repair readback differs.');
+        clearstatcache(true,$dst);$actual=$readMap();$actual[$rel]=(string)hash_file('sha256',$dst);$verifyTree($actual);if($readRuntime()!==$runtimeBefore||!hash_equals($raw,sr_read_exact($state,4194304)))throw new RuntimeException('Repair readback differs.');
     }finally{if(is_file($tmp))@unlink($tmp);}
 }
 
