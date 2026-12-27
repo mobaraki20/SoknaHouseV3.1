@@ -318,7 +318,7 @@
       "display_version": "3.1.1",
       "sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
       "status": "OWNER_INSTALLABLE_NATIVE_CANARY_PASS_NOT_FIELD_INSTALLED",
-      "evidence": "Exact R17-to-R18 Local history isolation and safe API diagnostics; 10 focused guards pass; static source-to-candidate integrity and audit pass; 101 migrations unchanged; native R18 canary pending.",
+      "evidence": "R18 static QA and 10 focused release guards PASS; exact R17-to-R18 Windows/MariaDB Stage, panel activation, HTTP readback, 101-to-101 migration ledger and independent restore canary PASS; zero migrations applied; no live installation.",
       "owner_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
       "owner_artifact_id": 17960067069,
       "owner_run_id": 52069228563,

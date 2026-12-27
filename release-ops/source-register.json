@@ -1961,6 +1961,13 @@
             "status": "BLOCKED_OWNER_DELIVERY_SCOPE_WORDING",
             "reason": "Factory requires explicit approved-scope phrase for owner-deliverable Local-only update artifact; source and exact baseline passed, native application canary did not start.",
             "correction": "Added the exact scope phrase without granting live installation or production authorization."
+          },
+          {
+            "run_id": 52070334696,
+            "status": "FAIL_FACTORY_INPUT_BINDING_BEFORE_CANARY",
+            "reason": "The R18 native route was pointed at the owner-installable output artifact instead of the registered QA candidate; origin-catalog.json was therefore absent from the expected exact-target input directory.",
+            "effect": "The workflow stopped before the application canary. No live system or active database was touched.",
+            "resolution": "The earlier exact R17-to-R18 native canary run 52069228563 completed PASS; the factory request is returned to the lightweight delivery-export route."
           }
         ],
         "source_pin": {

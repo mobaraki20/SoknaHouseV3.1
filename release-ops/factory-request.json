@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-r18-target-native",
+  "route": "local-r18-delivery-export",
   "checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
   "source_tree": "8d66a1ff70772668d3566d88302067e53a985444",
   "qa_revision": "r18-history-query-isolation-and-api-diagnostics-20261227",
@@ -34,8 +34,8 @@
     "maintenance_source_receipt_member": "maintenance-source-receipt.json"
   },
   "version": "3.1.1-g6.2-workspace.232r18qa-qa",
-  "qa_sequence": 202612270022,
-  "qa_created_at": "2026-12-27T17:10:00Z",
+  "qa_sequence": 202612270024,
+  "qa_created_at": "2026-12-27T17:20:00Z",
   "qa_expires_at": "2027-01-26T00:00:00Z",
   "owner_sequence": 202612270023,
   "producer_run_id": 52069228563,
