@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_DB_GATE_SCOPE_FIX",
+          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_PREPARATION_API_MATCHER_FIX",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2670,15 +2670,16 @@
             "No live café installation or production deployment without separate authorization."
           ],
           "last_attempt": {
-            "workflow_run_id": 52143005235,
-            "job_id": 161236159955,
-            "status": "BLOCKED_BEFORE_WEB_BUILD",
-            "reason": "DB_GATE_USED_DEFAULT_SOURCE_ONLY_PURPOSE",
+            "workflow_run_id": 52143313812,
+            "job_id": 161237158545,
+            "status": "CLEAN_SETUP_REACHED_BROWSER_REGRESSION",
+            "reason": "STALE_TEST_ENDPOINT_ASSUMPTION",
             "source_exported": true,
-            "source_gate_authorization_regression": "PASS",
-            "web_package_created": false,
-            "native_clean_setup_run": false,
-            "resolution": "Propagate local-clean-qa purpose into the read-only migration database gate as well; default source paths remain unchanged."
+            "web_package_built": true,
+            "clean_setup_started": true,
+            "failing_assertion": "close_old_followups POST response matcher was hardcoded to /waiter/api.php",
+            "resolution": "Match the exact close_old_followups POST action on the same origin without hardcoding the legacy endpoint path; retain response status and follow-up state assertions.",
+            "r19_ui_smoke_reached": false
           },
           "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
           "export_gate": {

@@ -405,7 +405,7 @@ try:
                 expect(close_button).to_be_enabled()
                 expect(completed_open_card.locator('[data-preparation-action^="close-old:"]')).to_have_count(0)
                 page.once('dialog',lambda dialog:dialog.accept())
-                with page.expect_response(lambda res: '/waiter/api.php' in res.url and res.request.method=='POST' and res.request.post_data_json.get('action')=='close_old_followups',timeout=90000) as ev:
+                with page.expect_response(lambda res: res.url.startswith(base) and res.request.method=='POST' and (res.request.post_data_json or {}).get('action')=='close_old_followups',timeout=90000) as ev:
                     close_button.click()
                 closed_response=ev.value
                 check(closed_response.ok and closed_response.json().get('success') is True and closed_response.json().get('closed_count')==1 and closed_response.json().get('status')=='closed_without_ack','actual_manager_close_old_preparation_followup_after_real_settlement')
