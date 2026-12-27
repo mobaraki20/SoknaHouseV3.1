@@ -192,7 +192,24 @@ try:
                 expect(staff.locator('[data-panel="reports"]')).to_be_visible(timeout=60000)
                 expect(staff.locator('[data-report-load]')).to_be_visible()
                 page.screenshot(path=str(out/f'{ui_prefix}-staff-consumption-report-desktop.png'),full_page=True)
-                report_desktop_geometry = page.evaluate("() => ({viewport:window.innerWidth, document:document.documentElement.scrollWidth, body:document.body.scrollWidth, client:document.documentElement.clientWidth})")
+                report_shell_geometry = page.evaluate("""() => {
+                  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,position:s.position,zIndex:s.zIndex,display:s.display,visibility:s.visibility}; };
+                  return {
+                    viewport:window.innerWidth,
+                    document:document.documentElement.scrollWidth,
+                    body:document.body.scrollWidth,
+                    client:document.documentElement.clientWidth,
+                    navCompact:document.body.classList.contains('sc-nav-compact'),
+                    shell:box(document.querySelector('.sc-shell')),
+                    nav:box(document.querySelector('[data-product-nav]')),
+                    main:box(document.querySelector('.sc-shell__main')),
+                    content:box(document.querySelector('.sc-shell__content')),
+                    topbar:box(document.querySelector('[data-product-topbar]'))
+                  };
+                }""")
+                receipt[f'{ui_prefix}_staff_consumption_report_shell_geometry'] = report_shell_geometry
+                save()
+                report_desktop_geometry = {k:report_shell_geometry[k] for k in ('viewport','document','body','client')}
                 receipt[f'{ui_prefix}_staff_consumption_report_desktop_geometry'] = report_desktop_geometry
                 save()
                 check(report_desktop_geometry['document'] <= report_desktop_geometry['viewport'] + 2, f'{ui_prefix}_staff_consumption_report_no_horizontal_page_overflow_desktop')
