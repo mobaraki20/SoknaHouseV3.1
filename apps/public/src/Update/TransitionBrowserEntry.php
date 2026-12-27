@@ -194,8 +194,11 @@ async function complete(password,expected){
     // One finite readiness budget across attempts; a lost POST is reconciled
     // by a new authenticated view, never repeated based on a transport error.
     const deadline=Date.now()+45000;
-    for(let attempt=0;attempt<4;attempt++){
+    for(let attempt=0;attempt<30;attempt++){
         try{
+            // Every retry starts with a fresh owner view. If a POST reached the
+            // stale LiteSpeed fence, reconcile session/journal state before any
+            // retry; a committed or authenticated state is never replayed.
             let view=await consoleRequest('',{},deadline);
             if(view.authenticated!==true){await consoleRequest('login',{csrf:view.csrf,emergency_password:password},deadline);view=await consoleRequest('',{},deadline);}
             if(view.authenticated!==true)throw failure('access_denied');
@@ -210,7 +213,7 @@ async function complete(password,expected){
             const h=await r.json();
             if(!r.ok||h.ok!==true||h.version!==expected.target_version||h.database!=='ready'||h.pending_migrations!==0||h.routine_update?.active_version!==expected.target_version||h.routine_update?.pending_verification!==false||h.routine_update?.maintenance_release_pending!==false)throw failure('commit_health_unverified');
             say('ارتقا با موفقیت انجام شد.\nنسخه: '+expected.target_version);return;
-        }catch(e){if(!e.transient||attempt===3||Date.now()>=deadline)throw e;await sleep(1500);}
+        }catch(e){if(!e.transient||Date.now()>=deadline)throw e;await sleep(1500);}
     }
 }
 async function run(password){

@@ -29,6 +29,8 @@ need("if(j.code==='first_hop_handoff_ready'||j.code==='first_hop_commit_ready')"
      "browser must enter installed-owner verification only after handoff response.")
 need("let view=await consoleRequest('',{},deadline);" in entry,
      "browser must perform a fresh read-only GET to the installed Emergency owner.")
+need("for(let attempt=0;attempt<30;attempt++)" in entry and "if(!e.transient||Date.now()>=deadline)throw e;" in entry,
+     "browser must use the finite handoff budget and reconcile each transient POST through a fresh GET.")
 need("if([502,503,504].includes(r.status))" in entry and "await sleep(1500)" in entry,
      "browser must poll transient maintenance responses without replaying POSTs.")
 need("action=\"?ui=managed&amp;action=login\"" in emergency and 'id="emergency_password"' in emergency,

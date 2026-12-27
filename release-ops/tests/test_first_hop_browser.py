@@ -383,7 +383,22 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
                         denied=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=30)
                         check('unauthenticated installed Commit cannot change ledger',json.loads(state.read_text())==pending and marker.exists())
-                        page=normal.post(console+'&action=login',data={'csrf':csrf,'emergency_password':PASS},timeout=30);assert page.status_code==200,(page.status_code,page.text[:500])
+                        login_deadline=time.monotonic()+45
+                        while True:
+                            page=normal.post(console+'&action=login',data={'csrf':csrf,'emergency_password':PASS},timeout=30)
+                            if page.status_code==200:break
+                            if page.status_code not in (502,503,504) or time.monotonic()>=login_deadline:
+                                raise AssertionError(('managed login did not converge after a fresh owner view',page.status_code,page.text[:500]))
+                            time.sleep(1.5)
+                            page=normal.get(console,timeout=30)
+                            while page.status_code in (502,503,504) and time.monotonic()<login_deadline:
+                                time.sleep(1.5);page=normal.get(console,timeout=30)
+                            if page.status_code!=200:
+                                raise AssertionError(('managed owner GET failed while reconciling login',page.status_code,page.text[:500]))
+                            if 'id="emergency_password"' not in page.text:
+                                break
+                            csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
+                        assert page.status_code==200,(page.status_code,page.text[:500])
                         csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
                         form=re.search(r'<form[^>]+action="\?ui=managed&amp;action=commit"[^>]*>.*?</form>',page.text,re.S);assert form, page.text[-1500:]
                         check('existing managed Emergency offers Commit',not re.search(r'<button[^>]*disabled',form.group(0)))
