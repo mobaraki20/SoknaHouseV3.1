@@ -4,12 +4,12 @@
     {
       "id": "public-guest-multisize-price-range",
       "path": "src/Guest/GuestPageRenderer.php",
-      "sha256": "194a4088282dbf90b53198360b4f422ff5ae98e44be7ac244b6daf240a14e8f8"
+      "sha256": "fcf50796c88f682728de0c2a5404e065ce9ba664f94417df264b499b30b9a216"
     },
     {
       "id": "public-guest-price-range-and-featured-rotation",
       "path": "assets/scds/guest.js",
-      "sha256": "bafd09c9cfc4b269e2f19565ab83ade0b8344137913db3052a0b1371c86cc50a"
+      "sha256": "6fff91052b241882db265ccd7cdc4278d051d2d88b1493758c00f7b96732fd4d"
     },
     {
       "id": "public-guest-compact-campaign-strip-and-featured-cards",
