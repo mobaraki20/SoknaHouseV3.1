@@ -2737,7 +2737,7 @@ jobs:
           active=json.loads((repo/"release-ops/active-source.json").read_text())
           register=json.loads((repo/"release-ops/source-register.json").read_text())
           assert req["scope"]=="QA_ONLY_NOT_INSTALL" and req["production_authorized"] is False
-          assert checkpoint=="SCM-OPS-LOCAL-R18-REGRESSION-FIX-20261227"
+          assert checkpoint=="SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227"
           assert active["active_checkpoint"]==checkpoint and active["development_only"] is True
           assert active["source_approved"] is False and active["owner_approval_for_release"] is False
           assert active["production_installable"] is False

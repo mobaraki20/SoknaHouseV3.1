@@ -1917,7 +1917,14 @@
           "prior_gap": "R17 isolated the history request from the main snapshot but did not ship the prepared API support-ID/SQLSTATE diagnostics."
         },
         "source_pin_status": "PASS_EXACT_GITHUB_TREE",
-        "static_attempts": [],
+        "static_attempts": [
+          {
+            "run_id": 52068499869,
+            "status": "FAIL_FACTORY_WIRING",
+            "reason": "STATIC_JOB_ASSERTED_STALE_CHECKPOINT_NAME",
+            "correction": "Static and native R18 jobs now assert the active SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227 checkpoint."
+          }
+        ],
         "native_attempts": [],
         "source_pin": {
           "git_tree_sha": "8d66a1ff70772668d3566d88302067e53a985444",
