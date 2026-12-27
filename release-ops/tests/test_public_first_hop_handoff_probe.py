@@ -29,8 +29,9 @@ need("'/emergency.php?ui=managed'" in probe and "'/emergency-next.php'" in probe
      "probe must verify the existing managed Emergency route and block direct access.")
 need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,
      "probe must use no-cache headers.")
-need(r"Cache-Control: no-cache, max-age=0\r\nPragma: no-cache\r\nConnection: close\r\n" in probe,
-     "probe must send correctly separated HTTP headers.")
+slash = chr(92)
+wire_headers = "Cache-Control: no-cache, max-age=0" + slash + "r" + slash + "nPragma: no-cache" + slash + "r" + slash + "nConnection: close" + slash + "r" + slash + "n"
+need(wire_headers in probe, "probe must send correctly separated HTTP headers.")
 need('action="?ui=managed&amp;action=login"' in emergency and 'id="emergency_password"' in emergency,
      "managed Emergency response must be identified by its existing login form, not a third UI.")
 need("SOKNA-FENCE-" in source and "first_hop_handoff_unverified" in source,
