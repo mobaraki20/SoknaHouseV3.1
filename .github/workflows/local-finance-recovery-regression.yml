@@ -8,6 +8,7 @@ on:
         options:
           - finance-backup
           - staff-ux
+          - order-readback
         default: finance-backup
   push:
     branches:
@@ -17,6 +18,12 @@ on:
       - 'release-ops/tests/local_finance_recovery_mariadb.php'
       - 'release-ops/tests/local_staff_ux_mariadb.php'
       - 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php'
+      - 'apps/local/src/Domain/Orders/OrderWorkspaceService.php'
+      - 'apps/local/public/assets/staff-app/hall-workspace.js'
+      - 'apps/local/public/assets/staff-app/local-runtime-adapter.js'
+      - 'apps/local/public/staff/api.php'
+      - 'apps/local/src/Domain/System/SupportBundleWriter.php'
+      - 'release-ops/tests/local_order_readback.cjs'
 permissions:
   contents: read
 jobs:
@@ -53,11 +60,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          legacy=false; ux=false
+          legacy=false; ux=false; readback=false
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             case "$MANUAL_SCOPE" in
               finance-backup) legacy=true ;;
               staff-ux) ux=true ;;
+              order-readback) readback=true ;;
               *) exit 2 ;;
             esac
           else
@@ -65,8 +73,9 @@ jobs:
             changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
+            if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed' || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed' || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed' || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed' || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed' || grep -Fxq 'release-ops/tests/local_order_readback_mariadb.php' <<< "$changed"; then readback=true; fi
             # Preserve the historical behavior for workflow-only changes.
-            if ! $legacy && ! $ux; then legacy=true; fi
+            if ! $legacy && ! $ux && ! $readback; then legacy=true; fi
           fi
           if $legacy; then
             php -l release-ops/tests/local_finance_recovery_mariadb.php
@@ -75,4 +84,11 @@ jobs:
           if $ux; then
             php -l release-ops/tests/local_staff_ux_mariadb.php
             php release-ops/tests/local_staff_ux_mariadb.php
+          fi
+          if $readback; then
+            php -l apps/local/src/Domain/Orders/OrderWorkspaceService.php
+            php -l apps/local/public/staff/api.php
+            php -l apps/local/src/Domain/System/SupportBundleWriter.php
+            node --check release-ops/tests/local_order_readback.cjs
+            node release-ops/tests/local_order_readback.cjs
           fi

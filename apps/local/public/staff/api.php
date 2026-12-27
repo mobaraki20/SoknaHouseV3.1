@@ -11,12 +11,23 @@ $intentId=static function(mixed $value):string {
         throw new \Sokna\Local\Domain\Orders\TableDraftException('invalid_intent','شناسه ثبت سفارش معتبر نیست.',422);
     return $value;
 };
-$trace=static function(string $id,string $stage,int $started=0)use($core,$intentNamespace):void {
+$readbackReasonCodes=[
+    'intent_not_committed','intent_identity_invalid','table_session_mismatch','account_collections_missing',
+    'order_round_missing','order_number_mismatch','order_quantity_invalid','snapshot_totals_mismatch',
+    'order_round_projection_mismatch','duplicate_order_round','round_totals_mismatch','round_lines_mismatch',
+    'pending_order_count_mismatch','finance_account_missing','finance_account_shape_mismatch',
+    'finance_collection_mismatch','finance_order_identity_mismatch','finance_order_totals_mismatch',
+    'finance_order_mismatch','finance_unrepresented_order_mismatch','finance_snapshot_mismatch','finance_item_mismatch',
+    'snapshot_financial_stale','snapshot_remote_stale','intent_storage_unconfirmed','readback_request_failed','readback_unclassified'
+];
+$trace=static function(string $id,string $stage,int $started=0,?string $reasonCode=null)use($core,$intentNamespace,$readbackReasonCodes):void {
     // Never log raw request ID, payload, order contents, actor or error text.
-    try{$core->observability()->logEvent('info','local.order_intent.'.$stage,[
+    $context=[
         'trace_id'=>\Sokna\Local\Domain\LanStaff\LanStaffRealtimeReceiptService::traceId($intentNamespace,$id),
         'elapsed_ms'=>$started>0?max(0,(int)round(microtime(true)*1000)-$started):0,
-    ]);}catch(\Throwable){}
+    ];
+    if($stage==='client_readback_failed'&&$reasonCode!==null&&in_array($reasonCode,$readbackReasonCodes,true))$context['reason_code']=$reasonCode;
+    try{$core->observability()->logEvent('info','local.order_intent.'.$stage,$context);}catch(\Throwable){}
 };
 $publicReceipt=static function(?array $receipt):?array {
     if($receipt===null)return null;
@@ -93,7 +104,12 @@ try{
         if(!in_array($stage,['readback_pending','readback_failed','readback_verified'],true)||($receipt['state']??'')!=='committed')
             WebAction::json(['success'=>false,'code'=>'trace_not_eligible','message'=>'رسید معتبر نیست.'],409);
         // Client-observed evidence, not an authoritative database or settlement result.
-        $trace($id,'client_'.$stage);WebAction::json(['success'=>true]);
+        $reasonCode=null;
+        if($stage==='readback_failed'){
+            $candidate=$data['reason_code']??'readback_unclassified';
+            $reasonCode=is_string($candidate)&&in_array($candidate,$readbackReasonCodes,true)?$candidate:'readback_unclassified';
+        }
+        $trace($id,'client_'.$stage,0,$reasonCode);WebAction::json(['success'=>true]);
     }
     if($action==='draft_finalize')WebAction::json($core->tableDrafts()->finalize($data,$user));
     if($action==='draft_cancel')WebAction::json($core->tableDrafts()->cancel($data,$user));

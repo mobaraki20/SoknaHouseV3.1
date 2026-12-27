@@ -112,6 +112,15 @@ final class SupportBundleWriter
         $files=glob($this->observability->logDir().DIRECTORY_SEPARATOR.'sokna-*.jsonl')?:[];
         rsort($files,SORT_STRING);$rows=[];$cutoff=time()-259200;
         $stages=['received','committed','rejected','outcome_unknown','receipt_missing','receipt_recovered','receipt_checked','client_readback_pending','client_readback_failed','client_readback_verified'];
+        $reasonCodes=[
+            'intent_not_committed','intent_identity_invalid','table_session_mismatch','account_collections_missing',
+            'order_round_missing','order_number_mismatch','order_quantity_invalid','snapshot_totals_mismatch',
+            'order_round_projection_mismatch','duplicate_order_round','round_totals_mismatch','round_lines_mismatch',
+            'pending_order_count_mismatch','finance_account_missing','finance_account_shape_mismatch',
+            'finance_collection_mismatch','finance_order_identity_mismatch','finance_order_totals_mismatch',
+            'finance_order_mismatch','finance_unrepresented_order_mismatch','finance_snapshot_mismatch','finance_item_mismatch',
+            'snapshot_financial_stale','snapshot_remote_stale','intent_storage_unconfirmed','readback_request_failed','readback_unclassified'
+        ];
         $filter=static function(array $row)use($cutoff,$stages):bool{
             $event=(string)($row['event']??'');$prefix='local.order_intent.';
             return str_starts_with($event,$prefix)&&in_array(substr($event,strlen($prefix)),$stages,true)
@@ -122,8 +131,11 @@ final class SupportBundleWriter
             $need=self::MAX_ORDER_TRACE_ROWS-count($rows);if($need<=0)break;
             foreach($this->tailJsonRows($file,$need,$filter,self::MAX_ORDER_TRACE_SCAN_BYTES) as $row){
                 // Explicit allowlist; never export arbitrary context, correlation headers or payload.
-                $rows[]=['ts'=>$row['ts'],'stage'=>substr($row['event'],strlen('local.order_intent.')),
+                $entry=['ts'=>$row['ts'],'stage'=>substr($row['event'],strlen('local.order_intent.')),
                     'trace_id'=>$row['context']['trace_id'],'elapsed_ms'=>max(0,min(86400000,(int)($row['context']['elapsed_ms']??0)))];
+                $reason=$row['context']['reason_code']??null;
+                if($entry['stage']==='client_readback_failed'&&is_string($reason)&&in_array($reason,$reasonCodes,true))$entry['reason_code']=$reason;
+                $rows[]=$entry;
             }
         }
         return ['rows'=>$rows,'max_rows'=>self::MAX_ORDER_TRACE_ROWS,'scan_bytes_per_file'=>self::MAX_ORDER_TRACE_SCAN_BYTES,
@@ -242,7 +254,8 @@ final class SupportBundleWriter
         $inventory=is_array($known['local_managed_files']??null)?$known['local_managed_files']:[];
         $root=dirname(__DIR__,3);
         $files=[];
-        foreach(['VERSION.txt','bootstrap.php','src/Domain/System/SupportBundleWriter.php'] as $relative){
+        foreach(['VERSION.txt','bootstrap.php','src/Domain/System/SupportBundleWriter.php',
+            'public/assets/staff-app/hall-workspace.js','public/assets/staff-app/local-runtime-adapter.js'] as $relative){
             $path=$root.DIRECTORY_SEPARATOR.str_replace('/',DIRECTORY_SEPARATOR,$relative);
             if(!is_file($path)||!is_readable($path)||is_link($path)){$files[$relative]=['status'=>'unavailable'];continue;}
             $size=@filesize($path);

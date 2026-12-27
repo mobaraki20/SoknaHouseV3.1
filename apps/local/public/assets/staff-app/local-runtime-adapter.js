@@ -130,12 +130,14 @@ async function finalizeAtomic(payload){
  },false);
 }
 const readbackTraceSent=new Set();
-function traceReadback(id,stage){
+function traceReadback(id,stage,reasonCode=''){
  const saved=pendingFinalizationForTable(id);if(saved?.phase!=='committed')return;
- const key=saved.intent_id+':'+stage;if(readbackTraceSent.has(key))return;
+ const reason=stage==='readback_failed'&&typeof reasonCode==='string'&&/^[a-z][a-z0-9_]{0,79}$/.test(reasonCode)?reasonCode:'';
+ const key=saved.intent_id+':'+stage+':'+reason;if(readbackTraceSent.has(key))return;
  if(readbackTraceSent.size>=256)readbackTraceSent.delete(readbackTraceSent.values().next().value);
  readbackTraceSent.add(key);
- void post({action:'draft_readback_trace',intent_id:saved.intent_id,stage}).catch(()=>{});
+ const payload={action:'draft_readback_trace',intent_id:saved.intent_id,stage};if(reason)payload.reason_code=reason;
+ void post(payload).catch(()=>{});
 }
 async function completeReadback(id,orderId,sessionId,intentId){
  try{return await withIntentStorage(id,()=>{
