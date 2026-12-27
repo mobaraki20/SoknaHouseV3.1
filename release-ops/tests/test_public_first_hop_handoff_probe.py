@@ -15,8 +15,9 @@ handoff_end = source.index("private function firstHopCommitEvidence(", handoff_s
 handoff = source[handoff_start:handoff_end]
 need("firstHopProbeInstalledOwner($baseUrl,$j)" in handoff,
      "handoff must verify the installed Emergency route before pending_external_verification.")
-need(handoff.index("firstHopMixedInventory(") < handoff.index("firstHopProbeInstalledOwner(") < handoff.index("pending_external_verification"),
-     "route convergence probe must run after target inventory verification and before handoff commit state.")
+pending_assignment = handoff.index("$s['activation_journal']['phase']='pending_external_verification';")
+need(handoff.index("firstHopMixedInventory(") < handoff.index("firstHopProbeInstalledOwner(") < pending_assignment,
+     "route convergence probe must run after target inventory verification and before the handoff state is committed.")
 
 start = source.index("private function firstHopProbeInstalledOwner(")
 end = source.index("private function firstHopProbeOrigin(", start)
