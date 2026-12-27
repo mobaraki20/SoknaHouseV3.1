@@ -2310,11 +2310,11 @@
       "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_CANARY_NOT_FIELD_INSTALLED"
     },
     "SCM-OPS-LOCAL-R19-UX-READBACK-20261227": {
-      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
-      "authority": "Owner-approved cumulative Local 3.1.2 release-preparation source only; not installable and not production-authorized.",
-      "source_approved": false,
-      "owner_approval_for_release": false,
-      "development_only": true,
+      "status": "OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED",
+      "authority": "Owner-approved cumulative Local 3.1.2 update distributed privately for owner-controlled Local Update only. Exact-baseline and backup preflight remain mandatory. Field installation is unverified; production deployment and live-cafe installation are not authorized.",
+      "source_approved": true,
+      "owner_approval_for_release": true,
+      "development_only": false,
       "provenance": {
         "parent_checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
         "base_commit": "5ad083cc36e9c0bef6a2e855a6d5726298fad48f",
@@ -2573,7 +2573,8 @@
           "visibility": "owner_only",
           "verified_metadata": true,
           "permission_metadata_available": true,
-          "owner_permission_only": true
+          "owner_permission_only": true,
+          "duplicate_upload_removed": true
         },
         "production_authorized": false,
         "live_cafe_installation": false,
@@ -2732,7 +2733,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_QA_ONLY_PRIVATE_DRIVE_DELIVERED"
+      "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED_FIELD_INSTALL_PENDING"
     }
   }
 }

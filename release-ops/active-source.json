@@ -67,7 +67,7 @@
         "display_version": "3.1.2"
       },
       "last_owner_installable_update": {
-        "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+        "status": "PASS_OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED",
         "run_id": 52133215669,
         "artifact_id": 17985319454,
         "artifact_sha256": "6d81d9160feceee57a7142f9518ebd76f599b3582a93490901be554f39a5b36f",
@@ -90,7 +90,8 @@
         "private_drive_visibility": "owner_only",
         "production_authorized": false,
         "live_cafe_installation": false,
-        "field_install_verified": false
+        "field_install_verified": false,
+        "package_bytes": 9577429
       },
       "last_delivery_export": {
         "status": "PASS_STANDALONE_OWNER_PACKAGE_ARTIFACT",
@@ -124,5 +125,5 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_QA_ONLY_PRIVATE_DRIVE_DELIVERED"
+  "web_qa_status": "PASS_OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED_FIELD_INSTALL_PENDING"
 }
