@@ -59,7 +59,7 @@ def main() -> None:
                 require(m["popover"]=="absolute",f"PUBLIC_SEARCH_POPOVER_{theme}_{width}")
                 require(math.isclose(float(m["title"].replace("px","")),17.6,abs_tol=.15),f"PUBLIC_TITLE_SIZE_{theme}_{width}")
                 if width>720:
-                    require(abs((m["search"]["left"]+m["search"]["width"]/2)-width/2)<=1.1,f"PUBLIC_SEARCH_CENTER_{theme}_{width}")
+                    require(abs((m["search"]["left"]+m["search"]["width"]/2)-width/2)<=1.1,f"PUBLIC_SEARCH_CENTER_{theme}_{width}: header={m['header']}, search={m['search']}, brand={m['brand']}, actions={m['actions']}")
                     require(m["brand"]["left"]>m["actions"]["left"],f"PUBLIC_DESKTOP_RTL_ORDER_{theme}_{width}")
                 else:
                     require(m["search"]["top"]>=m["brand"]["top"]+m["brand"]["height"]-1,f"PUBLIC_MOBILE_SEARCH_ROW_{theme}_{width}")
