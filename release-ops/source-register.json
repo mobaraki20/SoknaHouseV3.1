@@ -2969,13 +2969,31 @@
           "installation_authorized": false,
           "final_distribution_authorized": false,
           "remaining_gates": [
-            "Complete R20 source pin and register exact archive/tree hashes.",
+            "Build and pass the cumulative 3.1.3 owner-controlled update QA/native canary before invoking Clean QA.",
             "Build and pass the cumulative 3.1.3 owner-controlled update QA/native canary before invoking Clean QA.",
             "Refresh and verify the full offline component input lock from the exact previously qualified component bytes.",
             "Run R20 Web Clean QA on the exact owner-approved R20 source and retain the complete receipt and screenshots.",
             "Complete full Windows clean-installer acceptance for the composed package.",
             "Prepare and verify the private owner Clean package export; no live café installation."
-          ]
+          ],
+          "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+          "source_tree_sha256": "9a020b69f83fd12faa1002914dbc720d85bf288e5ccaae05b51fe334b55972d6"
+        },
+        "source_pin": {
+          "status": "PASS_EXACT_R20_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+          "git_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+          "source_tree_sha256": "9a020b69f83fd12faa1002914dbc720d85bf288e5ccaae05b51fe334b55972d6",
+          "zip_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
+          "archive_bytes": 16603485,
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "source_pin_run_id": 52146527621,
+          "source_pin_job_id": 161247429735,
+          "source_pin_artifact_id": 17989939138,
+          "source_pin_artifact_sha256": "bff6ea1b1d39d32e3764a181f40f265f7890820b7886652cdca8c2ee528e7943",
+          "artifact_name": "SCM-OPS-LOCAL-232R20QA-SOURCE-PIN",
+          "artifact_sha256": "bff6ea1b1d39d32e3764a181f40f265f7890820b7886652cdca8c2ee528e7943"
         }
       },
       "sources": {
@@ -3009,7 +3027,8 @@
             "production_authorized": false,
             "installation_authorized": false,
             "distribution_authorized": true,
-            "source_git_tree_sha": "66c1187455ab153d40559adf55f099578839c378"
+            "source_git_tree_sha": "66c1187455ab153d40559adf55f099578839c378",
+            "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582"
           },
           "source_approved_for_release_preparation": true,
           "clean_install_web_qa": {
@@ -3023,12 +3042,17 @@
             "migrations": 101,
             "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
             "production_authorized": false,
-            "installation_authorized": false
+            "installation_authorized": false,
+            "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582"
           },
           "zip_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
           "source_archive_sha256": "e532842088553d922feec0f73ad747942c4df0b8887d55ec390c11eda0a18582",
           "source_tree_sha256": "9a020b69f83fd12faa1002914dbc720d85bf288e5ccaae05b51fe334b55972d6",
-          "archive_bytes": 16603485
+          "archive_bytes": 16603485,
+          "source_pin_run_id": 52146527621,
+          "source_pin_job_id": 161247429735,
+          "source_pin_artifact_id": 17989939138,
+          "source_pin_artifact_sha256": "bff6ea1b1d39d32e3764a181f40f265f7890820b7886652cdca8c2ee528e7943"
         }
       },
       "source_pin": {
