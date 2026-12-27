@@ -484,16 +484,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaHouseV3.1
-          name: \${{ needs.select.outputs.artifact_name }}
-          run-id: \${{ needs.select.outputs.producer_run_id }}
-          github-token: \${{ github.token }}
+          name: ${{ needs.select.outputs.artifact_name }}
+          run-id: ${{ needs.select.outputs.producer_run_id }}
+          github-token: ${{ github.token }}
           path: native-evidence
       - uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaHouseV3.1
           name: SCM-OPS-LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL
           run-id: 52053959174
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: exact-target
       - name: Rebuild the exact same owner package from pinned bytes; no native rerun
         shell: bash
@@ -535,30 +535,7 @@ jobs:
         with:
           name: SCM-OPS-LOCAL-232R16QB-OWNER-INSTALLABLE
           path: |
-            \${{ runner.temp }}/local-owner-delivery/LOCAL-232R16QB-UPDATE-OWNER-CONTROLLED.zip
-            \${{ runner.temp }}/local-owner-delivery/LOCAL-232R16QB-UPDATE-OWNER-CONTROLLED-RECEIPT.json
-            \${{ runner.temp }}/local-owner-delivery/quarantine-admission-receipt.json
-            \${{ runner.temp }}/local-owner-delivery/panel-canary-receipt.json
-            \${{ runner.temp }}/local-owner-delivery/finalization-receipt.json
-            \${{ runner.temp }}/local-owner-delivery/factory-result.json
-            exact-target/LOCAL-232R15DQB-UPDATE-OWNER-CONTROLLED.zip
-            exact-target/baseline-normalization-receipt.json
-            exact-target/origin-target-evidence.zip
-            exact-target/origin-catalog.json
-            exact-target/source-archive.zip
-            exact-target/source-to-candidate.json
-            exact-target/factory-build-receipt.json
-            exact-target/factory-result.json
-            native-evidence/_temp/matrix-receipt.json
-            native-evidence/_temp/r15c-activation-core-receipt.json
-            native-evidence/_temp/r15c-activation-full-receipt.json
-            native-evidence/_temp/clone-migration-receipt.json
-            native-evidence/_temp/r15c-controlled-package.json
-            native-evidence/_temp/r15dqb-native-matrix-pin.json
-            native-evidence/_temp/r15c-origin-evidence/qualification-evidence.json
-            native-evidence/_temp/r15c-origin-evidence/historical-engine-reuse.json
-            native-evidence/_temp/seed-free-bridge-phase.txt
-            native-evidence/_temp/owner-delivery.log
+            ${{ runner.temp }}/owner-artifact/**
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
@@ -568,7 +545,8 @@ jobs:
           path: |
             exact-target/**
             native-evidence/**
-            \${{ runner.temp }}/local-owner-delivery/**
+            ${{ runner.temp }}/local-owner-delivery/**
+            ${{ runner.temp }}/owner-artifact/**
           if-no-files-found: warn
           retention-days: 30
 
