@@ -41,7 +41,29 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "source_approved_for_release_preparation": true
+      "source_approved_for_release_preparation": true,
+      "last_web_qa_static": {
+        "status": "PASS_STATIC_QA_NOT_INSTALL",
+        "run_id": 52068767721,
+        "artifact_id": 17959501794,
+        "artifact_sha256": "405587d476a3f874bc951f58c889089aaffcb0b7f058ab821315a00e97f75419",
+        "candidate_sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
+        "web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
+        "version": "3.1.1-g6.2-workspace.232r18qa-qa",
+        "baseline_version": "3.1.0-g6.2-workspace.232r17qa-qa",
+        "baseline_package_sha256": "668e3fb09c8728d86278472150a445dc29e153ddd4a4667d7600e58eba450de4",
+        "baseline_web_sha256": "85699d46c024694709ede0e36fd6f246eab4d78da8d1f4e694415b1a9f1be985",
+        "migrations": {
+          "before": 101,
+          "after": 101,
+          "added": 0
+        },
+        "source_to_candidate": "PASS",
+        "static_audit": "PASS",
+        "native_acceptance": "NOT_RUN",
+        "installable": false,
+        "production_authorized": false
+      }
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",

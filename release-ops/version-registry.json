@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-27T15:45:00Z",
+  "updated_at": "2026-12-27T16:55:00Z",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -301,6 +301,30 @@
       "native_run_id": 52064921226,
       "baseline_version": "3.0.0-g6.2-workspace.232r16qb-qa",
       "baseline_package_sha256": "b47dbc0b90510affc26c71f2c3fc7e8faebabe5cc9001547f0f2d6a3c291431b",
+      "migration_ledger": {
+        "before": 101,
+        "after": 101,
+        "applied": []
+      },
+      "database_mutation_performed": false,
+      "field_install_verified": false,
+      "production_authorized": false
+    },
+    {
+      "component": "local",
+      "kind": "local-update",
+      "short_code": "232r18qa",
+      "version": "3.1.1-g6.2-workspace.232r18qa-qa",
+      "display_version": "3.1.1",
+      "sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
+      "status": "PASS_STATIC_QA_NOT_INSTALL_NATIVE_PENDING",
+      "evidence": "Exact R17-to-R18 Local history isolation and safe API diagnostics; 10 focused guards pass; static source-to-candidate integrity and audit pass; 101 migrations unchanged; native R18 canary pending.",
+      "owner_package_sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
+      "owner_artifact_id": null,
+      "owner_run_id": null,
+      "native_run_id": null,
+      "baseline_version": "3.1.0-g6.2-workspace.232r17qa-qa",
+      "baseline_package_sha256": "668e3fb09c8728d86278472150a445dc29e153ddd4a4667d7600e58eba450de4",
       "migration_ledger": {
         "before": 101,
         "after": 101,

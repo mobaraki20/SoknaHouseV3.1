@@ -1923,6 +1923,11 @@
             "status": "FAIL_FACTORY_WIRING",
             "reason": "STATIC_JOB_ASSERTED_STALE_CHECKPOINT_NAME",
             "correction": "Static and native R18 jobs now assert the active SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227 checkpoint."
+          },
+          {
+            "run_id": 52068767721,
+            "status": "PASS",
+            "reason": "R18 static build, 10 focused release guards, source-to-candidate integrity and static audit passed; 101 migrations unchanged; exact R17 baseline pinned."
           }
         ],
         "native_attempts": [],
@@ -1934,6 +1939,28 @@
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
           "archive_bytes": 16541189
+        },
+        "static_build": {
+          "status": "PASS_STATIC_QA_NOT_INSTALL",
+          "run_id": 52068767721,
+          "artifact_id": 17959501794,
+          "artifact_sha256": "405587d476a3f874bc951f58c889089aaffcb0b7f058ab821315a00e97f75419",
+          "candidate_sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
+          "web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
+          "version": "3.1.1-g6.2-workspace.232r18qa-qa",
+          "baseline_version": "3.1.0-g6.2-workspace.232r17qa-qa",
+          "baseline_package_sha256": "668e3fb09c8728d86278472150a445dc29e153ddd4a4667d7600e58eba450de4",
+          "baseline_web_sha256": "85699d46c024694709ede0e36fd6f246eab4d78da8d1f4e694415b1a9f1be985",
+          "migrations": {
+            "before": 101,
+            "after": 101,
+            "added": 0
+          },
+          "source_to_candidate": "PASS",
+          "static_audit": "PASS",
+          "native_acceptance": "NOT_RUN",
+          "installable": false,
+          "production_authorized": false
         }
       },
       "sources": {
@@ -1974,7 +2001,26 @@
             "installation_authorized": false
           },
           "source_approved_for_release_preparation": true,
-          "qa_candidate_metadata": {}
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "012b895e754b46a5430256fbc8f8d7ae6f519506215f632a3020efe1216f570c",
+              "web_sha256": "45b9725d9a19396cde2ed031bb4e9edcb75d4da8e734cff2d19b2149a4bd2181",
+              "version": "3.1.1-g6.2-workspace.232r18qa-qa",
+              "source_pins_sha256": "5552b59ea1434d71e46e2142b1a6f1e67eae96eaafdc6ca75c8f01a69084caf3",
+              "generated": {
+                "resources/build-provenance.json": "a1586a74ce4503614888e3f3a72f82d961d88365464738bc9a8f5814d03172ce",
+                "resources/release-identity-v1.json": "bf28f531cb0559a692ff249a58cfac5ce4484da88d74dd2d291c4ef6495e8882"
+              },
+              "restamped": {
+                "VERSION.txt": "65d3e99676a90cf40c6fa559d51f79ff9c9c86a66b17de1d1c5156521ae5cb16",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "8045c8e18a200b167c0adfd57921520fcdc9676765194badb23496096e92cb3b"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-field-feedback-20261227-shared-manifest.json",
+                "sha256": "d8427cadfa0d37472c60a4ccd83859c6c3053af4f2dd9ca9349716eba88132ee"
+              }
+            }
+          }
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -2038,7 +2084,7 @@
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_CANARY_NOT_FIELD_INSTALLED"
+      "web_qa_status": "PASS_STATIC_QA_NOT_INSTALL_NATIVE_PENDING"
     }
   }
 }
