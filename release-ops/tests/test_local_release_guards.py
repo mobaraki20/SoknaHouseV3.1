@@ -20,6 +20,7 @@ class LocalVersionPolicyTests(unittest.TestCase):
     def test_owner_approved_transition_and_future_steps(self):
         self.assertTrue(local_product_version_step_valid("3.0.0-legacy", "3.1.0-build"))
         self.assertTrue(local_product_version_step_valid("3.1.0-build", "3.1.1-build"))
+        self.assertTrue(local_product_version_step_valid("3.1.1-build", "3.1.2-build"))
         self.assertTrue(local_product_version_step_valid("3.1.99-build", "3.2.0-build"))
         self.assertFalse(local_product_version_step_valid("3.1.0-build", "3.1.2-build"))
         self.assertFalse(local_product_version_step_valid("3.1.99-build", "3.1.100-build"))
@@ -44,9 +45,10 @@ class LocalSnapshotIsolationTests(unittest.TestCase):
     def test_history_load_is_independent_and_async(self):
         js = (ROOT / "apps/local/public/assets/staff-consumption-workspace.js").read_text()
         start = js.index("function resetHistoryFromSnapshot")
-        end = js.index("\n", start)
+        end = js.index("\nfunction benefitTypeLabel", start)
         body = js[start:end]
-        self.assertIn("loadHistory()", body)
+        self.assertIn("void loadHistory()", body)
+        self.assertIn("panel&&!panel.hidden&&snap", body)
         self.assertNotIn("snap.history", body)
 
     def test_user_visible_version_prefers_semver(self):
