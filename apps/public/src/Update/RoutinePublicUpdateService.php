@@ -1402,7 +1402,7 @@ final class RoutinePublicUpdateService
         $runtime=PublicUpdatePreflight::firstHopFileRuntime();
         $lsapi=($runtime['qualified']??false)===true&&($runtime['server']??'')==='litespeed'&&($runtime['handler']??'')==='lsapi';
         $htaccess=$this->componentRoot.'/.htaccess';
-        $deadline=microtime(true)+24;$stable=0;$failed='/emergency.php?ui=managed';
+        $deadline=microtime(true)+30;$stable=0;$failed='/emergency.php?ui=managed';
         if($lsapi){
             clearstatcache(true,$htaccess);$mtime=@filemtime($htaccess);
             if(!is_int($mtime)||$mtime>time()+120)throw new PublicUpdateException('first_hop_handoff_unqualified','Restored host-rules timestamp is not qualified.',409);

@@ -27,9 +27,11 @@ need("$mtime+12-microtime(true)" in probe and "++$stable===2" in probe,
      "LSAPI must wait for cache convergence and two fresh successful rounds.")
 need("'/emergency.php?ui=managed'" in probe and "'/emergency-next.php'" in probe,
      "probe must verify the existing managed Emergency route and block direct access.")
-need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,\n     "probe must use no-cache headers.")\nneed("Cache-Control: no-cache, max-age=0\\\\r\\\\nPragma: no-cache\\\\r\\\\nConnection: close\\\\r\\\\n" in probe,
-     "probe must avoid stale HTTP response reuse.")
-need("action=\"?ui=managed&amp;action=login\"" in source and "id=\"emergency_password\"" in source,
+need("Cache-Control: no-cache, max-age=0" in probe and "Pragma: no-cache" in probe,
+     "probe must use no-cache headers.")
+need(r"Cache-Control: no-cache, max-age=0\r\nPragma: no-cache\r\nConnection: close\r\n" in probe,
+     "probe must send correctly separated HTTP headers.")
+need('action="?ui=managed&amp;action=login"' in emergency and 'id="emergency_password"' in emergency,
      "managed Emergency response must be identified by its existing login form, not a third UI.")
 need("SOKNA-FENCE-" in source and "first_hop_handoff_unverified" in source,
      "stale temporary fence must prevent handoff.")
