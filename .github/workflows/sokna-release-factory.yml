@@ -1883,11 +1883,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: \${{ needs.select.outputs.artifact_name }}
-          run-id: \${{ needs.select.outputs.producer_run_id }}
-          repository: \${{ github.repository }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          path: \${{ runner.temp }}/r18-owner-artifact
+          name: ${{ needs.select.outputs.artifact_name }}
+          run-id: ${{ needs.select.outputs.producer_run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/r18-owner-artifact
       - name: Extract and verify the exact owner-installable package
         shell: bash
         run: |
@@ -1909,7 +1909,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SOKNA-LOCAL-UPDATE-3.1.1
-          path: \${{ runner.temp }}/SOKNA-LOCAL-UPDATE-3.1.1.zip
+          path: ${{ runner.temp }}/SOKNA-LOCAL-UPDATE-3.1.1.zip
           if-no-files-found: error
 
   local-r15c-target-admission:
