@@ -32,14 +32,14 @@ jobs:
           import json, os, pathlib, re
           req=json.loads(pathlib.Path("release-ops/factory-request.json").read_text())
           assert req['scope']=='QA_ONLY_NOT_INSTALL' and req['production_authorized'] is False
-          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r16-target-native','local-r17-static-update','local-r17-target-native','local-r18-source-pin','local-r18-static-update','local-r18-target-native','local-r16-finalize','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
+          route=req['route'];assert route in ('public-clean','public-clean-native','g7','public-factory-selfcheck','local-health-source-selfcheck','local-c81-native-source','local-c81-web-clean','local-c81-table-lifecycle','local-c81-terminal-readback','local-r6-terminal-reconcile','local-r7-relay-worker','local-r6-web-clean','local-r9-vendor-runtime','local-r11-menu-visibility','local-r11-web-clean','local-r13-schedule','local-r13-web-clean','local-r14-web-clean','local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r15-feature-regression','local-r15b-incremental', 'local-clean-receipt-layout', 'local-r15c-origin-bridge', 'local-r15c-builder-source-export','local-r16-static-update','local-r16-target-native','local-r17-static-update','local-r17-target-native','local-r18-source-pin','local-r18-static-update','local-r18-target-native','local-r18-delivery-export','local-r16-finalize','local-r15c-target-admission','local-r15c-target-native','local-r15c-source-candidate-review','local-source-candidate-review','local-r15c-disaster-pairing','local-update-rehearsal','local-recovery-readonly-native')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('route='+route+'\n')
               if route=='public-clean-native':
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
-              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native','local-r16-target-native','local-r16-finalize','local-r17-target-native','local-r18-target-native'):
+              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native','local-r16-target-native','local-r16-finalize','local-r17-target-native','local-r18-target-native','local-r18-delivery-export'):
                   run_id=req['producer_run_id']; artifact=req['artifact_name']
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
                   assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
@@ -1873,6 +1873,44 @@ jobs:
             ${{ runner.temp }}/r15dqb-native-matrix-pin.json
           if-no-files-found: warn
           retention-days: 30
+
+  local-r18-delivery-export:
+    name: Export verified Local 3.1.1 owner package as a single download
+    needs: select
+    if: needs.select.outputs.route == 'local-r18-delivery-export'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: \${{ needs.select.outputs.artifact_name }}
+          run-id: \${{ needs.select.outputs.producer_run_id }}
+          repository: \${{ github.repository }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: \${{ runner.temp }}/r18-owner-artifact
+      - name: Extract and verify the exact owner-installable package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib, shutil
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'r18-owner-artifact'
+          matches=list(root.rglob('LOCAL-232R18QA-UPDATE-OWNER-CONTROLLED.zip'))
+          if len(matches)!=1:
+              raise SystemExit('R18_OWNER_PACKAGE_NOT_UNIQUE')
+          source=matches[0]
+          digest=hashlib.sha256(source.read_bytes()).hexdigest()
+          if digest!='8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b':
+              raise SystemExit('R18_OWNER_PACKAGE_SHA_MISMATCH')
+          target=pathlib.Path(os.environ['RUNNER_TEMP'])/'SOKNA-LOCAL-UPDATE-3.1.1.zip'
+          shutil.copyfile(source,target)
+          print(f'PASS standalone owner package sha256={digest} bytes={target.stat().st_size}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-LOCAL-UPDATE-3.1.1
+          path: \${{ runner.temp }}/SOKNA-LOCAL-UPDATE-3.1.1.zip
+          if-no-files-found: error
 
   local-r15c-target-admission:
     name: Formal admission of registered Local update bytes (QA only)
