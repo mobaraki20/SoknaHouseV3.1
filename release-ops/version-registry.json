@@ -338,7 +338,9 @@
       "delivery_artifact_id": 17960290810,
       "delivery_artifact_sha256": "3b708b1286c21dcb37f8641645e121027066d4e62859d0bac54772c54485d12d",
       "delivery_run_id": 52069897709,
-      "drive_evidence_file_id": "1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv"
+      "drive_evidence_file_id": "1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv",
+      "drive_package_file_id": "1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL",
+      "drive_package_url": "https://drive.google.com/file/d/1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL/view?usp=drivesdk"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",

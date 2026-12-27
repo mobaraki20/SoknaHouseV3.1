@@ -2078,7 +2078,11 @@
             "drive_evidence_url": "https://drive.google.com/file/d/1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv/view?usp=drivesdk",
             "drive_evidence_artifact_id": 17960067069,
             "drive_evidence_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
-            "delivery_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC"
+            "delivery_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+            "drive_package_file_id": "1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL",
+            "drive_package_url": "https://drive.google.com/file/d/1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL/view?usp=drivesdk",
+            "drive_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+            "drive_package_bytes": 9563703
           }
         },
         "delivery_export": {
@@ -2096,7 +2100,11 @@
           "drive_evidence_url": "https://drive.google.com/file/d/1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv/view?usp=drivesdk",
           "drive_evidence_artifact_id": 17960067069,
           "drive_evidence_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
-          "delivery_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC"
+          "delivery_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+          "drive_package_file_id": "1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL",
+          "drive_package_url": "https://drive.google.com/file/d/1X8IbDXE5TK5kgbNCu8nfj3OsiIyHNnDL/view?usp=drivesdk",
+          "drive_package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+          "drive_package_bytes": 9563703
         }
       },
       "sources": {
