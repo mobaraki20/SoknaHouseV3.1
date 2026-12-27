@@ -119,16 +119,6 @@ final class BrowserEntry
     {
         $x=['checkpoint'=>self::$checkpoint,'reason'=>self::diagnosticReason($e)];
         if(self::$authenticated){try{$x['runtime']=PublicUpdatePreflight::firstHopFileRuntime();}catch(\Throwable){}}
-        if(self::$authenticated&&$e instanceof PublicUpdateException&&$e->errorCode==='first_hop_handoff_unverified'){
-            $rows=$e->context['probe']??null;$safe=[];
-            if(is_array($rows))foreach($rows as $row){
-                if(!is_array($row))continue;
-                $route=in_array($row['route']??null,['managed','direct'],true)?$row['route']:'unknown';
-                $error=in_array($row['transport_error']??null,['','tls','timeout','transport','read'],true)?$row['transport_error']:'read';
-                $safe[]=['route'=>$route,'status'=>is_int($row['status']??null)?$row['status']:0,'body_read'=>($row['body_read']??false)===true,'body_bytes'=>is_int($row['body_bytes']??null)?max(0,min(65536,$row['body_bytes'])):0,'login_form'=>($row['login_form']??false)===true,'password_field'=>($row['password_field']??false)===true,'fence_marker'=>($row['fence_marker']??false)===true,'transport_error'=>$error];
-            }
-            if($safe!==[])$x['probe']=$safe;
-        }
         return $x;
     }
 

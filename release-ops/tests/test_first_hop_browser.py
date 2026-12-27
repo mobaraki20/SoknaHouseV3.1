@@ -357,13 +357,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         r,j=post(s,url,action='apply');assert r.status_code==200,(r.status_code,j)
                         r,j=post(s,url,action='handoff',csrf='0'*64);check('handoff CSRF rejected',r.status_code==403 and j['code']=='csrf_invalid')
                         r,j=post(s,url,action='handoff',code='wrong');check('handoff credential rejected',r.status_code==403 and j['code']=='access_denied')
-                        r,j=post(s,url,action='handoff')
-                        if r.status_code!=200:
-                            for probe_path in ('/emergency.php?ui=managed','/emergency-next.php'):
-                                probe=s.get(url.rsplit('/',1)[0]+probe_path,timeout=10,allow_redirects=False)
-                                body=probe.text
-                                print('HANDOFF_ROUTE_DIAGNOSTIC',json.dumps({'path':probe_path,'status':probe.status_code,'location':probe.headers.get('Location'),'content_type':probe.headers.get('Content-Type'),'body_bytes':len(body),'managed_login_action':'action="?ui=managed&amp;action=login"' in body,'password_field':'id="emergency_password"' in body,'fence_marker':'SOKNA-FENCE-' in body},sort_keys=True),flush=True)
-                        assert r.status_code==200,(r.status_code,j,state.read_text()[-3000:])
+                        r,j=post(s,url,action='handoff');assert r.status_code==200,(r.status_code,j,state.read_text()[-3000:])
                         hs=json.loads(state.read_text());check('handoff pending keeps owner marker and original active ledger',hs['activation_journal']['phase']=='pending_external_verification' and hs['pending_verification']['transaction_id']==tx and hs['active_version']==VERSION and marker.exists() and (root/'sokna-first-hop.php').is_file())
                         r,j=post(s,url,action='handoff');check('handoff repeat idempotent',r.status_code==200 and hs==json.loads(state.read_text()))
                         q=s.get(url.rsplit('/',1)[0]+'/menu',timeout=10);check('ordinary app route remains fenced by existing marker',q.status_code==503)
@@ -376,7 +370,16 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                         r,j=post(s,url,action='handoff');assert r.status_code==200,(r.status_code,j)
                         exp=json.loads((target_cases/'expectations.json').read_text());target=exp['target_version'];target_tree=exp['target_fpm_handler_tree' if fpm else 'target_raw_handler_tree'];pending=json.loads(state.read_text())
                         console=url.rsplit('/',1)[0]+'/emergency.php?ui=managed';normal=client()
-                        page=normal.get(console,timeout=30);assert page.status_code==200,(page.status_code,page.text[:500])
+                        deadline=time.monotonic()+30
+                        while True:
+                            page=normal.get(console,timeout=10)
+                            if page.status_code==200:break
+                            if page.status_code not in (502,503,504) or time.monotonic()>=deadline:
+                                raise AssertionError(('installed Emergency did not converge after handoff response',page.status_code,page.text[:500]))
+                            time.sleep(1.5)
+                        check('installed Emergency becomes reachable after handoff releases lifecycle lease',page.status_code==200 and 'id="emergency_password"' in page.text)
+                        direct=normal.get(url.rsplit('/',1)[0]+'/emergency-next.php',timeout=10)
+                        check('side-by-side Emergency remains blocked from direct access',direct.status_code in (403,404))
                         csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',page.text).group(1)
                         denied=normal.post(console+'&action=commit',data={'csrf':csrf,'confirmation':'commit'},timeout=30)
                         check('unauthenticated installed Commit cannot change ledger',json.loads(state.read_text())==pending and marker.exists())
