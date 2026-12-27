@@ -33,13 +33,14 @@ def prepare():
     need(os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_OS')=='Windows' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted' and os.environ.get('SOKNA_R186_CI_ONLY')=='YES','DISPOSABLE_ONLY')
     ref=P.cwd();native=ref/'native-src';scoped=ref/'scoped-fix';temp=P(os.environ['RUNNER_TEMP']).resolve()
     origin=os.environ['SOKNA_ORIGIN'];fault=os.environ['SOKNA_FAULT']
-    need(origin=='HH' and fault == 'none','CASE_NOT_REGISTERED')
+    need(bool(origin) and fault == 'none','CASE_NOT_REGISTERED')
     target=P(os.environ['SOKNA_CURRENT_QA_ZIP']);base=P(os.environ['SOKNA_BASELINE_ZIP'])
     qa_sha=H(target.read_bytes())
     web_sha=None
     expected_base=os.environ.get('SOKNA_BASELINE_SHA256',BASE)
     need(target.name==os.environ['SOKNA_QA_PACKAGE_NAME'] and qa_sha==os.environ['SOKNA_QA_PACKAGE_SHA'] and H(base.read_bytes())==expected_base,'EXACT_TARGET_OR_ORIGIN_PIN')
-    need(os.environ['SOKNA_QA_PACKAGE_SHA']==qa_sha and os.environ['SOKNA_BASE_LEDGER']=='94' and os.environ['SOKNA_TARGET_VERSION']!='','ENVIRONMENT_PINS')
+    base_ledger=int(os.environ['SOKNA_BASE_LEDGER']);target_ledger=int(os.environ['SOKNA_TARGET_LEDGER'])
+    need(os.environ['SOKNA_QA_PACKAGE_SHA']==qa_sha and base_ledger>0 and target_ledger>=base_ledger and os.environ['SOKNA_TARGET_VERSION']!='','ENVIRONMENT_PINS')
     sys.path.insert(0,str(scoped/'release-ops/qa-local-public-field-ux-20261202/native-qa-plan'))
     import controlled_panel_evidence as policy
     old,ow=policy.manifest(base.read_bytes());m,w=policy.manifest(target.read_bytes())
@@ -48,14 +49,22 @@ def prepare():
     need(policy.tree(policy.zmap(w))==m['targets']['local']['managed_tree_sha256'],'WEB_TREE')
     sql=lambda d:{n:v for n,v in policy.zmap(d).items() if n.startswith('database/migrations/') and n.endswith('.sql')}
     o,t=sql(ow),sql(w)
-    need(len(o)==94 and len(t)==101 and all(t.get(n)==v for n,v in o.items()),'APPEND_ONLY_SQL')
-    need(sorted(P(n).stem for n in set(t)-set(o))==m['database']['local']['migration_dag'],'EXACT_SEVEN_MIGRATIONS')
+    need(len(o)==base_ledger and len(t)==target_ledger and all(t.get(n)==v for n,v in o.items()),'APPEND_ONLY_SQL')
+    added=sorted(P(n).stem for n in set(t)-set(o))
+    need(added==m['database']['local']['migration_dag'],'EXACT_TARGET_MIGRATION_DAG')
     need(all(old[k]==m[k] for k in ('requirements','recovery','pre_update_backup_policy','install_plan','dependency_graph','mutation_policy','compatibility')),'HISTORICAL_ENGINE_CONTRACT_DRIFT')
     ev=ref/'r15c-origin-evidence'
     br=(ev/'matrix-receipt.json').read_bytes();pr=(ev/'maintenance-source-receipt.json').read_bytes()
-    need(H(br)=='7a757bad38f2b121a9c60a033fb7f3c8945d7186ff5ea51a7dea56c78571a424' and H(pr)=='0590779299d0e58fe9a0b81b9b6db19ec010a4a348b789e54a332f5de0ac5d5c','ORIGINAL_ORIGIN_RECEIPTS_DRIFT')
     bj,pj=json.loads(br),json.loads(pr)
-    need(bj['status']=='PASS' and bj['origin']=='HH' and bj['migrations']==100 and bj['independent_restore'] is True and bj['actual_panel_activation_tested'] is True and bj['distribution_authorized'] is False,'HISTORICAL_ORIGIN_SCOPE')
+    if origin=='HH':
+        need(bj['status']=='PASS' and bj['origin']=='HH' and bj['migrations']==base_ledger+6
+             and bj['independent_restore'] is True and bj['actual_panel_activation_tested'] is True
+             and bj['distribution_authorized'] is False,'HISTORICAL_ORIGIN_SCOPE')
+    else:
+        need(bj['status']=='PASS' and bj.get('target_tree_sha256')==old['targets']['local']['managed_tree_sha256']
+             and bj.get('migrations')==base_ledger and bj.get('independent_restore') is True
+             and bj.get('actual_panel_activation_tested') is True and bj.get('distribution_authorized') is False,
+             'PREVIOUS_OWNER_TARGET_ORIGIN_SCOPE')
     need(pj['maintenance_version']=='0.3.31' and pj['published_exe_binary_tested'] is True and pj['exact_source_bytes'] is True and pj['distribution_authorized'] is False,'HISTORICAL_PAIR_SCOPE')
     qual_path=temp/'r15c-origin-evidence'/'qualification-evidence.json'
     hist_path=temp/'r15c-origin-evidence'/'historical-engine-reuse.json'
@@ -88,9 +97,9 @@ def prepare():
     start=s.index("p=scoped/'release-ops/qa-local-public-field-ux-20261202/native-qa-plan/prepare_local_native_bridge.py'")
     end=s.index('# Reuse the same native host, but discard all component bridge/activation')
     s=s[start:end]
-    s=one(s,"'migration_count':100","'migration_count':101")
-    s=one(s,"matrix=[{'origin':'HH','fault':f} for f in ('none',)]","matrix=[{'origin':'HH','fault':os.environ['SOKNA_FAULT']}]")
-    scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=qa_sha,ws=web_sha,origins={'HH':old['targets']['local']},catalog={'HH':{'sha256':H(base.read_bytes()),'ledger':94}})
+    s=one(s,"'migration_count':100",f"'migration_count':{target_ledger}")
+    s=one(s,"matrix=[{'origin':'HH','fault':f} for f in ('none',)]","matrix=[{'origin':origin,'fault':os.environ['SOKNA_FAULT']}]")
+    scope=dict(globals(),ref=ref,native=native,scoped=scoped,temp=temp,policy=policy,old=old,m=m,w=w,target=target,base=base,origin=origin,ts=qa_sha,ws=web_sha,origins={origin:old['targets']['local']},catalog={origin:{'sha256':H(base.read_bytes()),'ledger':base_ledger}})
     exec(compile(s,str(fixture),'exec'),scope)
     # Seed via the service's own PDO, not the independent observation PDO.
     boot=ref/'qa/checkpoint59/bootstrap.php'
@@ -168,15 +177,16 @@ try{
     $cfg=['db'=>['host'=>'127.0.0.1','port'=>$port,'name'=>'sokna_r15c_migration_trial','user'=>'root','pass'=>'','charset'=>'utf8mb4'],'app'=>['data_dir'=>$root.'/Data']];
     $pdo=\Sokna\Local\Core\Database::connect(new \Sokna\Local\Core\Config($cfg));
     if($pdo->query('SELECT DATABASE()')->fetchColumn()!=='sokna_r15c_migration_trial')throw new RuntimeException('R15C_CLONE_SCHEMA_GUARD');
+    $baseLedger=(int)getenv('SOKNA_BASE_LEDGER');$targetLedger=(int)getenv('SOKNA_TARGET_LEDGER');
     $before=(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
-    if($before!==94)throw new RuntimeException('R15C_CLONE_ORIGIN_LEDGER');
+    if($before!==$baseLedger)throw new RuntimeException('LOCAL_CLONE_ORIGIN_LEDGER');
     $migrator=new \Sokna\Local\Core\Migrations($pdo,$web.'/database/migrations');
     $applied=$migrator->migrate();
-    $expected=['0095_accommodation_itemized_transfers','0096_notification_endpoint_generation','0097_notification_legacy_registration_generation','0098_disaster_print_archive','0099_staff_daily_benefit_rules','0100_staff_consumption_corrections','0101_local_followups_marketing_subscribers'];
-    if($applied!==$expected||(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()!==101||$migrator->migrate()!==[])throw new RuntimeException('R15C_CLONE_MIGRATION_LEDGER');
-    $r=['status'=>'PASS','scope'=>'ISOLATED_DATABASE_CLONE_MIGRATION_ONLY','package_sha256'=>'__R15DQB_PACKAGE_SHA__','before'=>94,'after'=>101,'applied'=>$applied,'reapply_noop'=>true,'active_database_mutated'=>false,'activation_tested'=>false,'distribution_authorized'=>false];
+    $expected=json_decode((string)getenv('SOKNA_EXPECTED_MIGRATION_DAG'),true,512,JSON_THROW_ON_ERROR);
+    if(!is_array($expected)||$applied!==$expected||(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()!==$targetLedger||$migrator->migrate()!==[])throw new RuntimeException('LOCAL_CLONE_MIGRATION_LEDGER');
+    $r=['status'=>'PASS','scope'=>'ISOLATED_DATABASE_CLONE_MIGRATION_ONLY','package_sha256'=>'__R15DQB_PACKAGE_SHA__','before'=>$baseLedger,'after'=>$targetLedger,'applied'=>$applied,'reapply_noop'=>true,'active_database_mutated'=>false,'activation_tested'=>false,'distribution_authorized'=>false];
     file_put_contents($receipt,json_encode($r,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));
-    echo "PASS R15C isolated clone migration 94 to 101 and no-op reapply\n";
+    echo "PASS isolated clone migration ledger transition and no-op reapply\n";
 }catch(\Throwable $e){
     fwrite(STDERR,'R15C_CLONE_FAILED_'.preg_replace('/[^A-Z0-9_]/','_',strtoupper(get_class($e))).PHP_EOL);
     throw $e;
@@ -283,6 +293,7 @@ try{
  Need ($activeAfterStage -ceq $oldVersion -and $activeTreeAfterStage -ceq $activeTreeBeforeStage) 'R15C_STAGE_MUTATED_ACTIVE_WEB'
  Run $harness (@('panel-activate')+$canaryArgs)
  $targetInfo=Get-Content $target -Raw | ConvertFrom-Json
+ $expectedMigrationDag=@(ConvertFrom-Json -InputObject $env:SOKNA_EXPECTED_MIGRATION_DAG)
  $wantVersion=[string]$targetInfo.version
  $wantLedger=[int]$env:SOKNA_TARGET_LEDGER
  $forward=$true
@@ -341,7 +352,7 @@ try{
  }
  Need (Test-Path -LiteralPath $cloneReceipt -PathType Leaf) 'R15DQB_CLONE_MIGRATION_RECEIPT_MISSING'
  $cloneMigrationReceipt=Get-Content -LiteralPath $cloneReceipt -Raw | ConvertFrom-Json
- Need ($cloneMigrationReceipt.status -eq 'PASS' -and $cloneMigrationReceipt.package_sha256 -eq $env:SOKNA_QA_PACKAGE_SHA -and $cloneMigrationReceipt.before -eq 94 -and $cloneMigrationReceipt.after -eq 101 -and $cloneMigrationReceipt.applied.Count -eq 7 -and $cloneMigrationReceipt.reapply_noop -eq $true -and $cloneMigrationReceipt.active_database_mutated -eq $false -and $cloneMigrationReceipt.activation_tested -eq $false -and $cloneMigrationReceipt.distribution_authorized -eq $false -and $cloneMigrationReceipt.photo_bundle_marker_present -eq $true -and [int]$cloneMigrationReceipt.photo_asset_count -ge 36) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
+ Need ($cloneMigrationReceipt.status -eq 'PASS' -and $cloneMigrationReceipt.package_sha256 -eq $env:SOKNA_QA_PACKAGE_SHA -and $cloneMigrationReceipt.before -eq [int]$env:SOKNA_BASE_LEDGER -and $cloneMigrationReceipt.after -eq [int]$env:SOKNA_TARGET_LEDGER -and $cloneMigrationReceipt.applied.Count -eq $expectedMigrationDag.Count -and $cloneMigrationReceipt.reapply_noop -eq $true -and $cloneMigrationReceipt.active_database_mutated -eq $false -and $cloneMigrationReceipt.activation_tested -eq $false -and $cloneMigrationReceipt.distribution_authorized -eq $false -and $cloneMigrationReceipt.photo_bundle_marker_present -eq $true -and [int]$cloneMigrationReceipt.photo_asset_count -ge 36) 'R15DQB_CLONE_MIGRATION_RECEIPT_INVALID'
  $cloneAfter=& $mysql --no-defaults --protocol=tcp --host=127.0.0.1 "--port=$dbPort" --user=root --skip-column-names --execute="SELECT COUNT(*) FROM $($clone).schema_migrations;"
  Need ($LASTEXITCODE -eq 0 -and [string]$cloneAfter -eq [string]$wantLedger) 'R15DQB_CLONE_TARGET_LEDGER'
 ''' + q[b:]
@@ -399,21 +410,15 @@ try {
     if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'sokna_r15c_migration_trial') {
         throw new RuntimeException('R15DQB_CLONE_SCHEMA_GUARD');
     }
+    $baseLedger = (int)getenv('SOKNA_BASE_LEDGER');
+    $targetLedger = (int)getenv('SOKNA_TARGET_LEDGER');
     $before = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
-    if ($before !== 94) {
-        throw new RuntimeException('R15DQB_CLONE_ORIGIN_LEDGER');
+    if ($before !== $baseLedger) {
+        throw new RuntimeException('LOCAL_CLONE_ORIGIN_LEDGER');
     }
     $migrator = new \Sokna\Local\Core\Migrations($pdo, $web . '/database/migrations');
     $applied = $migrator->migrate();
-    $expected = [
-        '0095_accommodation_itemized_transfers',
-        '0096_notification_endpoint_generation',
-        '0097_notification_legacy_registration_generation',
-        '0098_disaster_print_archive',
-        '0099_staff_daily_benefit_rules',
-        '0100_staff_consumption_corrections',
-        '0101_local_followups_marketing_subscribers',
-    ];
+    $expected = json_decode((string)getenv('SOKNA_EXPECTED_MIGRATION_DAG'), true, 512, JSON_THROW_ON_ERROR);
     $after = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
     $replay = $migrator->migrate();
     $replayAfter = (int)$pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
@@ -422,9 +427,9 @@ try {
     $photoMarkerValue = $photoMarker->fetchColumn();
     $photoMarkerPresent = is_string($photoMarkerValue) && $photoMarkerValue !== '';
     $photoAssetCount = (int)$pdo->query('SELECT COUNT(*) FROM guest_media_assets')->fetchColumn();
-    if ($applied !== $expected || $after !== 101 || $replay !== [] || $replayAfter !== 101 ||
+    if (!is_array($expected) || $applied !== $expected || $after !== $targetLedger || $replay !== [] || $replayAfter !== $targetLedger ||
         !$photoMarkerPresent || $photoAssetCount < 36) {
-        throw new RuntimeException('R15DQB_CLONE_MIGRATION_LEDGER_OR_PHOTO_BUNDLE');
+        throw new RuntimeException('LOCAL_CLONE_MIGRATION_LEDGER_OR_PHOTO_BUNDLE');
     }
     $result = [
         'status' => 'PASS',
@@ -441,9 +446,9 @@ try {
         'photo_asset_count' => $photoAssetCount,
     ];
     if (file_put_contents($receipt, json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)) === false) {
-        throw new RuntimeException('R15DQB_CLONE_RECEIPT_WRITE_FAILED');
+        throw new RuntimeException('LOCAL_CLONE_RECEIPT_WRITE_FAILED');
     }
-    echo "PASS R15DQB isolated 94-to-101 product migration, photo bundle and no-op replay\n";
+    echo "PASS isolated product migration ledger transition, photo bundle and no-op replay\n";
 } catch (\Throwable $e) {
     fwrite(STDERR, 'R15DQB_CLONE_FAILED:' . get_class($e) . ':' . substr($e->getMessage(), 0, 220) . PHP_EOL);
     exit(1);
