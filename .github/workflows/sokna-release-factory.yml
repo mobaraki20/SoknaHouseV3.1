@@ -23,6 +23,11 @@ on:
       - 'release-ops/tests/test_public_db_charset_contract.php'
       - 'release-ops/tests/test_transition_browser_preflight_diagnostics.php'
       - 'release-ops/public-accepted-fixes.json'
+      - 'apps/public/src/Guest/GuestPageRenderer.php'
+      - 'apps/public/assets/scds/guest.css'
+      - 'apps/public/assets/scds/guest.js'
+      - 'release-ops/tests/public_guest_ui_parity.py'
+      - 'release-ops/tests/public-guest-featured-rotation.test.cjs'
       - 'release-ops/tests/first_hop_cut_unlink.c'
       - 'release-ops/tests/test_foundation_authority.php'
   workflow_dispatch:
@@ -1323,3 +1328,35 @@ jobs:
           path: final-proof/
           if-no-files-found: ignore
           retention-days: 90
+
+  public-guest-ui-parity:
+    name: Public guest homepage UI parity - responsive Chromium QA
+    if: \${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install pinned Chromium browser for real responsive UI checks
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Verify Public renderer, featured rotation, price contract and real RTL layout
+        run: |
+          set -euo pipefail
+          php -l apps/public/src/Guest/GuestPageRenderer.php
+          node --check apps/public/assets/scds/guest.js
+          node --test release-ops/tests/public-guest-featured-rotation.test.cjs
+          php release-ops/tests/test_public_guest_price_range.php
+          python release-ops/tests/public_guest_ui_parity.py

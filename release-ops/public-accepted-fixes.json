@@ -14,7 +14,7 @@
     {
       "id": "public-guest-compact-campaign-strip-and-featured-cards",
       "path": "assets/scds/guest.css",
-      "sha256": "66980c611a0116a243043e2abc12543876d584363401f5b0a4e8f1a96b9a8bf9"
+      "sha256": "76b2c9cc083cf3e151f7f3b1bf2a8f31f691247acf09f398dfecc773a86d567a"
     },
     {
       "id": "public-local-update-shared-engine-entry",
@@ -86,5 +86,17 @@
       "path": "src/Security/PublicMoveConsentReceiptStore.php",
       "sha256": "76603ecc2b99c82c4e2f3443a34c01368b5d6e5c9abd791a7f7dd8416a0fb38b"
     }
-  ]
+  ],
+  "reviewed_guest_home_parity": {
+    "checkpoint": "PUBLIC-GUEST-HOME-UI-PARITY-20261227",
+    "owner_instruction": "Align shared guest-facing Local/Public header, RTL navigation and featured-title behavior while preserving component-specific operational rules.",
+    "changes": [
+      "Responsive RTL header: brand right, centered search, table/events left; search moves below the top row on narrow screens and stays visible with the mobile keyboard.",
+      "Featured title normalized to 1.1rem across legacy and R2 typography variants.",
+      "Retain first-paint scheduled featured-card selection and physical RTL category-arrow direction already present in Public JavaScript."
+    ],
+    "local_parity_source_tree": "66c1187455ab153d40559adf55f099578839c378",
+    "production_authorized": false,
+    "live_installation_authorized": false
+  }
 }
