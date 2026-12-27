@@ -109,5 +109,104 @@ class CleanQASourcePurposeTests(unittest.TestCase):
         self.assertFalse(approved_local_clean_qa(checkpoint_id, item, source))
 
 
+    def test_export_uses_registered_tree_when_checkout_has_later_local_changes(self):
+        import hashlib
+        import io
+        import subprocess
+        import zipfile
+        from export_source import export
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-C", str(repo), *args], text=True
+                ).strip()
+
+            subprocess.check_call(["git", "-C", str(repo), "init"])
+            git("config", "user.name", "SOKNA QA")
+            git("config", "user.email", "qa@example.invalid")
+            files = {
+                "VERSION.txt": b"3.1.2-test\\n",
+                "README.md": b"pinned local source\\n",
+                "database/migrations/0001_test.sql": b"CREATE TABLE qa_fixture (id INT PRIMARY KEY);\\n",
+            }
+            for rel, data in files.items():
+                target = repo / "apps" / "local" / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            git("add", "apps/local")
+            git("commit", "-m", "pin source tree")
+            pinned_tree = git("rev-parse", "HEAD:apps/local")
+
+            sha = lambda data: hashlib.sha256(data).hexdigest()
+            source_digest = sha("".join(
+                path + ":" + sha(data) + "\\n" for path, data in sorted(files.items())
+            ).encode())
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
+                for path, data in sorted(files.items()):
+                    info = zipfile.ZipInfo(path, (1980, 1, 1, 0, 0, 0))
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    archive.writestr(info, data)
+            source_zip = buffer.getvalue()
+            source_zip_sha = sha(source_zip)
+
+            # Advance the working branch with a different Local tree. Export must
+            # still use the owner-registered tree object, never the newer checkout.
+            changed = repo / "apps" / "local" / "README.md"
+            changed.write_bytes(b"later unapproved working-tree change\\n")
+            git("add", "apps/local/README.md")
+            git("commit", "-m", "later branch change outside registered source")
+            self.assertNotEqual(git("rev-parse", "HEAD:apps/local"), pinned_tree)
+
+            checkpoint_id = "PINNED-TREE-EXPORT-TEST"
+            filename = "PINNED-LOCAL-SOURCE.zip"
+            pin = {
+                "file": filename,
+                "zip_sha256": source_zip_sha,
+                "file_count": len(files),
+                "migration_count": 1,
+                "git_tree_sha": pinned_tree,
+                "source_tree_sha256": source_digest,
+                "original_version": "3.1.2-test",
+            }
+            active = {
+                "format": "sokna-release-active-source-v1",
+                "active_checkpoint": checkpoint_id,
+                "source_only": True,
+                "production_installable": False,
+                "components": {"local": {
+                    "file": filename,
+                    "sha256": source_zip_sha,
+                    "files": len(files),
+                    "migrations": 1,
+                    "git_tree_sha": pinned_tree,
+                }},
+            }
+            register = {
+                "format": "sokna-release-source-register-v1",
+                "checkpoints": {checkpoint_id: {
+                    "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+                    "sources": {"local": pin},
+                }},
+            }
+            active_path = root / "active-source.json"
+            register_path = root / "source-register.json"
+            active_path.write_text(json.dumps(active), encoding="utf-8")
+            register_path.write_text(json.dumps(register), encoding="utf-8")
+            output = root / "exported"
+            exported = export(repo, "local", active_path, register_path, output)
+            self.assertEqual(exported.name, filename)
+            self.assertEqual(exported.read_bytes(), source_zip)
+            with zipfile.ZipFile(exported) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(set(archive.namelist()), set(files))
+
+
 if __name__ == "__main__":
     unittest.main()

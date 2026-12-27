@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the explicitly pinned checkout as source-only input to existing intake.
+"""Export the exact registered Git tree as source-only input to existing intake.
 No network, package building, release authorization or installed host access.
 """
 import argparse
@@ -41,9 +41,18 @@ def export(repo, component, active_file, register_file, output, purpose='source'
         raise ValueError('SOURCE_POINTER_PIN_MISMATCH')
     def git(*args):
         return subprocess.check_output(['git', '-C', str(repo), *args])
-    tree = git('rev-parse', 'HEAD:apps/' + component).decode().strip()
-    if tree != pin['git_tree_sha']:
-        raise ValueError('CHECKOUT_SOURCE_TREE_NOT_PINNED')
+    # A registered source is immutable even when later commits advance the branch.
+    # Read only the pinned tree object, require it to exist locally, and then
+    # re-verify every path, byte hash, file count, migration count and ZIP hash.
+    # This avoids silently exporting newer, unapproved working-tree changes.
+    tree = pin['git_tree_sha']
+    if (not isinstance(tree, str) or len(tree) != 40
+            or any(ch not in '0123456789abcdef' for ch in tree)):
+        raise ValueError('PINNED_SOURCE_TREE_INVALID')
+    try:
+        git('cat-file', '-e', tree + '^{tree}')
+    except subprocess.CalledProcessError:
+        raise ValueError('PINNED_SOURCE_TREE_OBJECT_MISSING') from None
     entries = {}
     for row in git('ls-tree', '-r', '-z', tree).split(b'\0'):
         if not row:
