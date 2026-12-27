@@ -579,7 +579,7 @@ elseif($a!=='status')throw new RuntimeException('fixture action');clearstatcache
                                     errors=re.findall(r'<(?:div|p)[^>]*class="error"[^>]*>.*?</(?:div|p)>',page.text,re.S)
                                     raise AssertionError((what,page.status_code,errors[:4],page.text[-700:],log.read_text()[-2500:]))
                             for i in range(2):
-                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();v='3.0.0-g3.6-workspace.'+(('38c' if i==0 else '38d') if target=='3.0.0-g3.6-workspace.37z' else (('38a' if i==0 else '38b') if target=='3.0.0-g3.6-workspace.37y' else (('37w' if i==0 else '37x') if target=='3.0.0-g3.6-workspace.37u' else (('37s' if i==0 else '37t') if target=='3.0.0-g3.6-workspace.37q' else (('37o' if i==0 else '37p') if target=='3.0.0-g3.6-workspace.37m' else ('36q' if i==0 else '36r'))))))+'-signed-owner-qa'
+                                origin=source_files();st=json.loads(state.read_text());old_state=state.read_bytes();dest=origin.copy();next_codes={'3.0.0-g3.6-workspace.38c':('38d','38e'),'3.0.0-g3.6-workspace.37z':('38c','38d'),'3.0.0-g3.6-workspace.37y':('38a','38b'),'3.0.0-g3.6-workspace.37u':('37w','37x'),'3.0.0-g3.6-workspace.37q':('37s','37t'),'3.0.0-g3.6-workspace.37m':('37o','37p')};v='3.0.0-g3.6-workspace.'+next_codes.get(target,('36q','36r'))[i]+'-signed-owner-qa'
                                 dest['VERSION.txt']=(v+'\n').encode()
                                 if not operator_hash_transition: dest[trust_path]=trust(i+1)
                                 # Executable protected changes: verify the independent loader,
