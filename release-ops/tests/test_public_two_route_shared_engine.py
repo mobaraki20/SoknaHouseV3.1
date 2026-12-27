@@ -60,6 +60,16 @@ need("$this->routine->commitActivation('emergency:'.$actor" in bridge,
      "Emergency commit must use the same lifecycle engine.")
 need("stageUploadedZip(" in emergency and "activateStaged(" in emergency and "commitPending(" in emergency,
      "Existing Emergency UI must retain stage/activate/commit actions.")
+browser = read("release-ops/tests/test_first_hop_browser.py")
+need("successor=exp['successor'];sp=target_cases/'qa-successor.zip';assert hashlib.sha256(sp.read_bytes()).hexdigest()==successor['package_sha256']" in browser,
+     "Both operator paths must be exercised against the same exact successor ZIP identity.")
+need("if local_successor:" in browser and "local('v3/upload/start'" in browser and "local('v3/upload/chunk'" in browser and "local('v3/upload/finish'" in browser,
+     "Local must exercise the existing signed v3 upload, chunk, and finish routes.")
+need("normal.post(console+'&action=stage'" in browser and "normal.post(console+'&action=activate'" in browser and "normal.post(console+'&action=commit'" in browser,
+     "Emergency must exercise the existing managed stage/activate/commit routes for the same ZIP.")
+need("'successor_package_sha256':successor_receipt.get('package_sha256') if successor_route is not None else None" in browser and "'successor_route':successor_route" in browser,
+     "Native receipts must record the exact successor ZIP hash and operator path for cross-lane correlation.")
+
 
 need("new EmergencyLocalHttpAdapter($this->core)" in kernel,
      "PublicHttpKernel must retain the existing Local adapter.")
