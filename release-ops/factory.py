@@ -520,11 +520,16 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     base_web=zmap(base_outer['artifacts/local/web.zip']); target_web=zmap(web)
     base_sql={n:v for n,v in base_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
     target_sql={n:v for n,v in target_web.items() if n.startswith('database/migrations/') and n.endswith('.sql')}
-    need(len(base_sql)==94 and len(target_sql)==101 and all(target_sql.get(k)==v for k,v in base_sql.items()),
+    base_migration_names=sorted(base_sql)
+    target_migration_names=sorted(target_sql)
+    need(bool(base_sql) and len(target_sql)>=len(base_sql)
+         and all(target_sql.get(k)==v for k,v in base_sql.items())
+         and target_migration_names[:len(base_migration_names)]==base_migration_names,
          'OWNER_DELIVERY_MIGRATION_APPEND_ONLY')
     added=sorted(Path(n).stem for n in set(target_sql)-set(base_sql))
     need(added==manifest['database']['local']['migration_dag']
-         and manifest['targets']['local']['migration_head']==added[-1],'OWNER_DELIVERY_MIGRATION_DAG')
+         and manifest['targets']['local']['migration_head']==Path(target_migration_names[-1]).stem,
+         'OWNER_DELIVERY_MIGRATION_DAG')
     for key in ('maintenance_supervisor_min','update_engine_min'):
         need(tuple(map(int,manifest['requirements'][key].split('.'))) >= (0,3,31),'OWNER_DELIVERY_MAINTENANCE_MINIMUM')
     backup=manifest['pre_update_backup_policy']
@@ -546,11 +551,11 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
         'distribution_scope':'PRIVATE_OWNER_DELIVERY_ONLY','source_approval_pending':False,
         'source_approval_basis':approval['approval_basis'],'source_sha256':source_sha,'current_web_sha256':web_sha,
         'native_acceptance':'REQUIRED_SAME_RUN_DISPOSABLE_WINDOWS_CANARY',
-        'qualification_scope':'Disposable Windows 2022 and MariaDB Supervisor preflight, Stage, panel activation, HTTP readback, 94-to-101 migration, independent restore and business-data preservation; live field host not tested.',
+        'qualification_scope':f'Disposable Windows 2022 and MariaDB Supervisor preflight, Stage, panel activation, HTTP readback, {len(base_sql)}-to-{len(target_sql)} migration ledger transition, independent restore and business-data preservation; live field host not tested.',
         'lab_native_run_id':int(native_run_id) if str(native_run_id).isdigit() else None,
         'field_install_verified':False,'target_host_install_verified':False,'cafe_production_approved':False,
         'production_deployment_authorized':False,'production_authorized':False,'live_cafe_installation':False,
-        'installation':'OWNER-CONTROLLED LOCAL UPDATE ONLY: exact 231HH N08 baseline; Maintenance Supervisor and Update Engine >=0.3.31; verify a fresh local backup and use the standard Local Update panel preflight. No Public changes. Do not install on another Local baseline. Field-host verification is not claimed.'})
+        'installation':f'OWNER-CONTROLLED LOCAL UPDATE ONLY: exact supported baseline {base_manifest["targets"]["local"]["version"]}; Maintenance Supervisor and Update Engine >=0.3.31; verify a fresh local backup and use the standard Local Update panel preflight. No Public changes. Do not install on another Local baseline. Field-host verification is not claimed.'})
     code=short_version_code(version).upper()
     package_name=f'LOCAL-{code}-UPDATE-OWNER-CONTROLLED.zip'
     receipt_name=f'LOCAL-{code}-UPDATE-OWNER-CONTROLLED-RECEIPT.json'
@@ -575,9 +580,13 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
          and final['qa_notes']['production_deployment_authorized'] is False,'OWNER_DELIVERY_OUTPUT_INVALID')
     receipt={'format':'sokna-local-owner-controlled-update-v1','status':'OWNER_INSTALLABLE_CANDIDATE_PENDING_NATIVE_CANARY',
         'package_file':package_name,'package_sha256':package_sha,'qa_candidate_sha256':csha,'web_sha256':web_sha,
-        'source_sha256':source_sha,'baseline_sha256':bsha,'baseline_source_sha256':baseline_receipt['source_package_sha256'],'baseline_normalization_receipt_sha256':file_sha(baseline.parent/'baseline-normalization-receipt.json'),'baseline_version':base_manifest['targets']['local']['version'],
+        'source_sha256':source_sha,'baseline_sha256':bsha,'baseline_source_sha256':baseline_receipt['source_package_sha256'],
+         'baseline_normalization_receipt_sha256':file_sha(baseline.parent/'baseline-normalization-receipt.json')
+             if baseline_mode=='PASS_LAB_BASELINE_IDENTITY_NORMALIZATION' else None,
+         'baseline_attestation_sha256':file_sha(baseline.parent/'baseline-normalization-receipt.json'),
+         'baseline_attestation_type':baseline_mode,'baseline_version':base_manifest['targets']['local']['version'],
         'target_version':version,'target_migration_head':manifest['targets']['local']['migration_head'],
-        'baseline_migrations':94,'target_migrations':101,'qualification_evidence_sha256':file_sha(qualification_evidence),
+        'baseline_migrations':len(base_sql),'target_migrations':len(target_sql),'qualification_evidence_sha256':file_sha(qualification_evidence),
         'owner_approval_checkpoint':checkpoint,'operator_install_allowed':True,'distribution_authorized':False,
         'native_acceptance':'PENDING_SAME_RUN_CANARY','field_install_verified':False,'cafe_production_approved':False,
         'production_deployment_authorized':False,'live_cafe_installation':False}

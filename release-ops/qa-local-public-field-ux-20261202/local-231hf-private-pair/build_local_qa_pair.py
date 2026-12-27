@@ -235,6 +235,8 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
         p,buf=item(row);identity,baseline_kind=read_local_origin(p,buf,row,registry)
         need(row['identity']==identity and identity['version']!=proof['version'],'LOCAL_ORIGIN_IDENTITY')
         pins=[];pair=None;artifact_ref=None;registered_lineage=False
+        evidence_mode=row.get('evidence_mode','bridge-origin-v1')
+        capability_scope='SYNTHETIC_NO_NATIVE_CLAIM' if synthetic else None
         if synthetic:
             need(not row.get('evidence'),'SYNTHETIC_ORIGIN_MUST_NOT_CLAIM_NATIVE')
         else:
@@ -244,12 +246,10 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
             _,raw=item(ev);members=checked_entries(raw,'local-origin-evidence')
             need({'matrix-receipt.json','maintenance-source-receipt.json'}<=set(members),'LOCAL_ORIGIN_SAME_ARTIFACT_RECEIPTS_REQUIRED')
             br=json.loads(members['matrix-receipt.json']);pr=json.loads(members['maintenance-source-receipt.json'])
-            artifact_ref=dict(run_id=str(ev['run_id']),artifact_id=str(ev['artifact_id']),sha256=ev['sha256'],matrix_receipt_sha256=H(members['matrix-receipt.json']),maintenance_receipt_sha256=H(members['maintenance-source-receipt.json']))
-            need(br.get('status')=='PASS' and br.get('origin_tree_sha256')==identity['managed_tree_sha256']
-                 and br.get('fault')=='none' and br.get('phase')=='COMMITTED' and br.get('disposable_only') is True
-                 and br.get('independent_restore') is True and br.get('account_rows_unchanged') is True
-                 and br.get('restored_account_rows_unchanged') is True and br.get('distribution_authorized') is False,
-                 'LOCAL_ORIGIN_BRIDGE_EVIDENCE_MISMATCH')
+            artifact_ref=dict(run_id=str(ev['run_id']),artifact_id=str(ev['artifact_id']),sha256=ev['sha256'],
+                matrix_receipt_sha256=H(members['matrix-receipt.json']),
+                maintenance_receipt_sha256=H(members['maintenance-source-receipt.json']),
+                evidence_mode=evidence_mode)
             need(pr.get('fixed_pair_input_verified') is True and pr.get('published_exe_binary_tested') is True
                  and pr.get('exact_source_bytes') is True and pr.get('distribution_authorized') is False
                  and re.fullmatch(r'\d+\.\d+\.\d+',pr.get('maintenance_version',''))
@@ -259,22 +259,152 @@ def local_update_from_web(f,web,proof,source,register,registry,catalog,catalog_s
             need(all(ver>=tuple(map(int,v.split('.'))) for v in req.values()),'LOCAL_PAIR_BELOW_MINIMUM')
             pair={k:pr[k] for k in ('maintenance_version','fixed_engine_sha256','fixed_supervisor_sha256')}
             pins=[artifact_ref['matrix_receipt_sha256'],artifact_ref['maintenance_receipt_sha256']]
-            # The frozen HB/GF retirement is authorized only with evidence of
-            # the already accepted exact 0.3.29 pair containing that resource.
-            # A different pair requires its own lineage-capability evidence.
-            registered_lineage=(
-                pr.get('maintenance_version')=='0.3.29'
-                and pr.get('source_ref')=='d4bf92845de03dbf781510deb34d313fe7b09724'
-                and pr.get('overlay_ref')=='896c322666c1313b9bc0a2f1a4745166c16aacfc'
-                and pair['fixed_engine_sha256']=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
-                and pair['fixed_supervisor_sha256']=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
-                and all(tuple(map(int,v.split('.')))>=(0,3,29) for v in req.values()))
-        db=analyze(source,'local',proof['checkpoint'],register,p,baseline_kind,row['sha256'],
+            if evidence_mode=='bridge-origin-v1':
+                need(br.get('status')=='PASS' and br.get('origin_tree_sha256')==identity['managed_tree_sha256']
+                     and br.get('fault')=='none' and br.get('phase')=='COMMITTED' and br.get('disposable_only') is True
+                     and br.get('independent_restore') is True and br.get('account_rows_unchanged') is True
+                     and br.get('restored_account_rows_unchanged') is True and br.get('distribution_authorized') is False,
+                     'LOCAL_ORIGIN_BRIDGE_EVIDENCE_MISMATCH')
+                capability_scope='PINNED_NORMAL_BRIDGE_ORIGIN_ONLY'
+                # The frozen HB/GF retirement is authorized only with evidence of
+                # the already accepted exact 0.3.29 pair containing that resource.
+                # A different pair requires its own lineage-capability evidence.
+                registered_lineage=(
+                    pr.get('maintenance_version')=='0.3.29'
+                    and pr.get('source_ref')=='d4bf92845de03dbf781510deb34d313fe7b09724'
+                    and pr.get('overlay_ref')=='896c322666c1313b9bc0a2f1a4745166c16aacfc'
+                    and pair['fixed_engine_sha256']=='2ca47985c0f493299cea68bad89b2b4e5ba8bd30f31d0ca1b926145baa8bd660'
+                    and pair['fixed_supervisor_sha256']=='5d19ef53ff8d75cb1af66f75b496ba40dd83dadcd59871b5e95da9eff6281bad'
+                    and all(tuple(map(int,v.split('.'))) >= (0,3,29) for v in req.values()))
+            elif evidence_mode=='previous-owner-installable-target-v1':
+                required={'origin-release-set.json','owner-delivery-receipt.json','panel-canary-receipt.json',
+                    'activation-core-receipt.json','activation-full-receipt.json','clone-migration-receipt.json',
+                    'quarantine-admission-receipt.json','native-matrix-pin.json'}
+                need(required<=set(members),'LOCAL_PREVIOUS_TARGET_EVIDENCE_INCOMPLETE')
+                release=json.loads(members['origin-release-set.json'])
+                owner=json.loads(members['owner-delivery-receipt.json'])
+                panel=json.loads(members['panel-canary-receipt.json'])
+                core=json.loads(members['activation-core-receipt.json'])
+                activation=json.loads(members['activation-full-receipt.json'])
+                clone=json.loads(members['clone-migration-receipt.json'])
+                quarantine=json.loads(members['quarantine-admission-receipt.json'])
+                native_pin=json.loads(members['native-matrix-pin.json'])
+                owner_sha=row.get('owner_package_sha256')
+                need(isinstance(owner_sha,str) and re.fullmatch(r'[a-f0-9]{64}',owner_sha)
+                     and owner.get('format')=='sokna-local-owner-controlled-update-v1'
+                     and owner.get('status')=='PASS_OWNER_CONTROLLED_LOCAL_UPDATE'
+                     and owner.get('package_sha256')==owner_sha
+                     and owner.get('native_acceptance')=='PASS'
+                     and owner.get('owner_installable') is True
+                     and owner.get('distribution_authorized') is True
+                     and owner.get('production_authorized') is False
+                     and owner.get('cafe_production_approved') is False
+                     and owner.get('production_deployment_authorized') is False
+                     and owner.get('live_cafe_installation') is False
+                     and owner.get('field_install_verified') is False
+                     and owner.get('target_version')==identity['version']
+                     and owner.get('web_sha256')==row['sha256'],
+                     'LOCAL_PREVIOUS_OWNER_DELIVERY_RECEIPT_INVALID')
+                need(release.get('format')=='sokna-maintenance-release-set-v2.1'
+                     and str(release.get('schema_version'))=='2.1'
+                     and release.get('release_type')=='local_only'
+                     and release.get('status')=='CONTROLLED_LOCAL_OWNER_INSTALLABLE_FIELD_ACCEPTANCE_PENDING'
+                     and release.get('for_install') is True and release.get('production_pass') is True
+                     and release.get('signature') is None
+                     and release.get('targets',{}).get('local')==identity
+                     and release.get('artifacts',{}).get('local-web',{}).get('sha256')==row['sha256']
+                     and release.get('qa_notes',{}).get('owner_installable') is True
+                     and release.get('qa_notes',{}).get('operator_install_allowed') is True
+                     and release.get('qa_notes',{}).get('distribution_authorized') is True
+                     and release.get('qa_notes',{}).get('live_cafe_installation') is False
+                     and release.get('qa_notes',{}).get('production_authorized') is False
+                     and release.get('qa_notes',{}).get('production_deployment_authorized') is False
+                     and release.get('qa_notes',{}).get('cafe_production_approved') is False
+                     and release.get('qa_notes',{}).get('field_install_verified') is False,
+                     'LOCAL_PREVIOUS_OWNER_RELEASE_SET_INVALID')
+                qa_sha=owner.get('qa_candidate_sha256')
+                need(isinstance(qa_sha,str) and re.fullmatch(r'[a-f0-9]{64}',qa_sha)
+                     and panel.get('status')=='PASS'
+                     and panel.get('candidate_sha256')==owner_sha
+                     and panel.get('qa_candidate_sha256')==qa_sha
+                     and panel.get('web_sha256')==row['sha256']
+                     and panel.get('actual_panel_activation_tested') is True
+                     and panel.get('target_web_cutover_tested') is True
+                     and panel.get('http_health_readback_tested') is True
+                     and panel.get('database_forward_migration_tested') is True
+                     and panel.get('idempotent_replay_tested') is True
+                     and panel.get('distribution_authorized') is False
+                     and panel.get('live_cafe_installation') is False,
+                     'LOCAL_PREVIOUS_TARGET_PANEL_CANARY_INVALID')
+                need(core.get('status')=='PASS' and core.get('candidate_sha256')==owner_sha
+                     and core.get('activation_performed') is True
+                     and core.get('database_mutation_performed') is True
+                     and core.get('idempotent_replay') is True
+                     and core.get('distribution_authorized') is False
+                     and core.get('live_cafe_installation') is False,
+                     'LOCAL_PREVIOUS_TARGET_ACTIVATION_CORE_INVALID')
+                op=activation.get('operation',{})
+                need(op.get('state')=='committed'
+                     and op.get('operation_type')=='update.local-code-only-activate'
+                     and op.get('result_code')=='CODE_ONLY_INSTALLED_READBACK_VERIFIED'
+                     and op.get('operation_id')==core.get('operation_id')
+                     and op.get('package_ref')==core.get('stage_id')
+                     and op.get('activation_performed') is True
+                     and op.get('database_mutation_performed') is True
+                     and activation.get('reconciled') is True,
+                     'LOCAL_PREVIOUS_TARGET_ACTIVATION_READBACK_INVALID')
+                old_migrations,_=local_ledger(readzip(buf))
+                need(clone.get('status')=='PASS' and clone.get('package_sha256')==qa_sha
+                     and isinstance(clone.get('before'),int) and isinstance(clone.get('after'),int)
+                     and clone.get('after')==len(old_migrations)
+                     and clone.get('before')<=clone.get('after')
+                     and len(clone.get('applied',[]))==clone.get('after')-clone.get('before')
+                     and clone.get('reapply_noop') is True
+                     and clone.get('active_database_mutated') is False
+                     and clone.get('activation_tested') is False
+                     and clone.get('distribution_authorized') is False,
+                     'LOCAL_PREVIOUS_TARGET_CLONE_MIGRATION_INVALID')
+                need(quarantine.get('status')=='PASS' and quarantine.get('package_sha256')==qa_sha
+                     and quarantine.get('stage_rejected') is True
+                     and quarantine.get('stage_or_sequence_created') is False
+                     and quarantine.get('actual_panel_activation_tested') is False
+                     and quarantine.get('distribution_authorized') is False,
+                     'LOCAL_PREVIOUS_TARGET_QUARANTINE_RECEIPT_INVALID')
+                need(native_pin.get('status')=='PASS'
+                     and native_pin.get('candidate_sha256')==qa_sha
+                     and native_pin.get('matrix_expected_sha256')==qa_sha
+                     and native_pin.get('matrix_target_bound_to_current_qa') is True
+                     and native_pin.get('matrix_pack_variable_bound_to_target') is True,
+                     'LOCAL_PREVIOUS_TARGET_NATIVE_PIN_INVALID')
+                need(br.get('status')=='PASS' and br.get('target_tree_sha256')==identity['managed_tree_sha256']
+                     and br.get('actual_panel_activation_tested') is True
+                     and br.get('independent_restore') is True
+                     and br.get('account_rows_unchanged') is True
+                     and br.get('restored_account_rows_unchanged') is True
+                     and br.get('financial_rows_unchanged') is True
+                     and br.get('media_witness_unchanged') is True
+                     and br.get('normal_print_queue_unchanged') is True
+                     and br.get('customer_balance_preserved') is True
+                     and br.get('operator_upload_stage_tested') is True
+                     and br.get('stage_did_not_mutate_active_web') is True
+                     and br.get('target_web_cutover_tested') is True
+                     and br.get('http_health_readback_tested') is True
+                     and br.get('database_forward_migration_tested') is True
+                     and br.get('idempotent_replay_tested') is True
+                     and br.get('disposable_only') is True
+                     and br.get('distribution_authorized') is False,
+                     'LOCAL_PREVIOUS_TARGET_MATRIX_RECEIPT_INVALID')
+                capability_scope='PREVIOUS_OWNER_INSTALLABLE_TARGET_NATIVE_ACCEPTANCE'
+                artifact_ref.update(owner_package_sha256=owner_sha,owner_qa_candidate_sha256=qa_sha)
+                pins.extend([H(members[n]) for n in sorted(required)])
+            else:
+                need(False,'LOCAL_ORIGIN_EVIDENCE_MODE_UNSUPPORTED')
+                db=analyze(source,'local',proof['checkpoint'],register,p,baseline_kind,row['sha256'],
                    registered_local_lineage=registered_lineage)
         need(db['static']=='PASS','LOCAL_ORIGIN_SQL_LINEAGE_FAILED:'+','.join(db['errors']))
         bases.append({'local':identity})
         evidence.append(dict(identity=identity,source_archive_sha256=row['sha256'],evidence_sha256=pins,evidence_artifact=artifact_ref,exact_pair=pair,
-            capability_scope='SYNTHETIC_NO_NATIVE_CLAIM' if synthetic else 'PINNED_NORMAL_BRIDGE_ORIGIN_ONLY',
+            capability_scope=capability_scope,
             target_fault_qualification='NOT_RUN',new_migrations=db['new_migrations'],
             frozen_historical_lineage=db.get('frozen_historical_lineage')))
         added.update(P(n).stem for n in db['new_migrations'])
