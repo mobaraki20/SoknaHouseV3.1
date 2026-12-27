@@ -188,12 +188,13 @@ try:
                 check(no_page_overflow(),'r19_staff_consumption_history_no_horizontal_page_overflow_mobile')
                 page.screenshot(path=str(out/f'{ui_prefix}-staff-consumption-history-mobile.png'),full_page=True)
                 page.set_viewport_size({'width':1366,'height':920})
+                page.wait_for_timeout(250)  # let the shell's 200 ms drawer transition settle before geometry capture
                 staff.locator('.sc-tabs [data-tab="reports"]').click()
                 expect(staff.locator('[data-panel="reports"]')).to_be_visible(timeout=60000)
                 expect(staff.locator('[data-report-load]')).to_be_visible()
                 page.screenshot(path=str(out/f'{ui_prefix}-staff-consumption-report-desktop.png'),full_page=True)
                 report_shell_geometry = page.evaluate("""() => {
-                  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,position:s.position,zIndex:s.zIndex,display:s.display,visibility:s.visibility}; };
+                  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,position:s.position,zIndex:s.zIndex,display:s.display,visibility:s.visibility,transform:s.transform,leftInset:s.left,rightInset:s.right,inlineStart:s.insetInlineStart,inlineEnd:s.insetInlineEnd}; };
                   return {
                     viewport:window.innerWidth,
                     document:document.documentElement.scrollWidth,
@@ -214,12 +215,14 @@ try:
                 save()
                 check(report_desktop_geometry['document'] <= report_desktop_geometry['viewport'] + 2, f'{ui_prefix}_staff_consumption_report_no_horizontal_page_overflow_desktop')
                 page.set_viewport_size({'width':390,'height':844})
+                page.wait_for_timeout(250)
                 page.screenshot(path=str(out/f'{ui_prefix}-staff-consumption-report-mobile.png'),full_page=True)
                 report_mobile_geometry = page.evaluate("() => ({viewport:window.innerWidth, document:document.documentElement.scrollWidth, body:document.body.scrollWidth, client:document.documentElement.clientWidth})")
                 receipt[f'{ui_prefix}_staff_consumption_report_mobile_geometry'] = report_mobile_geometry
                 save()
                 check(report_mobile_geometry['document'] <= report_mobile_geometry['viewport'] + 2, f'{ui_prefix}_staff_consumption_report_no_horizontal_page_overflow_mobile')
                 page.set_viewport_size({'width':1366,'height':920})
+                page.wait_for_timeout(250)
                 page.goto(base+'/reports/')
                 reports=page.locator('[data-reports]')
                 expect(reports).to_be_visible(timeout=60000)
@@ -231,6 +234,7 @@ try:
                 page.locator('#report-tab-operations').click()
                 expect(page.locator('[data-operations-report]')).to_be_visible()
                 page.set_viewport_size({'width':390,'height':844})
+                page.wait_for_timeout(250)
                 check(no_page_overflow(),'r19_reports_operations_no_horizontal_page_overflow_mobile')
                 page.screenshot(path=str(out/f'{ui_prefix}-reports-operations-mobile.png'),full_page=True)
                 receipt[f'{ui_prefix}_clean_ui_smoke_tested']=True
