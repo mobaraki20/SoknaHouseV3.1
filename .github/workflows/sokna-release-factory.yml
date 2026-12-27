@@ -879,6 +879,7 @@ jobs:
       # Re-run with the exact accepted-fix hash for the updated first-hop handoff engine.
       # Re-run the exact 37Z source audit and LiteSpeed post-restore handoff contract.
       # Verify the exact source SHA-256 matrix after the handoff code update.
+      # Re-run full runtime matrix with the 64 KiB managed Emergency route verification.
       - name: Public first-hop Emergency handoff convergence contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: python release-ops/tests/test_public_first_hop_handoff_probe.py
