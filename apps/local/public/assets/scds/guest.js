@@ -468,6 +468,8 @@ const applyFeaturedRotation=()=>{
     categories.forEach(category=>{const hidden=!category.querySelector('[data-sg-item]:not([hidden])');category.hidden=hidden;const count=category.querySelectorAll('[data-sg-item]:not([hidden])').length;const caption=category.querySelector('header>span');if(caption)caption.textContent=numberFa(count)+' انتخاب';const id=category.id.replace('sg-category-','');const nav=q(`[data-sg-category-link="${CSS.escape(id)}"]`);if(nav)nav.hidden=hidden;});
     if(featured){applyFeaturedRotation();featured.hidden=!featured.querySelector('[data-sg-featured-item]:not([hidden])');}
   };
+  // Apply the same schedule and featured rotation before the first guest-menu paint.
+  renderScheduleVisibility();
   const categoryLinks = qa('[data-sg-category-link]');
   const revealCategoryLink = (link) => {
     const nav = link?.closest?.('.sg-category-nav');
@@ -489,7 +491,7 @@ const applyFeaturedRotation=()=>{
       button.type = 'button'; button.className = 'sg-category-scroll';
       button.dataset.sgCategoryStep = String(step); button.hidden = true;
       button.setAttribute('aria-label', label); button.title = label;
-      button.textContent = step < 0 ? '›' : '‹';
+      button.textContent = step < 0 ? '→' : '←';
       return button;
     };
     const prev = makeButton(-1, 'دسته‌های قبلی');
@@ -502,7 +504,7 @@ const applyFeaturedRotation=()=>{
       // Measure against the full rail to avoid a self-sustaining overflow caused by buttons.
       const overflow = nav.scrollWidth > rail.clientWidth - 4 + 1;
       prev.hidden = next.hidden = !overflow;
-      prev.textContent = rtl() ? '›' : '‹'; next.textContent = rtl() ? '‹' : '›';
+      prev.textContent = rtl() ? '→' : '←'; next.textContent = rtl() ? '←' : '→';
       prev.setAttribute('aria-disabled', String(offset() <= 2));
       next.setAttribute('aria-disabled', String(offset() >= range() - 2));
     };

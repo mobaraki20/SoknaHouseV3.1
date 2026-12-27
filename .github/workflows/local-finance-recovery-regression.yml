@@ -10,6 +10,7 @@ on:
           - staff-ux
           - order-readback
           - local-ui
+          - guest-ui
         default: finance-backup
   push:
     branches:
@@ -35,6 +36,10 @@ on:
       - 'apps/local/public/staff-consumption/index.php'
       - 'apps/local/public/reports/department.php'
       - 'apps/local/assets/scds/tokens.css'
+      - 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php'
+      - 'apps/local/public/assets/scds/guest.css'
+      - 'apps/local/public/assets/scds/guest.js'
+      - 'release-ops/tests/local_guest_ui_parity.py'
 permissions:
   contents: read
 jobs:
@@ -71,13 +76,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          legacy=false; ux=false; readback=false; local_ui=false
+          legacy=false; ux=false; readback=false; local_ui=false; guest_ui=false
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             case "$MANUAL_SCOPE" in
               finance-backup) legacy=true ;;
               staff-ux) ux=true ;;
               order-readback) readback=true ;;
               local-ui) local_ui=true ;;
+              guest-ui) guest_ui=true ;;
               *) exit 2 ;;
             esac
           else
@@ -86,9 +92,10 @@ jobs:
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
             if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed"; then readback=true; fi
+            if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed"; then guest_ui=true; fi
             if grep -Fxq 'release-ops/tests/local_ux_audit_regression.cjs' <<< "$changed" || grep -Fxq 'apps/local/public/assets/jalali-fields.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/reports-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/foodcost-pricing.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-consumption-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/local-workspace-ux.css' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/reports-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/staff-consumption/index.php' <<< "$changed" || grep -Fxq 'apps/local/public/reports/department.php' <<< "$changed" || grep -Fxq 'apps/local/assets/scds/tokens.css' <<< "$changed"; then local_ui=true; fi
             # Preserve the historical behavior for workflow-only changes.
-            if ! $legacy && ! $ux && ! $readback && ! $local_ui; then legacy=true; fi
+            if ! $legacy && ! $ux && ! $readback && ! $local_ui && ! $guest_ui; then legacy=true; fi
           fi
           if $legacy; then
             php -l release-ops/tests/local_finance_recovery_mariadb.php
@@ -118,3 +125,29 @@ jobs:
             node --check release-ops/tests/local_ux_audit_regression.cjs
             node release-ops/tests/local_ux_audit_regression.cjs
           fi
+
+  guest-ui-parity:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scope == 'guest-ui') || (github.event_name == 'push' && (contains(github.event.head_commit.modified, 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php') || contains(github.event.head_commit.modified, 'apps/local/public/assets/scds/guest.css') || contains(github.event.head_commit.modified, 'apps/local/public/assets/scds/guest.js') || contains(github.event.head_commit.modified, 'release-ops/tests/local_guest_ui_parity.py'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install the pinned Chromium test runtime
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Check exact Local guest renderer, JavaScript and responsive browser parity
+        run: |
+          set -euo pipefail
+          php -l apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php
+          node --check apps/local/public/assets/scds/guest.js
+          python release-ops/tests/local_guest_ui_parity.py
