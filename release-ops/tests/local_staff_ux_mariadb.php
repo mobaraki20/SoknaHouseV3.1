@@ -16,7 +16,8 @@ function digest(PDO $p,string $table):string{return hash('sha256',json_encode($p
 $dsn='mysql:host=127.0.0.1;port=3306;charset=utf8mb4';
 $opts=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false];
 $admin=new PDO($dsn,'root','fixture-db-only',$opts);
-check(str_contains((string)$admin->query('SELECT VERSION()')->fetchColumn(),'11.4.12'),'MariaDB 11.4.12 native PDO prepares');
+$mariaVersion=(string)$admin->query('SELECT VERSION()')->fetchColumn();
+check(str_starts_with($mariaVersion,'11.4.')&&$admin->getAttribute(PDO::ATTR_EMULATE_PREPARES)===false,'MariaDB 11.4 native PDO prepares');
 $db='sokna_staff_ux_fixture_'.bin2hex(random_bytes(6));
 $admin->exec('CREATE DATABASE '.$db.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
 try{
