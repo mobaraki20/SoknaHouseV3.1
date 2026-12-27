@@ -51,7 +51,7 @@ def main() -> None:
                 m=page.evaluate("""() => {
                   const r=s=>{const e=document.querySelector(s),b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,width:b.width,height:b.height,display:getComputedStyle(e).display};};
                   const results=document.querySelector('[data-sg-search-results]');results.hidden=false;
-                  return {doc:document.documentElement.scrollWidth,header:r('.sg-header-inner'),brand:r('.sg-brand'),search:r('.sg-header-search'),actions:r('.sg-header-actions'),title:getComputedStyle(document.querySelector('.sg-featured>header strong')).fontSize,dir:getComputedStyle(document.querySelector('.sg-category-nav')).direction,popover:getComputedStyle(results).position};
+                  return {doc:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,header:r('.sg-header-inner'),brand:r('.sg-brand'),search:r('.sg-header-search'),actions:r('.sg-header-actions'),title:getComputedStyle(document.querySelector('.sg-featured>header strong')).fontSize,dir:getComputedStyle(document.querySelector('.sg-category-nav')).direction,popover:getComputedStyle(results).position};
                 }""")
                 require(m["doc"]<=width+1,f"PUBLIC_OVERFLOW_{theme}_{width}")
                 require(m["header"]["display"]=="grid",f"PUBLIC_HEADER_GRID_{theme}_{width}")
@@ -59,7 +59,7 @@ def main() -> None:
                 require(m["popover"]=="absolute",f"PUBLIC_SEARCH_POPOVER_{theme}_{width}")
                 require(math.isclose(float(m["title"].replace("px","")),17.6,abs_tol=.15),f"PUBLIC_TITLE_SIZE_{theme}_{width}")
                 if width>720:
-                    require(abs((m["search"]["left"]+m["search"]["width"]/2)-width/2)<=1.1,f"PUBLIC_SEARCH_CENTER_{theme}_{width}: header={m['header']}, search={m['search']}, brand={m['brand']}, actions={m['actions']}")
+                    require(abs((m["search"]["left"]+m["search"]["width"]/2)-m["clientWidth"]/2)<=1.1,f"PUBLIC_SEARCH_CENTER_{theme}_{width}: header={m['header']}, search={m['search']}, brand={m['brand']}, actions={m['actions']}")
                     require(m["brand"]["left"]>m["actions"]["left"],f"PUBLIC_DESKTOP_RTL_ORDER_{theme}_{width}")
                 else:
                     require(m["search"]["top"]>=m["brand"]["top"]+m["brand"]["height"]-1,f"PUBLIC_MOBILE_SEARCH_ROW_{theme}_{width}")
