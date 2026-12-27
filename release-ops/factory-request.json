@@ -4,7 +4,7 @@
   "route": "local-r16-target-native",
   "checkpoint": "SCM-OPS-LOCAL-FIELD-FEEDBACK-20261227",
   "source_tree": "e351ef90aa75b9192f4085c7892ff0cd254a95f1",
-  "qa_revision": "r16-target-native-canary-20261227",
+  "qa_revision": "r16-target-native-canary-20261227-r2",
   "candidate_artifact_name": "SCM-OPS-LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL.zip",
   "rehearsal": {
