@@ -2317,29 +2317,30 @@
       "development_only": true,
       "provenance": {
         "parent_checkpoint": "SCM-OPS-LOCAL-R18-HISTORY-ISOLATION-20261227",
-        "base_commit": "9f6121db7ed92399846f89797a18728de80957e2",
+        "base_commit": "d46fc57632ba4d4a09a2f13ff1caa02192a3432c",
         "base_local_tree": "8d66a1ff70772668d3566d88302067e53a985444",
-        "local_source_tree": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+        "local_source_tree": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
         "changed_files": [
           "public/assets/catalog-workspace.js",
           "public/assets/foodcost-pricing.js",
+          "public/assets/jalali-fields.js",
           "public/assets/local-workspace-ux.css",
           "public/assets/reports-workspace.js",
-          "public/assets/staff-consumption-workspace.js",
           "public/assets/staff-app/hall-workspace.js",
           "public/assets/staff-app/local-runtime-adapter.js",
-          "public/assets/jalali-fields.js",
+          "public/assets/staff-consumption-workspace.js",
           "public/catalog/index.php",
           "public/reports/department.php",
           "public/reports/export.php",
           "public/staff-consumption/index.php",
           "public/staff/api.php",
+          "resources/local-managed-files-v1.json",
           "resources/shared-staff-ui/reports-workspace.php",
           "src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php",
           "src/Domain/System/SupportBundleWriter.php",
           "src/UI/ProductShell.php"
         ],
-        "unchanged_files": 622,
+        "unchanged_files": 621,
         "migrations_unchanged": 101,
         "migrations_added": 0,
         "migrations_removed": 0,
@@ -2370,23 +2371,30 @@
           "readback_source_defect": "The Hall projection omits zero-quantity, zero-total accounted rounds while the financial account retains them; the corrected verifier permits only an omitted order with zero total and no items.",
           "field_acceptance": "NOT_RUN; no installation or live database mutation authorized."
         },
-        "source_pin_status": "PASS_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN",
-        "static_attempts": [],
+        "source_pin_status": "PENDING_EXACT_GITHUB_TREE_AND_ARCHIVE_PIN_AFTER_INVENTORY_CORRECTION",
+        "static_attempts": [
+          {
+            "workflow_run_id": 52130231044,
+            "job_id": 161195177316,
+            "status": "BLOCKED",
+            "reason": "LOCAL_SOURCE_INVENTORY_SCOPE",
+            "candidate_created": false
+          }
+        ],
         "native_attempts": [],
         "source_pin": {
-          "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
-          "source_tree_sha256": "4398171441cbdd9189e2f5f76821d1b1610c76ee31d9e5ba8cf09e49333b2267",
-          "source_archive_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
+          "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+          "source_tree_sha256": "PENDING_SOURCE_PIN",
+          "source_archive_sha256": "PENDING_SOURCE_PIN",
           "file_count": 639,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "archive_bytes": 16599562,
-          "workflow_run_id": 52128152716,
-          "artifact_id": 17983760786,
-          "artifact_sha256": "749a295b0265d853499edd6ba506caa83247d29ed2eb60d8169c20533d09b451"
+          "archive_bytes": null
         },
         "static_build": {
-          "status": "NOT_RUN"
+          "status": "BLOCKED_LOCAL_SOURCE_INVENTORY_SCOPE",
+          "workflow_run_id": 52130231044,
+          "job_id": 161195177316
         },
         "native_update": {
           "status": "NOT_RUN"
@@ -2400,17 +2408,40 @@
           "artifact_sha256": "749a295b0265d853499edd6ba506caa83247d29ed2eb60d8169c20533d09b451",
           "result": "PASS",
           "url": "https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/52128152716"
+        },
+        "inventory_correction": {
+          "status": "CORRECTED",
+          "missing_managed_path": "public/assets/local-workspace-ux.css",
+          "previous_inventory_count": 640,
+          "corrected_inventory_count": 641,
+          "reason": "The R19 Local tree added local-workspace-ux.css but the managed-file inventory was not updated. The existing builder correctly rejected the source archive with LOCAL_SOURCE_INVENTORY_SCOPE.",
+          "correction": "Added the missing CSS path to the sorted managed-file inventory; no application behavior or migration changed."
+        },
+        "source_pin_attempts": [
+          {
+            "workflow_run_id": 52128152716,
+            "artifact_id": 17983760786,
+            "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+            "source_archive_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
+            "status": "PASS_SOURCE_PIN_SUPERSEDED_AFTER_MANAGED_INVENTORY_CORRECTION"
+          }
+        ],
+        "source_pin_evidence_previous": {
+          "run_id": 52128152716,
+          "artifact_id": 17983760786,
+          "artifact_sha256": "749a295b0265d853499edd6ba506caa83247d29ed2eb60d8169c20533d09b451",
+          "status": "PASS_SOURCE_PIN_SUPERSEDED_AFTER_INVENTORY_CORRECTION"
         }
       },
       "sources": {
         "local": {
           "file": "SOKNA-LOCAL-R19-UX-READBACK-20261227-SOFTWARE-ONLY.zip",
-          "zip_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
-          "source_tree_sha256": "4398171441cbdd9189e2f5f76821d1b1610c76ee31d9e5ba8cf09e49333b2267",
+          "zip_sha256": "PENDING_SOURCE_PIN",
+          "source_tree_sha256": "PENDING_SOURCE_PIN",
           "file_count": 639,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+          "git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
           "owner_approval": {
             "schema": "sokna-local-source-approval-v1",
             "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2434,8 +2465,8 @@
               "No public GitHub Release or public redistribution of the owner package.",
               "No installation or activation on the live cafe system."
             ],
-            "source_git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
-            "source_archive_sha256": "2e221f3282e834b80337952191f5acc903f3b58466027d2991d9af1d3755d7f2",
+            "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+            "source_archive_sha256": "PENDING_SOURCE_PIN",
             "production_authorized": false,
             "installation_authorized": false
           },
@@ -2443,9 +2474,9 @@
           "qa_candidate_metadata": {},
           "owner_installable_update": {
             "status": "NOT_RUN",
-            "reason": "R19 package has not yet passed static and native factory acceptance."
+            "reason": "R19 static builder rejected the incomplete managed-file inventory before candidate creation; inventory corrected and source pin must be refreshed."
           },
-          "archive_bytes": 16599562
+          "archive_bytes": null
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -2504,12 +2535,12 @@
           "No public GitHub Release or public redistribution of the owner package.",
           "No installation or activation on the live cafe system."
         ],
-        "source_git_tree_sha": "7bb02e9afb5c3d08c2430713a7cfab41d003a230",
+        "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
         "source_archive_sha256": "PENDING_SOURCE_PIN",
         "production_authorized": false,
         "installation_authorized": false
       },
-      "web_qa_status": "PENDING_R19_STATIC_QA"
+      "web_qa_status": "PENDING_R19_STATIC_QA_AFTER_INVENTORY_FIX"
     }
   }
 }
