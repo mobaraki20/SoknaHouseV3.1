@@ -187,7 +187,7 @@ final class StaffConsumptionWorkspaceService
             $eligibilitySql="SELECT sc.id," .
                 "EXISTS(SELECT 1 FROM orders o WHERE o.id=sc.order_id AND o.status='accounted' AND o.order_context='staff_consumption' AND COALESCE(o.accounting_origin,'regular')<>'late_served' AND COALESCE(o.table_id,0)=0 AND COALESCE(o.session_id,0)=0) valid_order," .
                 "EXISTS(SELECT 1 FROM order_preparation_claims pc WHERE pc.order_id=sc.order_id) preparation_claimed," .
-                "EXISTS(SELECT 1 FROM print_jobs pj WHERE pj.entity_id=CAST(sc.order_id AS CHAR) AND pj.entity_type IN ('order','order_reprint') AND pj.job_type IN ('preparation','preparation_reprint') AND pj.status NOT IN ('pending','blocked','cancelled')) preparation_uncertain," .
+                "EXISTS(SELECT 1 FROM print_jobs pj WHERE pj.entity_id=(CAST(sc.order_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci) AND pj.entity_type IN ('order','order_reprint') AND pj.job_type IN ('preparation','preparation_reprint') AND pj.status NOT IN ('pending','blocked','cancelled')) preparation_uncertain," .
                 "EXISTS(SELECT 1 FROM settlement_record_lines sl LEFT JOIN order_items oi ON oi.id=sl.order_item_id WHERE sl.order_id=sc.order_id OR oi.order_id=sc.order_id) external_settlement " .
                 "FROM staff_consumptions sc WHERE sc.id IN ({$marks})";
             try{
