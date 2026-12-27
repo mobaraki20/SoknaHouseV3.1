@@ -354,7 +354,11 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
         check('native commit preserves cPanel rules, ini, original config and pairing',(root/'.htaccess').read_bytes()==target_files['.htaccess']+suffix and all(snapshot(root)[n]==before[n] for n in ('config.php','install.lock','emergency.php','.user.ini')) and all(snapshot(root).get(n)==h for n,h in preserved_runtime.items()) and pairing_exact())
         q=wait_get(normal,url+'/health',lambda r:r.status_code==200 and r.json().get('version')==target);h=q.json();check('fresh target health on native LSAPI',h['ok'] and h['database']=='ready' and h['pending_migrations']==0)
         repair=root/'src/Recovery/StableRecoveryService.php';good=repair.read_bytes();committed=state.read_bytes();repair.write_bytes(b'<?php invalid fixture;');rescue=client()
-        page=rescue.get(recovery_url,timeout=30);assert page.status_code==200;page=rescue.post(recovery_url+'?action=login',data={'csrf':csrf(page),'password':PASS},timeout=30);assert page.status_code==200 and '?action=repair' in page.text
+        page=rescue.get(recovery_url,timeout=30);assert page.status_code==200;page=rescue.post(recovery_url+'?action=login',data={'csrf':csrf(page),'password':PASS},timeout=30)
+        if page.status_code!=200 or '?action=repair' not in page.text:
+            safe=re.sub(r'value="[^"]+"','value="[redacted]"',page.text[:3000])
+            print('LSAPI_RECOVERY_LOGIN_DIAGNOSTIC',page.status_code,safe,flush=True)
+            raise AssertionError('Recovery login did not establish authenticated repair form.')
         page=rescue.post(recovery_url+'?action=repair',data={'csrf':csrf(page),'confirm':'REPAIR'},timeout=30);repair_ok=page.status_code==200 and repair.read_bytes()==good and state.read_bytes()==committed and not marker.exists()
         if not repair_ok:
             safe_repair=re.sub(r'value=\"[^\"]+\"','value=\"[redacted]\"',page.text[:5000])
