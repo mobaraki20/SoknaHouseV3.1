@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Exact 37Z QA trigger: validate the existing Emergency handoff, not a third UI.
+# Exact 37Z QA trigger: validate the existing Emergency handoff and accepted source SHA-256 pins.
 """Source contract for the existing Emergency handoff after a first-hop file apply."""
 from pathlib import Path
 
