@@ -398,7 +398,7 @@ def run_product(repo, origin, cases, out, single_browser_only=False):
                 if not pending_transaction():raise AssertionError(('Invalid-CSRF attempt changed or lost the pending transaction',q.status_code))
                 continue
             break
-        check('installed Commit rejects invalid CSRF',q.status_code==403 and pending_transaction())
+        check('installed Commit rejects invalid CSRF',q.status_code==200 and 'csrf_failed' in q.text and pending_transaction())
 
         # Valid Commit is retried only after a fresh owner GET proves the exact
         # transaction is still pending. If a response was lost after success,
