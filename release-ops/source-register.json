@@ -2062,7 +2062,41 @@
             "maintenance_source_receipt": "0590779299d0e58fe9a0b81b9b6db19ec010a4a348b789e54a332f5de0ac5d5c",
             "origin_catalog": "354634629df7d52095906f60ff8ab8846cb47b2f595ec34246b1c4e30f1bb20f",
             "controlled_package_metadata": "3c6b7739d9adb885388c2c11c679cc0122b611337a0788967651cfd96c05e296"
+          },
+          "delivery_export": {
+            "status": "PASS_STANDALONE_OWNER_PACKAGE_ARTIFACT",
+            "run_id": 52069897709,
+            "artifact_id": 17960290810,
+            "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.1",
+            "artifact_sha256": "3b708b1286c21dcb37f8641645e121027066d4e62859d0bac54772c54485d12d",
+            "download_container_bytes": 9566754,
+            "package_file": "SOKNA-LOCAL-UPDATE-3.1.1.zip",
+            "package_bytes": 9563703,
+            "package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+            "package_zip_crc": "PASS",
+            "drive_evidence_file_id": "1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv",
+            "drive_evidence_url": "https://drive.google.com/file/d/1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv/view?usp=drivesdk",
+            "drive_evidence_artifact_id": 17960067069,
+            "drive_evidence_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
+            "delivery_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC"
           }
+        },
+        "delivery_export": {
+          "status": "PASS_STANDALONE_OWNER_PACKAGE_ARTIFACT",
+          "run_id": 52069897709,
+          "artifact_id": 17960290810,
+          "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.1",
+          "artifact_sha256": "3b708b1286c21dcb37f8641645e121027066d4e62859d0bac54772c54485d12d",
+          "download_container_bytes": 9566754,
+          "package_file": "SOKNA-LOCAL-UPDATE-3.1.1.zip",
+          "package_bytes": 9563703,
+          "package_sha256": "8e1113867ac7733e485c7482106a07dc27c45743b70d935a1eb3ce87254da14b",
+          "package_zip_crc": "PASS",
+          "drive_evidence_file_id": "1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv",
+          "drive_evidence_url": "https://drive.google.com/file/d/1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv/view?usp=drivesdk",
+          "drive_evidence_artifact_id": 17960067069,
+          "drive_evidence_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
+          "delivery_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC"
         }
       },
       "sources": {

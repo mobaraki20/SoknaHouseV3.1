@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-27T17:20:00Z",
+  "updated_at": "2026-12-27T17:35:00Z",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -334,7 +334,11 @@
       "field_install_verified": false,
       "production_authorized": false,
       "owner_artifact_sha256": "32ce2214024940aeb6cafb45dfe8ebd66d5434f81c0d0a471f9769f594b0326a",
-      "owner_receipt_sha256": "b5653c8151b16f9b1a62996a23d6f7a777ac4347ef1b8bc582ed03e1ba87b32d"
+      "owner_receipt_sha256": "b5653c8151b16f9b1a62996a23d6f7a777ac4347ef1b8bc582ed03e1ba87b32d",
+      "delivery_artifact_id": 17960290810,
+      "delivery_artifact_sha256": "3b708b1286c21dcb37f8641645e121027066d4e62859d0bac54772c54485d12d",
+      "delivery_run_id": 52069897709,
+      "drive_evidence_file_id": "1IY_G0KUmUuM5vMRzW6y-7EwC8mHGECYv"
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
