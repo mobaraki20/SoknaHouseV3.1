@@ -877,6 +877,7 @@ jobs:
       # Exercise the generated-metadata exclusions used by the exact-source audit.
       # Protect the existing Emergency handoff from stale LiteSpeed rewrite-cache responses.
       # Re-run with the exact accepted-fix hash for the updated first-hop handoff engine.
+      # Re-run the exact 37Z source audit and LiteSpeed post-restore handoff contract.
       - name: Public first-hop Emergency handoff convergence contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: python release-ops/tests/test_public_first_hop_handoff_probe.py
