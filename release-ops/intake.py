@@ -84,7 +84,7 @@ def inspect_active(
         report["source_verified"] = True
         report["source_status"] = "PASS"
         report["source_release_blockers"] = actual["release_blockers"]
-        db = audit_db(source, component, checkpoint, source_register)
+        db = audit_db(source, component, checkpoint, source_register, purpose=purpose)
         report["migration_count"] = db["migration_count"]
         report["migration_manifest_sha256"] = db["migration_manifest_sha256"]
         report["database_status"] = db["static"]

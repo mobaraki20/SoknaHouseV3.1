@@ -167,7 +167,7 @@ def frozen_local_lineage(old: dict[str, str], new: dict[str, str]) -> dict | Non
 def analyze(source: pathlib.Path, component: str, checkpoint: str,
             register: pathlib.Path, baseline: pathlib.Path | None = None,
             baseline_kind: str | None = None, baseline_sha256: str | None = None,
-            *, registered_local_lineage: bool = False) -> dict:
+            *, registered_local_lineage: bool = False, purpose: str = "source") -> dict:
     report = {
         "format": "sokna-database-migration-admission-v1",
         "component": component,
@@ -187,7 +187,7 @@ def analyze(source: pathlib.Path, component: str, checkpoint: str,
         "live_db_read_or_mutation": False,
     }
     try:
-        pinned = inspect_source(source, checkpoint, component, register)
+        pinned = inspect_source(source, checkpoint, component, register, purpose=purpose)
         if pinned["source_integrity"] != "PASS":
             issue(report, "PINNED_SOURCE_NOT_VERIFIED")
             report["errors"] += pinned["errors"]

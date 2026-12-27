@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_SOURCE_INSPECTION_DIAGNOSTIC",
+          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_DB_GATE_SCOPE_FIX",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2670,15 +2670,15 @@
             "No live café installation or production deployment without separate authorization."
           ],
           "last_attempt": {
-            "workflow_run_id": 52142647438,
-            "job_id": 161235021631,
+            "workflow_run_id": 52143005235,
+            "job_id": 161236159955,
             "status": "BLOCKED_BEFORE_WEB_BUILD",
-            "reason": "PINNED_SOURCE_NOT_VERIFIED_SOURCE_INSPECTION_ERROR_ValueError",
+            "reason": "DB_GATE_USED_DEFAULT_SOURCE_ONLY_PURPOSE",
             "source_exported": true,
+            "source_gate_authorization_regression": "PASS",
             "web_package_created": false,
             "native_clean_setup_run": false,
-            "authorization_gate_regression": "PASS_5_TESTS",
-            "next": "Expose exact ValueError detail from the source audit; keep source and ZIP pin checks unchanged."
+            "resolution": "Propagate local-clean-qa purpose into the read-only migration database gate as well; default source paths remain unchanged."
           },
           "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
           "export_gate": {
