@@ -111,7 +111,8 @@ def main() -> int:
          and matrix["normal_print_queue_unchanged"] is True
          and matrix["isolated_clone_migration_tested"] is True
          and matrix["distribution_authorized"] is False
-         and matrix["disposable_only"] is True,
+         and matrix["disposable_only"] is True
+         and matrix["origin_tree_sha256"] == build["origins"][0]["identity"]["managed_tree_sha256"],
          "FINALIZE_NATIVE_MATRIX_RECEIPT")
 
     need(clone["status"] == "PASS" and clone["package_sha256"] == qa_sha
@@ -186,9 +187,12 @@ def main() -> int:
          and core["activation_performed"] is True
          and core["idempotent_replay"] is True
          and core["distribution_authorized"] is False
-         and core["live_cafe_installation"] is False,
+         and core["live_cafe_installation"] is False
+         and core["stage_id"] == full["operation"]["package_ref"]
+         and core["operation_id"] == full["operation"]["operation_id"],
          "FINALIZE_ACTIVATION_CORE_RECEIPT")
     need(full["operation"]["state"] == "committed"
+         and full["operation"]["operation_type"] == "update.local-code-only-activate"
          and full["operation"]["operation_type"] == "update.local-code-only-activate"
          and full["operation"]["result_code"] == "CODE_ONLY_INSTALLED_READBACK_VERIFIED"
          and full["operation"]["database_mutation_performed"] is False
