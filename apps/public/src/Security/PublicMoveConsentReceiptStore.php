@@ -119,7 +119,10 @@ final class PublicMoveConsentReceiptStore
             $q=$this->pdo->prepare('INSERT INTO public_move_owner_receipts (operation_id,public_instance_id,local_installation_id,nonce,challenge_sha256,receipt_json,expires_epoch) VALUES(?,?,?,?,?,?,?)');
             $q->execute([$challenge['operation_id'],$publicInstanceId,$challenge['local_installation_id'],
                 $challenge['nonce'],$challengeSha,
-                json_encode($envelope,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),
+                // This table intentionally inherits the database default charset on
+                // legacy installs. Keep its JSON wire ASCII-safe; json_decode restores
+                // the original Unicode values and the signed canonical payload is unchanged.
+                json_encode($envelope,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),
                 $challenge['expires_at']]);
             $this->pdo->commit();
             return ['receipt_envelope'=>$envelope,'attestation'=>$attestation,

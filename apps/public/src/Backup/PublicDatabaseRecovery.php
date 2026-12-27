@@ -39,6 +39,30 @@ final class PublicDatabaseRecovery
         return $names;
     }
 
+    /** Preserve the installed schema default rather than requiring that an
+     * existing database was originally created with utf8mb4. Product migrations
+     * pin their table encodings; the sole inherited-default receipt column is
+     * written as ASCII-safe JSON. The exact charset/collation pair is recorded
+     * in the authenticated backup and must match the restore destination. */
+    private static function schemaMetadata(PDO $p):array
+    {
+        $row=$p->query('SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()')->fetch(PDO::FETCH_ASSOC);
+        $charset=is_array($row)?strtolower((string)($row['DEFAULT_CHARACTER_SET_NAME']??'')):'';
+        $collation=is_array($row)?strtolower((string)($row['DEFAULT_COLLATION_NAME']??'')):'';
+        if(!preg_match('/\A[a-z0-9_]{1,64}\z/D',$charset)||!preg_match('/\A[a-z0-9_]{1,64}\z/D',$collation))
+            throw new RuntimeException('db_preflight_charset_unsupported');
+        $q=$p->prepare('SELECT CHARACTER_SET_NAME FROM information_schema.COLLATIONS WHERE COLLATION_NAME=? LIMIT 1');
+        $q->execute([$collation]);$owner=$q->fetchColumn();$q->closeCursor();
+        if(!is_string($owner)||strtolower($owner)!==$charset)
+            throw new RuntimeException('db_preflight_charset_unsupported');
+        // The one migration table that inherits the schema default stores a
+        // JSON envelope. Require an ASCII round-trip so every supported schema
+        // encoding can preserve its fixed protocol fields without substitution.
+        $probe=$p->query("SELECT CONVERT(CONVERT(_utf8mb4'SOKNA-ASCII-0123456789' USING ".$charset.") USING utf8mb4)")->fetchColumn();
+        if($probe!=='SOKNA-ASCII-0123456789')throw new RuntimeException('db_preflight_charset_unsupported');
+        return ['charset'=>$charset,'collation'=>$collation];
+    }
+
     /** Direct grants only. Unknown role inheritance, partial revokes or unsupported
      * scope syntax are NOT evidence. Do not return grant text or account identity. */
     public static function writeGrants(PDO $p):array
@@ -122,7 +146,15 @@ final class PublicDatabaseRecovery
             foreach(PublicBackupEnvelope::open($path,$id,$key) as $record){
                 $records++;$kind=$record['kind']??null;
                 if($complete)throw new RuntimeException('restore_record_after_complete');
-                if($kind==='schema'&&$records===1){$schema=$record;if(($schema['tables']??null)!==$expected||($schema['versions']??null)!==$versions||($schema['charset']??null)!=='utf8mb4'||($schema['timezone']??null)!=='+00:00'||($schema['row_order']??null)!=='primary-key-v1')throw new RuntimeException('restore_schema_record_invalid');continue;}
+                if($kind==='schema'&&$records===1){
+                    $schema=$record;
+                    if(($schema['tables']??null)!==$expected||($schema['versions']??null)!==$versions||
+                        !is_string($schema['charset']??null)||!preg_match('/\A[a-z0-9_]{1,64}\z/Di',$schema['charset'])||
+                        !is_string($schema['collation']??null)||!preg_match('/\A[a-z0-9_]{1,64}\z/Di',$schema['collation'])||
+                        ($schema['timezone']??null)!=='+00:00'||($schema['row_order']??null)!=='primary-key-v1')
+                        throw new RuntimeException('restore_schema_record_invalid');
+                    continue;
+                }
                 if($schema===null)throw new RuntimeException('restore_schema_missing');
                 if($kind==='table'){
                     $t=$record['name']??null;if(!is_string($t)||$t!==($expected[count($ddl)]??null)||!is_string($record['ddl']??null)||!is_array($record['columns']??null)||!array_is_list($record['columns'])||!$record['columns'])throw new RuntimeException('restore_table_record_invalid');
@@ -141,8 +173,13 @@ final class PublicDatabaseRecovery
             $normalized=array_map(static fn($v)=>preg_replace('/ AUTO_INCREMENT=\d+/','',$v),$ddl);
             $schemaSha=hash('sha256',json_encode($normalized,JSON_THROW_ON_ERROR));
             if(!hash_equals((string)($sourceMeta['schema_observed_sha256']??''),$schemaSha))throw new RuntimeException('restore_source_schema_changed');
-            $scratchMeta=$scratch->query('SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()')->fetch(PDO::FETCH_ASSOC);
-            if(($scratchMeta['DEFAULT_CHARACTER_SET_NAME']??null)!==$schema['charset']||($scratchMeta['DEFAULT_COLLATION_NAME']??null)!==($schema['collation']??null))throw new RuntimeException('restore_destination_charset_mismatch');
+            $sourceCharset=strtolower((string)($sourceMeta['charset']??''));
+            $sourceCollation=strtolower((string)($sourceMeta['collation']??''));
+            if(!is_string($schema['charset']??null)||!is_string($schema['collation']??null)||
+                strtolower($schema['charset'])!==$sourceCharset||strtolower($schema['collation'])!==$sourceCollation)
+                throw new RuntimeException('restore_schema_record_invalid');
+            $scratchMeta=self::schemaMetadata($scratch);
+            if($scratchMeta['charset']!==$sourceCharset||$scratchMeta['collation']!==$sourceCollation)throw new RuntimeException('restore_destination_charset_mismatch');
             $mode=(string)($schema['sql_mode']??'');if(!preg_match('/\A[A-Z0-9_,]*\z/D',$mode))throw new RuntimeException('restore_sql_mode_unsupported');
             $scratch->setAttribute(PDO::ATTR_STRINGIFY_FETCHES,true);$scratch->exec("SET SESSION time_zone='+00:00'");
             $mode=implode(',',array_unique(array_filter(array_merge(explode(',',$mode),['STRICT_ALL_TABLES','NO_AUTO_VALUE_ON_ZERO']))));
@@ -229,8 +266,7 @@ final class PublicDatabaseRecovery
         if($expectedTables===[]||self::tables($p)!==$expectedTables)throw new RuntimeException('backup_table_catalog_mismatch');
         $versions=$p->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN);
         if($versions!==$expectedMigrations)throw new RuntimeException('backup_migration_catalog_mismatch');
-        $schema=$p->query('SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()')->fetch(PDO::FETCH_ASSOC);
-        if(!is_array($schema)||strtolower((string)$schema['DEFAULT_CHARACTER_SET_NAME'])!=='utf8mb4')throw new RuntimeException('db_preflight_charset_unsupported');
+        $schema=self::schemaMetadata($p);
         $catalog=[];
         foreach($expectedTables as $t){
             $name=self::ident($t);$p->query('SELECT * FROM '.$name.' LIMIT 0')->closeCursor();
@@ -245,7 +281,7 @@ final class PublicDatabaseRecovery
         }
         $size=$p->query('SELECT COALESCE(SUM(DATA_LENGTH+INDEX_LENGTH),0) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetchColumn();
         if(!is_numeric($size)||$size<0||$size>PHP_INT_MAX)throw new RuntimeException('db_preflight_size_unknown');
-        return ['ok'=>true,'family'=>$family,'version'=>$version,'minimum_version'=>$minimum,'engine'=>'InnoDB','charset'=>'utf8mb4','collation'=>(string)$schema['DEFAULT_COLLATION_NAME'],'tables'=>count($expectedTables),'migrations'=>count($versions),'schema_observed_sha256'=>hash('sha256',json_encode($catalog,JSON_THROW_ON_ERROR)),'estimated_bytes'=>(int)$size,'write_grants_verified'=>($grants=self::writeGrants($p))['verified'],'write_grants_missing'=>$grants['missing'],'restore_verified'=>false];
+        return ['ok'=>true,'family'=>$family,'version'=>$version,'minimum_version'=>$minimum,'engine'=>'InnoDB','charset'=>$schema['charset'],'collation'=>$schema['collation'],'tables'=>count($expectedTables),'migrations'=>count($versions),'schema_observed_sha256'=>hash('sha256',json_encode($catalog,JSON_THROW_ON_ERROR)),'estimated_bytes'=>(int)$size,'write_grants_verified'=>($grants=self::writeGrants($p))['verified'],'write_grants_missing'=>$grants['missing'],'restore_verified'=>false];
     }
 
     public static function create(PDO $p,PublicMaintenanceStorage $storage,string $id,string $key,array $expectedTables,array $expectedMigrations,int $limit=536870912):array
@@ -270,10 +306,9 @@ final class PublicDatabaseRecovery
             if(self::tables($p)!==$expectedTables)throw new RuntimeException('backup_table_catalog_mismatch');
             $versions=$p->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN);
             if($versions!==$expectedMigrations)throw new RuntimeException('backup_migration_catalog_mismatch');
-            $schema=$p->query('SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()')->fetch(PDO::FETCH_ASSOC);
-            if(!is_array($schema))throw new RuntimeException('backup_schema_missing');
+            $schema=self::schemaMetadata($p);
             $records=(static function()use($p,$expectedTables,$versions,$schema,&$started,&$rows,&$tableCount):Generator{
-                yield ['kind'=>'schema','tables'=>$expectedTables,'versions'=>$versions,'charset'=>$schema['DEFAULT_CHARACTER_SET_NAME'],'collation'=>$schema['DEFAULT_COLLATION_NAME'],'sql_mode'=>(string)$p->query('SELECT @@session.sql_mode')->fetchColumn(),'timezone'=>'+00:00','row_order'=>'primary-key-v1'];
+                yield ['kind'=>'schema','tables'=>$expectedTables,'versions'=>$versions,'charset'=>$schema['charset'],'collation'=>$schema['collation'],'sql_mode'=>(string)$p->query('SELECT @@session.sql_mode')->fetchColumn(),'timezone'=>'+00:00','row_order'=>'primary-key-v1'];
                 foreach($expectedTables as $t){
                     $name=self::ident($t);
                     $p->query('SELECT * FROM '.$name.' LIMIT 0')->closeCursor();

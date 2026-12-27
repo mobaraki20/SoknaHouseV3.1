@@ -75,6 +75,16 @@
       "id": "public-preflight-safe-db-diagnostics",
       "path": "src/Update/PublicUpdatePreflight.php",
       "sha256": "3732713e376fd3587c36106196fe4ade30df42412a24218cbb386103d544ef78"
+    },
+    {
+      "id": "public-database-backup-schema-charset-preservation",
+      "path": "src/Backup/PublicDatabaseRecovery.php",
+      "sha256": "8cd6909de4c9072789cad134a48bfd3a5829363d3914fd9d00b94eb847655440"
+    },
+    {
+      "id": "public-move-receipt-ascii-json-for-legacy-schema-defaults",
+      "path": "src/Security/PublicMoveConsentReceiptStore.php",
+      "sha256": "76603ecc2b99c82c4e2f3443a34c01368b5d6e5c9abd791a7f7dd8416a0fb38b"
     }
   ]
 }
