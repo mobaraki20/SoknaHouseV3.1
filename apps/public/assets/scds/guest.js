@@ -1,6 +1,40 @@
 (() => {
   'use strict';
 
+  const selectFeaturedItems=(rows,state={},random=Math.random)=>{
+    const source=Array.isArray(rows)?rows:[];
+    const byCategory=new Map();
+    for(const row of source){
+      const id=Number(row&&row.id),position=Number(row&&row.position);
+      if(!Number.isSafeInteger(id)||id<1)continue;
+      const key=String(row.category??'0');
+      if(!byCategory.has(key))byCategory.set(key,[]);
+      byCategory.get(key).push({id,position:Number.isFinite(position)?position:999999999});
+    }
+    const groups=Array.from(byCategory.entries()).map(([key,items])=>({key,items:items.sort((a,b)=>a.position-b.position||a.id-b.id)})).sort((a,b)=>a.items[0].position-b.items[0].position||a.key.localeCompare(b.key));
+    if(!groups.length)return {selected:[],state:{v:1,next_category_index:0,last_by_category:{}}};
+    const lastByCategory={...(state&&state.last_by_category&&typeof state.last_by_category==='object'?state.last_by_category:{})};
+    const rawStart=Number(state&&state.next_category_index||0),start=((Number.isFinite(rawStart)?Math.trunc(rawStart):0)%groups.length+groups.length)%groups.length;
+    const order=groups.slice(start).concat(groups.slice(0,start)),selected=[],used=new Set();
+    const randomIndex=max=>{const value=Number(random());return Math.floor(Math.min(0.999999,Math.max(0,Number.isFinite(value)?value:0))*max)};
+    const choose=group=>{
+      const items=group.items;if(!items.length)return null;
+      const previous=Number(lastByCategory[group.key]||0);let startIndex=items.findIndex(item=>item.id===previous);
+      startIndex=startIndex<0?randomIndex(items.length):(startIndex+1)%items.length;
+      for(let offset=0;offset<items.length;offset++){const item=items[(startIndex+offset)%items.length];if(used.has(item.id))continue;used.add(item.id);lastByCategory[group.key]=item.id;return item;}
+      return null;
+    };
+    const maxRounds=Math.max(...groups.map(group=>group.items.length));
+    for(let round=0;round<maxRounds&&selected.length<5;round++){
+      let added=false;
+      for(const group of order){if(selected.length>=5)break;const item=choose(group);if(item){selected.push(item);added=true;}}
+      if(!added)break;
+    }
+    selected.sort((a,b)=>a.position-b.position||a.id-b.id);
+    return {selected,state:{v:1,next_category_index:(start+1)%groups.length,last_by_category:lastByCategory}};
+  };
+  if(typeof window!=='undefined')window.SoknaFeaturedRotation=Object.freeze({select:selectFeaturedItems});
+
   const root = document.querySelector('[data-sg-app]');
   if (!root) return;
 
@@ -9,6 +43,15 @@
   const faDigits = (value) => String(value).replace(/[0-9٠-٩]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[/[٠-٩]/.test(digit)?digit.charCodeAt(0)-0x0660:Number(digit)]);
   const numberFa = (value) => new Intl.NumberFormat('fa-IR').format(Number(value) || 0);
   const formatMoney = (value) => `${numberFa(Math.max(0, Number(value) || 0))} تومان`;
+  const menuPriceText = (item) => {
+    const min = Math.max(0, Number(item?.price_min ?? item?.price ?? 0));
+    const max = Math.max(min, Number(item?.price_max ?? item?.price ?? min));
+    if (max > min) {
+      const minLabel = formatMoney(min).replace(/\s*تومان\s*$/u, '');
+      return `از ${minLabel} تا ${formatMoney(max)}`;
+    }
+    return formatMoney(min);
+  };
   const normalize = (value) => String(value || '').trim().toLocaleLowerCase('fa-IR');
   const clampInt = (value, min, max) => Math.max(min, Math.min(max, Math.trunc(Number(value) || 0)));
   const sleep = (ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms));
@@ -443,10 +486,39 @@
   const menuCards = qa('[data-sg-item]');
   const categories = qa('.sg-category');
   const featured = q('.sg-featured');
+  let featuredRotationSignature = null;
+  const applyFeaturedRotation = () => {
+    if (!featured || !window.SoknaFeaturedRotation) return;
+    const cards = qa('[data-sg-featured-item]', featured);
+    const eligibleCards = cards.filter(card => {
+      const item = itemMap.get(Number(card.dataset.itemId));
+      return card.dataset.featuredFamily === '1' || typeof scheduleVisible !== 'function' || (!!item && scheduleVisible(item));
+    });
+    const rows = eligibleCards.map(card => ({
+      id: Number(card.dataset.itemId),
+      category: String(card.dataset.featuredCategory || '0'),
+      position: Number(card.dataset.featuredPosition || 999999999)
+    })).filter(row => Number.isSafeInteger(row.id) && row.id > 0);
+    const signature = rows.map(row => row.id + ':' + row.category + ':' + row.position).sort().join('|');
+    if (signature === featuredRotationSignature) return;
+    featuredRotationSignature = signature;
+    const key = 'sokna:featured-rotation:v1:' + String(root.dataset.installationId || '') + ':' + String(root.dataset.scheduleMenuKey || 'main');
+    let state = {};
+    try { state = JSON.parse(window.localStorage.getItem(key) || '{}'); } catch (_) {}
+    const result = window.SoknaFeaturedRotation.select(rows, state);
+    const selected = new Set(result.selected.map(item => String(item.id)));
+    cards.forEach(card => {
+      const show = selected.has(String(card.dataset.itemId));
+      card.hidden = !show;
+      card.setAttribute('aria-hidden', show ? 'false' : 'true');
+    });
+    featured.hidden = selected.size === 0;
+    try { window.localStorage.setItem(key, JSON.stringify(result.state)); } catch (_) {}
+  };
   const renderScheduleVisibility=()=>{
     menuCards.forEach(card=>{card.hidden=!scheduleVisible(itemMap.get(Number(card.dataset.itemId)));});
     categories.forEach(category=>{const hidden=!category.querySelector('[data-sg-item]:not([hidden])');category.hidden=hidden;const count=category.querySelectorAll('[data-sg-item]:not([hidden])').length;const caption=category.querySelector('header>span');if(caption)caption.textContent=numberFa(count)+' انتخاب';const id=category.id.replace('sg-category-','');const nav=q(`[data-sg-category-link="${CSS.escape(id)}"]`);if(nav)nav.hidden=hidden;});
-    if(featured){qa('[data-sg-featured-item]',featured).forEach(card=>card.hidden=!scheduleVisible(itemMap.get(Number(card.dataset.itemId))));featured.hidden=!featured.querySelector('[data-sg-featured-item]:not([hidden])');}
+    if(featured){applyFeaturedRotation();featured.hidden=!featured.querySelector('[data-sg-featured-item]:not([hidden])');}
   };
   const categoryLinks = qa('[data-sg-category-link]');
   const revealCategoryLink = (link) => {
@@ -556,7 +628,7 @@
     const card=document.createElement('article');card.className='sg-search-result-card'+(!item.available?' is-unavailable':(!item.order_available&&orderingEnabled?' is-service-paused':''));card.dataset.itemId=String(item.id);
     const hit=document.createElement('button');hit.type='button';hit.className='sg-search-result-hit';hit.dataset.sgOpenDetail=String(item.id);hit.setAttribute('aria-label',`دیدن جزئیات ${item.name||'آیتم'}`);card.append(hit);
     const media=document.createElement('div');media.className='sg-search-result-media';if(item.image){const img=document.createElement('img');img.src=item.image;img.alt=item.image_alt||item.name||'';if(item.image_focal){const x=Math.round(Math.max(0,Math.min(1,Number(item.image_focal.x??.5)))*100),y=Math.round(Math.max(0,Math.min(1,Number(item.image_focal.y??.5)))*100);img.classList.add(`sg-focal-x-${x}`,`sg-focal-y-${y}`);}img.addEventListener('error',()=>{if(img.isConnected)img.replaceWith(mediaPlaceholder());},{once:true});media.append(img);}else media.append(mediaPlaceholder());card.append(media);
-    const copy=document.createElement('div');copy.className='sg-search-result-copy';const name=document.createElement('strong');name.textContent=faDigits(item.name||'آیتم منو');const cat=document.createElement('small');cat.textContent=faDigits(item.category||'');const price=document.createElement('b');price.textContent=formatMoney(item.price);copy.append(name,cat,price);if(!item.available||!item.order_available){const state=document.createElement('span');state.className='sg-search-result-state';state.textContent=!item.available?'فعلاً موجود نیست':(item.unavailable_message||'این بخش فعلاً سفارش تازه نمی‌پذیرد.');copy.append(state);}card.append(copy);renderCardSaving(card,item);
+    const copy=document.createElement('div');copy.className='sg-search-result-copy';const name=document.createElement('strong');name.textContent=faDigits(item.name||'آیتم منو');const cat=document.createElement('small');cat.textContent=faDigits(item.category||'');const price=document.createElement('b');price.textContent=menuPriceText(item);copy.append(name,cat,price);if(!item.available||!item.order_available){const state=document.createElement('span');state.className='sg-search-result-state';state.textContent=!item.available?'فعلاً موجود نیست':(item.unavailable_message||'این بخش فعلاً سفارش تازه نمی‌پذیرد.');copy.append(state);}card.append(copy);renderCardSaving(card,item);
     if(hasOrderContext&&item.catalog_available!==false){const requiresChoice=Boolean((Number(item.variant_family_id||0)>0&&Array.isArray(item.variant_members)&&item.variant_members.length>0)||(item.is_bundle&&Array.isArray(item.bundle_components)&&item.bundle_components.some(c=>String(c.mode||'')==='choice')));if(requiresChoice){const select=document.createElement('button');select.type='button';select.className='sg-choice-cta';select.dataset.sgOpenDetail=String(item.id);select.textContent='انتخاب اندازه / نوع';select.disabled=!cartComposeAllowed()||!item.order_available;card.append(select);return card;}const controls=document.createElement('div');controls.className='sg-item-order-controls';controls.dataset.sgItemControls=String(item.id);const qty=document.createElement('div');qty.className='sg-quantity';qty.dataset.sgQuantity=String(item.id);qty.classList.toggle('has-items',itemQty(item.id)>0);const dec=document.createElement('button');dec.type='button';dec.dataset.sgQtyDec=String(item.id);dec.textContent='−';dec.disabled=!cartComposeAllowed()||itemQty(item.id)<=0;const out=document.createElement('output');out.dataset.sgQtyValue=String(item.id);out.textContent=numberFa(itemQty(item.id));const inc=document.createElement('button');inc.type='button';inc.dataset.sgQtyInc=String(item.id);inc.innerHTML='<span aria-hidden="true">+</span><span class="sg-add-label">افزودن</span>';inc.disabled=!cartComposeAllowed()||!item.order_available;qty.append(dec,out,inc);controls.append(qty);card.append(controls);}
     return card;
   };
@@ -1106,7 +1178,7 @@
   };
   const renderSuggestions=(item)=>{
     if(!suggestions)return;const ids=Array.isArray(item?.suggested_item_ids)&&item.suggested_item_ids.length?item.suggested_item_ids:(item?.suggested_item_id?[item.suggested_item_id]:[]);suggestions.replaceChildren();
-    ids.slice(0,2).forEach((raw)=>{const suggested=itemMap.get(Number(raw));if(!scheduleVisible(suggested)||!suggested.available)return;const b=document.createElement('button');b.type='button';b.className='sg-suggestion';b.dataset.sgSuggestionItem=String(suggested.id);b.textContent=faDigits(`کنارش خوبه با ${suggested.name} · ${formatMoney(suggested.price)}`);suggestions.append(b);});suggestions.hidden=!suggestions.childElementCount;
+    ids.slice(0,2).forEach((raw)=>{const suggested=itemMap.get(Number(raw));if(!scheduleVisible(suggested)||!suggested.available)return;const b=document.createElement('button');b.type='button';b.className='sg-suggestion';b.dataset.sgSuggestionItem=String(suggested.id);b.textContent=faDigits(`کنارش خوبه با ${suggested.name} · ${menuPriceText(suggested)}`);suggestions.append(b);});suggestions.hidden=!suggestions.childElementCount;
   };
   // The purchasable SKU is the selected family member, never the family header.
   // Bundle options, price deltas and availability must all belong to that SKU.
