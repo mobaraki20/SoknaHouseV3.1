@@ -21,6 +21,7 @@ on:
       - 'release-ops/tests/prepare_first_hop_target.py'
       - 'release-ops/tests/test_first_hop_browser.py'
       - 'release-ops/tests/test_public_db_charset_contract.php'
+      - 'release-ops/tests/test_transition_browser_preflight_diagnostics.php'
       - 'release-ops/public-accepted-fixes.json'
       - 'release-ops/tests/first_hop_cut_unlink.c'
       - 'release-ops/tests/test_foundation_authority.php'
@@ -869,6 +870,11 @@ jobs:
           sudo update-alternatives --set php /usr/bin/php8.2
           php -r 'if (PHP_VERSION_ID < 80200 || PHP_VERSION_ID >= 80300 || !class_exists(ZipArchive::class) || !extension_loaded("pdo_mysql")) exit(1); echo PHP_VERSION, PHP_EOL;'
           find apps/public -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
+      - name: Public first-hop preflight diagnostics safe presentation
+        if: ${{ matrix.runtime == 'php82_mod_php' }}
+        run: |
+          php -l apps/public/src/Update/TransitionBrowserEntry.php
+          php release-ops/tests/test_transition_browser_preflight_diagnostics.php apps/public/src/Update/TransitionBrowserEntry.php
       # Guard the Public guest-menu range, featured-rotation, and compact-banner contract.
       - name: Public guest menu presentation regression
         if: ${{ matrix.runtime == 'php82_mod_php' }}

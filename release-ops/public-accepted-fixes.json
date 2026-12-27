@@ -64,7 +64,7 @@
     {
       "id": "public-first-hop-transition-entry",
       "path": "src/Update/TransitionBrowserEntry.php",
-      "sha256": "99a32c0c30e45c951628f10bed7aa309951653cfdf7fd47fef634916c0df3ae4"
+      "sha256": "e2d612e1143208502be64f4cb94976d6a04b104c122c3b9f8331532e4fcd9365"
     },
     {
       "id": "public-database-backup-key-preflight-separation",

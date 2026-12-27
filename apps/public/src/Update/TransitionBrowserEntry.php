@@ -286,8 +286,18 @@ JS;
         // Show only safe reason/check identifiers, never paths, DB data, credentials
         // or the unfiltered exception message. Keep existing machine JSON contract.
         foreach(['checkpoint','reason'] as $k)if(is_string($extra[$k]??null))self::$diagnostics[$k]=$extra[$k];
+        $reasonCode=$extra['reason']??$code;
+        if(is_string($reasonCode)&&preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$reasonCode))self::$diagnostics['reason_code']=$reasonCode;
         foreach(($extra['runtime']??[]) as $k=>$v)if(is_scalar($v))self::$diagnostics[$k==='reason'?'runtime_reason':$k]=$v;
-        foreach(($extra['preflight']['environment']['checks']??[]) as $c)if(is_string($c['check_id']??null)&&($c['status']??null)!=='pass')self::$diagnostics[$c['check_id']]=$c['status']??'unknown';
+        foreach(($extra['preflight']['environment']['checks']??[]) as $c){
+            $id=$c['check_id']??null;$status=$c['status']??null;
+            if(!is_string($id)||!preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$id)||$status==='pass')continue;
+            self::$diagnostics[$id]=$status==='fail'?'fail — رد شد':'unknown — نامشخص';
+            $checkReasonCode=$c['reason_code']??null;
+            if(is_string($checkReasonCode)&&preg_match('/\A[a-z][a-z0-9_]{1,79}\z/D',$checkReasonCode))self::$diagnostics[$id.'_reason_code']=$checkReasonCode;
+            $reason=$c['reason']??null;
+            if(is_string($reason)&&$reason!==''&&strlen($reason)<=240&&!preg_match('/[\x00-\x1f\x7f]/',$reason))self::$diagnostics[$id.'_reason']=$reason;
+        }
         if($status!==200){
             $messages=['access_denied'=>'رمز اضطراری صحیح نیست یا دسترسی مجاز نیست.','csrf_invalid'=>'درخواست منقضی شده است. صفحه را دوباره باز کنید.','access_locked'=>'تعداد تلاش‌های ورود بیش از حد مجاز است.','https_required'=>'این ابزار تنها از اتصال HTTPS معتبر قابل اجراست.','zip_unavailable'=>'افزونه ZIP در PHP در دسترس نیست.','web_runtime_unqualified'=>'محیط PHP برای اجرای ارتقا مناسب نیست.','public_update_preflight_failed'=>'پیش‌نیازهای ارتقا تأیید نشدند. بدون تغییر فایل‌ها متوقف شوید.','first_hop_stage_required'=>'ابتدا بسته را در فضای خصوصی آماده کنید.'];
             self::page('عملیات متوقف شد',($messages[$code]??'این گام در وضعیت فعلی تأیید نشد. تغییر دستی فایل‌ها یا تنظیمات انجام ندهید.').' (کد: '.$code.')',[],self::$formReady);
