@@ -37,6 +37,7 @@ try{
         if($action==='invoice_lookup')WebAction::json(['success'=>true,'id'=>$core->financeWorkspace()->invoiceIdForReference((string)($_GET['invoice']??''))]);
         if($action==='settlement_request_status')WebAction::json(['success'=>true,'result'=>$core->settlements()->requestStatus((int)($_GET['session_id']??0),(string)($_GET['request_id']??''),$user)]);
         if($action==='accommodation_transfer_status')WebAction::json(['success'=>true,'result'=>$core->accommodation()->transferStatusForSession((int)($_GET['session_id']??0),$user,isset($_GET['prepare_request_id'])?(string)$_GET['prepare_request_id']:null,isset($_GET['transfer_id'])?(int)$_GET['transfer_id']:null)]);
+        if($action==='late_served_catalog')WebAction::json($core->lateServed()->catalog($user));
         if($action==='account')WebAction::json(['success'=>true,'account'=>$core->settlements()->account((int)($_GET['session_id']??0))]);
         if($action==='discount_correction_status')WebAction::json(['success'=>true,'result'=>$core->settlements()->remainingDiscountCorrectionStatus((int)($_GET['session_id']??0),(string)($_GET['request_id']??''),$user)]);
         if($action==='settlement')WebAction::json(['success'=>true,'settlement'=>$core->financeWorkspace()->settlementDetail((int)($_GET['id']??0))]);
@@ -44,6 +45,7 @@ try{
         WebAction::json(['success'=>false,'code'=>'invalid_action','message'=>'عملیات معتبر نیست.'],422);
     }
     $data=WebAction::requireMutation();$action=(string)($data['action']??'');
+    if($action==='late_served_commit')WebAction::json(['success'=>true,'result'=>$core->lateServed()->commit($data,$user)]);
     if($action==='review')WebAction::json(['success'=>true,'review'=>$core->settlements()->review($data,$user)]);
     if($action==='account_preview_print'){
         $sessionId=(int)($data['session_id']??0);

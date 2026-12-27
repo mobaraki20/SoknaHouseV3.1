@@ -160,25 +160,27 @@ function renderLateServed(){
  const rows=(state.lateCatalog||[]).filter(x=>!query||String(x.name||'').toLocaleLowerCase('fa').includes(query)).slice(0,query?9:5);
  const selected=[...state.lateSelection.entries()].filter(([,q])=>q>0);
  const selectedTotal=selected.reduce((sum,[id,q])=>sum+Number((state.lateCatalog||[]).find(x=>Number(x.id)===Number(id))?.price||0)*q,0);
- const list=state.lateLoading?'<p>در حال دریافت منو…</p>':rows.length?rows.map(x=>{
+ const list=state.lateLoading?'<p>در حال دریافت منو…</p>':state.lateCatalogFailed?'<button class="sc-button sc-button--secondary" type="button" data-late-retry-catalog>تلاش دوباره برای دریافت منو</button>':rows.length?rows.map(x=>{
    const id=Number(x.id),qty=Number(state.lateSelection.get(id)||0);
    return `<div class="sui-settlement-line"><div class="sui-settlement-line-main"><strong>${esc(x.name)}</strong><small>${money(x.price)}</small></div><div class="sui-settlement-stepper"><button type="button" data-late-minus="${id}" ${qty<=0?'disabled':''} aria-label="کم کردن">${icon('minus')}</button><output>${L.integer(qty)}</output><button type="button" data-late-plus="${id}" ${qty>=50?'disabled':''} aria-label="اضافه کردن">${icon('plus')}</button></div></div>`;
- }).join(''):'<p>قلمی با این نام پیدا نشد.</p>';
+ }).join(''):query?'<p>قلمی با این نام پیدا نشد.</p>':'<p>قلم قابل انتخابی در منو وجود ندارد.</p>';
  return `<div class="sui-settlement-dialog" role="dialog" aria-modal="true" aria-labelledby="sui-settlement-title" tabindex="-1">${head('ثبت قلم تحویل‌شدهٔ جاافتاده','فقط برای اقلامی که مهمان قبلاً دریافت کرده است')}
  <div class="sui-settlement-body">${messages()}${accountBox(true)}
  <div class="sui-settlement-warning" role="note">فقط قلمی را ثبت کنید که قبلاً تحویل شده است. مبلغ به حساب میز ثبت می‌شود و مصرف موجودی هم محاسبه می‌شود؛ فیش آماده‌سازی جدید صادر نمی‌شود. برای سفارش تازه، «افزودن سفارش» را بزنید.</div>
  <label class="sui-settlement-search is-late"><span>جستجوی قلم</span><input class="sc-control" data-late-search type="search" autocomplete="off" value="${esc(state.lateQuery)}" placeholder="نام نوشیدنی یا غذا" /></label>
  <div class="sui-settlement-lines" data-late-items>${list}</div>
  <div class="sui-itemized-balance"><div class="is-remaining"><span>مبلغ اقلام جاافتاده</span><strong>${finalMoney(selectedTotal)}</strong></div></div>
- </div><footer class="sui-settlement-foot"><button class="sui-settlement-cta" type="button" data-late-commit ${!selected.length||state.busy||state.lateLoading||(!state.lateRequest&&state.currencyAtOpen!==settlementCurrencyToken())?'disabled':''}>${state.busy?'در حال ثبت…':'ثبت قلم تحویل‌شده'}</button><button class="sui-settlement-secondary" type="button" data-late-back ${state.busy?'disabled':''}>بازگشت به تسویه</button></footer></div>`;
+ </div><footer class="sui-settlement-foot"><button class="sui-settlement-cta" type="button" data-late-commit ${!selected.length||state.busy||state.lateLoading||state.lateCatalogFailed||(!state.lateRequest&&state.currencyAtOpen!==settlementCurrencyToken())?'disabled':''}>${state.busy?'در حال ثبت…':'ثبت قلم تحویل‌شده'}</button><button class="sui-settlement-secondary" type="button" data-late-back ${state.busy?'disabled':''}>بازگشت به تسویه</button></footer></div>`;
 }
 async function showLate(){
- if(state.busy)return;
- const lookupState=state;const isCurrent=()=>state===lookupState&&state.open&&state.view==='late';
+ if(state.busy||state.lateRequest||state.lateSyncPending)return;
+ const lookupState=state,token=(state.lateLookupToken||0)+1;state.lateLookupToken=token;
+ const isCurrent=()=>state===lookupState&&state.open&&state.view==='late'&&state.lateLookupToken===token;
  if(state.pendingRequestId){state.error='نتیجهٔ تسویهٔ قبلی هنوز مشخص نیست؛ ابتدا وضعیت آن را بررسی کن.';render();return}
- state.lateReturnView=state.view;state.view='late';state.error='';state.lateLoading=true;state.lateSelection=new Map();state.lateQuery='';state.lateRequest='';render();
- try{const j=await post(financeApi,{action:'late_served_catalog'});if(!isCurrent())return;state.lateCatalog=Array.isArray(j.items)?j.items:[];}
- catch(e){if(!isCurrent())return;state.lateCatalog=[];state.error=e.message||'دریافت منو انجام نشد.';}
+ if(state.view!=='late'){state.lateReturnView=state.view;state.lateQuery='';}
+ state.view='late';state.error='';state.lateLoading=true;state.lateCatalogFailed=false;state.lateCatalog=[];state.lateSelection=new Map();state.lateRequest='';state.latePayload=null;render();
+ try{const j=await request(`${financeApi}?action=late_served_catalog`);if(!isCurrent())return;if(!Array.isArray(j.items))throw new Error('پاسخ منو معتبر نیست.');state.lateCatalog=j.items;}
+ catch(e){if(!isCurrent())return;state.lateCatalog=[];state.lateCatalogFailed=true;state.error=e.message||'دریافت منو انجام نشد.';}
  finally{if(isCurrent()){state.lateLoading=false;render()}}
 }
 function lateAccountVisible(){
@@ -189,7 +191,7 @@ async function lateRefresh(){
  if(state.busy)return;state.busy=true;state.error='';render();
  try{
    await refreshAccount();
-   if(!lateAccountVisible()){state.error='ثبت انجام شده، اما نمایش Public هنوز ماندهٔ جدید را دریافت نکرده است. کمی بعد دوباره بررسی کنید.';return}
+   if(!lateAccountVisible()){state.error='ثبت انجام شده، اما نمایش حساب هنوز ماندهٔ جدید را دریافت نکرده است. کمی بعد دوباره بررسی کنید.';return}
    state.lateSyncPending=false;state.view=state.lateReturnView||'entry';state.tender=T.fresh(settlementDefaultTender());state.tenderMixed=false;state.review=null;state.selection=new Map();
    try{if(typeof state.onLateComplete==='function')await state.onLateComplete()}catch{}
    window.SoknaUI?.toast?.('حساب با قلم جاافتاده تازه شد.',{tone:'success',routine:true});
@@ -197,20 +199,22 @@ async function lateRefresh(){
  finally{state.busy=false;render()}
 }
 async function commitLate(){
- if(state.busy||state.lateLoading||state.lateSyncPending)return;
+ if(state.busy||state.lateLoading||state.lateCatalogFailed||state.lateSyncPending)return;
  if(!state.lateRequest&&settlementCurrencyDrifted())return; // Do not block retry of the exact outstanding request.
  const rows=[...state.lateSelection.entries()].filter(([,q])=>q>0).map(([id,quantity])=>{
    const x=state.lateCatalog.find(x=>Number(x.id)===Number(id));
    return {id:Number(id),quantity:Number(quantity),expected_price:Number(x?.price||0)};
  });
  if(!rows.length)return;
- if(!state.lateRequest)state.lateRequest=rid('late-served');
+ if(!state.lateRequest){state.lateRequest=rid('late-served');state.latePayload={action:'late_served_commit',...expected(),request_id:state.lateRequest,items:rows};}
+ if(!state.latePayload){state.error='جزئیات درخواست قبلی در دسترس نیست؛ نتیجه ثبت را بررسی کنید.';render();return;}
  state.busy=true;state.error='';render();
  try{
-   const answer=await post(financeApi,{action:'late_served_commit',...expected(),request_id:state.lateRequest,items:rows});
+   const answer=await post(financeApi,state.latePayload);
    const committed=answer?.result||answer||{};
+   if(!(Number(committed.order_id)>0)||Number(committed.session_id)!==state.latePayload.session_id||committed.accounting_origin!=='late_served'){const err=new Error('رسید ثبت قلم معتبر نیست؛ همان درخواست را پیگیری کنید.');err.unknown_outcome=true;throw err;}
    // Command acknowledgement is durable even when Public projection has not caught up.
-   state.lateRequest='';state.lateSelection=new Map();
+   state.lateRequest='';state.latePayload=null;state.lateSelection=new Map();
    state.lateExpectedSignature=String(committed.account_signature||'');
    state.lateExpectedOrderId=Number(committed.order_id||0);
    state.lateSyncPending=true;
@@ -228,8 +232,8 @@ async function commitLate(){
    // network timeouts, 5xx, pending relay, and unrecognized 409 preserve the same ID.
    const code=String(e?.data?.code||e?.data?.error_code||e?.code||'');
    if(['price_changed','account_changed','expected_state_required','session_closed','forbidden',
-       'invalid_items','item_unavailable','bundle_not_supported','idempotency_conflict',
-       'unconfirmed_orders','accommodation_transfer_open','partial_discount_reallocation'].includes(code)&&!e?.unknown_outcome)state.lateRequest='';
+       'invalid_items','item_unavailable','bundle_not_supported',
+       'unconfirmed_orders','accommodation_transfer_open','partial_discount_reallocation'].includes(code)&&!e?.unknown_outcome){state.lateRequest='';state.latePayload=null;}
    // No new request ID after an uncertain outcome.
  }finally{state.busy=false;render()}
 }
@@ -328,6 +332,7 @@ async function searchAccommodation(){const lookupState=state,lookupToken=(state.
 mount.addEventListener('click',e=>{
  if(e.target.closest('[data-settle-late-open]')){void showLate();return}
  if(e.target.closest('[data-late-back]')){if(state.lateRequest){state.error='نتیجه ثبت قبلی نامشخص است؛ با همان شناسه دوباره تلاش کن.';render();return}state.view=state.lateReturnView||'entry';state.error='';render();return}
+ if(e.target.closest('[data-late-retry-catalog]')){void showLate();return}
  if(e.target.closest('[data-late-refresh]')){void lateRefresh();return}
  if(e.target.closest('[data-late-commit]')){void commitLate();return}
  const inc=e.target.closest('[data-late-plus],[data-late-minus]');if(inc){if(state.lateRequest)return;const id=Number(inc.dataset.latePlus||inc.dataset.lateMinus||0),before=Number(state.lateSelection.get(id)||0),next=Math.max(0,Math.min(50,before+(inc.hasAttribute('data-late-plus')?1:-1)));state.lateSelection.set(id,next);render();return}

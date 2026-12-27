@@ -11,7 +11,7 @@ try{
     if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'){
         $action=(string)($_GET['action']??'snapshot');
         if($action==='snapshot')WebAction::json($core->staffConsumptionWorkspace()->snapshot($user));
-        if($action==='history')WebAction::json($core->staffConsumptionWorkspace()->history(isset($_GET['personnel_id'])?(int)$_GET['personnel_id']:null,$user,(int)($_GET['limit']??100)));
+        if($action==='history')WebAction::json($core->staffConsumptionWorkspace()->history(isset($_GET['personnel_id'])?(int)$_GET['personnel_id']:null,$user,(int)($_GET['limit']??100),(int)($_GET['offset']??0),(string)($_GET['q']??''),(string)($_GET['status']??'all'),(string)($_GET['from']??''),(string)($_GET['to']??'')));
         if($action==='corrections')WebAction::json($core->staffConsumptionWorkspace()->corrections((int)($_GET['consumption_id']??0),$user));
         if($action==='account')WebAction::json(['success'=>true,'account'=>$core->staffAccountService()->account((int)($_GET['personnel_id']??0),$user,(int)($_GET['limit']??100),(int)($_GET['offset']??0))]);
         if($action==='report')WebAction::json($core->staffConsumptionReports()->report($_GET,$user));

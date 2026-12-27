@@ -35,13 +35,13 @@ ProductShell::start($core,$user,'فروش به تفکیک بخش','reports','ا�
 ?>
 <section class="sc-card" aria-labelledby="department-title"><div class="sc-card__body">
 <header class="sc-section-head"><div><h2 id="department-title">فروش بخش‌ها</h2><p>بستهٔ ترکیبی مرتبط فقط یک بار با کل مبلغ فروش نمایش داده می‌شود. مبلغ آن سهم اختصاصی هیچ بخش نیست.</p></div><a class="sc-button sc-button--secondary" href="<?= $e(LocalUrl::path('/reports/')) ?>">بازگشت</a></header>
-<form method="get" action="<?= $e($path) ?>">
-<div><label>از (میلادی) <input name="from" type="date" value="<?= $e($from) ?>" required></label> <label>تا (میلادی) <input name="to" type="date" value="<?= $e($to) ?>" required></label></div>
-<fieldset><legend>بخش‌های فروش (بدون انتخاب: همه)</legend>
-<?php foreach($labels as $key=>$label): ?><label style="display:inline-block;margin:.4rem"><input type="checkbox" name="sections[]" value="<?= $e($key) ?>" <?= in_array($key,$sections,true)?'checked':'' ?>> <?= $e($label) ?></label><?php endforeach; ?>
-</fieldset>
-<button class="sc-button" type="submit">نمایش گزارش</button>
-<button class="sc-button sc-button--secondary" type="submit" name="export" value="csv">دریافت CSV</button>
+<form class="sc-form sc-stack" method="get" action="<?= $e($path) ?>">
+<div class="sc-form-grid"><label class="sc-field"><span class="sc-field__label">از روز کاری</span><input class="sc-control" name="from" type="date" value="<?= $e($from) ?>" required></label><label class="sc-field"><span class="sc-field__label">تا روز کاری</span><input class="sc-control" name="to" type="date" value="<?= $e($to) ?>" required></label></div>
+<fieldset class="sc-field"><legend>بخش‌های فروش (بدون انتخاب: همه)</legend><div class="sc-check-grid">
+<?php foreach($labels as $key=>$label): ?><label class="sc-check"><input type="checkbox" name="sections[]" value="<?= $e($key) ?>" <?= in_array($key,$sections,true)?'checked':'' ?>><span><?= $e($label) ?></span></label><?php endforeach; ?>
+</div></fieldset>
+<div class="sc-actions"><button class="sc-button" type="submit">نمایش گزارش</button>
+<button class="sc-button sc-button--secondary" type="submit" name="export" value="csv">دریافت CSV</button></div>
 </form>
 <?php if($error!==null): ?><p role="alert" class="sc-alert sc-alert--warning"><?= $e($error) ?></p><?php endif; ?>
 <?php if($report!==null): ?>

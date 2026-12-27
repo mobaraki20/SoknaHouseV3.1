@@ -35,9 +35,9 @@ final class StaffConsumptionWorkspaceService
         $canConsume=$access['staff_consumption_self']||$access['staff_consumption_proxy'];
         $catalog=$canConsume?$this->catalog->staffCatalogRows():[];
         $catalogGroups=$canConsume?$this->catalog->staffCatalogGroups():[];
-        $history=[];
-        if($access['staff_consumption_reports'])$history=$this->historyRows(null,50);
-        elseif($self!==null)$history=$this->historyRows((int)$self['id'],30);
+        $history=['rows'=>[],'pagination'=>['total'=>0,'offset'=>0,'limit'=>30,'has_more'=>false]];
+        if($access['staff_consumption_reports'])$history=$this->historyPage(null,30);
+        elseif($self!==null)$history=$this->historyPage((int)$self['id'],30);
         return [
             'success'=>true,
             'module_enabled'=>$this->moduleEnabled(),
@@ -47,7 +47,8 @@ final class StaffConsumptionWorkspaceService
             'historical_personnel'=>($access['staff_account_manage']||$access['staff_consumption_reports'])?$this->historicalPersonnel():[],
             'catalog'=>$catalog,
             'catalog_groups'=>$catalogGroups,
-            'history'=>$history,
+            'history'=>$history['rows'],
+            'history_pagination'=>$history['pagination'],
             'benefits'=>$access['staff_benefit_manage']?$this->benefitManagementSnapshot():null,
             'report_defaults'=>['from'=>date('Y-m-01'),'to'=>date('Y-m-d')],
         ];
@@ -67,15 +68,15 @@ final class StaffConsumptionWorkspaceService
         return $this->quote((int)$personnel['id'],$data,$user);
     }
 
-    public function history(?int $personnelId,array $user,int $limit=100): array
+    public function history(?int $personnelId,array $user,int $limit=100,int $offset=0,string $query='',string $status='all',string $from='',string $to=''): array
     {
         $fresh=$this->assertWorkspaceAccess($user);$canReport=$this->capabilities->has('staff_consumption_reports',$fresh);
-        if($canReport)return ['success'=>true,'rows'=>$this->historyRows(($personnelId??0)>0?$personnelId:null,$limit)];
+        if($canReport)return ['success'=>true]+$this->historyPage(($personnelId??0)>0?$personnelId:null,$limit,$offset,$query,$status,$from,$to);
         if(!$this->capabilities->has('staff_consumption_self',$fresh))throw new StaffConsumptionException('forbidden','دسترسی مشاهده سابقه مصرف فعال نیست.',403);
         $self=$this->personnel->findActiveByLinkedUserId((int)$fresh['id']);
         if($self===null)throw new StaffConsumptionException('personnel_not_linked','برای این حساب پرسنل فعال متصل نشده است.',409);
         if(($personnelId??0)>0&&(int)$personnelId!==(int)$self['id'])throw new StaffConsumptionException('forbidden','این سابقه برای حساب شما قابل مشاهده نیست.',403);
-        return ['success'=>true,'rows'=>$this->historyRows((int)$self['id'],$limit)];
+        return ['success'=>true]+$this->historyPage((int)$self['id'],$limit,$offset,$query,$status,$from,$to);
     }
 
     public function corrections(int $id,array $user): array
@@ -131,16 +132,63 @@ final class StaffConsumptionWorkspaceService
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function historyRows(?int $personnelId,int $limit): array
+    /** Read-only history. Eligibility is a preliminary display hint, never a mutation authorization. */
+    private function historyPage(?int $personnelId,int $limit,int $offset=0,string $query='',string $status='all',string $from='',string $to=''): array
     {
         $limit=max(1,min(250,$limit));$params=[];$where="sc.status IN ('posted','reversed')";
         if(($personnelId??0)>0){$where.=' AND sc.consumer_personnel_id=?';$params[]=$personnelId;}
+        if(!in_array($status,['all','posted','reversed','corrected'],true))throw new StaffConsumptionException('invalid_history_status','وضعیت فیلتر معتبر نیست.',422);
+        if($status==='corrected')$where.=' AND EXISTS(SELECT 1 FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id)';
+        elseif($status!=='all'){$where.=' AND sc.status=?';$params[]=$status;}
+        $query=trim(strtr($query,['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']));
+        if(strlen($query)>300)throw new StaffConsumptionException('invalid_history_query','عبارت جست‌وجو بیش از حد طولانی است.',422);
+        if($query!==''){
+            $like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$query).'%';
+            $where.=" AND (sc.public_code LIKE ? ESCAPE '!' OR sc.consumer_name_snapshot LIKE ? ESCAPE '!' OR u.display_name LIKE ? ESCAPE '!' OR EXISTS(SELECT 1 FROM staff_consumption_lines sl WHERE sl.consumption_id=sc.id AND sl.item_name_snapshot LIKE ? ESCAPE '!'))";
+            array_push($params,$like,$like,$like,$like);
+        }
+        foreach([$from,$to] as $date){
+            if($date==='')continue;
+            if(preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m)!==1||!checkdate((int)$m[2],(int)$m[3],(int)$m[1]))throw new StaffConsumptionException('invalid_history_date','بازه روز کاری معتبر نیست.',422);
+        }
+        if($from!==''&&$to!==''&&$from>$to)throw new StaffConsumptionException('invalid_history_range','تاریخ شروع نباید پس از پایان باشد.',422);
+        if($from!==''){$where.=' AND sc.business_date>=?';$params[]=$from;}
+        if($to!==''){$where.=' AND sc.business_date<=?';$params[]=$to;}
+        $scope=" FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id WHERE {$where}";
+        $count=$this->pdo->prepare('SELECT COUNT(*)'.$scope);$count->execute($params);$total=(int)$count->fetchColumn();
+        $offset=max(0,min($offset,intdiv(max(0,$total-1),$limit)*$limit));
         $sql="SELECT sc.id,sc.public_code,sc.consumer_personnel_id,sc.recorded_by_user_id,sc.consumer_name_snapshot," .
             "u.display_name recorder_name,sc.menu_value_amount,sc.benefit_amount,sc.discount_amount,sc.payable_amount,sc.known_cost_amount," .
             "sc.business_date,sc.business_shift_key,sc.created_at,sc.status,c.id correction_id,c.disposition,COALESCE(c.corrected_payable_amount,sc.payable_amount) corrected_payable_amount," .
+            "EXISTS(SELECT 1 FROM personnel p WHERE p.id=sc.consumer_personnel_id AND p.active=1 AND p.archived_at IS NULL) active_personnel," .
+            "EXISTS(SELECT 1 FROM orders o WHERE o.id=sc.order_id AND o.status='accounted' AND o.order_context='staff_consumption' AND COALESCE(o.accounting_origin,'regular')<>'late_served' AND COALESCE(o.table_id,0)=0 AND COALESCE(o.session_id,0)=0) valid_order," .
+            "EXISTS(SELECT 1 FROM staff_consumptions later WHERE later.consumer_personnel_id=sc.consumer_personnel_id AND later.business_date=sc.business_date AND later.status='posted' AND later.id>sc.id) later_dependency," .
+            "EXISTS(SELECT 1 FROM order_preparation_claims pc WHERE pc.order_id=sc.order_id) preparation_claimed," .
+            "EXISTS(SELECT 1 FROM print_jobs pj WHERE pj.entity_id=CAST(sc.order_id AS CHAR) AND pj.entity_type IN ('order','order_reprint') AND pj.job_type IN ('preparation','preparation_reprint') AND pj.status NOT IN ('pending','blocked','cancelled')) preparation_uncertain," .
+            "EXISTS(SELECT 1 FROM settlement_record_lines sl LEFT JOIN order_items oi ON oi.id=sl.order_item_id WHERE sl.order_id=sc.order_id OR oi.order_id=sc.order_id) external_settlement," .
             "(SELECT GROUP_CONCAT(CONCAT(l.item_name_snapshot,' × ',l.quantity) ORDER BY l.id SEPARATOR '، ') FROM staff_consumption_lines l WHERE l.consumption_id=sc.id) items_summary " .
-            "FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id LEFT JOIN staff_consumption_corrections c ON c.id=(SELECT MAX(cx.id) FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id) WHERE {$where} ORDER BY sc.business_date DESC,sc.id DESC LIMIT {$limit}";
-        $q=$this->pdo->prepare($sql);$q->execute($params);return $q->fetchAll(PDO::FETCH_ASSOC);
+            "FROM staff_consumptions sc JOIN users u ON u.id=sc.recorded_by_user_id LEFT JOIN staff_consumption_corrections c ON c.id=(SELECT MAX(cx.id) FROM staff_consumption_corrections cx WHERE cx.consumption_id=sc.id) WHERE {$where} ORDER BY sc.business_date DESC,sc.id DESC LIMIT {$limit} OFFSET {$offset}";
+        $q=$this->pdo->prepare($sql);$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        foreach($rows as &$row){
+            $row['void_precheck']=self::historyVoidPrecheck($row);
+            $row['preparation_state']=!empty($row['preparation_claimed'])?'claimed':(!empty($row['preparation_uncertain'])?'uncertain':(!empty($row['valid_order'])?'no_dispatch_evidence':'unknown'));
+            $row['correction_review']=$row['status']==='posted'&&!empty($row['active_personnel']);
+            foreach(['active_personnel','valid_order','later_dependency','preparation_claimed','preparation_uncertain','external_settlement'] as $key)unset($row[$key]);
+        }unset($row);
+        return ['rows'=>$rows,'pagination'=>['total'=>$total,'offset'=>$offset,'limit'=>$limit,'has_more'=>$offset+count($rows)<$total]];
+    }
+
+    private static function historyVoidPrecheck(array $row): string
+    {
+        if(($row['status']??'')!=='posted')return 'reversed';
+        if(!empty($row['correction_id']))return 'corrected';
+        if(empty($row['active_personnel']))return 'inactive_personnel';
+        if(empty($row['valid_order']))return 'order_unavailable';
+        if(!empty($row['later_dependency']))return 'later_dependency';
+        if(!empty($row['external_settlement']))return 'external_settlement';
+        if(!empty($row['preparation_claimed']))return 'preparation_claimed';
+        if(!empty($row['preparation_uncertain']))return 'preparation_uncertain';
+        return 'review_required';
     }
 
     private function benefitManagementSnapshot(): array

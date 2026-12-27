@@ -297,6 +297,7 @@ final class FinanceWorkspaceService
         $st=$this->pdo->prepare("SELECT s.*,COALESCE((SELECT l.balance_after FROM subscriber_ledger l WHERE l.subscriber_id=s.id ORDER BY l.id DESC LIMIT 1),0) balance,(SELECT MAX(l2.created_at) FROM subscriber_ledger l2 WHERE l2.subscriber_id=s.id) last_activity FROM subscribers s WHERE s.id=?");
         $st->execute([$subscriberId]);$subscriber=$st->fetch(PDO::FETCH_ASSOC);
         if(!is_array($subscriber))throw new SettlementException('subscriber_not_found','مشتری پیدا نشد.',404);
+        if(!empty($invoiceFilters['timeline']))return $this->subscriberTimeline($subscriber,$ledgerLimit,$invoiceFilters);
         $ledgerLimit=max(1,min(200,$ledgerLimit));
         $stats=$this->pdo->prepare("SELECT COUNT(*) total,MAX(CASE WHEN entry_type='invoice' THEN created_at ELSE NULL END) last_invoice_at FROM subscriber_ledger WHERE subscriber_id=?");$stats->execute([$subscriberId]);$summary=$stats->fetch(PDO::FETCH_ASSOC);$total=(int)$summary['total'];$ledgerOffset=max(0,min((int)($invoiceFilters['ledger_offset']??0),intdiv(max(0,$total-1),$ledgerLimit)*$ledgerLimit));
         $lg=$this->pdo->prepare("SELECT l.*,u.display_name actor_name,fp.title period_title,EXISTS(SELECT 1 FROM subscriber_ledger rev WHERE rev.related_entry_id=l.id AND rev.entry_type='payment_reversal') reversed FROM subscriber_ledger l LEFT JOIN users u ON u.id=l.actor_user_id LEFT JOIN financial_periods fp ON fp.id=l.financial_period_id WHERE l.subscriber_id=? ORDER BY l.id DESC LIMIT {$ledgerLimit} OFFSET {$ledgerOffset}");
@@ -304,6 +305,54 @@ final class FinanceWorkspaceService
         $invoices=$this->subscriberInvoices($subscriberId,$invoiceFilters);
         return ['subscriber'=>$subscriber,'ledger'=>$lg->fetchAll(PDO::FETCH_ASSOC),'last_invoice_at'=>$summary['last_invoice_at'],'ledger_pagination'=>['total'=>$total,'offset'=>$ledgerOffset,'limit'=>$ledgerLimit,'has_more'=>$ledgerOffset+$ledgerLimit<$total],
             'invoices'=>$invoices['rows'],'invoice_pagination'=>$invoices['pagination']];
+    }
+
+    /** Single ledger page with its own invoice documents, not independently paginated. */
+    private function subscriberTimeline(array $subscriber,int $limit,array $filter): array
+    {
+        $subscriberId=(int)$subscriber['id'];$limit=max(1,min(50,$limit));
+        $type=(string)($filter['ledger_type']??'all');
+        if(!in_array($type,['all','invoice','payment','invoice_reversal','payment_reversal'],true))throw new SettlementException('invalid_ledger_type','نوع سند معتبر نیست.',422);
+        [$invoiceWhere,$invoiceParams]=$this->subscriberInvoiceFilter($filter);
+        $where=['l.subscriber_id=?'];$params=[$subscriberId];
+        if($type!=='all'){$where[]='l.entry_type=?';$params[]=$type;}
+        // Number and business-day filters intentionally select linked invoice entries only.
+        if($invoiceWhere!==[]){$where[]='EXISTS(SELECT 1 FROM settlement_records r WHERE r.subscriber_ledger_entry_id=l.id AND '.implode(' AND ',$invoiceWhere).')';$params=array_merge($params,$invoiceParams);}
+        $scope=' FROM subscriber_ledger l WHERE '.implode(' AND ',$where);
+        $count=$this->pdo->prepare('SELECT COUNT(*)'.$scope);$count->execute($params);$total=(int)$count->fetchColumn();
+        $stats=$this->pdo->prepare("SELECT COUNT(*) total,MAX(CASE WHEN entry_type='invoice' THEN created_at ELSE NULL END) last_invoice_at FROM subscriber_ledger WHERE subscriber_id=?");$stats->execute([$subscriberId]);$summary=$stats->fetch(PDO::FETCH_ASSOC);
+        $offset=max(0,min((int)($filter['ledger_offset']??0),intdiv(max(0,$total-1),$limit)*$limit));
+        $q=$this->pdo->prepare("SELECT l.*,u.display_name actor_name,fp.title period_title,EXISTS(SELECT 1 FROM subscriber_ledger rev WHERE rev.related_entry_id=l.id AND rev.entry_type='payment_reversal') reversed FROM subscriber_ledger l LEFT JOIN users u ON u.id=l.actor_user_id LEFT JOIN financial_periods fp ON fp.id=l.financial_period_id WHERE ".implode(' AND ',$where)." ORDER BY l.id DESC LIMIT {$limit} OFFSET {$offset}");
+        $q->execute($params);$ledger=$q->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $ids=array_map(static fn(array $r):int=>(int)$r['id'],$ledger);
+        $invoices=[];
+        if($ids!==[]){
+            // Return ALL documents linked to the selected ledger page, even if a filter
+            // matched only one of them. The canonical ledger amount never changes with a filter.
+            $ph=implode(',',array_fill(0,count($ids),'?'));
+            $q=$this->pdo->prepare('SELECT r.id,r.subscriber_ledger_entry_id,r.invoice_number,r.status,r.reverses_settlement_id,r.subtotal,r.discount,r.tax_amount,r.total,r.business_date,r.created_at FROM settlement_records r JOIN subscriber_ledger l ON l.id=r.subscriber_ledger_entry_id WHERE l.subscriber_id=? AND l.id IN ('.$ph.') ORDER BY r.id DESC');
+            $q->execute(array_merge([$subscriberId],$ids));$invoices=$this->attachSubscriberInvoiceLines($q->fetchAll(PDO::FETCH_ASSOC)?:[]);
+        }
+        return ['subscriber'=>$subscriber,'ledger'=>$ledger,'last_invoice_at'=>$summary['last_invoice_at'],'ledger_total'=>(int)$summary['total'],'ledger_pagination'=>['total'=>$total,'offset'=>$offset,'limit'=>$limit,'has_more'=>$offset+count($ledger)<$total],'invoices'=>$invoices,'timeline'=>true];
+    }
+
+    /** Validated invoice filter for the unified timeline. */
+    private function subscriberInvoiceFilter(array $filter): array
+    {
+        $query=trim((string)($filter['invoice_q']??''));
+        $query=strtr($query,['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+        if($query!==''&&!preg_match('/^[A-Za-z0-9._\/\-]{1,60}$/D',$query))throw new SettlementException('invalid_invoice_query','شماره فاکتور معتبر نیست.',422);
+        $from=trim((string)($filter['from']??''));$to=trim((string)($filter['to']??''));
+        foreach([$from,$to] as $date){
+            if($date==='')continue;
+            if(preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m)!==1||!checkdate((int)$m[2],(int)$m[3],(int)$m[1]))throw new SettlementException('invalid_invoice_date','بازه تاریخ فاکتورها معتبر نیست.',422);
+        }
+        if($from!==''&&$to!==''&&$from>$to)throw new SettlementException('invalid_invoice_range','تاریخ شروع نباید پس از پایان باشد.',422);
+        $where=[];$params=[];
+        if($query!==''){$where[]="r.invoice_number LIKE ? ESCAPE '!'";$params[]='%'.str_replace(['!','%','_'],['!!','!%','!_'],$query).'%';}
+        if($from!==''){$where[]='r.business_date>=?';$params[]=$from;}
+        if($to!==''){$where[]='r.business_date<=?';$params[]=$to;}
+        return [$where,$params];
     }
 
     /**
@@ -335,6 +384,12 @@ final class FinanceWorkspaceService
         $q=$this->pdo->prepare('SELECT r.id,r.invoice_number,r.status,r.reverses_settlement_id,r.subtotal,r.discount,r.tax_amount,r.total,r.business_date,r.created_at'
             .$scope.' ORDER BY r.id DESC LIMIT '.$limit.' OFFSET '.$offset);
         $q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $rows=$this->attachSubscriberInvoiceLines($rows);
+        return ['rows'=>$rows,'pagination'=>['offset'=>$offset,'limit'=>$limit,'total'=>$total,'has_more'=>$offset+count($rows)<$total]];
+    }
+
+    private function attachSubscriberInvoiceLines(array $rows): array
+    {
         $ids=array_values(array_filter(array_map(static fn(array $r):int=>(int)$r['id'],$rows),static fn(int $id):bool=>$id>0));
         $lines=[];
         if($ids!==[]){
@@ -345,6 +400,7 @@ final class FinanceWorkspaceService
         }
         foreach($rows as &$row)$row['lines']=$lines[(int)$row['id']]??[];
         unset($row);
-        return ['rows'=>$rows,'pagination'=>['offset'=>$offset,'limit'=>$limit,'total'=>$total,'has_more'=>$offset+count($rows)<$total]];
+        return $rows;
     }
+
 }

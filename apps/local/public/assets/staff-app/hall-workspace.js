@@ -649,7 +649,7 @@ function closeRoundActions(returnFocus=false){
  toggle?.setAttribute('aria-expanded','false');
  if(returnFocus)toggle?.focus({preventScroll:true});
 }
-let accountLoadSeq=0,hallLoadSeq=0,accountDraftScope='';
+let accountLoadSeq=0,hallLoadSeq=0,accountDraftScope='',hallBackgroundInFlight=false;
 const localOrderIntent=transport?.orderTransport?.localIntentV1===true?transport.orderTransport:null;
 const pendingOrderIntent=id=>localOrderIntent?.pendingFinalizationForTable(Number(id))||null;
 let localAccountFresh=false;
@@ -1024,7 +1024,12 @@ function renderPendingOrderAccount(id){
  else box.append(actionButton('تازه‌سازی حساب',()=>load(),'secondary'));
  showOrderReadbackStatus(id);
 }
-async function loadAccount(id){
+function hallReadSignature(value){if(!value||typeof value!=='object')return value;const {generated_at,...stable}=value;return stable;}
+function accountReadSignature(){return JSON.stringify([hallReadSignature(account),hallReadSignature(financeAccount),financeError]);}
+async function loadAccount(id,{background=false,preserveDom=false}={}){
+    const before=background&&preserveDom?accountReadSignature():null;
+    const wasFresh=localAccountFresh,hadPending=Boolean(pendingOrderIntent(id));
+    const guardedControls=before!==null&&localOrderIntent&&wasFresh&&!hadPending?[...accountPane.querySelectorAll('[data-account-settle],[data-account-discount],[data-account-print-customer],[data-account-followup-open]')].map(b=>[b,b.disabled]):[];
     const desired=Number(id);
     if(desired<1||desired!==Number(selectedTableId))return;
     const loadSeq=++accountLoadSeq;
@@ -1036,7 +1041,7 @@ async function loadAccount(id){
         closeAccountItemEditor();closeDiscountDialog();
         account=null;financeAccount=null;financeError='';renderAccountEmpty('در حال دریافت حساب میز…');
     }
-    accountPane.setAttribute('aria-busy','true');
+    if(!background)accountPane.setAttribute('aria-busy','true');
     try{
         if(pendingOrderIntent(desired)?.phase==='pending'){
             try{await localOrderIntent.recoverFinalization(desired,false)}catch(e){if(!e.order_intent_rejected&&loadSeq===accountLoadSeq&&desired===Number(selectedTableId)){account=null;financeAccount=null;renderPendingOrderAccount(desired);return}}
@@ -1090,12 +1095,14 @@ async function loadAccount(id){
             localAccountFresh=Boolean(snapshotTable&&Number(snapshotTable.session_id||0)===incomingSession&&Number(snapshotTable.account_total)===Number(latest.table.account_total)&&Number(snapshotTable.order_round_count)===Number(latest.table.order_round_count)&&(!canCashier||(financeAccount&&Number(financeAccount.session?.id)===incomingSession&&String(financeAccount.signature||'')&&Number.isSafeInteger(snapshotTable.account_remaining_total)&&snapshotTable.account_remaining_total===Number(financeAccount.remaining_total)))&&!snap?.financial_stale&&!snap?.remote_stale);
             if(canCashier&&financeAccount&&!localAccountFresh){financeAccount=null;financeError='حساب مالی با وضعیت تازه سالن تطبیق ندارد؛ دوباره تازه‌سازی کنید.'}
         }
-        renderAccount();
+        // On unchanged passive reads keep the existing DOM, including print menu and focus.
+        const unchanged=before!==null&&before===accountReadSignature()&&accountPane.children.length&&(!localOrderIntent||(wasFresh&&localAccountFresh&&!hadPending&&!pendingOrderIntent(desired)));
+        if(!unchanged)renderAccount();else for(const [b,disabled] of guardedControls){if(accountPane.contains(b))b.disabled=disabled;}
     }catch(e){
         if(loadSeq!==accountLoadSeq||desired!==Number(selectedTableId)||snapshotSeq!==hallLoadSeq)return;
         account=null;financeAccount=null;financeError='';if(pendingOrderIntent(desired))renderPendingOrderAccount(desired);else renderAccountEmpty(e.message);
     }finally{
-        if(loadSeq===accountLoadSeq)accountPane.removeAttribute('aria-busy');
+        if(!background&&loadSeq===accountLoadSeq)accountPane.removeAttribute('aria-busy');
     }
 }
 async function selectTable(t){if(localOrderIntent&&pendingOrderIntent(t.id)){selectedTableId=Number(t.id);updateUrl();renderTables();showMobileAccount();await load();return}if((tableMovePending&&[tableMovePending.sourceTableId,tableMovePending.targetTableId].includes(Number(t.id)))||(tableMoveUncertainTransfer&&[tableMoveUncertainTransfer.sourceTableId,tableMoveUncertainTransfer.targetTableId].includes(Number(t.id)))){setStatus('انتقال ثبت شده است؛ برای نمایش نتیجه همگام‌سازی را بررسی کن.','warning');return}if(Number(t.id)!==Number(selectedTableId))accountBillScrollTop=0;const sc=root.querySelector('[data-hall-scroll]');if(sc)hallScrollTop=sc.scrollTop;if(Boolean(t.has_draft||Number(t.draft_id)>0)&&canOrder){await openOrder(t.id,'hall-draft');return}if(!Number(t.session_id)&&canOrder){await openOrder(t.id,'hall-free');return}selectedTableId=Number(t.id);updateUrl();renderTables();renderAttention();showMobileAccount();await loadAccount(t.id)}
@@ -1128,15 +1135,30 @@ async function openOrder(tableId=0,origin='global'){if(!canOrder)return;closeAtt
      toast(`سفارش ${L.integer(result?.order_number||0)} در حساب میز ثبت شد.`, 'success','ثبت سفارش',true);
    }else setStatus('سفارش تأیید شد، اما حساب هنوز تازه نشده است. وضعیت میز را بررسی کن.','warning');
  }})}else{if(typeof orderController.open==='function')await orderController.open(tableId,{kind:origin,returnLabel});else{orderController.setEntryContext({kind:origin,returnLabel});await orderController.setTable(tableId)}}}
-async function load(){
+function hallInteractionActive(){
+    const active=document.activeElement;
+    return document.hidden||!orderView.hidden||!hallHostVisible()||discountOpen||accountEditingItemId>0||tableMoveSubmitting||
+        Date.now()<hallTouchUntil||root.getAttribute('aria-busy')==='true'||accountPane.getAttribute('aria-busy')==='true'||
+        Boolean(document.querySelector('dialog[open],.sui-settlement-overlay'))||
+        Boolean(root.querySelector('[data-account-print-menu]:not([hidden]),[data-hall-tools-menu]:not([hidden]),[data-round-actions-menu]:not([hidden]),[aria-busy="true"]'))||
+        Boolean(active&&root.contains(active)&&active.matches('input,textarea,select,[contenteditable="true"],button:focus-visible,a:focus-visible'));
+}
+async function load(options={}){
+    const background=options?.background===true;
     if(discountDialog?.open)return; // Never replace the financial snapshot during discount input/confirmation.
-    const loadSeq=++hallLoadSeq;
-    invalidateLocalFinance();
-    root.setAttribute('aria-busy','true');if(!pendingOrderIntent(selectedTableId))setStatus('');else showOrderReadbackStatus(selectedTableId);
+    if(background&&(hallBackgroundInFlight||hallInteractionActive()))return;
+    if(background)hallBackgroundInFlight=true;
+    const loadSeq=++hallLoadSeq,initialAccountSeq=accountLoadSeq,initialTable=Number(selectedTableId);
+    if(!background){invalidateLocalFinance();root.setAttribute('aria-busy','true');if(!pendingOrderIntent(selectedTableId))setStatus('');else showOrderReadbackStatus(selectedTableId);}
+
     try{
         const incomingSnapshot=await request(`${api}?action=snapshot`);
         if(loadSeq!==hallLoadSeq)return;
+        if(background&&(hallInteractionActive()||initialAccountSeq!==accountLoadSeq||initialTable!==Number(selectedTableId)))return;
         if(typeof incomingSnapshot?.final_amount_rial!=='boolean')throw new Error('تنظیم واحد پول حساب میز در اطلاعات سامانه معتبر نیست. حساب را تسویه نکنید و همگام‌سازی را بررسی کنید.');
+        const previousSnapshot=snap;
+        const sameSnapshot=background&&JSON.stringify(hallReadSignature(previousSnapshot))===JSON.stringify(hallReadSignature(incomingSnapshot));
+        if(background&&!sameSnapshot)invalidateLocalFinance();
         snap=incomingSnapshot;
         root.dataset.finalAmountRial=snap.final_amount_rial===true?'1':'0';
         root.dataset.defaultTender=['pos','cash','bank_transfer','none'].includes(String(snap.default_tender))?String(snap.default_tender):'none';
@@ -1165,7 +1187,9 @@ async function load(){
                 setStatus('نتیجه تغییر میز نامشخص است؛ با رسید عملیات یا بررسی مستقیم حساب آن را تعیین تکلیف کن.','warning');
             }
         }
-        lastHallLoadAt=Date.now();syncHallFreshnessStatus();if(snap?.order_acceptance)orderAcceptance={...orderAcceptance,...snap.order_acceptance};if(snap?.print_quick_preferences)printQuickPreferences={...printQuickPreferences,...snap.print_quick_preferences};renderOrderAcceptance();renderTables();renderAttention();renderTotals();
+        lastHallLoadAt=Date.now();syncHallFreshnessStatus();if(snap?.order_acceptance)orderAcceptance={...orderAcceptance,...snap.order_acceptance};if(snap?.print_quick_preferences)printQuickPreferences={...printQuickPreferences,...snap.print_quick_preferences};renderOrderAcceptance();renderTables();
+        if(!sameSnapshot)renderAttention();
+        if(!background||JSON.stringify(previousSnapshot?.item_totals)!==JSON.stringify(snap?.item_totals))renderTotals();
         if(tableMovePending||(tableMoveUncertainTransfer&&[tableMoveUncertainTransfer.sourceTableId,tableMoveUncertainTransfer.targetTableId].includes(Number(selectedTableId)))){
             account=null;financeAccount=null;financeError='';
             renderAccountEmpty(tableMovePending?
@@ -1175,9 +1199,9 @@ async function load(){
                 'نتیجه انتقال نامشخص است؛ انتقال جدید نفرست.','warning');
             return;
         }
-        const selected=(snap?.tables||[]).find(t=>Number(t.id)===Number(selectedTableId));if(selectedTableId&&selected){await loadAccount(selectedTableId)}else if(selectedTableId){selectedTableId=0;account=null;financeAccount=null;financeError='';updateUrl();renderAccountEmpty()}else{account=null;financeAccount=null;financeError='';renderAccountEmpty()}
-    }catch(e){if(loadSeq===hallLoadSeq){if(snap){snap={...snap,financial_stale:true};renderTables()}if(pendingOrderIntent(selectedTableId))showOrderReadbackStatus(selectedTableId);else setStatus(e.message,'danger')}}
-    finally{if(loadSeq===hallLoadSeq)root.removeAttribute('aria-busy')}
+        const selected=(snap?.tables||[]).find(t=>Number(t.id)===Number(selectedTableId));if(selectedTableId&&selected){await loadAccount(selectedTableId,{background,preserveDom:sameSnapshot})}else if(selectedTableId){selectedTableId=0;account=null;financeAccount=null;financeError='';updateUrl();renderAccountEmpty()}else{const hadAccount=Boolean(account||financeAccount||financeError);account=null;financeAccount=null;financeError='';if(!background||hadAccount||!accountPane.children.length)renderAccountEmpty()}
+    }catch(e){if(loadSeq===hallLoadSeq){invalidateLocalFinance();if(snap){snap={...snap,financial_stale:true};renderTables()}if(pendingOrderIntent(selectedTableId))showOrderReadbackStatus(selectedTableId);else setStatus(e.message,'danger')}}
+    finally{if(background)hallBackgroundInFlight=false;else if(loadSeq===hallLoadSeq)root.removeAttribute('aria-busy')}
 }
 const hallTools=root.querySelector('[data-hall-tools]'),hallToolsToggle=root.querySelector('[data-hall-tools-toggle]'),hallToolsMenu=root.querySelector('[data-hall-tools-menu]'),hallSortControl=root.querySelector('[data-hall-sort]');syncHallDisplayControls();hallSortControl?.addEventListener('change',()=>{hallSort=['number','time','priority'].includes(hallSortControl.value)?hallSortControl.value:'number';savePref('sokna.hall.sort',hallSort);renderTables()});root.querySelectorAll('[data-hall-density]').forEach(b=>b.addEventListener('click',()=>{const next=String(b.dataset.hallDensity||'normal');if(!['normal','compact','overview'].includes(next))return;hallDensity=next;savePref('sokna.hall.density',hallDensity);syncHallDisplayControls();renderTables()}));const closeHallTools=()=>{if(hallToolsMenu)hallToolsMenu.hidden=true;if(hallToolsToggle)hallToolsToggle.setAttribute('aria-expanded','false')};hallToolsToggle?.addEventListener('click',()=>{const open=Boolean(hallToolsMenu?.hidden);if(hallToolsMenu)hallToolsMenu.hidden=!open;hallToolsToggle.setAttribute('aria-expanded',open?'true':'false')});hallToolsMenu?.addEventListener('click',()=>closeHallTools());root.querySelector('[data-refresh]')?.addEventListener('click',()=>load());document.addEventListener('click',e=>{if(!e.target.closest('[data-hall-tools]'))closeHallTools();if(!e.target.closest('[data-account-print-control]'))closePrintMenu();if(!e.target.closest('[data-round-actions-menu],[data-round-actions-toggle]'))closeRoundActions()});document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePrintMenu();closeRoundActions(true)}});
 discountDialog?.querySelectorAll('[data-hall-discount-close]').forEach(b=>b.addEventListener('click',()=>closeDiscountDialog()));discountDialog?.querySelectorAll('[data-discount-type]').forEach(b=>b.addEventListener('click',()=>{discountDraftType=String(b.dataset.discountType||'percent');discountDraftValue='';const input=discountDialog.querySelector('[data-discount-value]');if(input)input.value='';discountPreview();queueMicrotask(()=>input?.focus({preventScroll:true}))}));discountDialog?.querySelector('[data-discount-value]')?.addEventListener('input',e=>{e.target.value=human(e.target.value);discountDraftValue=e.target.value;discountPreview()});discountForm?.addEventListener('submit',e=>{e.preventDefault();const apply=discountDialog?.querySelector('[data-discount-apply]');if(apply)SoknaUI.busy(apply,applyHallDiscount).catch(err=>actionError(err,'تخفیف اعمال نشد'))});discountDialog?.querySelector('[data-discount-remove]')?.addEventListener('click',e=>SoknaUI.busy(e.currentTarget,removeHallDiscount).catch(err=>actionError(err,'حذف تخفیف انجام نشد')));
@@ -1207,6 +1231,6 @@ window.addEventListener('storage',event=>{
     // deletion; each tab must verify exact source + destination session IDs.
     if(event.newValue){const saved=readMoveState();if(saved){applyMoveState(saved);if(snap){renderTables();renderAttention()}refreshVisibleHall()}}
 });
-const hallHostVisible=()=>!root.closest('[hidden]');if(autoLoad)load().then(()=>{if(initialView==='order'&&canOrder&&orderView.hidden)openOrder(0,'global')});const refreshVisibleHall=()=>{if(document.hidden||!orderView.hidden||!hallHostVisible())return;if(Date.now()-lastHallLoadAt<1200)return;load()};let timer=setInterval(()=>{if(document.hidden||!orderView.hidden||!hallHostVisible())return;load()},8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisibleHall()});window.addEventListener('focus',refreshVisibleHall);window.addEventListener('beforeunload',()=>clearInterval(timer));
+const hallHostVisible=()=>!root.closest('[hidden]');if(autoLoad)load().then(()=>{if(initialView==='order'&&canOrder&&orderView.hidden)openOrder(0,'global')});const refreshVisibleHall=()=>{if(document.hidden||!orderView.hidden||!hallHostVisible())return;if(Date.now()-lastHallLoadAt<1200)return;void load({background:true})};let timer=setInterval(()=>{if(document.hidden||!orderView.hidden||!hallHostVisible())return;void load({background:true})},8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisibleHall()});window.addEventListener('focus',refreshVisibleHall);window.addEventListener('beforeunload',()=>clearInterval(timer));
 window.SoknaSharedHall={refresh:load,showHall,openOrder,isRemote:()=>Boolean(transport)};
 })();

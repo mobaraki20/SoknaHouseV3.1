@@ -257,7 +257,7 @@ final class ProductShell
     private static function displayVersion(string $version): string
     {
         $version=trim($version);
-        if(preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z]+[0-9]*)(?:[-+.]|$)/i',$version,$build)===1)return strtoupper($build[1]);
+        if(preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z][0-9a-z]*)(?:[-+.]|$)/i',$version,$build)===1)return strtoupper($build[1]);
         if(preg_match('/^v?(\d+\.\d+\.\d+)(?:$|[-+])/',$version,$semver)===1)return (string)$semver[1];
         return $version!==''?$version:'—';
     }
