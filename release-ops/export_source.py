@@ -31,12 +31,15 @@ def export(repo, component, active_file, register_file, output, purpose='source'
     if purpose == 'local-clean-qa' and component == 'local':
         owner = pin.get('owner_installable_update') or {}
         approval = pin.get('owner_approval') or {}
+        clean_path = (checkpoint.get('provenance') or {}).get('clean_install_path') or {}
         approved_local_clean_qa = (
             checkpoint.get('status') == 'OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED'
             and checkpoint.get('source_approved') is True
             and checkpoint.get('owner_approval_for_release') is True
             and checkpoint.get('development_only') is False
             and pin.get('source_approved_for_release_preparation') is True
+            and clean_path.get('route') == 'local-r19-web-clean'
+            and clean_path.get('owner_authorized_scope') == 'QA_ONLY_NOT_INSTALL'
             and approval.get('status') == 'APPROVED_FOR_RELEASE_PREPARATION'
             and approval.get('checkpoint') == active.get('active_checkpoint')
             and approval.get('source_git_tree_sha') == pin.get('git_tree_sha')

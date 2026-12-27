@@ -2679,6 +2679,18 @@
             "native_clean_setup_run": false,
             "distribution_authorized": false,
             "resolution": "Add a narrowly scoped local-clean-qa source export purpose that admits only this exact owner-approved R19 Local source checkpoint after successful owner-controlled update canary, while preserving all source tree, archive SHA, file count and migration checks. No checkpoint status or approval flag is downgraded."
+          },
+          "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
+          "export_gate": {
+            "status": "NARROWLY_SCOPED_QA_ONLY",
+            "purpose": "local-clean-qa",
+            "allowed_checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+            "requires_owner_update_canary_pass": true,
+            "requires_owner_approval_for_release_preparation": true,
+            "requires_clean_path_authorization": true,
+            "permits_installation": false,
+            "permits_production": false,
+            "permits_final_distribution": false
           }
         }
       },
