@@ -19,16 +19,54 @@ from local_web_tree import check_local_web_tree
 HEX = set("0123456789abcdef")
 
 
-def load_register(path: pathlib.Path, checkpoint: str, component: str) -> dict:
+def approved_local_clean_qa(checkpoint_id: str, item: dict, source: dict) -> bool:
+    owner = source.get("owner_installable_update") or {}
+    approval = source.get("owner_approval") or {}
+    clean_path = (item.get("provenance") or {}).get("clean_install_path") or {}
+    return (
+        item.get("status") == "OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED"
+        and item.get("source_approved") is True
+        and item.get("owner_approval_for_release") is True
+        and item.get("development_only") is False
+        and source.get("source_approved_for_release_preparation") is True
+        and clean_path.get("route") == "local-r19-web-clean"
+        and clean_path.get("owner_authorized_scope") == "QA_ONLY_NOT_INSTALL"
+        and str(clean_path.get("status", "")).startswith("R19_WEB_CLEAN_QA_")
+        and approval.get("status") == "APPROVED_FOR_RELEASE_PREPARATION"
+        and approval.get("checkpoint") == checkpoint_id
+        and approval.get("source_git_tree_sha") == source.get("git_tree_sha")
+        and approval.get("source_archive_sha256") == source.get("zip_sha256")
+        and approval.get("production_authorized") is False
+        and approval.get("installation_authorized") is False
+        and owner.get("status") == "PASS_OWNER_CONTROLLED_LOCAL_UPDATE"
+        and owner.get("native_acceptance") == "PASS"
+        and owner.get("owner_installable") is True
+        and owner.get("distribution_authorized") is True
+        and owner.get("production_authorized") is False
+        and owner.get("live_cafe_installation") is False
+        and owner.get("field_install_verified") is False
+        and isinstance(owner.get("package_sha256"), str)
+        and len(owner["package_sha256"]) == 64
+        and all(ch in HEX for ch in owner["package_sha256"])
+    )
+
+
+def load_register(path: pathlib.Path, checkpoint: str, component: str, purpose: str = "source") -> dict:
     reg = json.loads(path.read_text(encoding="utf-8"))
     if reg.get("format") != "sokna-release-source-register-v1":
         raise ValueError("SOURCE_REGISTER_FORMAT_INVALID")
+    if purpose not in ("source", "local-clean-qa"):
+        raise ValueError("SOURCE_EXPORT_PURPOSE_INVALID")
     item = reg.get("checkpoints", {}).get(checkpoint)
-    if not isinstance(item, dict) or item.get("status") != "SOURCE_ONLY_NOT_INSTALLABLE":
+    if not isinstance(item, dict):
         raise ValueError("SOURCE_CHECKPOINT_NOT_VERIFIED_SOURCE_ONLY")
     source = item.get("sources", {}).get(component)
     if not isinstance(source, dict):
         raise ValueError("SOURCE_COMPONENT_NOT_REGISTERED")
+    source_only = item.get("status") == "SOURCE_ONLY_NOT_INSTALLABLE"
+    clean_qa = purpose == "local-clean-qa" and component == "local" and approved_local_clean_qa(checkpoint, item, source)
+    if not (source_only or clean_qa):
+        raise ValueError("SOURCE_CHECKPOINT_NOT_VERIFIED_SOURCE_ONLY")
     for field in ("zip_sha256", "source_tree_sha256"):
         v = source.get(field, "")
         if len(str(v)) != 64 or any(c not in HEX for c in str(v)):
@@ -46,7 +84,7 @@ def source_tree(file_hashes: dict[str, tuple[str, int]]) -> str:
 
 
 def inspect(path: pathlib.Path, checkpoint: str, component: str, register: pathlib.Path,
-            candidate: pathlib.Path | None = None, route: str | None = None) -> dict:
+            candidate: pathlib.Path | None = None, route: str | None = None, purpose: str = "source") -> dict:
     result = {
         "format": "sokna-source-admission-result-v1",
         "checkpoint": checkpoint, "component": component,
@@ -55,7 +93,7 @@ def inspect(path: pathlib.Path, checkpoint: str, component: str, register: pathl
         "errors": [], "release_blockers": [], "not_proven": [],
     }
     try:
-        pin = load_register(register, checkpoint, component)
+        pin = load_register(register, checkpoint, component, purpose=purpose)
         data = path.read_bytes()
         result["sha256"] = sha(data)
         if result["sha256"] != pin["zip_sha256"]:
@@ -401,8 +439,9 @@ def main() -> int:
     p.add_argument("--report", type=pathlib.Path)
     p.add_argument("--require-output-ready", action="store_true",
                    help="Require source + candidate format/metadata continuity; does NOT qualify real install.")
+    p.add_argument("--purpose", choices=("source", "local-clean-qa"), default="source")
     a = p.parse_args()
-    result = inspect(a.source, a.checkpoint, a.component, a.register, a.candidate, a.route)
+    result = inspect(a.source, a.checkpoint, a.component, a.register, a.candidate, a.route, a.purpose)
     text = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2)
     print(text)
     if a.report:

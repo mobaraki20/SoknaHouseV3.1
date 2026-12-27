@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 import subprocess
+from source_gate import approved_local_clean_qa
 import zipfile
 
 
@@ -27,36 +28,9 @@ def export(repo, component, active_file, register_file, output, purpose='source'
     if purpose not in ('source', 'local-clean-qa'):
         raise ValueError('UNKNOWN_SOURCE_EXPORT_PURPOSE')
     source_only = checkpoint.get('status') == 'SOURCE_ONLY_NOT_INSTALLABLE'
-    approved_local_clean_qa = False
-    if purpose == 'local-clean-qa' and component == 'local':
-        owner = pin.get('owner_installable_update') or {}
-        approval = pin.get('owner_approval') or {}
-        clean_path = (checkpoint.get('provenance') or {}).get('clean_install_path') or {}
-        approved_local_clean_qa = (
-            checkpoint.get('status') == 'OWNER_INSTALLABLE_QA_ONLY_DISTRIBUTED'
-            and checkpoint.get('source_approved') is True
-            and checkpoint.get('owner_approval_for_release') is True
-            and checkpoint.get('development_only') is False
-            and pin.get('source_approved_for_release_preparation') is True
-            and clean_path.get('route') == 'local-r19-web-clean'
-            and clean_path.get('owner_authorized_scope') == 'QA_ONLY_NOT_INSTALL'
-            and approval.get('status') == 'APPROVED_FOR_RELEASE_PREPARATION'
-            and approval.get('checkpoint') == active.get('active_checkpoint')
-            and approval.get('source_git_tree_sha') == pin.get('git_tree_sha')
-            and approval.get('source_archive_sha256') == pin.get('zip_sha256')
-            and approval.get('production_authorized') is False
-            and approval.get('installation_authorized') is False
-            and owner.get('status') == 'PASS_OWNER_CONTROLLED_LOCAL_UPDATE'
-            and owner.get('native_acceptance') == 'PASS'
-            and owner.get('owner_installable') is True
-            and owner.get('distribution_authorized') is True
-            and owner.get('production_authorized') is False
-            and owner.get('live_cafe_installation') is False
-            and owner.get('field_install_verified') is False
-            and isinstance(owner.get('package_sha256'), str)
-            and len(owner.get('package_sha256')) == 64
-        )
-    if not (source_only or approved_local_clean_qa):
+    clean_qa = purpose == 'local-clean-qa' and component == 'local' and approved_local_clean_qa(
+        active.get('active_checkpoint'), checkpoint, pin)
+    if not (source_only or clean_qa):
         raise ValueError('SOURCE_POINTER_PIN_MISMATCH')
     if (entry['sha256'] != pin['zip_sha256']
             or entry['file'] != pin['file']

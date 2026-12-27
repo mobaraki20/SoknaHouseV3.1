@@ -2580,7 +2580,7 @@
         "live_cafe_installation": false,
         "field_install_verified": false,
         "clean_install_path": {
-          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_EXACT_SOURCE_EXPORT_GATE_FIX",
+          "status": "R19_WEB_CLEAN_QA_ROUTE_READY_RETRY_AFTER_SOURCE_GATE_SCOPE_FIX",
           "route": "local-r19-web-clean",
           "workflow_job": "local-c81-web-clean",
           "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
@@ -2670,15 +2670,15 @@
             "No live café installation or production deployment without separate authorization."
           ],
           "last_attempt": {
-            "workflow_run_id": 52141494679,
-            "job_id": 161231413233,
+            "workflow_run_id": 52142179052,
+            "job_id": 161233522766,
             "status": "BLOCKED_BEFORE_WEB_BUILD",
-            "reason": "SOURCE_POINTER_PIN_MISMATCH",
+            "reason": "SOURCE_CHECKPOINT_NOT_VERIFIED_SOURCE_ONLY",
             "source_exported": false,
             "web_package_created": false,
             "native_clean_setup_run": false,
             "distribution_authorized": false,
-            "resolution": "Add a narrowly scoped local-clean-qa source export purpose that admits only this exact owner-approved R19 Local source checkpoint after successful owner-controlled update canary, while preserving all source tree, archive SHA, file count and migration checks. No checkpoint status or approval flag is downgraded."
+            "resolution": "Carry the exact same narrowly scoped local-clean-qa purpose through source_gate and intake, and add positive/negative authorization regression cases. Default source-purpose remains SOURCE_ONLY_NOT_INSTALLABLE-only."
           },
           "owner_authorized_scope": "QA_ONLY_NOT_INSTALL",
           "export_gate": {

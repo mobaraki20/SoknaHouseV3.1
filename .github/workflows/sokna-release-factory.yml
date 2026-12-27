@@ -3489,6 +3489,9 @@ jobs:
           php-version: '8.3'
           extensions: pdo_mysql, mbstring, gd, curl, zip, sodium
           coverage: none
+      - name: R19 source-export purpose gate regression
+        if: needs.select.outputs.route == 'local-r19-web-clean'
+        run: python release-ops/tests/test_source_gate_clean_qa.py
       - name: Build only the existing registered Web QA stage
         shell: bash
         run: |

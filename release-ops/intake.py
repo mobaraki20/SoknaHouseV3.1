@@ -60,7 +60,8 @@ def inspect_active(
             raise ValueError("ACTIVE_POINTER_CHANGED_FROM_REQUEST")
         if component not in KINDS or kind not in KINDS[component]:
             raise ValueError("UNSUPPORTED_COMPONENT_PACKAGE_OWNER_COMBINATION")
-        pin = load_register(source_register, checkpoint, component)
+        purpose = "local-clean-qa" if kind == "local-clean" else "source"
+        pin = load_register(source_register, checkpoint, component, purpose=purpose)
         entry = (active.get("components") or {}).get(component) or {}
         if (entry.get("sha256") != pin["zip_sha256"]
             or entry.get("files") != pin["file_count"]
@@ -77,7 +78,7 @@ def inspect_active(
         report["source_sha256"] = digest
         if digest != entry["sha256"]:
             raise ValueError("ACTIVE_SOURCE_SHA256_MISMATCH")
-        actual = audit_source(source, checkpoint, component, source_register)
+        actual = audit_source(source, checkpoint, component, source_register, purpose=purpose)
         if actual["source_integrity"] != "PASS":
             raise ValueError("PINNED_SOURCE_TREE_OR_FILE_SET_MISMATCH")
         report["source_verified"] = True
