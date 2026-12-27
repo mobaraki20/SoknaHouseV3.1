@@ -6,5 +6,6 @@
   "source_tree": "8d66a1ff70772668d3566d88302067e53a985444",
   "qa_revision": "r18-history-query-isolation-and-api-diagnostics-20261227",
   "version": "3.1.1-g6.2-workspace.232r18qa-qa",
-  "source_pin_only": true
+  "source_pin_only": true,
+  "source_pin_attempt": 2
 }
