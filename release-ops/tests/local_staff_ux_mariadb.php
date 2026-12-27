@@ -103,3 +103,60 @@ try{
  reject(fn()=>$acct->account(11,$u(2)),'forbidden',403);check(countRows($p,'audit_log')===3&&digest($p,'staff_consumptions')===$before&&digest($p,'staff_consumption_lines')===$beforeLines,'only intended ledger and audit rows changed');
  echo "PASS targeted component MariaDB regression; full migration/API/installation/field acceptance NOT_RUN\n";
 }finally{$admin->exec('DROP DATABASE '.$db);}
+
+// Reporting against the actual seeded and migrated schema, not the component DDL above.
+function fixtureInsert(PDO $p,string $table,array $values):int {
+ if(!preg_match('/^[a-z_]+$/D',$table))throw new RuntimeException('fixture table');
+ foreach(array_keys($values) as $k)if(!preg_match('/^[a-z_]+$/D',$k))throw new RuntimeException('fixture column');
+ $p->prepare('INSERT INTO '.$table.' (`'.implode('`,`',array_keys($values)).'`) VALUES ('.implode(',',array_fill(0,count($values),'?')).')')->execute(array_values($values));
+ return (int)$p->lastInsertId();
+}
+$root=dirname(__DIR__,2).'/apps/local';$db='sokna_report_fixture_'.bin2hex(random_bytes(6));
+$tmp=sys_get_temp_dir().'/'.$db;mkdir($tmp,0700);mkdir($tmp.'/guest-media',0700);
+$admin->exec('CREATE DATABASE '.$db.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+try {
+ $p=new PDO($dsn.';dbname='.$db,'root','fixture-db-only',$opts);
+ $config=dirname($root).'/config.php';$fh=fopen($config,'xb');if(!$fh)throw new RuntimeException('fixture config already exists');
+ try {
+  fwrite($fh,'<?php return '.var_export(['app'=>['data_dir'=>$tmp]],true).';');fclose($fh);
+  $m=new \Sokna\Local\Core\Migrations($p,$root.'/database/migrations');
+  $applied=$m->migrate('0059_menu_business_reconciliation_v4');
+  $uid=fixtureInsert($p,'users',['username'=>'fixture-admin-report','password_hash'=>password_hash(bin2hex(random_bytes(24)),PASSWORD_DEFAULT),'display_name'=>'Synthetic administrator','role'=>'admin']);
+  $resource=$root.'/resources/default-content/v1';
+  $seed=(new \Sokna\Local\Domain\Sellables\DefaultContentSeeder($p,new \Sokna\Local\Domain\Sellables\CategoryIconLibrary($resource.'/category-icons.json'),$resource,$tmp.'/guest-media'))->seed($uid);
+  check($seed['seeded']===true&&$seed['status']==='complete','product seed on disposable report DB');
+  $applied=array_merge($applied,$m->migrate());
+  check(count($applied)===101&&count($m->appliedVersions())===101,'all 101 product migrations applied');
+ }finally{unlink($config);}
+ $day='2030-01-03';$cash='2030-01-04';$clock=['business_date'=>$day,'business_shift_key'=>'fixture','business_shift_label'=>'Synthetic','business_cutoff_snapshot'=>'05:00'];
+ $table=fixtureInsert($p,'cafe_tables',['name'=>'Synthetic table','table_number'=>65000,'code'=>'fixture-'.$db,'access_token'=>bin2hex(random_bytes(24))]);
+ $sid=fixtureInsert($p,'table_sessions',['public_token'=>bin2hex(random_bytes(24)),'table_id'=>$table,'status'=>'closed','opened_by_user_id'=>$uid,'started_at'=>$day.' 12:00:00','ended_at'=>$cash.' 12:00:00']+$clock);
+ $oid=fixtureInsert($p,'orders',['public_code'=>'FX-'.bin2hex(random_bytes(8)),'client_token'=>bin2hex(random_bytes(24)),'table_id'=>$table,'session_id'=>$sid,'order_source'=>'staff','status'=>'served','total_amount'=>125000,'business_order_number'=>1,'created_by_user_id'=>$uid]+$clock);
+ $item=(int)$p->query('SELECT id FROM items WHERE active=1 ORDER BY id LIMIT 1')->fetchColumn();check($item>0,'seeded item available');
+ $line=fixtureInsert($p,'order_items',['order_id'=>$oid,'item_id'=>$item,'item_name'=>'Synthetic item','unit_price'=>125000,'quantity'=>1,'ordered_quantity'=>1,'line_total'=>125000,'preparation_station'=>'kitchen']);
+ $period=fixtureInsert($p,'financial_periods',['title'=>'Synthetic period','start_date'=>'2030-01-01','end_date'=>'2030-01-31','opened_by_user_id'=>$uid]);
+ $settle=fixtureInsert($p,'settlement_records',['session_id'=>$sid,'financial_period_id'=>$period,'invoice_number'=>'FIXTURE-'.bin2hex(random_bytes(6)),'invoice_snapshot_json'=>'{"fixture":true}','destination'=>'direct','table_name_snapshot'=>'Synthetic table','subtotal'=>125000,'discount'=>5000,'taxable_amount'=>120000,'tax_amount'=>10000,'total'=>130000,'actor_user_id'=>$uid,'tender_capture_status'=>'recorded','settled_at'=>$cash.' 12:00:00']+array_replace($clock,['business_date'=>$cash]));
+ fixtureInsert($p,'settlement_record_lines',['settlement_id'=>$settle,'order_item_id'=>$line,'order_id'=>$oid,'item_id_snapshot'=>$item,'item_name_snapshot'=>'Synthetic item','unit_price_snapshot'=>125000,'quantity'=>1,'gross_amount'=>125000,'discount_amount'=>5000,'net_amount'=>120000,'taxable_amount'=>120000,'tax_rate_bps'=>833,'tax_amount'=>10000,'final_amount'=>130000]);
+ foreach(['cash'=>50000,'pos'=>80000] as $t=>$amount)fixtureInsert($p,'settlement_tender_allocations',['settlement_id'=>$settle,'tender_type'=>$t,'amount'=>$amount]);
+ fixtureInsert($p,'expenses',['financial_period_id'=>$period,'category_key'=>'other','amount'=>17500,'description'=>'Synthetic expense','occurred_at'=>$cash.' 12:00:00','actor_user_id'=>$uid]);
+ $service=new \Sokna\Local\Domain\Reporting\ReportingService($p,new \Sokna\Local\Core\TimeAuthority(),false);
+ $a=$service->report($day,$day);$b=$service->report($cash,$cash);$both=$service->report($day,$cash);
+ check($a['summary']['net_sales']===130000&&$a['summary']['completed_amount']===0&&$b['summary']['net_sales']===0&&$b['summary']['completed_amount']===130000,'real sales day independent from payment day');
+ check($both['summary']['net_sales']===130000&&$both['summary']['net_expenses']===17500&&$both['range']===['from'=>$day,'to'=>$cash],'real totals and selected range');
+ check(count($both['daily'])===2&&$both['daily'][0]['net_sales']===130000&&$both['daily'][1]['net_sales']===0,'real daily report preserves dates and zero');
+ $dept=$service->departmentSalesReport($day,$day,['kitchen']);$empty=$service->departmentSalesReport($day,$day,['hot_bar']);
+ check($dept['totals']['net_sales']===130000&&$empty['totals']['net_sales']===0&&$empty['all_totals']['net_sales']===130000,'department filter without double counting');
+ $is=$service->itemSalesReport($day,$day,[$item]);check($is['totals']['net_sales']===130000&&$is['totals']['quantity']===1,'real item sales report');
+ $audit=$p->prepare('INSERT INTO audit_log(actor_user_id,actor_display_name_snapshot,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)');
+ $p->beginTransaction();for($i=1;$i<=2001;$i++)$audit->execute([$uid,'Synthetic administrator','staff_account.payment_recorded','staff_account',str_pad((string)$i,6,'0',STR_PAD_LEFT),$day.' 12:00:00']);$p->commit();
+ $page=$service->activityReport($day,$day,$uid,'staff_account',null,100,2000);check($page['summary']['events']===2001&&count($page['rows'])===1&&$page['rows'][0]['entity_id']==='000001','actual activity pagination and identifier');
+ $tooLarge=false;try{$service->currentViewWorkbook($day,$day,true,$uid,'staff_account');}catch(\Sokna\Local\Domain\Reporting\ReportingException $e){$tooLarge=$e->errorCode==='export_too_large'&&$e->httpStatus===422;}
+ check($tooLarge,'real 2001 event workbook rejected with 422');
+ $p->exec("DELETE FROM audit_log WHERE actor_user_id=".$uid." AND action='staff_account.payment_recorded' AND entity_id='002001' AND created_at='".$day." 12:00:00'");
+ $bytes=$service->currentViewWorkbook($day,$day,true,$uid,'staff_account');
+ check(str_starts_with($bytes,"PK\x03\x04")&&str_contains($bytes,'name="Audit_Activity"')&&str_contains($bytes,'dimension ref="A1:H2001"')&&str_contains($bytes,'>000001</t>'),'actual XLSX includes all 2000 events and original identifier');
+ $restricted=$service->currentViewWorkbook($day,$day,false,null,null,null,false);
+ check(!str_contains($restricted,'name="Audit_Activity"')&&!str_contains($restricted,'name="Inventory_Cost"')&&!str_contains($restricted,'name="Contribution_Margin"')&&!str_contains($restricted,'name="Margin_Items"')&&!str_contains($restricted,'name="Margin_Categories"'),'actual restricted workbook excludes gated worksheets');
+ check(countRows($p,'settlement_records')===1&&countRows($p,'settlement_record_lines')===1,'report and export leave settlement rows unchanged');
+ echo "PASS actual migrated report and XLSX regression; operational acceptance NOT_RUN\n";
+}finally{$admin->exec('DROP DATABASE '.$db);}
