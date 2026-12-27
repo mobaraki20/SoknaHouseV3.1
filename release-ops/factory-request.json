@@ -4,7 +4,7 @@
   "route": "local-r16-static-update",
   "checkpoint": "SCM-OPS-LOCAL-FIELD-FEEDBACK-20261227",
   "source_tree": "e351ef90aa75b9192f4085c7892ff0cd254a95f1",
-  "qa_revision": "field-feedback-cumulative-reusable-origin-admission-20261227",
+  "qa_revision": "field-feedback-cumulative-reusable-origin-admission-20261227-r2",
   "candidate_artifact_name": "SCM-OPS-LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232R16QB-UPDATE-QA-NOT-INSTALL.zip",
   "rehearsal": {
