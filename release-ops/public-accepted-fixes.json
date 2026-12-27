@@ -34,7 +34,7 @@
     {
       "id": "public-routine-transaction-engine",
       "path": "src/Update/RoutinePublicUpdateService.php",
-      "sha256": "ad4c52ea1814cadcea973b061a84606e13f2af5e3e6c0f900995e42ed6983a7b"
+      "sha256": "2849c0136b40c8cd7634308a3c698c971241383075991402944598a5ea4bf29f"
     },
     {
       "id": "public-host-handler-classification",
@@ -64,7 +64,7 @@
     {
       "id": "public-first-hop-transition-entry",
       "path": "src/Update/TransitionBrowserEntry.php",
-      "sha256": "56393c559f43a2f1785be8f329c9973148382b1462432dbdfe4821ab0151563e"
+      "sha256": "db19f51d3cf592beef2b33b32544380ad542bb72630262104aaf91cbab2e8245"
     }
   ]
 }
