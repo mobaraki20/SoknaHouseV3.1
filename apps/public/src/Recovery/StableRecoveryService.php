@@ -497,17 +497,49 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
     $st=@lstat($dst);if($st!==false&&(($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($dst)!==$dst))throw new RuntimeException('Unsafe Recovery destination.');
     // The existing committed raw tree is the authority, not the name of the
     // stage, its self-reported manifest, or an uploaded arbitrary PHP file.
-    $readMap=static function()use($root,$rel):array{
+    // The active product tree excludes the three JX resources that remain
+    // host-owned. Prove them separately against the committed legacy tree pin.
+    $preservedPaths=['resources/H297_MENU_PRODUCT_MODEL_V2.json','resources/MAINTENANCE_V4_S7E5D1B2A_OWNER_HOOKS.json','resources/MAINTENANCE_V4_S7E5D1B_SHARED_OWNER_PROTOCOL.json'];
+    $readMap=static function()use($root,$rel,$preservedPaths):array{
     $map=[];$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::SELF_FIRST);
-    foreach($it as $f){$r=substr($f->getPathname(),strlen($root)+1);if(in_array(strtolower($r),['config.php','install.lock','php.ini','.user.ini'],true)||in_array($r,['emergency.php','resources/update-trust-v1.json','README.md','manifest.json'],true)||str_starts_with($r,'src/Emergency/')||str_starts_with($r,'storage/')||$r==='storage'||str_starts_with($r,'tools/')||$r==='tools'||str_starts_with($r,'Q3_P1_'))continue;
+    foreach($it as $f){$r=substr($f->getPathname(),strlen($root)+1);if(in_array(strtolower($r),['config.php','install.lock','php.ini','.user.ini'],true)||in_array($r,['emergency.php','resources/update-trust-v1.json','README.md','manifest.json'],true)||in_array($r,$preservedPaths,true)||str_starts_with($r,'src/Emergency/')||str_starts_with($r,'storage/')||$r==='storage'||str_starts_with($r,'tools/')||$r==='tools'||str_starts_with($r,'Q3_P1_'))continue;
         if($f->isLink())throw new RuntimeException('Unexpected linked product path.');if($f->isDir())continue;
         if(!$f->isFile()||realpath($f->getPathname())!==$f->getPathname()||(@lstat($f->getPathname())['nlink']??0)!==1)throw new RuntimeException('Unexpected product path.');
         if($r!==$rel)$map[$r]=(string)hash_file('sha256',$f->getPathname());
     }
     return $map;};
+    $readRuntime=static function()use($root,$preservedPaths):array{
+        $map=[];$present=0;
+        foreach($preservedPaths as $r){
+            $p=$root.'/'.$r;clearstatcache(true,$p);
+            if(!file_exists($p)&&!is_link($p))continue;
+            $st=@lstat($p);
+            if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p)throw new RuntimeException('Preserved runtime resource is unavailable or unsafe.');
+            $sha=hash_file('sha256',$p);if(!is_string($sha))throw new RuntimeException('Preserved runtime resource is unreadable.');
+            $map[$r]=$sha;$present++;
+        }
+        if($present!==0&&$present!==count($preservedPaths))throw new RuntimeException('Preserved runtime resource inventory is incomplete.');
+        foreach(['php.ini','.user.ini'] as $r){
+            $p=$root.'/'.$r;clearstatcache(true,$p);
+            if(!file_exists($p)&&!is_link($p))continue;
+            $st=@lstat($p);
+            if(!is_array($st)||($st['mode']&0170000)!==0100000||$st['nlink']!==1||realpath($p)!==$p)throw new RuntimeException('Host PHP configuration is unavailable or unsafe.');
+            $sha=hash_file('sha256',$p);if(!is_string($sha))throw new RuntimeException('Host PHP configuration is unreadable.');
+            $map[$r]=$sha;
+        }
+        return $map;
+    };
     $map=$readMap();
     $digest=static function(array $m):string{ksort($m,SORT_STRING);$h=hash_init('sha256');foreach($m as $r=>$sha)hash_update($h,$r."\0".$sha."\n");return hash_final($h);};
-    if($st!==false){$current=$map;$current[$rel]=(string)hash_file('sha256',$dst);if(hash_equals($ownerHash,$current[$rel])&&hash_equals($tree,$digest($current)))return;}
+    $legacyTree=$s['active_managed_tree_sha256']??null;
+    if(!is_string($legacyTree)||!preg_match('/^[a-f0-9]{64}$/D',$legacyTree))throw new RuntimeException('Committed preserved-resource identity unavailable.');
+    $verifyTrees=static function(array $productMap)use($rel,$ownerHash,$tree,$legacyTree,$digest,$readRuntime):void{
+        $expected=$productMap;$expected[$rel]=$ownerHash;
+        if(!hash_equals($tree,$digest($expected)))throw new RuntimeException('Exact active product cannot be proved.');
+        $legacy=$expected+$readRuntime();
+        if(!hash_equals($legacyTree,$digest($legacy)))throw new RuntimeException('Preserved host-owned resources cannot be proved.');
+    };
+    if($st!==false){$current=$map;$current[$rel]=(string)hash_file('sha256',$dst);if(hash_equals($ownerHash,$current[$rel])){$verifyTrees($map);return;}}
     // The entry already selected a verified copy of THIS implementation.
     // Reuse it instead of searching and trusting a second candidate.
     $suffix='/payload/'.$rel;$zipSuffix='#payload/'.$rel;
@@ -521,7 +553,7 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
         $stage=substr($source,0,-strlen($suffix));$bytes=sr_read_exact($source,1048576);
     }else throw new RuntimeException('Exact committed Recovery stage unavailable.');
     if(dirname($stage)!==$base.'/staged/'.$v||realpath($stage)!==$stage||!preg_match('/^[a-f0-9]{64}$/D',basename($stage))||!is_string($bytes)||strlen($bytes)<1||strlen($bytes)>1048576||!hash_equals($ownerHash,hash('sha256',$bytes)))throw new RuntimeException('Repair source identity differs.');
-    $want=$map;$want[$rel]=$ownerHash;if(!hash_equals($tree,$digest($want)))throw new RuntimeException('Exact active product cannot be proved.');
+    $verifyTrees($map);
     token_get_all($bytes,TOKEN_PARSE);
     // Copy to private storage on the SAME filesystem; only the final rename
     // changes live bytes. An interruption before rename leaves no live orphan.
@@ -531,7 +563,7 @@ function sr_repair_committed(string $root,string $storage,string $source): void{
     try{$h=fopen($tmp,'wb');if(!is_resource($h))throw new RuntimeException('Temporary file unavailable.');try{if(!chmod($tmp,0600)||fwrite($h,$bytes)!==strlen($bytes)||!fflush($h)||!fsync($h))throw new RuntimeException('Repair write failed.');}finally{fclose($h);}
         if(!hash_equals(hash('sha256',$bytes),(string)hash_file('sha256',$tmp))||!hash_equals($raw,sr_read_exact($state,4194304))||!chmod($tmp,0644))throw new RuntimeException('Atomic repair failed.');
         $cache=sr_prepare_code_replacement($tmp,$dst);if(!rename($tmp,$dst))throw new RuntimeException('Atomic repair failed.');sr_verify_code_replacement($dst,$cache);
-        clearstatcache(true,$dst);$actual=$readMap();$actual[$rel]=(string)hash_file('sha256',$dst);if(!hash_equals($tree,$digest($actual))||!hash_equals($raw,sr_read_exact($state,4194304)))throw new RuntimeException('Repair readback differs.');
+        clearstatcache(true,$dst);$actual=$readMap();$actual[$rel]=(string)hash_file('sha256',$dst);$verifyTrees($actual);if(!hash_equals($raw,sr_read_exact($state,4194304)))throw new RuntimeException('Repair readback differs.');
     }finally{if(is_file($tmp))@unlink($tmp);}
 }
 
