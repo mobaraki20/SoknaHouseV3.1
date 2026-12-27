@@ -2578,7 +2578,98 @@
         },
         "production_authorized": false,
         "live_cafe_installation": false,
-        "field_install_verified": false
+        "field_install_verified": false,
+        "clean_install_path": {
+          "status": "R19_WEB_CLEAN_QA_ROUTE_PREPARED_NOT_RUN",
+          "route": "local-r19-web-clean",
+          "workflow_job": "local-c81-web-clean",
+          "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+          "source_git_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+          "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+          "source_file_count": 639,
+          "display_version": "3.1.2",
+          "qa_internal_version": "3.1.2-g6.2-workspace.232r19cqa-qa",
+          "expected_clean_web_files": 641,
+          "expected_migrations": 101,
+          "qa_web_artifact_name": "SCM-OPS-LOCAL-R19-WEB-CLEAN-QA-NOT-INSTALL",
+          "qa_web_filename": "LOCAL-232R19CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+          "final_private_owner_filename": "SOKNA-LOCAL-CLEAN-3.1.2.zip",
+          "route_coverage": {
+            "exact_source_pin": true,
+            "clean_setup_and_binding": true,
+            "exact_101_migration_catalog": true,
+            "inherited_r15_clean_browser_regressions": true,
+            "inherited_r15b_catalog_preview_regressions": true,
+            "staff_consumption_ui_desktop_mobile_smoke": true,
+            "reports_ui_desktop_mobile_smoke": true,
+            "staff_consumption_mariadb_regression": true,
+            "staff_consumption_history_isolation_regression": true,
+            "screenshot_evidence": true,
+            "production_authorized": false,
+            "live_installation_authorized": false
+          },
+          "qa_status": "NOT_RUN",
+          "clean_web_package_status": "NOT_BUILT",
+          "final_owner_delivery_status": "NOT_PREPARED",
+          "full_offline_composition_status": "BLOCKED_STALE_COMPONENT_INPUT_LOCK",
+          "stale_component_input": {
+            "file": "packaging/windows/inputs/component-inputs-qa.json",
+            "pinned_prerequisites": "1.0.22",
+            "pinned_windows_services": "1.1.29",
+            "pinned_maintenance": "0.3.29",
+            "required_minimums": {
+              "prerequisites": "1.0.32",
+              "windows-services": "1.1.34",
+              "maintenance": "0.3.31"
+            }
+          },
+          "reusable_prior_component_evidence": {
+            "checkpoint": "SCM-OPS-LOCAL-R15D-CONSOLIDATED-UPDATE-CLEAN-CHECKPOINT-20261226",
+            "status": "PASS_REAL_COMPONENT_STATIC_COMPOSITION_ONLY_NOT_INSTALL",
+            "component_inventory_sha256": "e9076f052f23447cbdaec233b8f05eb6923db2855ddbb57074ac14c7fe5c14d8",
+            "composition_manifest_sha256": "95535bec1589720f53627228ff6519923ea6b24f30bc6f99d9ac6d5fead6f22d",
+            "prerequisites": {
+              "version": "1.0.32",
+              "sha256": "9441b18921355d5da3f453aa54d094c31807cbf4b4d532550092b2e21aebedb8"
+            },
+            "windows_services": {
+              "version": "1.1.36",
+              "sha256": "23abd21c9923f55113f05807d87b13f9e39df1af8efffb238fcf2efa0d3eb7e6"
+            },
+            "components": {
+              "runtime": {
+                "version": "1.0.7",
+                "sha256": "514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca"
+              },
+              "print_agent": {
+                "version": "6.2.13",
+                "sha256": "22b35ade1053dc5b3b9e9a8cf10c0897c4f5b6ffb536d6a160f6ba1cc7370995"
+              },
+              "maintenance": {
+                "version": "0.3.31",
+                "sha256": "357d2dfd9b40c3925a8143d1f476f476efed56a658125788794b9e3713170001"
+              },
+              "maintenance_update_engine": {
+                "version": "0.3.31",
+                "sha256": "e781be1e8d4cd5c1d3036f11bf6f2d14a30b291e1dcd678667c1eda63db64a04"
+              },
+              "maintenance_recovery_console": {
+                "version": "0.1.7",
+                "sha256": "9de81a7d36470692249967dd92dcdad9dc2d45ccf8c41e32f60a12f1f19f2024"
+              }
+            },
+            "native_installer_acceptance": "NOT_RUN",
+            "source_version_of_web_clean": "3.0.0-g6.2-workspace.232r15dqa-qa",
+            "note": "These exact component bytes passed a static composition on R15D. Reuse requires rehydrating and re-verifying the exact artifacts against this pin set; this is not R19 full-clean acceptance."
+          },
+          "remaining_gates": [
+            "Run exact R19 Web Clean QA route and retain receipt plus desktop/mobile screenshots.",
+            "Refresh component input archive and lock from the exact previously verified 1.0.32/1.1.36/0.3.31/6.2.13/0.1.7 bytes; the current committed input lock is stale.",
+            "Complete full Windows clean-installer acceptance for the composed package; existing evidence is static composition only.",
+            "Implement and verify final private owner Clean package export after all required gates pass.",
+            "No live café installation or production deployment without separate authorization."
+          ]
+        }
       },
       "sources": {
         "local": {
@@ -2669,7 +2760,17 @@
             "private_drive_shared": false,
             "distribution_scope": "PRIVATE_OWNER_DELIVERY_ONLY"
           },
-          "archive_bytes": 16599606
+          "archive_bytes": 16599606,
+          "clean_install_web_qa": {
+            "status": "ROUTE_PREPARED_NOT_RUN",
+            "checkpoint": "SCM-OPS-LOCAL-R19-UX-READBACK-20261227",
+            "source_tree_sha": "92c0f157907b9333166e7f9b3ef2cf57aa3327f0",
+            "source_archive_sha256": "9838090058cfc8e3e43ed1f452fbbe93a1d6c36bcdb166a9a0a675135c3f556d",
+            "version": "3.1.2-g6.2-workspace.232r19cqa-qa",
+            "filename": "LOCAL-232R19CQA-CLEAN-WEB-QA-NOT-INSTALL.zip",
+            "expected_files": 641,
+            "migrations": 101
+          }
         },
         "public": {
           "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",

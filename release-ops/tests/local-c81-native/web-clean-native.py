@@ -63,6 +63,14 @@ elif request['route'] == 'local-r15-web-clean':
     source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
     digest = None
     pass_status = 'PASS_EXACT_R15_WEB_QA_BROWSER_SETUP_SCOPE'
+elif request['route'] == 'local-r19-web-clean':
+    checkpoint = 'SCM-OPS-LOCAL-R19-UX-READBACK-20261227'
+    version = '3.1.2-g6.2-workspace.232r19cqa-qa'
+    filename = 'LOCAL-232R19CQA-CLEAN-WEB-QA-NOT-INSTALL.zip'
+    source_register = json.loads((P(__file__).resolve().parents[2] / 'source-register.json').read_text())
+    source_digest = source_register['checkpoints'][checkpoint]['sources']['local']['zip_sha256']
+    digest = None
+    pass_status = 'PASS_EXACT_R19_WEB_CLEAN_SETUP_AND_UI_SMOKE_SCOPE'
 else:
     checkpoint, version, filename, digest, source_digest, pass_status = profiles[request['route']]
 assert request['scope'] == 'QA_ONLY_NOT_INSTALL' and request['production_authorized'] is False
@@ -70,7 +78,7 @@ assert request['checkpoint'] == checkpoint == proof['checkpoint'] and proof['ver
 assert proof['source_sha256'] == result['source_sha256'] == source_digest
 archive = build / 'web-qa' / filename
 check(result['status'] == 'BLOCKED' and result['web_qa_status'] == 'PASS_STATIC_QA_NOT_INSTALL' and result['production_authorized'] is False, 'factory_full_clean_still_blocked')
-if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean'):
+if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r19-web-clean'):
     check(proof['web_file'] == filename == result['web_qa_file'], 'exact_registered_r15_web_filename')
     check(proof['source_sha256'] == result['source_sha256'] == source_digest, 'exact_registered_r15_source_zip_sha256')
     if digest is None:
@@ -83,7 +91,7 @@ web = root / 'Web'
 web.mkdir(parents=True)
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
-    expected_files = 640 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean') else 639
+    expected_files = 641 if request['route'] == 'local-r19-web-clean' else (640 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean') else 639)
     check(len(names) == len(set(names)) == expected_files and z.testzip() is None and all(not P(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts and '\\' not in n for n in names), 'exact_safe_managed_file_archive')
     check(not any(n in names for n in ('resources/H297_MENU_PRODUCT_MODEL_V2.json','config.php','install.lock')), 'no_private_or_installed_state')
     pins = {n: H(z.read(n)) for n in names}
@@ -92,7 +100,7 @@ with zipfile.ZipFile(archive) as z:
     check(set(inv['files']) == set(names) and ident['version'] == version and ident['source']['managed_file_count'] == len(names), 'packaged_metadata_identity')
     z.extractall(web)
 expected_migrations = sorted(P(n).stem for n in pins if n.startswith('database/migrations/') and n.endswith('.sql'))
-expected_migration_count = 101 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean') else 100
+expected_migration_count = 101 if request['route'] in ('local-r15-web-clean','local-r15b-web-clean','local-r15c-web-clean','local-r19-web-clean') else 100
 check(len(expected_migrations) == expected_migration_count, 'exact_migration_catalog')
 base = 'http://127.0.0.1:18087'
 proc = None
@@ -149,6 +157,51 @@ try:
             expect(page.locator('[data-table-id]').first).to_be_visible()
             check(page.locator('[data-table-id]').count() >= 2, 'installed_owner_login_and_hall')
             page.screenshot(path=str(out/'installed-hall.png'))
+            if request['route'] == 'local-r19-web-clean':
+                # Clean-install UI smoke on the exact R19 package. Screenshots are
+                # evidence only; page-level horizontal overflow is a hard failure.
+                def no_page_overflow():
+                    return page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 2")
+                page.goto(base+'/staff-consumption/')
+                staff=page.locator('[data-staff-consumption-workspace]')
+                expect(staff).to_be_visible(timeout=60000)
+                history_tab=staff.locator('.sc-staff-daily-nav [data-tab="history"]')
+                expect(history_tab).to_be_visible()
+                history_tab.click()
+                expect(staff.locator('[data-history-filters]')).to_be_visible()
+                expect(staff.locator('[data-history-scroll]')).to_be_visible()
+                check(no_page_overflow(),'r19_staff_consumption_history_no_horizontal_page_overflow_desktop')
+                page.screenshot(path=str(out/'r19-staff-consumption-history-desktop.png'),full_page=True)
+                page.set_viewport_size({'width':390,'height':844})
+                check(no_page_overflow(),'r19_staff_consumption_history_no_horizontal_page_overflow_mobile')
+                page.screenshot(path=str(out/'r19-staff-consumption-history-mobile.png'),full_page=True)
+                page.set_viewport_size({'width':1366,'height':920})
+                staff.locator('.sc-tabs [data-tab="reports"]').click()
+                expect(staff.locator('[data-panel="reports"]')).to_be_visible(timeout=60000)
+                expect(staff.locator('[data-report-load]')).to_be_visible()
+                page.screenshot(path=str(out/'r19-staff-consumption-report-desktop.png'),full_page=True)
+                page.goto(base+'/reports/')
+                reports=page.locator('[data-reports]')
+                expect(reports).to_be_visible(timeout=60000)
+                expect(reports.locator('[data-report-form]')).to_be_visible()
+                expect(reports.locator('[data-report-section-nav]')).to_be_visible()
+                expect(reports.locator('[data-summary]')).to_be_visible()
+                check(no_page_overflow(),'r19_reports_overview_no_horizontal_page_overflow_desktop')
+                page.screenshot(path=str(out/'r19-reports-overview-desktop.png'),full_page=True)
+                page.locator('#report-tab-operations').click()
+                expect(page.locator('[data-operations-report]')).to_be_visible()
+                page.set_viewport_size({'width':390,'height':844})
+                check(no_page_overflow(),'r19_reports_operations_no_horizontal_page_overflow_mobile')
+                page.screenshot(path=str(out/'r19-reports-operations-mobile.png'),full_page=True)
+                receipt['r19_clean_ui_smoke_tested']=True
+                receipt['r19_clean_ui_screenshots']=[
+                    'r19-staff-consumption-history-desktop.png',
+                    'r19-staff-consumption-history-mobile.png',
+                    'r19-staff-consumption-report-desktop.png',
+                    'r19-reports-overview-desktop.png',
+                    'r19-reports-operations-mobile.png'
+                ]
+                save()
             if request['route'] == 'local-r11-web-clean':
                 # Real authenticated form, actual HTTP POST and fresh DB-backed readback.
                 # No intercepted requests, forced checkbox state or simulated publication.
@@ -260,7 +313,7 @@ try:
                 page.screenshot(path=str(out/'schedule-editor.png'))
                 receipt['http_schedule_editor_tested']=True
                 save()
-            if request['route'] in ('local-r15-web-clean','local-r15c-web-clean'):
+            if request['route'] in ('local-r15-web-clean','local-r15c-web-clean','local-r19-web-clean'):
                 # Real owner UI archive/restore flow plus the canonical ledger-write guard.
                 page.goto(base+'/subscribers/')
                 workspace=page.locator('[data-subscriber-workspace]')
@@ -460,7 +513,7 @@ try:
                 page.screenshot(path=str(out/'guest-banner-manual-controls.png'))
                 receipt['guest_banner_manual_rtl_keyboard_tested']=True
                 save()
-            if request['route'] == 'local-r15b-web-clean':
+            if request['route'] in ('local-r15b-web-clean','local-r19-web-clean'):
                 # New preview-only native coverage. Prior archive/preparation and report/rail
                 # fixture checks remain scoped to R15; only setup and changed surfaces repeat.
                 seed = r'''require $argv[1].'/Web/bootstrap.php';$c=require $argv[1].'/config.php';$core=sokna_local_bootstrap($c);$p=$core->database();$a=$p->query("SELECT id,role FROM users WHERE username='c81-clean-owner'")->fetch(PDO::FETCH_ASSOC);$s=$core->catalogAdmin();$m=(int)$s->saveMenu(['name'=>'R15B Preview Menu','status'=>'active'],$a)['id'];$cat=(int)$s->saveCategory(['name'=>'R15B Sizes','lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$members=[];foreach([[100000,false],[235000,true],[290000,true]] as $i=>$pair){$id=(int)$s->saveItem(['category_id'=>$cat,'name'=>'R15B Size '.($i+1),'price'=>$pair[0],'available'=>$pair[1],'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a)['id'];$members[]=['item_id'=>$id,'label'=>'Size '.($i+1)];}$s->saveVariantFamily(['name'=>'R15B Family','category_id'=>$cat,'featured'=>true,'members'=>$members],$a);for($i=0;$i<6;$i++){$cid=(int)$s->saveCategory(['name'=>'R15B Category '.$i,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m]],$a)['id'];$s->saveItem(['category_id'=>$cid,'name'=>'R15B Special '.$i,'price'=>18000,'available'=>true,'featured'=>true,'lifecycle_status'=>'active','guest_visible'=>true,'staff_visible'=>true,'menu_ids'=>[$m],'preparation_station'=>'kitchen','sellable_kind'=>'menu_item'],$a);}$core->marketing()->saveCampaign(['name'=>'R15B Campaign','headline'=>'R15B Real Campaign','status'=>'active','public_visible'=>true,'request_id'=>bin2hex(random_bytes(16))],$a);echo json_encode(['menu_id'=>$m]);'''
