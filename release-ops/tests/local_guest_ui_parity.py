@@ -100,8 +100,8 @@ def main() -> None:
                 else:
                     require(m["search"]["y"] >= m["brand"]["y"] + m["brand"]["height"] - 1,
                             f"LOCAL_MOBILE_SEARCH_NOT_SECOND_ROW_{variant}_{width}")
-                    require(abs(m["brand"]["y"] - m["actions"]["y"]) <= 2,
-                            f"LOCAL_MOBILE_BRAND_ACTION_ROW_MISMATCH_{variant}_{width}")
+                    require(abs((m["brand"]["y"] + m["brand"]["height"] / 2) - (m["actions"]["y"] + m["actions"]["height"] / 2)) <= 2,
+                            f"LOCAL_MOBILE_BRAND_ACTION_CENTER_MISMATCH_{variant}_{width}_{m['brand']['y']}_{m['actions']['y']}")
                     require(m["brand"]["right"] > width - 20 and m["actions"]["left"] < m["brand"]["left"],
                             f"LOCAL_MOBILE_RTL_ORDER_{variant}_{width}")
                 results.append({"variant": variant or "default", "width": width, "passed": True})
