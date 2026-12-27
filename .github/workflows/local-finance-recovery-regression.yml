@@ -73,7 +73,7 @@ jobs:
             changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
-            if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed' || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed' || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed' || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed' || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed' || grep -Fxq 'release-ops/tests/local_order_readback_mariadb.php' <<< "$changed"; then readback=true; fi
+            if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed"; then readback=true; fi
             # Preserve the historical behavior for workflow-only changes.
             if ! $legacy && ! $ux && ! $readback; then legacy=true; fi
           fi

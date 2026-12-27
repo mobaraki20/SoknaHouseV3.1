@@ -10,15 +10,14 @@ const api=fs.readFileSync(path.join(root,'apps/local/public/staff/api.php'),'utf
 const support=fs.readFileSync(path.join(root,'apps/local/src/Domain/System/SupportBundleWriter.php'),'utf8');
 
 const start=hall.indexOf('function exactOrderReadbackFailure(');
-const end=hall.indexOf('\\n\\n// Drafts belong to one table session',start);
+const end=hall.indexOf('\n\n// Drafts belong to one table session',start);
 assert.ok(start>=0&&end>start,'readback verifier is present and bounded');
 const verifierSource=hall.slice(start,end);
 const sandbox=vm.createContext({});
-vm.runInContext(verifierSource+'\\nglobalThis.verify=exactOrderReadbackFailure;',sandbox);
+vm.runInContext(verifierSource+'\nglobalThis.verify=exactOrderReadbackFailure;',sandbox);
 const verify=sandbox.verify;
 
 const pending={phase:'committed',table_id:5,result:{order_id:12,order_number:2,session_id:9}};
-const oldZeroRound={order_id:11,order_number:1,quantity_count:0,item_count:0,total_amount:0,status:'accounted'};
 const currentRound={order_id:12,order_number:2,quantity_count:2,item_count:1,total_amount:1000,status:'accounted'};
 const line={order_item_id:22,order_id:12,quantity:2,line_total:1000,paid_quantity:0};
 const latest={table:{id:5,session_id:9,order_round_count:2,account_total:1000,pending_order_count:0},order_rounds:[currentRound],lines:[line]};
@@ -66,9 +65,9 @@ check('concurrent guest order keeps readback available without prematurely requi
 check('uncommitted intent is not treated as verified',
  verify({...pending,phase:'pending'},latest,snapshot,financial,true),'intent_not_committed');
 
-assert.match(adapter,/function traceReadback\\(id,stage,reasonCode=''/,'client sends bounded reason code');
-assert.match(api,/readbackReasonCodes/,'server validates reason codes');
-assert.match(support,/\$entry\['reason_code'\]/,'support bundle preserves allowlisted reason codes');
-assert.match(support,/public\\/assets\\/staff-app\\/hall-workspace\\.js/,'support bundle hashes installed Hall frontend');
-assert.match(support,/public\\/assets\\/staff-app\\/local-runtime-adapter\\.js/,'support bundle hashes installed intent adapter');
+assert.ok(adapter.includes("function traceReadback(id,stage,reasonCode='')"),'client sends bounded reason code');
+assert.ok(api.includes('$readbackReasonCodes=['),'server validates reason codes');
+assert.ok(support.includes("$entry['reason_code']"),'support bundle preserves allowlisted reason codes');
+assert.ok(support.includes("'public/assets/staff-app/hall-workspace.js'"),'support bundle hashes installed Hall frontend');
+assert.ok(support.includes("'public/assets/staff-app/local-runtime-adapter.js'"),'support bundle hashes installed intent adapter');
 console.log('PASS readback reason-code transport and installed-file evidence contract');
