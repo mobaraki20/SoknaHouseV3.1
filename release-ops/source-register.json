@@ -3940,7 +3940,7 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/c103-shared-staff-ui-manifest-20261228.json",
-        "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
+        "shared_manifest_sha256": "386cb9f7107ba9cee1888f0a260a4d7d1e93faad2ac502640a9a0bc2bef33eec",
         "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
         "shared_manifest_update": {
           "status": "PASS_C103_LOCAL_PUBLIC_SHARED_UI_PARITY_REFRESH",
@@ -4105,7 +4105,7 @@
           "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
           "last_static_candidate": null,
           "source_pin_artifact_bytes": 9350775,
-          "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
+          "shared_manifest_sha256": "386cb9f7107ba9cee1888f0a260a4d7d1e93faad2ac502640a9a0bc2bef33eec",
           "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
         }
       },
@@ -4162,6 +4162,15 @@
           "artifact_created": false,
           "product_source_unchanged": true,
           "source_pin_unchanged": true
+        },
+        {
+          "run_id": 52308439252,
+          "job_id": 161772708411,
+          "status": "FAIL_LOCAL_SHARED_MANIFEST_PIN",
+          "reason": "The registered SHA-256 for the C103 shared-manifest input did not match the exact bytes in release-ops/inputs/c103-shared-staff-ui-manifest-20261228.json. No candidate package was produced; factory rejected the source before build. Correct digest independently recomputed and cross-checked against the identical Public manifest bytes.",
+          "candidate_created": false,
+          "artifact_created": false,
+          "product_source_unchanged": true
         }
       ],
       "native_owner_installable_artifact": null,
@@ -4209,5 +4218,5 @@
       "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T13:55:00Z"
+  "updated_at": "2026-12-28T14:05:00Z"
 }

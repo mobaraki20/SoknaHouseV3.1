@@ -11,9 +11,9 @@
   "version": "3.1.5-g6.2-workspace.232c103qa-qa",
   "candidate_artifact_name": "SCM-OPS-LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL.zip",
-  "qa_sequence": 202612280012,
-  "qa_created_at": "2026-12-28T13:55:00Z",
-  "qa_expires_at": "2027-01-27T13:55:00Z",
+  "qa_sequence": 202612280013,
+  "qa_created_at": "2026-12-28T14:05:00Z",
+  "qa_expires_at": "2027-01-27T14:05:00Z",
   "owner_sequence": 202612280010,
   "owner_artifact_name": "SCM-OPS-LOCAL-232C103QA-OWNER-INSTALLABLE",
   "owner_package_file": "LOCAL-232C103QA-UPDATE-OWNER-CONTROLLED.zip",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C103_STATIC_QA_RETRY1_AFTER_PARITY_HARNESS_FIX",
+  "request_revision": "C103_STATIC_QA_RETRY2_AFTER_MANIFEST_DIGEST_FIX",
   "source_pin_artifact": {
     "run_id": 52252257088,
     "job_id": 161586124799,
@@ -93,7 +93,7 @@
     "artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
     "artifact_bytes": 9350775
   },
-  "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
+  "shared_manifest_sha256": "386cb9f7107ba9cee1888f0a260a4d7d1e93faad2ac502640a9a0bc2bef33eec",
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
   "source_pin_artifact_bytes": 9350775
