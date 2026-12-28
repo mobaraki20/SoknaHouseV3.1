@@ -9,6 +9,15 @@ const adapter=fs.readFileSync(path.join(root,'apps/local/public/assets/staff-app
 const api=fs.readFileSync(path.join(root,'apps/local/public/staff/api.php'),'utf8');
 const support=fs.readFileSync(path.join(root,'apps/local/src/Domain/System/SupportBundleWriter.php'),'utf8');
 
+const operatorApi=fs.readFileSync(path.join(root,'apps/local/public/operator/api.php'),'utf8');
+const orderWorkspace=fs.readFileSync(path.join(root,'apps/local/src/Domain/Orders/OrderWorkspaceService.php'),'utf8');
+const guestOrders=fs.readFileSync(path.join(root,'apps/local/src/Domain/Orders/GuestOrderService.php'),'utf8');
+const staffActions=fs.readFileSync(path.join(root,'apps/local/src/Domain/Orders/OrderStaffActionService.php'),'utf8');
+const bootstrap=fs.readFileSync(path.join(root,'apps/local/src/Core/Bootstrap.php'),'utf8');
+const hallTemplate=fs.readFileSync(path.join(root,'apps/local/resources/shared-staff-ui/hall-workspace.php'),'utf8');
+const hallCss=fs.readFileSync(path.join(root,'apps/local/public/assets/product-ui.css'),'utf8');
+
+
 const start=hall.indexOf('function exactOrderReadbackFailure(');
 const end=hall.indexOf('\n\n// Drafts belong to one table session',start);
 assert.ok(start>=0&&end>start,'readback verifier is present and bounded');
@@ -83,3 +92,27 @@ predicateCodes.push('snapshot_financial_stale','snapshot_remote_stale','intent_s
 assert.deepEqual([...new Set(predicateCodes)].sort(),apiCodes,'every client reason is accepted by the server');
 assert.deepEqual(apiCodes,supportCodes,'server and support-bundle allowlists stay identical');
 console.log('PASS readback reason-code transport and installed-file evidence contract');
+
+assert.ok(hall.includes("function tableCard(t,open,pendingOrder=null)"),'pending order cards use the existing table card component');
+assert.ok(hall.includes("function pendingOrderCard(order)")&&hall.includes("return tableCard(cardTable,true,order)"),'one card is rendered per pending order with the table card renderer');
+assert.ok(hall.includes("pendingOrders=Array.isArray(snap?.attention_orders)?snap.attention_orders.filter(o=>rows.some(t=>Number(t.id)===Number(o.table_id))):[]"),'pending cards respect the active zone filter');
+assert.ok(hall.includes("const rounds=[...confirmed,...pending]"),'pending guest orders join the normal account round timeline');
+assert.ok(hall.includes("function pendingApprovalFooter()")&&hall.includes("${pendingApprovalFooter()}"),'approval and rejection controls are anchored below the account bill');
+assert.ok(hall.includes("function pendingOrderLine(id)")&&hall.includes("action:'pending_order_edit'"),'pending lines use the shared account editor and the dedicated pending edit action');
+assert.ok(hall.includes('function pendingOrderEditable(order)')&&hall.includes('pendingOrderEditable(r)'),'ambiguous legacy rows fail closed instead of entering a lossy full replacement');
+assert.ok(staffActions.includes("unset($result['old_total_amount'],$result['client_token'],$result['order_code']);"),'staff edit response never exposes guest device credentials');
+assert.ok(hall.includes("if(Number(group?.pendingOrderId||0)>0){await commitPendingGuestOrderEdit"),'pending edits never use the accounted-order adjustment endpoint');
+assert.ok(hall.includes("action:'order_item_adjust'"),'normal accounted-order adjustments remain available');
+assert.ok(orderWorkspace.includes("GuestOrderService::editSignature")&&orderWorkspace.includes("current_catalog_price"),'pending projection includes edit signature and current-price guard data');
+assert.ok(orderWorkspace.includes("o.status='accounted'")&&orderWorkspace.includes("'pending_orders'=>$pending"),'pending orders remain separate from accounted financial lines');
+assert.ok(guestOrders.includes("public function staffUpdatePendingTx")&&guestOrders.includes("'_staff_guest_only'=>true"),'staff edit reuses the guest mutation transaction');
+assert.ok(guestOrders.includes("public static function editSignature"),'read projection and mutation share one signature algorithm');
+assert.ok(guestOrders.includes("($data['_staff_guest_only']??false)===true")&&guestOrders.includes("order_source']??'')!=='guest'"),'server locks edits to guest-origin orders');
+assert.ok(guestOrders.includes("live_table_guard"),'staff edit requires the active table-session guard');
+assert.ok(staffActions.includes("public function editPendingGuestOrder")&&staffActions.includes("guest_order.adjusted_before_approval"),'Local staff capability and audit trail protect pending edits');
+assert.ok(operatorApi.includes("$action==='pending_order_edit'"),'operator API exposes the guarded pending edit action');
+assert.ok(bootstrap.includes("$this->settlements(),$this->guestOrders()"),'the existing guest order service is injected without a parallel engine');
+assert.ok(hallTemplate.includes("سفارش‌های مهمان هنوز تأیید نشده‌اند"),'pending section copy remains accurate for already-open accounts');
+assert.ok(hallCss.includes(".sc-hall-pending-approval")&&hallCss.includes(".sc-hall-open-grid"),'approval footer gets compact styling while pending cards inherit Hall grid density');
+console.log('PASS pending guest order unified review, safe edit, account timeline and responsive style contracts');
+

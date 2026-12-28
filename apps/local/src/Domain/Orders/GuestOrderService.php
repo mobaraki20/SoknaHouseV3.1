@@ -139,6 +139,10 @@ final class GuestOrderService
         if($ctx['session_token']!==''&&!hash_equals((string)$session['public_token'],$ctx['session_token']))throw new GuestOrderException('session_inactive','نشست این میز تغییر کرده؛ صفحه را تازه کن.',409);
         $orderStmt=$this->pdo->prepare('SELECT * FROM orders WHERE id=? AND table_id=? AND device_token=? LIMIT 1 FOR UPDATE');$orderStmt->execute([(int)$id['id'],(int)$table['id'],$ctx['device_token']]);$order=$orderStmt->fetch(PDO::FETCH_ASSOC);
         if(!is_array($order))throw new GuestOrderException('order_not_found','این سفارش روی همین دستگاه پیدا نشد.',404);
+        if(($data['_staff_guest_only']??false)===true){
+            if((string)($order['order_source']??'')!=='guest')throw new GuestOrderException('order_not_editable','فقط سفارش مهمانِ منتظر تأیید قابل ویرایش است.',409);
+            if((int)($session['live_table_guard']??0)!==(int)$table['id'])throw new GuestOrderException('session_inactive','نشست میز دیگر فعال نیست.',409);
+        }
 
         if($action==='cancel'){
             if((string)$order['status']==='cancelled')return ['success'=>true,'status'=>'cancelled','status_label'=>self::statusLabel('cancelled'),'duplicate'=>true,'message'=>'این سفارش قبلاً لغو شده است.'];
@@ -188,6 +192,43 @@ final class GuestOrderService
         $validated=$this->validateUpdateLines($rows,$existing);$this->replaceOrder((int)$order['id'],$payloadNote,$validated);
         $fresh=$order;$fresh['customer_note']=$payloadNote;$fresh['updated_at']=date('Y-m-d H:i:s');
         return ['success'=>true,'order_code'=>(string)$order['public_code'],'order_number'=>(int)$order['business_order_number'],'client_token'=>(string)$order['client_token'],'status'=>(string)$order['status'],'status_label'=>self::statusLabel((string)$order['status']),'updated'=>true,'edit_signature'=>self::editSignature($fresh,$validated['lines']),'message'=>'تغییرات سفارش ذخیره شد.'];
+    }
+
+    /** Staff-side edit of a guest order before approval. Reuses the guest mutation
+     * validator and snapshot-preservation rules; all identity tokens are read server-side.
+     * Caller must hold the Local orders_floor capability and an open transaction.
+     */
+    public function staffUpdatePendingTx(array $data): array
+    {
+        $this->requireTx();
+        $orderId=filter_var($data['order_id']??null,FILTER_VALIDATE_INT);
+        $signature=trim((string)($data['expected_signature']??''));
+        $items=$data['items']??null;
+        if($orderId===false||$orderId<1||preg_match('/^[a-f0-9]{32}$/D',$signature)!==1||!is_array($items)||$items===[])
+            throw new GuestOrderException('invalid_order','اطلاعات ویرایش سفارش معتبر نیست.',422);
+        $probe=$this->pdo->prepare("SELECT o.id,o.public_code,o.table_id,o.session_id,o.device_token,o.total_amount,o.business_order_number,t.access_token,s.public_token
+            FROM orders o JOIN cafe_tables t ON t.id=o.table_id AND t.active=1
+            JOIN table_sessions s ON s.id=o.session_id AND s.table_id=o.table_id
+            WHERE o.id=? AND o.order_source='guest' AND o.status IN('pending_approval','new')
+            AND s.status IN('active','pending') AND s.live_table_guard=t.id LIMIT 1");
+        $probe->execute([(int)$orderId]);$context=$probe->fetch(PDO::FETCH_ASSOC);
+        if(!is_array($context))throw new GuestOrderException('order_not_editable','این سفارش مهمان دیگر در انتظار تأیید نیست یا نشست میز تغییر کرده است.',409);
+        $result=$this->mutateTx([
+            'action'=>'update','order_code'=>(string)$context['public_code'],
+            'table_token'=>(string)$context['access_token'],'session_token'=>(string)$context['public_token'],
+            'device_token'=>(string)$context['device_token'],'expected_signature'=>$signature,
+            'items'=>$items,'_staff_guest_only'=>true,
+        ]);
+        $freshStmt=$this->pdo->prepare('SELECT * FROM orders WHERE id=? LIMIT 1');$freshStmt->execute([(int)$orderId]);$fresh=$freshStmt->fetch(PDO::FETCH_ASSOC);
+        if(!is_array($fresh)||(string)($fresh['order_source']??'')!=='guest'||!self::isMutable((string)($fresh['status']??'')))
+            throw new GuestOrderException('order_changed','وضعیت سفارش هنگام ذخیره تغییر کرده است؛ دوباره بررسی کنید.',409);
+        $freshLines=$this->orderLines((int)$orderId,true);
+        return array_merge($result,[
+            'order_id'=>(int)$orderId,'table_id'=>(int)$fresh['table_id'],'session_id'=>(int)$fresh['session_id'],
+            'order_number'=>(int)$fresh['business_order_number'],'status'=>(string)$fresh['status'],
+            'total_amount'=>(int)$fresh['total_amount'],'old_total_amount'=>(int)$context['total_amount'],
+            'edit_signature'=>self::editSignature($fresh,$freshLines),
+        ]);
     }
 
     public function quote(array $data): array
@@ -380,7 +421,7 @@ final class GuestOrderService
     private function closePendingSession(int $sessionId): void {$this->pdo->prepare("UPDATE table_sessions SET status='closed',live_table_guard=NULL,ended_at=NOW(),ended_reason='guest_cancelled' WHERE id=? AND status='pending'")->execute([$sessionId]);}
     private function orderResponse(array $order,bool $duplicate): array {$status=(string)($order['status']??'new');return ['success'=>true,'order_code'=>(string)($order['public_code']??''),'order_number'=>(int)($order['business_order_number']??$order['order_number']??0),'client_token'=>(string)($order['client_token']??''),'status'=>$status,'status_label'=>self::statusLabel($status),'duplicate'=>$duplicate,'message'=>$duplicate?'این سفارش قبلاً ثبت شده است.':(in_array($status,['pending_approval','new'],true)?'سفارش ثبت شد؛ منتظر تأیید کافه است.':'سفارش دریافت شد.')];}
     private function payloadMatchesCurrent(array $rows,string $note,array $order,array $existing): bool {if(trim((string)($order['customer_note']??''))!==$note)return false;$cur=[];foreach($existing as $r)$cur[(int)$r['item_id'].'|'.(string)$r['fulfillment_mode'].'|'.(int)($r['bundle_choice_item_id']??0)]=['q'=>(int)$r['quantity'],'n'=>trim((string)($r['item_note']??'')),'p'=>(int)$r['unit_price']];if(count($cur)!==count($rows))return false;foreach($rows as $r){$c=$cur[(int)$r['id'].'|'.$r['fulfillment_mode'].'|'.(int)($r['bundle_choice_item_id']??0)]??null;if(!$c||(int)$r['quantity']!==$c['q']||trim((string)$r['note'])!==$c['n']||($r['expected_price']!==null&&(int)$r['expected_price']!==$c['p']))return false;}return true;}
-    private static function editSignature(array $order,array $items): string {$rows=[];foreach($items as $line)$rows[]=['item_id'=>(int)($line['item_id']??$line['id']??0),'quantity'=>(int)($line['quantity']??0),'unit_price'=>(int)($line['unit_price']??0),'note'=>trim((string)($line['item_note']??$line['note']??'')),'fulfillment_mode'=>(string)($line['fulfillment_mode']??'dine_in'),'bundle_choice_item_id'=>(int)($line['bundle_choice_item_id']??0)];usort($rows,static fn(array $a,array $b):int=>($a['item_id']<=>$b['item_id'])?:strcmp($a['fulfillment_mode'],$b['fulfillment_mode'])?:($a['bundle_choice_item_id']<=>$b['bundle_choice_item_id'])?:strcmp($a['note'],$b['note']));return substr(hash('sha256',json_encode(['id'=>(int)($order['id']??0),'status'=>(string)($order['status']??''),'customer_note'=>trim((string)($order['customer_note']??'')),'updated_at'=>(string)($order['updated_at']??''),'items'=>$rows],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)),0,32);}
+    public static function editSignature(array $order,array $items): string {$rows=[];foreach($items as $line)$rows[]=['item_id'=>(int)($line['item_id']??$line['id']??0),'quantity'=>(int)($line['quantity']??0),'unit_price'=>(int)($line['unit_price']??0),'note'=>trim((string)($line['item_note']??$line['note']??'')),'fulfillment_mode'=>(string)($line['fulfillment_mode']??'dine_in'),'bundle_choice_item_id'=>(int)($line['bundle_choice_item_id']??0)];usort($rows,static fn(array $a,array $b):int=>($a['item_id']<=>$b['item_id'])?:strcmp($a['fulfillment_mode'],$b['fulfillment_mode'])?:($a['bundle_choice_item_id']<=>$b['bundle_choice_item_id'])?:strcmp($a['note'],$b['note']));return substr(hash('sha256',json_encode(['id'=>(int)($order['id']??0),'status'=>(string)($order['status']??''),'customer_note'=>trim((string)($order['customer_note']??'')),'updated_at'=>(string)($order['updated_at']??''),'items'=>$rows],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)),0,32);}
     private static function isMutable(string $status): bool { return in_array($status,self::MUTABLE,true); }
     private static function statusLabel(string $status): string { return ['pending_approval'=>'منتظر تأیید','new'=>'منتظر تأیید','accounted'=>'تأییدشده','completed'=>'تسویه‌شده','cancelled'=>'لغوشده'][$status]??$status; }
     private static function discountAmount(int $subtotal,string $type,int $value): int {$subtotal=max(0,$subtotal);$value=max(0,$value);return match($type){'percent'=>min($subtotal,(int)round($subtotal*min(100,$value)/100,0,PHP_ROUND_HALF_UP)),'fixed'=>min($subtotal,$value),default=>0};}

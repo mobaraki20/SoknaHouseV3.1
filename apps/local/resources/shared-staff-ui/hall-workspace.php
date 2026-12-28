@@ -56,7 +56,7 @@ $hallAutoLoad=(bool)($hallConfig['auto_load']??true);
         </section>
         <div class="sc-hall-status" role="status" aria-live="polite" data-status>در حال دریافت وضعیت سالن…</div>
         <div class="sc-hall-scroll" data-hall-scroll>
-          <section class="sc-hall-section sc-hall-section--pending" data-hall-pending-section hidden><div class="sc-hall-section-head"><div><strong>منتظر تأیید</strong><small>سفارش مهمان هنوز وارد حساب نشده است</small></div><span class="sc-hall-count is-pending" data-pending-count>۰</span></div><div class="sc-hall-open-grid" data-pending-tables></div></section>
+          <section class="sc-hall-section sc-hall-section--pending" data-hall-pending-section hidden><div class="sc-hall-section-head"><div><strong>منتظر تأیید</strong><small>سفارش‌های مهمان هنوز تأیید نشده‌اند</small></div><span class="sc-hall-count is-pending" data-pending-count>۰</span></div><div class="sc-hall-open-grid" data-pending-tables></div></section>
           <section class="sc-hall-section" data-hall-open-section><div class="sc-hall-section-head"><div><strong>در سرویس</strong><small>میزهای دارای حساب تأییدشده یا سفارش موقت</small></div><span class="sc-hall-count is-open" data-open-count>۰</span></div><div class="sc-hall-open-grid" data-open-tables></div></section>
           <section class="sc-hall-section" data-hall-free-section><div class="sc-hall-section-head"><div><strong>میزهای آزاد</strong><small>آماده ثبت سفارش</small></div><span class="sc-hall-count" data-free-count>۰</span></div><div class="sc-hall-free-grid" data-free-tables></div></section>
         </div>
