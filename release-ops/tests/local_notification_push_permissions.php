@@ -1,9 +1,6 @@
 <?php
 declare(strict_types=1);
 
-use Sokna\\Local\\Core\\Capabilities;
-use Sokna\\Local\\Core\\IdentityRepository;
-
 require dirname(__DIR__,2).'/apps/local/src/Core/IdentityRepository.php';
 require dirname(__DIR__,2).'/apps/local/src/Core/Capabilities.php';
 
@@ -13,16 +10,16 @@ function check(bool $condition,string $label): void
     echo 'PASS '.$label.PHP_EOL;
 }
 
-$repository=new class implements IdentityRepository {
+$repository=new class implements \\Sokna\\Local\\Core\\IdentityRepository {
     public array $capabilities=[];
     public function findActiveById(int $userId): ?array { return null; }
     public function findActiveByUsername(string $username): ?array { return null; }
     public function capabilitiesForUser(int $userId): array { return $this->capabilities; }
     public function preparationAreasForUser(int $userId): array { return []; }
 };
-$capabilities=new Capabilities($repository);
+$capabilities=new \\Sokna\\Local\\Core\\Capabilities($repository);
 $staff=['id'=>17,'role'=>'operator'];
-check(in_array('remote_notifications',Capabilities::DEFINITIONS,true),'remote notification capability is registered');
+check(in_array('remote_notifications',\\Sokna\\Local\\Core\\Capabilities::DEFINITIONS,true),'remote notification capability is registered');
 $repository->capabilities=['remote_access'];
 check(!$capabilities->has('remote_notifications',$staff),'remote notification is denied until explicitly granted');
 $repository->capabilities=['remote_access','remote_notifications'];
