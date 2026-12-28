@@ -977,11 +977,19 @@ jobs:
         shell: bash
         env:
           SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
+          REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
         run: |
           set -euo pipefail
           origin="$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip"
           echo '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae  '"$origin" | sha256sum -c -
           cases="$RUNNER_TEMP/first-hop-target-cases"
+          source_repo="$GITHUB_WORKSPACE"
+          if [ "$REUSE_38F_SOURCE" = "1" ]; then
+            git fetch --no-tags --depth=1 origin "$SOURCE_COMMIT"
+            source_repo="$RUNNER_TEMP/public-source-38f"
+            git worktree add --detach "$source_repo" "$SOURCE_COMMIT"
+            test "$(git -C "$source_repo" rev-parse HEAD)" = "$SOURCE_COMMIT"
+          fi
           mkdir -p "$RUNNER_TEMP/first-hop-target-proof"
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
           php -l apps/public/src/Update/PublicUpdatePreflight.php
@@ -1014,8 +1022,11 @@ jobs:
             # Existing fixture-only builder. Never reserve or reissue 37M.
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           else
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$SOURCE_COMMIT" --candidate-code 38f --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline"
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$source_repo" --origin "$origin" --out "$cases" --source-commit "$SOURCE_COMMIT" --candidate-code 38f --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline"
             sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
+            if [ "$REUSE_38F_SOURCE" = "1" ]; then
+              test "$sha" = 'e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f'
+            fi
             # Verify every package byte against apps/public and pin the owner-accepted Public files.
             # Candidate-generated VERSION.txt and emergency-owner metadata are checked against the package contract, not pinned to source bytes.
             python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --source-dir apps/public --accepted release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
@@ -1048,10 +1059,20 @@ jobs:
             printf '%s\n' e90ba5a19937e031110c41cad65cee46ed2af99c > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
             git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/test-harness-commit.txt"
           else
-            printf '%s\\n' "$SOURCE_COMMIT" > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
+            printf '%s\n' "$SOURCE_COMMIT" > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
           fi
           if [ "${{ matrix.runtime }}" = mod_php ]; then
             python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$SOURCE_COMMIT" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 38f
+            if [ "$REUSE_38F_SOURCE" = "1" ]; then
+              python3 - "$RUNNER_TEMP/f10-candidate/factory-build-receipt.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert r['source_commit']=='065fa33f249e6c361770cdadc72e044b4ce706e9'
+          assert r['package_sha256']=='e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f'
+          assert r['wrapper_sha256']=='c73753e0f77610283f91168904742497546fe41da3ce4dd9e90792aa8328a56c'
+          print('PASS exact 38F package and first-hop wrapper bytes reused')
+          PY
+            fi
           fi
       - name: Checkout pinned Local update client for cross-application acceptance
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
