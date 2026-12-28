@@ -1058,6 +1058,7 @@ jobs:
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
+          php -l release-ops/tests/test_public_local_to_public_38d.php
           php release-ops/tests/test_public_local_to_public_38d.php \
             "$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" \
             "$RUNNER_TEMP/public-38d-baseline" \

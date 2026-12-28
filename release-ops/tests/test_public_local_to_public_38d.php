@@ -147,7 +147,8 @@ function verifyPublicReceiver(
     need(($normalized['provenance']['strict_multibaseline_v1']??false)===true,'Public receiver did not mark strict multi-baseline admission');
     need(($result['signature_status']??null)==='operator_selected_hash_verified','Public receiver did not apply the keyless operator-selected hash contract');
     need(($result['payload_overrides']['.htaccess']??null)===$candidateHtaccess.$suffix,'Public receiver did not preserve the host handler bytes');
-    need(is_array($result['host_handler_v1']??null),'Public receiver did not return the host-handler proof');
+    $hostProof=$normalized['provenance']['host_handler_v1']??null;
+    need(is_array($hostProof),'Public receiver did not return the host-handler proof');
     need(hash_file('sha256',$statePath)===$stateHashBefore,'Public receiver verification mutated routine state');
     return [
         'status'=>'PASS',
@@ -156,7 +157,7 @@ function verifyPublicReceiver(
         'normalized_format'=>$normalized['format'],
         'strict_multibaseline_v1'=>true,
         'signature_status'=>$result['signature_status'],
-        'host_handler_classification'=>$result['host_handler_v1']['classification']??'verified',
+        'host_handler_classification'=>$hostProof['classification']??'verified',
         'state_unchanged'=>true
     ];
 }
@@ -223,8 +224,9 @@ $candidateZipProbe->close();
 
 $publisher=file_get_contents($localRoot.'/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php');
 $adapter=file_get_contents($publicRoot.'/apps/public/src/Http/EmergencyLocalHttpAdapter.php');
-need(is_string($publisher)&&str_contains($publisher,"'/api/v1/local/update/v3'")&&str_contains($publisher,'universal_full'),'Local publisher does not route universal-full packages through v3');
-need(is_string($adapter)&&str_contains($adapter,"'/api/v1/local/update/v3/")&&str_contains($adapter,'$strictV3')&&str_contains($adapter,'RoutinePublicUpdateService'),'Public v3 transport does not converge on the shared Routine engine');
+$routineSource=file_get_contents($publicRoot.'/apps/public/src/Update/RoutinePublicUpdateService.php');
+need(is_string($publisher)&&str_contains($publisher,"'/api/v1/local/update/v3':'/api/v1/local/update/v2'")&&str_contains($publisher,"['mode']==='universal_full'"),'Local publisher does not route universal-full packages through v3');
+need(is_string($adapter)&&str_contains($adapter,"'/api/v1/local/update/v3/upload/start'=>'/api/v1/local/update/v2/upload/start'")&&str_contains($adapter,'$strictV3=isset($v3Routes[$path])')&&str_contains($adapter,'$routine->supportsStrictMultiBaselineV1()')&&str_contains($adapter,'$routine->finishUpload(')&&is_string($routineSource)&&str_contains($routineSource,'function supportsStrictMultiBaselineV1')&&str_contains($routineSource,'private function verifyUnifiedFullZip('),'Public v3 transport does not converge on the shared Routine engine');
 
 $profiles=[
     ['id'=>'exact','suffix'=>''],
