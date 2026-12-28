@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C103_PUBLIC_STAFF_UI_PARITY_CANDIDATE_PREPARATION",
+    "status": "C103_PUBLIC_STAFF_UI_PARITY_STATIC_QA_PASS_WITH_38D_ROUTE_GATE_PENDING",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -190,7 +190,46 @@
         "branch": "migration/scm-mig-20261209",
         "commit": "4a1755ae708422931b498ec37987f7738199ad50"
       },
-      "superseded_candidate_run_id": 52249830281
+      "superseded_candidate_run_id": 52249830281,
+      "latest_build_attempt": {
+        "run_id": 52313751820,
+        "source_commit": "065fa33f249e6c361770cdadc72e044b4ce706e9",
+        "version": "3.0.0-g3.6-workspace.38f",
+        "candidate_package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
+        "wrapper_sha256": "c73753e0f77610283f91168904742497546fe41da3ce4dd9e90792aa8328a56c",
+        "source_tree_sha256": "9454576d59e88874ccb75205e4044e5f5b898d397d7b1cf98e2ba740bf51deb0",
+        "target_tree_sha256": "4e9668e427452b8aee1bc8e12184ad575db009efd4a1235066f74bae1a64702c",
+        "shared_ui_parity": "PASS_21_SHARED_FILES_16_HOST_EXCEPTIONS",
+        "report_js_syntax": "PASS",
+        "report_php_syntax": "PASS",
+        "host_matrix": {
+          "litespeed": "PASS",
+          "php82_mod_php": "PASS",
+          "mod_php_active_cache": "PASS",
+          "php_fpm": "PASS",
+          "litespeed_browser": "PASS",
+          "mod_php": "FAIL_TEST_INPUT_MISMATCH"
+        },
+        "failed_gate": "Verify ordinary Local-to-Public 38D universal-full route",
+        "failure_reason": "The current 38F qa-target.zip was passed to test_public_local_to_public_38d.php, which deliberately requires a 38E candidate. This is a QA workflow input mismatch; it does not demonstrate a Local publisher or Public receiver defect. The job produced a 38F package in its runner but did not upload a candidate artifact because the gate failed.",
+        "candidate_artifact_uploaded": false,
+        "release_ready": false,
+        "source_approved": false,
+        "field_host_accepted": false,
+        "production_authorized": false,
+        "installation_authorized": false
+      },
+      "reusable_38d_to_38e_route_evidence": {
+        "run_id": 52249830281,
+        "job_id": 161578268508,
+        "receipt_artifact_id": 18031772171,
+        "receipt_artifact_sha256": "1c3a5b6caa7a39bce0e102b18c24a28ff1c43c96a9a1b976962ec6f2a694eddb",
+        "candidate_artifact_id": 18030838184,
+        "candidate_package_sha256": "18c7be60bb06fd053d02f7728ac2b1cd3e65fd85a9263170fb9923b641d49eb2",
+        "candidate_source_commit": "7e9d43c468da4f3985b2cfa7b54d298cb124ae2b",
+        "status": "PASS_PREVIOUS_EXACT_38D_TO_38E_ROUTE",
+        "notes": "The exact prior 38D-to-38E route receipt passed for exact and cPanel EA-PHP83 profiles, with no stage, activation, or live-host mutation. Reuse requires confirming route-critical Local/Public bytes remain unchanged; current 38F first-hop host lanes are tested separately."
+      }
     }
   }
 }
