@@ -24,7 +24,7 @@ def main() -> None:
         h=sha(x)
         if h!=e["sha256"] or len(x)!=int(e["size"]): fail("shared hash/size mismatch: "+e["local_path"])
         ledger.append((e["local_path"],h))
-    payload="".join(k+"\\0"+v+"\\n" for k,v in sorted(ledger)).encode("utf-8")
+    payload="".join(k+"\0"+v+"\n" for k,v in sorted(ledger)).encode("utf-8")
     if sha(payload)!=m.get("artifact_sha256"): fail("shared ledger hash mismatch")
     for e in exceptions:
         if e.get("local_path"):
