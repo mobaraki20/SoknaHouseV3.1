@@ -66,10 +66,10 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PENDING_C103_STATIC_QA",
-  "update_qa_status": "PENDING_C103_STATIC_QA",
+  "web_qa_status": "PENDING_C103_STATIC_QA_RETRY",
+  "update_qa_status": "PENDING_C103_STATIC_QA_RETRY",
   "last_update_qa_static": {
-    "status": "PENDING_C103_STATIC_QA",
+    "status": "PENDING_C103_STATIC_QA_RETRY",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
     "version": "3.1.5-g6.2-workspace.232c103qa-qa",
     "display_version": "3.1.5",
@@ -503,8 +503,16 @@
     "live_cafe_installation": false,
     "field_install_verified": false,
     "last_attempt": {
-      "status": "PENDING_C103_STATIC_QA",
-      "source_pin_run_id": 52306637253
+      "run_id": 52308126815,
+      "job_id": 161771735827,
+      "route": "local-c102-static-update",
+      "version": "3.1.5-g6.2-workspace.232c103qa-qa",
+      "status": "FAIL_PARITY_AUDIT_HARNESS_PATH_FIX_REQUIRED",
+      "reason": "The cross-host parity test addressed the Public stylesheet as apps/public/public/assets/product-ui.css. This was a test-path defect; no candidate package or product mutation was produced. Fixed in Public parity test commit 55c200e1cce98cfa6e29870087129af4c41e6939.",
+      "candidate_created": false,
+      "artifact_created": false,
+      "product_source_unchanged": true,
+      "source_pin_unchanged": true
     }
   },
   "previous_owner_installable_update": {
@@ -573,7 +581,7 @@
     "public_release_authorized": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "updated_at": "2026-12-28T13:47:00Z",
+  "updated_at": "2026-12-28T13:55:00Z",
   "previous_last_update_qa_static": {
     "status": "PENDING_C103_STATIC_QA",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",

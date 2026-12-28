@@ -4150,6 +4150,18 @@
           "migrations": 101,
           "production_authorized": false,
           "installation_authorized": false
+        },
+        {
+          "run_id": 52308126815,
+          "job_id": 161771735827,
+          "route": "local-c102-static-update",
+          "version": "3.1.5-g6.2-workspace.232c103qa-qa",
+          "status": "FAIL_PARITY_AUDIT_HARNESS_PATH_FIX_REQUIRED",
+          "reason": "The cross-host parity test addressed the Public stylesheet as apps/public/public/assets/product-ui.css. This was a test-path defect; no candidate package or product mutation was produced. Fixed in Public parity test commit 55c200e1cce98cfa6e29870087129af4c41e6939.",
+          "candidate_created": false,
+          "artifact_created": false,
+          "product_source_unchanged": true,
+          "source_pin_unchanged": true
         }
       ],
       "native_owner_installable_artifact": null,
@@ -4197,5 +4209,5 @@
       "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T13:47:00Z"
+  "updated_at": "2026-12-28T13:55:00Z"
 }
