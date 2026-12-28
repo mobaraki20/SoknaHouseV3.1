@@ -2,7 +2,7 @@
   "artifact_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
   "authority": "local-build-time",
-  "classification_note": "C103 shared UI parity: 21 common paths are byte-identical across Local and Public; 16 host exceptions remain explicit. data-panels.js is synchronized to the Local status-aware row renderer. Both shells and hall section headings use the shared inline-title contract. Local-only pending guest-order/account-pane behavior and host-specific update capabilities remain preserved; this ledger proves source parity, not live visual acceptance.",
+  "classification_note": "C104 Local pending guest-order UI correction: 21 common paths remain byte-identical across Local and Public; 16 host exceptions remain explicit. Local account approval placement and pending-order action gating are updated only in the Local host adapter; Public hall behavior remains unchanged. This ledger proves source parity, not live visual acceptance.",
   "contract": "shared-staff-ui-v2",
   "files": [
     {
@@ -193,13 +193,13 @@
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "public/assets/product-ui.css",
-      "local_sha256": "276e5012d21725efac138e365b2c5cecb761cea3fbe91bdd170160bd5a8fc476",
-      "local_size_bytes": 763336,
+      "local_sha256": "272d24727cb231c910f62149d0bc1549945db10ec401a464ece13930ced035fa",
+      "local_size_bytes": 763905,
       "owner": "host-specific-style-scope",
       "public_path": "assets/product-ui.css",
       "public_sha256": "be2626a98530cf0baff018b37bcfe203e8ffb6839ca841eabe920fb02154c89a",
       "public_size_bytes": 709855,
-      "reason": "Host-specific page styling remains; Local-only pending-order styles are preserved, while hall section titles now use the same explicit vertical divider and single-line description contract.",
+      "reason": "Local-only pending guest-order decision-bar placement and account action gating remain host-specific; Public stylesheet is unchanged and hash-pinned.",
       "reviewed_at": "2026-12-28"
     },
     {
@@ -216,13 +216,13 @@
     },
     {
       "local_path": "public/assets/staff-app/hall-workspace.js",
-      "local_sha256": "411f3555700250e8c445ebaf777db069180ce7a2f5142eab54ee2d4b506a1454",
-      "local_size_bytes": 192820,
+      "local_sha256": "2d1b4b3351b78ba0a61e47defcd8d97c783e1e08481c4118568fafdd68f2b993",
+      "local_size_bytes": 193138,
       "owner": "local-pending-guest-order-unified-review",
       "public_path": "assets/staff-app/hall-workspace.js",
       "public_sha256": "b5eba0346b41cf50d9c193c0a78c8faafce55ff54593df7ad458f1ee4e8a6cd9",
       "public_size_bytes": 155568,
-      "reason": "Public hall execution retains its pending-account summary and retry adapter. Local C102 pending guest-order editing, exact readback and decision controls remain host-specific; current Public bytes are hash-pinned.",
+      "reason": "Local C102 pending guest-order editing, exact readback, approval placement and action gating remain host-specific; Public hall summary and retry adapter remain unchanged and hash-pinned.",
       "reviewed_at": "2026-12-28"
     },
     {
@@ -338,7 +338,7 @@
       "reviewed_at": "2026-12-28"
     }
   ],
-  "local_version": "3.1.2-g6.2-workspace.232r19qa-qa",
+  "local_version": "3.1.6-g6.2-workspace.232c104qa-qa",
   "runtime_dependency_on_local_assets": false,
   "schema": 2
 }
