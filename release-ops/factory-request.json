@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C103_TARGET_NATIVE_QA_20261228",
+  "request_revision": "C103_TARGET_NATIVE_QA_RETRY_AFTER_SCOPE_ALIGNMENT_20261228",
   "source_pin_artifact": {
     "run_id": 52306637253,
     "job_id": 161766658624,
@@ -97,5 +97,17 @@
   "shared_manifest_sha256": "386cb9f7107ba9cee1888f0a260a4d7d1e93faad2ac502640a9a0bc2bef33eec",
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
-  "source_pin_artifact_bytes": 9350775
+  "source_pin_artifact_bytes": 9350775,
+  "native_attempt_history": [
+    {
+      "run_id": 52318709892,
+      "job_id": 161807723137,
+      "status": "BLOCKED_APPROVAL_SCOPE_LABEL_MISMATCH",
+      "native_acceptance": "NOT_RUN",
+      "package_created": false,
+      "stage_performed": false,
+      "activation_performed": false,
+      "live_cafe_installation": false
+    }
+  ]
 }
