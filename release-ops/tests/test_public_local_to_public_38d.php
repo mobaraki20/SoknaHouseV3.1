@@ -178,7 +178,7 @@ function verifyPublicReceiver(
 if($argc!==5)throw new RuntimeException('usage: test_public_local_to_public_38d.php candidate.zip baseline-artifact-dir local-source receipt.json');
 $publicRoot=dirname(__DIR__,2);
 $candidatePath=$argv[1];$baselineDir=$argv[2];$localRoot=$argv[3];$receiptPath=$argv[4];
-need(is_file($candidatePath),'38E candidate ZIP is missing');
+need(is_file($candidatePath),'candidate ZIP is missing');
 need(is_dir($baselineDir)&&is_dir($localRoot),'baseline artifact or pinned Local checkout is missing');
 
 require_once $localRoot.'/apps/local/src/Domain/PublicEdge/PublicEdgeSyncException.php';
@@ -212,27 +212,32 @@ foreach($baselineManifest['files'] as $entry)$baselineMap[(string)$entry['path']
 need(treeDigest($baselineMap)===$spec['target_tree_sha256'],'38D baseline file list does not reproduce the accepted product tree');
 
 $candidateZipProbe=new ZipArchive();
-need($candidateZipProbe->open($candidatePath)===true,'38E candidate ZIP cannot be opened');
+need($candidateZipProbe->open($candidatePath)===true,'candidate ZIP cannot be opened');
 $candidateRaw=$candidateZipProbe->getFromName('manifest.json');
-need(is_string($candidateRaw),'38E candidate manifest missing');
+need(is_string($candidateRaw),'candidate manifest missing');
 $candidateManifest=json_decode($candidateRaw,true,512,JSON_THROW_ON_ERROR);
 $candidateHtaccess=$candidateZipProbe->getFromName('payload/.htaccess');
 need(is_string($candidateHtaccess),'38E candidate .htaccess missing');
-$candidateVersion=(string)$candidateManifest['version'];
-need($candidateVersion==='3.0.0-g3.6-workspace.38e','candidate is not the expected 38E source');
+$candidateVersion=(string)($candidateManifest['version']??'');
+$candidateCode=match($candidateVersion){
+    '3.0.0-g3.6-workspace.38e'=>'38e',
+    '3.0.0-g3.6-workspace.38f'=>'38f',
+    default=>''
+};
+need($candidateCode!=='','candidate is not an allowed 38D successor: '.$candidateVersion);
 $targetMap=[];
 foreach($candidateManifest['files'] as $entry)$targetMap[(string)$entry['path']]=(string)$entry['sha256'];
-need(treeDigest($targetMap)===($candidateManifest['target_managed_tree_sha256']??null),'38E candidate target tree mismatch');
+need(treeDigest($targetMap)===($candidateManifest['target_managed_tree_sha256']??null),'candidate target tree mismatch');
 $baselineRows=$candidateManifest['compatibility']['supported_baselines']??[];
 $matched=null;
 foreach($baselineRows as $row)if(($row['version']??null)===$baseVersion)$matched=$row;
-need(is_array($matched),'38E package does not declare the installed 38D baseline');
-need(($matched['managed_tree_sha256']??null)===$spec['target_tree_sha256'],'38E 38D baseline tree identity mismatch');
-need(base64_decode((string)($matched['product_htaccess_base64']??''),true)===$baseHtaccess,'38E 38D baseline .htaccess bytes mismatch');
+need(is_array($matched),'candidate package does not declare the installed 38D baseline');
+need(($matched['managed_tree_sha256']??null)===$spec['target_tree_sha256'],'candidate 38D baseline tree identity mismatch');
+need(base64_decode((string)($matched['product_htaccess_base64']??''),true)===$baseHtaccess,'candidate 38D baseline .htaccess bytes mismatch');
 $identityRaw=$candidateZipProbe->getFromName('payload/resources/release-identity-v1.json');
-need(is_string($identityRaw),'38E release identity resource missing');
+need(is_string($identityRaw),'candidate release identity resource missing');
 $identity=json_decode($identityRaw,true,512,JSON_THROW_ON_ERROR);
-need(in_array($baseVersion,(array)($identity['baseline']['source_versions']??[]),true),'38E release identity omits installed 38D source version');
+need(in_array($baseVersion,(array)($identity['baseline']['source_versions']??[]),true),'candidate release identity omits installed 38D source version');
 
 $generatedSourceFiles=['VERSION.txt','src/Update/emergency-owner-v1.json','resources/build-provenance.json','resources/release-identity-v1.json'];
 $sourceBytesVerified=0;
@@ -256,7 +261,7 @@ $acceptedFixCount=0;
 foreach($requiredFixes as $fix){
     $path=(string)($fix['path']??'');$sha=(string)($fix['sha256']??'');
     need($path!==''&&preg_match('/^[a-f0-9]{64}$/D',$sha)===1,'accepted Public fix manifest row is invalid');
-    need(($targetMap[$path]??null)===$sha,'accepted Public fix hash is not preserved in 38E: '.$path);
+    need(($targetMap[$path]??null)===$sha,'accepted Public fix hash is not preserved in candidate: '.$path);
     $payloadBytes=$candidateZipProbe->getFromName('payload/'.$path);
     need(is_string($payloadBytes)&&hash('sha256',$payloadBytes)===$sha,'accepted Public fix payload bytes differ: '.$path);
     $acceptedFixCount++;
@@ -304,7 +309,7 @@ try{
     $exactDelta=$profileReceipts['exact']['public_receiver'];
     $handlerDelta=$profileReceipts['cpanel_ea_php83']['public_receiver'];
     need($exactDelta['delta_paths']===$handlerDelta['delta_paths']&&$exactDelta['delta_catalog_sha256']===$handlerDelta['delta_catalog_sha256'],'exact and cPanel profiles produced different update delta catalogs');
-    need($exactDelta['delta_deletes']===[]&&$handlerDelta['delta_deletes']===[],'38D-to-38E candidate unexpectedly deletes managed files');
+    need($exactDelta['delta_deletes']===[]&&$handlerDelta['delta_deletes']===[],'38D-to-candidate package unexpectedly deletes managed files');
     $deltaCatalog=[
         'format'=>'sokna-public-delta-catalog-v1',
         'package_sha256'=>hash_file('sha256',$candidatePath),
@@ -326,18 +331,19 @@ try{
     try{
         PublicUpdatePackagePreflight::check($bad,$status,static fn():array=>$diagnostics);
     }catch(PublicEdgeSyncException $e){$rejected=true;}
-    need($rejected,'Local preflight accepted a 38E package after its exact 38D baseline was removed');
+    need($rejected,'Local preflight accepted a candidate after its exact 38D baseline was removed');
 
     $receipt=[
         'schema'=>'sokna-public-local-to-public-38d-qa-v1',
         'candidate_version'=>$candidateVersion,
+        'candidate_code'=>$candidateCode,
         'candidate_package_sha256'=>hash_file('sha256',$candidatePath),
         'candidate_target_tree_sha256'=>$candidateManifest['target_managed_tree_sha256'],
         'installed_baseline_version'=>$baseVersion,
         'installed_baseline_package_sha256'=>$spec['package_sha256'],
         'installed_baseline_tree_sha256'=>$spec['target_tree_sha256'],
         'local_branch'=>'migration/scm-mig-20261209',
-        'local_branch_commit'=>'05050a32494e517a0089d53a569fc31b5a18047a',
+        'local_branch_commit'=>'4a1755ae708422931b498ec37987f7738199ad50',
         'local_transport'=>'/api/v1/local/update/v3',
         'public_transport'=>'v3 routes mapped to the shared RoutinePublicUpdateService',
         'profiles'=>$profileReceipts,
@@ -357,13 +363,13 @@ try{
         'negative_missing_38d_baseline'=>'REJECTED',
         'stage_or_activation_performed'=>false,
         'live_host_mutation'=>false,
-        'field_acceptance_of_38e'=>false,
+        'field_acceptance_of_candidate'=>false,
         'production_authorized'=>false,
         'release_ready'=>false
     ];
     if(!is_dir(dirname($receiptPath))&&!mkdir(dirname($receiptPath),0775,true)&&!is_dir(dirname($receiptPath)))throw new RuntimeException('cannot create receipt directory');
     file_put_contents($receiptPath,json_encode($receipt,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
-    echo "PASS Local-to-Public 38D universal-full preflight; Public Routine receiver admission; exact and cPanel EA-PHP83 handler preservation; missing baseline rejected; no stage/activation/host mutation\n";
+    echo "PASS Local-to-Public 38D-to-{$candidateCode} universal-full preflight; Public Routine receiver admission; exact and cPanel EA-PHP83 handler preservation; missing baseline rejected; no stage/activation/host mutation\n";
 } finally {
     $baselineZip->close();
     removeTree($tempRoot);

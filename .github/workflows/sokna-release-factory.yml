@@ -14,6 +14,7 @@ on:
       - 'apps/public/assets/reports-workspace.js'
       - 'apps/public/resources/SHARED_STAFF_UI_MANIFEST.json'
       - 'release-ops/tests/public_staff_ui_parity.py'
+      - 'release-ops/tests/test_public_local_to_public_38d.php'
       - 'apps/public/src/Update/IndependentEmergencyRoutineBridge.php'
       - 'apps/public/src/Recovery/StableRecoveryService.php'
       - 'apps/public/emergency-next.php'
@@ -843,7 +844,7 @@ jobs:
       # Pair PHP 8.2 Local with PHP-FPM Emergency in one run to compare identical deterministic successor ZIP bytes.
       matrix:
         runtime: >-
-          ${{ fromJSON((startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
+          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '["mod_php"]' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -974,6 +975,8 @@ jobs:
           path: 37q-previous
       - name: Prepare exact current-source QA target and test original ZIP through shared verifier
         shell: bash
+        env:
+          SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
         run: |
           set -euo pipefail
           origin="$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip"
@@ -1011,7 +1014,7 @@ jobs:
             # Existing fixture-only builder. Never reserve or reissue 37M.
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           else
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA" --candidate-code 38f --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline"
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$SOURCE_COMMIT" --candidate-code 38f --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline"
             sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
             # Verify every package byte against apps/public and pin the owner-accepted Public files.
             # Candidate-generated VERSION.txt and emergency-owner metadata are checked against the package contract, not pinned to source bytes.
@@ -1045,10 +1048,10 @@ jobs:
             printf '%s\n' e90ba5a19937e031110c41cad65cee46ed2af99c > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
             git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/test-harness-commit.txt"
           else
-            git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
+            printf '%s\\n' "$SOURCE_COMMIT" > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
           fi
           if [ "${{ matrix.runtime }}" = mod_php ]; then
-            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 38f
+            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$SOURCE_COMMIT" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 38f
           fi
       - name: Checkout pinned Local update client for cross-application acceptance
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
@@ -1242,7 +1245,7 @@ jobs:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
           EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
-          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
+          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -1305,6 +1308,45 @@ jobs:
         with:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
           path: native-proof
+      - name: Retrieve five unchanged 38F runtime receipts from prior exact candidate run
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && needs.registered-candidate-gate.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
+          run-id: 52313751820
+          github-token: ${{ github.token }}
+          path: native-proof-prior
+      - name: Merge and verify five unchanged 38F receipts; keep current mod_php route receipt
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && needs.registered-candidate-gate.result == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for runtime in php_fpm mod_php_active_cache php82_mod_php litespeed litespeed_browser; do
+            name="SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-${runtime}-RECEIPT-ONLY"
+            src="native-proof-prior/${name}"
+            dst="native-proof/${name}"
+            test -f "${src}/native-receipt.json"
+            mkdir -p "${dst}"
+            cp -a "${src}/." "${dst}/"
+          done
+          python3 - <<'PY'
+          import json,pathlib
+          root=pathlib.Path('native-proof')
+          source='065fa33f249e6c361770cdadc72e044b4ce706e9'
+          package='e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f'
+          launcher='86ff1e72b8ad8ac4cd7672d819c6bd52509291f071ac9a2ac987c791ec521f15'
+          for runtime in ('php_fpm','mod_php_active_cache','php82_mod_php','litespeed','litespeed_browser'):
+              p=root/f'SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-{runtime}-RECEIPT-ONLY'
+              n=json.loads((p/'native-receipt.json').read_bytes())
+              s=json.loads((p/'static-receipt.json').read_bytes())
+              e=json.loads((p/'expectations.json').read_bytes())
+              assert (p/'source-commit.txt').read_text().strip()==source
+              assert e['source_commit']==source and e['target_version']=='3.0.0-g3.6-workspace.38f'
+              assert s['static']=='PASS' and s['sha256']==package
+              assert n['completed'] is True and n['native_product_transaction_run'] is True
+              assert n['entry_sha256']==launcher
+          print('PASS: five unchanged native receipts are exact-byte bound to the 38F package and launcher')
+          PY
       - name: Reuse six exact 37Y native receipts without repeating runtime tests
         if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
@@ -1347,7 +1389,7 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         env:
-          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
+          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
         run: |
           python3 - <<'PY'
           import hashlib,json,pathlib,zipfile,os
