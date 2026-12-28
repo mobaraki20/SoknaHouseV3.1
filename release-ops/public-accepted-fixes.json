@@ -101,12 +101,12 @@
     "production_authorized": false,
     "live_installation_authorized": false,
     "candidate_qa": {
-      "candidate_code": "38D",
+      "candidate_code": "38E",
       "scope": "QA_ONLY_NOT_INSTALL",
-      "reason": "Build and run the exact current-source Public update candidate after Local/Public guest-home parity changes; this is CI-only candidate qualification and does not authorize live-host mutation or production installation.",
+      "reason": "Build and run the next unique exact-source Public update candidate after the 38D live field acceptance, guest-home parity changes, and first-hop preflight diagnostics correction; this is CI-only candidate qualification and does not authorize live-host mutation or production installation.",
       "live_host_mutation": false,
       "production_authorized": false,
-      "requested_on": "2026-12-27"
+      "requested_on": "2026-12-28"
     },
     "featured_rail_scope": "all active guest-visible menus; only active, guest-visible, schedule-eligible and available items are shown",
     "rotation_scope": "per installation"

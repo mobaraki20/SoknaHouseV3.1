@@ -47,7 +47,7 @@ def pack(p, d):
 
 def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     # Candidate mode builds fresh release-intent bytes, never relabels a QA ZIP.
-    assert candidate_code in ('37q','37u','37y','37z','38c','38d')
+    assert candidate_code in ('37q','37u','37y','37z','38c','38d','38e')
     V = '3.0.0-g3.6-workspace.'+candidate_code if source_commit is not None else globals()['V']
     if source_commit is not None:
         import subprocess
@@ -93,7 +93,8 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
     case('valid',managed)
     # The next ordinary update is a separate exact test snapshot, not an
     # owner package. It preserves all protected paths and the Recovery entry.
-    successor_version=('3.0.0-g3.6-workspace.38e-successor-qa' if V.endswith('.38d') else ('3.0.0-g3.6-workspace.38d-successor-qa' if V.endswith('.38c') else ('3.0.0-g3.6-workspace.38c-successor-qa' if V.endswith('.37z') else ('3.0.0-g3.6-workspace.38a-successor-qa' if V.endswith('.37y') else ('3.0.0-g3.6-workspace.37v-successor-qa' if V.endswith('.37u') else '3.0.0-g3.6-workspace.37r-successor-qa'))))) if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa'
+    successor_versions={'3.0.0-g3.6-workspace.38e':'3.0.0-g3.6-workspace.38f-successor-qa','3.0.0-g3.6-workspace.38d':'3.0.0-g3.6-workspace.38e-successor-qa','3.0.0-g3.6-workspace.38c':'3.0.0-g3.6-workspace.38d-successor-qa','3.0.0-g3.6-workspace.37z':'3.0.0-g3.6-workspace.38c-successor-qa','3.0.0-g3.6-workspace.37y':'3.0.0-g3.6-workspace.38a-successor-qa','3.0.0-g3.6-workspace.37u':'3.0.0-g3.6-workspace.37v-successor-qa'}
+    successor_version=(successor_versions.get(V,'3.0.0-g3.6-workspace.37r-successor-qa') if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa')
     successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
     # Deliberately change executable managed owners, not just version metadata.
     # These are disposable contract witnesses, NEVER production features.
@@ -135,4 +136,4 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q'):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d'],default='37q');a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code)
+    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e'],default='37q');a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code)
