@@ -14,7 +14,7 @@ function pendingCheck(bool $ok,string $label):void{
 }
 function pendingAdd(PDO $pdo,string $table,array $values):int{
     $columns=array_keys($values);
-    $sql='INSERT INTO '.$table.'('.implode(',',array_map(static fn(string $c):string=>'\x60'.$c.'\x60',$columns)).') VALUES('.implode(',',array_fill(0,count($columns),'?')).')';
+    $sql='INSERT INTO '.$table.'('.implode(',',$columns).') VALUES('.implode(',',array_fill(0,count($columns),'?')).')';
     $stmt=$pdo->prepare($sql);$stmt->execute(array_values($values));
     return (int)$pdo->lastInsertId();
 }
@@ -66,7 +66,7 @@ try{
     $user=$core->identityRepository()->findActiveById($adminId);
     pendingCheck(is_array($user)&&$core->capabilities()->has('orders_floor',$user),'fixture administrator has Local orders-floor capability');
 
-    $item=$pdo->query('SELECT id,name FROM items ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    $item=$pdo->query('SELECT id,name,sellable_kind FROM items ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
     pendingCheck(is_array($item)&&(int)$item['id']>0,'seeded item available for immutable order snapshot');
     $price=125000;
     $businessDate=date('Y-m-d');
@@ -94,7 +94,7 @@ try{
     ]);
     pendingAdd($pdo,'order_items',[
         'order_id'=>$orderId,'item_id'=>(int)$item['id'],'item_name'=>(string)$item['name'],
-        'sellable_kind_snapshot'=>'menu_item','unit_price'=>$price,'quantity'=>2,'ordered_quantity'=>2,
+        'sellable_kind_snapshot'=>in_array((string)($item['sellable_kind']??''),['menu_item','service_item'],true)?(string)$item['sellable_kind']:'menu_item','unit_price'=>$price,'quantity'=>2,'ordered_quantity'=>2,
         'item_note'=>'','fulfillment_mode'=>'dine_in','preparation_station'=>'other','line_total'=>$price*2,
     ]);
 
