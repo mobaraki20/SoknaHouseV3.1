@@ -87,7 +87,7 @@ try{
     $sessionToken=bin2hex(random_bytes(24));
     $deviceToken=bin2hex(random_bytes(24));
     $tableId=pendingAdd($pdo,'cafe_tables',[
-        'name'=>'Pending guest fixture table','table_number'=>65001,
+        'name'=>'Pending guest fixture table','table_number'=>32001,
         'code'=>'pending-'.bin2hex(random_bytes(5)),'access_token'=>$tableToken,'active'=>1,
     ]);
     $sessionId=pendingAdd($pdo,'table_sessions',[
