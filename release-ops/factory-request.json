@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C104_SINGLE_PACKAGE_DELIVERY_EXPORT_PRIVATE_OWNER_20261228",
+  "request_revision": "C104_SINGLE_PACKAGE_DELIVERY_EXPORT_COMPLETE_20261228",
   "source_pin_artifact": {
     "run_id": 52330530328,
     "job_id": 161848263298,
@@ -75,7 +75,7 @@
   "distribution_authorized": true,
   "live_cafe_installation": false,
   "field_install_verified": false,
-  "delivery_complete": false,
+  "delivery_complete": true,
   "display_version": "3.1.6",
   "delivery_sequence": 202612280018,
   "source_pin": {
@@ -150,15 +150,15 @@
       }
     }
   ],
-  "delivery_export_pending": true,
-  "delivery_export_status": "NOT_STARTED",
-  "delivery_run_id": null,
-  "delivery_job_id": null,
-  "delivery_artifact_id": null,
-  "delivery_artifact_sha256": null,
-  "delivery_package_sha256": null,
-  "delivery_artifact_bytes": null,
-  "delivery_package_bytes": null,
+  "delivery_export_pending": false,
+  "delivery_export_status": "PASS",
+  "delivery_run_id": 52332710270,
+  "delivery_job_id": 161855716577,
+  "delivery_artifact_id": 18063639373,
+  "delivery_artifact_sha256": "630b59c7b4b01c87054e0badd401028f2e56443ba6df8c2c07d226b9d3676d35",
+  "delivery_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+  "delivery_artifact_bytes": 9586295,
+  "delivery_package_bytes": 9583261,
   "delivery_file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
   "producer_job_id": 161851918001,
   "candidate_artifact_bytes": 38117466,

@@ -81,7 +81,7 @@
     }
   },
   "web_qa_status": "PASS_OWNER_CONTROLLED_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
-  "update_qa_status": "PASS_NATIVE_CANARY_PENDING_PRIVATE_DELIVERY",
+  "update_qa_status": "PASS_STATIC_AND_NATIVE_QA_PRIVATE_DELIVERY_COMPLETE_FIELD_ACCEPTANCE_PENDING",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
@@ -163,22 +163,34 @@
     }
   },
   "last_delivery_export": {
-    "status": "PENDING_C104_SINGLE_PACKAGE_EXPORT",
+    "status": "PASS_SINGLE_PACKAGE_EXPORT",
     "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
     "version": "3.1.6",
+    "display_version": "3.1.6",
     "file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
-    "owner_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "package_bytes": 9583261,
+    "artifact_id": 18063639373,
+    "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.6",
+    "artifact_sha256": "630b59c7b4b01c87054e0badd401028f2e56443ba6df8c2c07d226b9d3676d35",
+    "artifact_bytes": 9586295,
+    "run_id": 52332710270,
+    "job_id": 161855716577,
+    "native_run_id": 52331573792,
+    "native_acceptance": "PASS",
     "owner_artifact_id": 18065122476,
     "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
-    "native_acceptance": "PASS",
+    "owner_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "owner_receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
     "owner_installable": true,
     "distribution_authorized": true,
     "production_authorized": false,
     "installation_authorized": false,
     "live_cafe_installation": false,
     "field_install_verified": false,
-    "delivery_export_pending": true,
-    "delivery_export_status": "NOT_STARTED"
+    "package_crc": "PASS",
+    "downloaded_package_sha256_verified": true,
+    "downloaded_package_size_verified": true
   },
   "last_web_qa_clean": {
     "status": "PASS_R20_WEB_QA_BROWSER_SETUP_DATABASE_AND_FULL_UI_AUDIT_NOT_INSTALLER",
@@ -469,7 +481,7 @@
     "field_install_verified": false
   },
   "pending_local_update": {
-    "status": "PASS_NATIVE_CANARY_PENDING_PRIVATE_DELIVERY",
+    "status": "PRIVATE_OWNER_DELIVERY_COMPLETE_FIELD_INSTALL_ACCEPTANCE_PENDING",
     "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
     "version": "3.1.6-g6.2-workspace.232c104qa-qa",
     "display_version": "3.1.6",
@@ -490,9 +502,19 @@
     "distribution_authorized": true,
     "production_authorized": false,
     "installation_authorized": false,
-    "delivery_export_pending": true,
-    "delivery_export_status": "NOT_STARTED",
-    "delivery_file": "SOKNA-LOCAL-UPDATE-3.1.6.zip"
+    "delivery_export_pending": false,
+    "delivery_export_status": "PASS",
+    "delivery_file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
+    "delivery_run_id": 52332710270,
+    "delivery_job_id": 161855716577,
+    "delivery_artifact_id": 18063639373,
+    "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.6",
+    "delivery_artifact_sha256": "630b59c7b4b01c87054e0badd401028f2e56443ba6df8c2c07d226b9d3676d35",
+    "delivery_artifact_bytes": 9586295,
+    "delivery_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "delivery_package_bytes": 9583261,
+    "delivery_complete": true,
+    "field_install_verified": false
   },
   "previous_owner_installable_update": {
     "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_QA",
@@ -545,7 +567,7 @@
     "field_install_verified": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "updated_at": "2026-12-28T16:05:00Z",
+  "updated_at": "2026-12-28T16:07:00Z",
   "previous_last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",

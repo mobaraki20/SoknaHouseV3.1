@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-source-register-v1",
-  "note": "C104 Local source passed static QA and exact 3.1.5-baseline native update canary. One owner-controlled 3.1.6 package is prepared for single-file export; no live installation or production activation.",
+  "note": "C104 Local 3.1.6 source, static QA, native owner-installable canary and single-package private delivery all passed. Live field installation and visual acceptance remain pending; no production installation authorized.",
   "checkpoints": {
     "R233-20261115": {
       "status": "SOURCE_ONLY_NOT_INSTALLABLE",
@@ -4452,7 +4452,7 @@
       "installation_authorized": false
     },
     "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228": {
-      "status": "OWNER_INSTALLABLE_QA_NATIVE_PASS_PRIVATE_DELIVERY_PENDING_FIELD_INSTALL_PENDING",
+      "status": "PRIVATE_OWNER_DELIVERY_COMPLETE_FIELD_INSTALL_ACCEPTANCE_PENDING",
       "authority": "Owner-directed C104 Local correction checkpoint. Exact source is pinned and eligible for the existing static/native owner-update factory only; no live installation, production activation or data mutation.",
       "source_approved": false,
       "owner_approval_for_release": false,
@@ -4848,7 +4848,38 @@
         "migrations_before": 101,
         "migrations_after": 101,
         "migrations_applied": [],
-        "database_mutation_performed": false
+        "database_mutation_performed": false,
+        "delivery_export": {
+          "status": "PASS_SINGLE_PACKAGE_EXPORT",
+          "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
+          "version": "3.1.6",
+          "display_version": "3.1.6",
+          "file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
+          "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "package_bytes": 9583261,
+          "artifact_id": 18063639373,
+          "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.6",
+          "artifact_sha256": "630b59c7b4b01c87054e0badd401028f2e56443ba6df8c2c07d226b9d3676d35",
+          "artifact_bytes": 9586295,
+          "run_id": 52332710270,
+          "job_id": 161855716577,
+          "native_run_id": 52331573792,
+          "native_acceptance": "PASS",
+          "owner_artifact_id": 18065122476,
+          "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+          "owner_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "owner_receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+          "owner_installable": true,
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "installation_authorized": false,
+          "live_cafe_installation": false,
+          "field_install_verified": false,
+          "package_crc": "PASS",
+          "downloaded_package_sha256_verified": true,
+          "downloaded_package_size_verified": true
+        },
+        "delivery_complete": true
       },
       "local_update_qa_attempts": [
         {
@@ -4939,7 +4970,36 @@
           "native_pin": "19cf7a1367ad6ad0eda342681edd72372c89bf9a47ccd038fe4f0dc85c5f114c"
         }
       },
-      "delivery_export": null,
+      "delivery_export": {
+        "status": "PASS_SINGLE_PACKAGE_EXPORT",
+        "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
+        "version": "3.1.6",
+        "display_version": "3.1.6",
+        "file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
+        "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+        "package_bytes": 9583261,
+        "artifact_id": 18063639373,
+        "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.6",
+        "artifact_sha256": "630b59c7b4b01c87054e0badd401028f2e56443ba6df8c2c07d226b9d3676d35",
+        "artifact_bytes": 9586295,
+        "run_id": 52332710270,
+        "job_id": 161855716577,
+        "native_run_id": 52331573792,
+        "native_acceptance": "PASS",
+        "owner_artifact_id": 18065122476,
+        "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+        "owner_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+        "owner_receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+        "owner_installable": true,
+        "distribution_authorized": true,
+        "production_authorized": false,
+        "installation_authorized": false,
+        "live_cafe_installation": false,
+        "field_install_verified": false,
+        "package_crc": "PASS",
+        "downloaded_package_sha256_verified": true,
+        "downloaded_package_size_verified": true
+      },
       "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
       "production_installable": false,
       "created_at": "2026-12-28",
@@ -5171,6 +5231,36 @@
           "current_manifest_byte_identical": true,
           "c104_static_parity": "PASS",
           "rerun_not_required": true
+        },
+        "c104_delivery_export": {
+          "status": "PASS_SINGLE_PACKAGE_EXPORT",
+          "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
+          "version": "3.1.6",
+          "display_version": "3.1.6",
+          "file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
+          "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "package_bytes": 9583261,
+          "artifact_id": 18063639373,
+          "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.6",
+          "artifact_sha256": "630b59c7b4b01c87054e0badd401028f2e56443ba6df8c2c07d226b9d3676d35",
+          "artifact_bytes": 9586295,
+          "run_id": 52332710270,
+          "job_id": 161855716577,
+          "native_run_id": 52331573792,
+          "native_acceptance": "PASS",
+          "owner_artifact_id": 18065122476,
+          "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+          "owner_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "owner_receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+          "owner_installable": true,
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "installation_authorized": false,
+          "live_cafe_installation": false,
+          "field_install_verified": false,
+          "package_crc": "PASS",
+          "downloaded_package_sha256_verified": true,
+          "downloaded_package_size_verified": true
         }
       },
       "native_acceptance": "PASS",
@@ -5181,5 +5271,5 @@
       "field_install_verified": false
     }
   },
-  "updated_at": "2026-12-28T16:05:00Z"
+  "updated_at": "2026-12-28T16:07:00Z"
 }
