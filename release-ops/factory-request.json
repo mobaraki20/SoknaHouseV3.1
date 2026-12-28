@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C103_TARGET_NATIVE_QA_RETRY_AFTER_SCOPE_ALIGNMENT_20261228",
+  "request_revision": "C103_TARGET_NATIVE_QA_RETRY_AFTER_FINAL_SOURCE_PIN_REFRESH_20261228",
   "source_pin_artifact": {
     "run_id": 52306637253,
     "job_id": 161766658624,
@@ -108,6 +108,17 @@
       "stage_performed": false,
       "activation_performed": false,
       "live_cafe_installation": false
+    },
+    {
+      "run_id": 52320037754,
+      "job_id": 161812449333,
+      "status": "BLOCKED_APPROVAL_SOURCE_PIN_MISMATCH",
+      "native_acceptance": "NOT_RUN",
+      "package_created": false,
+      "stage_performed": false,
+      "activation_performed": false,
+      "live_cafe_installation": false,
+      "source_pin_refresh_commit": "673a56583afde513c38f077831a1c0f35df9dfb5"
     }
   ]
 }
