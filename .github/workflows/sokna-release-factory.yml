@@ -1054,7 +1054,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         uses: actions/checkout@v4
         with:
-          ref: 4bd51a2998a575b42e0af36a7208ec882a183194
+          ref: 4a1755ae708422931b498ec37987f7738199ad50
           path: local-source
           persist-credentials: false
       - name: Verify 21 shared UI files and 16 host exceptions against Local
