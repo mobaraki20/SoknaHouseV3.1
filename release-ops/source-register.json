@@ -4774,7 +4774,26 @@
               "reason": "The C104 source contains seven Local application changes: six targeted notification/account UI files and the shared-staff UI manifest hash refresh. The exact archive contains 639 files and preserves all 101 migrations. Public product code remains unchanged; only the mirrored shared-manifest metadata was refreshed."
             }
           },
-          "qa_candidate_metadata": {},
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "2502d735e34859bb3de19ea2a6be822025a53bdf524e4fe6d65720ea50bd64d9",
+              "web_sha256": "4038ba5e1001a789d44d1a8fe0a114367b14aee42ca10cbfec136ebf6586e663",
+              "version": "3.1.6-g6.2-workspace.232c104qa-qa",
+              "source_pins_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
+              "generated": {
+                "resources/build-provenance.json": "705c5b27ecf070b6a8b09d1681f95612dfcff15bf4d02cd6488fd0c51b3d6557",
+                "resources/release-identity-v1.json": "9155da19da726ac68774dfa799d412b23efb9d5a809c708d2a1afc743eb9fdaf"
+              },
+              "restamped": {
+                "VERSION.txt": "6eddfd91ecbff91ebdf41f6a4d94b0b380c1c4db07653645c19fca4802d4f2ce",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "6f1819b87b82554a34077e22fab53c4b62b3c7dac51fdbfdaa08e904b44422ca"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/c104-shared-staff-ui-manifest-20261228.json",
+                "sha256": "6f1819b87b82554a34077e22fab53c4b62b3c7dac51fdbfdaa08e904b44422ca"
+              }
+            }
+          },
           "source_pin_status": "PASS_EXACT_C104_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
           "source_pin_run_id": 52330530328,
           "source_pin_job_id": 161848263298,
@@ -4803,7 +4822,26 @@
         "artifact_bytes": 9351113
       },
       "owner_installable_update": null,
-      "local_update_qa_attempts": [],
+      "local_update_qa_attempts": [
+        {
+          "run_id": 52331146927,
+          "job_id": 161850366469,
+          "artifact_id": 18064532662,
+          "artifact_sha256": "a236d5ef69c0323e15ac39ca24a5d92e0eeb4615b17ec7da783ade41e4c782c9",
+          "candidate_sha256": "2502d735e34859bb3de19ea2a6be822025a53bdf524e4fe6d65720ea50bd64d9",
+          "web_sha256": "4038ba5e1001a789d44d1a8fe0a114367b14aee42ca10cbfec136ebf6586e663",
+          "source_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
+          "baseline_version": "3.1.5-g6.2-workspace.232c103qa-qa",
+          "baseline_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+          "status": "PASS_STATIC_QA_NOT_INSTALL",
+          "migrations_added": 0,
+          "functional_drift_count": 0,
+          "native_acceptance": "NOT_RUN",
+          "owner_installable": false,
+          "production_authorized": false,
+          "installation_authorized": false
+        }
+      ],
       "native_owner_installable_artifact": null,
       "delivery_export": null,
       "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
@@ -4936,9 +4974,37 @@
           "owner_installable": true,
           "distribution_authorized": true,
           "production_authorized": false
+        },
+        "c104_static_qa": {
+          "status": "PASS_STATIC_QA_NOT_INSTALL",
+          "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
+          "version": "3.1.6-g6.2-workspace.232c104qa-qa",
+          "candidate_file": "LOCAL-232C104QA-UPDATE-QA-NOT-INSTALL.zip",
+          "candidate_sha256": "2502d735e34859bb3de19ea2a6be822025a53bdf524e4fe6d65720ea50bd64d9",
+          "candidate_package_bytes": 9582395,
+          "candidate_artifact_name": "SCM-OPS-LOCAL-232C104QA-UPDATE-QA-NOT-INSTALL",
+          "candidate_artifact_id": 18064532662,
+          "candidate_artifact_sha256": "a236d5ef69c0323e15ac39ca24a5d92e0eeb4615b17ec7da783ade41e4c782c9",
+          "candidate_artifact_bytes": 38117466,
+          "web_sha256": "4038ba5e1001a789d44d1a8fe0a114367b14aee42ca10cbfec136ebf6586e663",
+          "source_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
+          "source_tree_sha256": "742966bda04a65244a54f95cb80cbdcbca49c9b4d54aedf84f8cb292b0bd5eee",
+          "baseline_version": "3.1.5-g6.2-workspace.232c103qa-qa",
+          "baseline_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+          "producer_run_id": 52331146927,
+          "producer_job_id": 161850366469,
+          "migrations_added": 0,
+          "functional_drift_count": 0,
+          "source_to_candidate_status": "PASS",
+          "static_audit": "PASS",
+          "native_acceptance": "NOT_RUN",
+          "installable": false,
+          "owner_installable": false,
+          "production_authorized": false,
+          "installation_authorized": false
         }
       }
     }
   },
-  "updated_at": "2026-12-28T15:54:00Z"
+  "updated_at": "2026-12-28T15:58:00Z"
 }
