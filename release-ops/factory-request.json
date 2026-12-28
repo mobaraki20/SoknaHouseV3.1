@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C105_NATIVE_CANARY_FROM_EXACT_3.1.6_BASELINE_20261228",
+  "request_revision": "C105_NATIVE_CANARY_RETRY_AFTER_OWNER_SCOPE_METADATA_FIX_20261228",
   "source_pin_artifact": {
     "run_id": 52336359682,
     "job_id": 161868313952,
@@ -98,7 +98,19 @@
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "source_pin_artifact_sha256": "43d0303dd82703d30c0318849b054069885c25aa9d448edd2e623ed6c3ddf879",
   "source_pin_artifact_bytes": 9351259,
-  "native_attempt_history": [],
+  "native_attempt_history": [
+    {
+      "run_id": 52337171202,
+      "job_id": 161871030674,
+      "status": "FAIL_OWNER_DELIVERY_SCOPE_EXCLUSION",
+      "reason": "The approval record lacked the exact owner-delivery scope phrase and exact live-install exclusion required by the existing factory gate; source/package/native data were not mutated and the native canary did not run.",
+      "owner_package_emitted": false,
+      "native_acceptance": "NOT_RUN",
+      "production_authorized": false,
+      "installation_authorized": false,
+      "live_cafe_installation": false
+    }
+  ],
   "delivery_export_pending": true,
   "delivery_export_status": "NOT_STARTED",
   "delivery_run_id": null,

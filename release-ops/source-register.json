@@ -5583,7 +5583,8 @@
               "Use the approved pending-section heading and explanatory copy without changing shared Local/Public PHP markup.",
               "Preserve C104 account order timeline, yellow approval/rejection bar placement, pending-order editing, financial isolation, and Add Order action gating.",
               "Reuse the existing Local update factory and exact 3.1.6 owner-installable baseline for version 3.1.7; preserve the 101-migration ledger and introduce no database changes.",
-              "Create and privately deliver one owner-controlled Local update after existing static and native package gates pass."
+              "Create and privately deliver one owner-controlled Local update after existing static and native package gates pass.",
+              "Create one owner-deliverable Local-only update artifact after static and native QA pass."
             ],
             "explicit_exclusions": [
               "No live café installation or activation.",
@@ -5591,13 +5592,16 @@
               "No Public product-code change; only mirrored shared-manifest metadata may be refreshed.",
               "No Clean Install package or parallel factory/engine.",
               "No SQL migration, schema change, security-control bypass or relaxation of recovery and maintenance guards.",
-              "No public release or production authorization."
+              "No public release or production authorization.",
+              "No installation or activation on the live cafe system."
             ],
             "baseline_version": "3.1.6-g6.2-workspace.232c104qa-qa",
             "baseline_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
             "production_authorized": false,
             "installation_authorized": false,
-            "distribution_authorized": true
+            "distribution_authorized": true,
+            "source_git_tree_sha": "7cadec84df4d339725e039209516c46cdc3d3cc8",
+            "source_archive_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a"
           },
           "qa_candidate_metadata": {
             "local-maintenance-update": {
@@ -5942,6 +5946,17 @@
           "owner_installable": false,
           "production_authorized": false,
           "installation_authorized": false
+        },
+        "c105_owner_delivery_attempt_1": {
+          "run_id": 52337171202,
+          "job_id": 161871030674,
+          "status": "FAIL_OWNER_DELIVERY_SCOPE_EXCLUSION",
+          "reason": "The approval record lacked the exact owner-delivery scope phrase and exact live-install exclusion required by the existing factory gate; source/package/native data were not mutated and the native canary did not run.",
+          "owner_package_emitted": false,
+          "native_acceptance": "NOT_RUN",
+          "production_authorized": false,
+          "installation_authorized": false,
+          "live_cafe_installation": false
         }
       },
       "native_acceptance": "NOT_RUN",
@@ -5950,8 +5965,21 @@
       "distribution_authorized": false,
       "live_cafe_installation": false,
       "field_install_verified": false,
-      "note": "C104 3.1.6 remains a valid owner-installable intermediate baseline. C105 is a cumulative follow-up required to align the Hall pending-order section with the approved prototype. Do not treat C104 alone as final visual acceptance."
+      "note": "C104 3.1.6 remains a valid owner-installable intermediate baseline. C105 is a cumulative follow-up required to align the Hall pending-order section with the approved prototype. Do not treat C104 alone as final visual acceptance.",
+      "native_attempt_history": [
+        {
+          "run_id": 52337171202,
+          "job_id": 161871030674,
+          "status": "FAIL_OWNER_DELIVERY_SCOPE_EXCLUSION",
+          "reason": "The approval record lacked the exact owner-delivery scope phrase and exact live-install exclusion required by the existing factory gate; source/package/native data were not mutated and the native canary did not run.",
+          "owner_package_emitted": false,
+          "native_acceptance": "NOT_RUN",
+          "production_authorized": false,
+          "installation_authorized": false,
+          "live_cafe_installation": false
+        }
+      ]
     }
   },
-  "updated_at": "2026-12-28T16:40:00Z"
+  "updated_at": "2026-12-28T16:33:00Z"
 }
