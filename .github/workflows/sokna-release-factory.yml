@@ -835,7 +835,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -1145,6 +1145,103 @@ jobs:
           path: ${{ runner.temp }}/first-hop-target-proof/
           if-no-files-found: warn
           retention-days: 30
+  public-local-route-receipt-recheck:
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') }}
+    name: Correct exact Local-to-Public 38F route receipt only - no product mutation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: zip, mbstring, pdo_mysql, curl, xml, sodium
+          coverage: none
+      - name: Recover exact same-run 38F candidate artifact
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          run-id: 52387714611
+          name: SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+      - name: Recover field-accepted 38D baseline artifact
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          run-id: 52122777063
+          name: SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-38d-baseline
+      - name: Checkout exact Local C105 sender
+        uses: actions/checkout@v4
+        with:
+          ref: 3ca67cc96ac9a05d7d3184463f927121d99d5322
+          path: local-source
+          persist-credentials: false
+      - name: Checkout exact Public source used by candidate
+        uses: actions/checkout@v4
+        with:
+          ref: dbb3403f970eb408c6103db991a2d26bb3df5e6b
+          path: public-source
+          persist-credentials: false
+      - name: Verify exact candidate and rerun route-only receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/route-receipt"
+          python3 - "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/public-38d-baseline" "$RUNNER_TEMP/qa-target.zip" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          P=pathlib.Path
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          c=P(sys.argv[1]);b=P(sys.argv[2])
+          r=json.loads((c/'factory-build-receipt.json').read_bytes())
+          assert r['source_commit']=='dbb3403f970eb408c6103db991a2d26bb3df5e6b'
+          assert r['package_sha256']=='6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674'
+          raw=(c/r['package']).read_bytes()
+          assert H(raw)==r['package_sha256']
+          with zipfile.ZipFile(raw) as z:
+              assert z.testzip() is None
+              assert json.loads(z.read('manifest.json'))['version']=='3.0.0-g3.6-workspace.38f'
+          br=json.loads((b/'factory-build-receipt.json').read_bytes())
+          assert br['version']=='3.0.0-g3.6-workspace.38d'
+          assert br['package_sha256']=='a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc'
+          assert H((b/br['package']).read_bytes())==br['package_sha256']
+          P(sys.argv[3]).write_bytes(raw)
+          print('PASS exact previously tested 38F and accepted 38D bytes recovered; no rebuild')
+          PY
+          test "$(git -C local-source rev-parse HEAD)" = "3ca67cc96ac9a05d7d3184463f927121d99d5322"
+          test "$(git -C public-source rev-parse HEAD)" = "dbb3403f970eb408c6103db991a2d26bb3df5e6b"
+          php -l release-ops/tests/test_public_local_to_public_38d.php
+          php -l local-source/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php
+          php -l public-source/apps/public/src/Update/RoutinePublicUpdateService.php
+          php release-ops/tests/test_public_local_to_public_38d.php \
+            "$RUNNER_TEMP/qa-target.zip" \
+            "$RUNNER_TEMP/public-38d-baseline" \
+            "$GITHUB_WORKSPACE/local-source" \
+            "$GITHUB_WORKSPACE/public-source" \
+            "$RUNNER_TEMP/route-receipt/local-to-public-38d-receipt.json"
+          python3 - "$RUNNER_TEMP/route-receipt/local-to-public-38d-receipt.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1],encoding='utf-8'))
+          assert r['local_branch_commit']=='3ca67cc96ac9a05d7d3184463f927121d99d5322',r
+          assert r['candidate_package_sha256']=='6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674',r
+          assert r['two_route_same_routine_contract']=='PASS',r
+          assert r['stage_or_activation_performed'] is False and r['production_authorized'] is False,r
+          print('PASS route receipt records the exact Local C105 commit used by the test')
+          PY
+      - name: Upload corrected route receipt only
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-38F-LOCAL-TO-PUBLIC-ROUTE-RECEIPT-ONLY
+          path: ${{ runner.temp }}/route-receipt/local-to-public-38d-receipt.json
+          if-no-files-found: error
+          retention-days: 30
   public-37y-package-only:
     if: ${{ false }}
     name: Package exact already-tested Public 37Y source - reuse six receipts; no matrix rerun
@@ -1230,7 +1327,7 @@ jobs:
 
   registered-candidate-gate:
     needs: [public-first-hop-target-admission, public-37y-package-only]
-    if: ${{ always() && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA gate 37Q:') && needs.public-first-hop-target-admission.result == 'skipped') || (startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && needs.public-37y-package-only.result == 'success'))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA gate 37Q:') && needs.public-first-hop-target-admission.result == 'skipped') || (startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && needs.public-37y-package-only.result == 'success'))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
@@ -1242,7 +1339,7 @@ jobs:
       producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04

@@ -180,6 +180,10 @@ $publicRoot=dirname(__DIR__,2);
 $candidatePath=$argv[1];$baselineDir=$argv[2];$localRoot=$argv[3];$publicSourceRoot=$argv[4];$receiptPath=$argv[5];
 need(is_file($candidatePath),'candidate ZIP is missing');
 need(is_dir($baselineDir)&&is_dir($localRoot)&&is_dir($publicSourceRoot),'baseline artifact or pinned Local/Public checkout is missing');
+$localCommitLines=[];$localCommitExit=0;
+exec('git -C '.escapeshellarg($localRoot).' rev-parse HEAD 2>/dev/null',$localCommitLines,$localCommitExit);
+$localCommit=$localCommitExit===0?trim(implode("\\n",$localCommitLines)):'';
+need(preg_match('/^[a-f0-9]{40}$/D',$localCommit)===1,'pinned Local commit cannot be resolved');
 
 require_once $localRoot.'/apps/local/src/Domain/PublicEdge/PublicEdgeSyncException.php';
 require_once $localRoot.'/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php';
@@ -343,7 +347,7 @@ try{
         'installed_baseline_package_sha256'=>$spec['package_sha256'],
         'installed_baseline_tree_sha256'=>$spec['target_tree_sha256'],
         'local_branch'=>'migration/scm-mig-20261209',
-        'local_branch_commit'=>'4a1755ae708422931b498ec37987f7738199ad50',
+        'local_branch_commit'=>$localCommit,
         'local_transport'=>'/api/v1/local/update/v3',
         'public_transport'=>'v3 routes mapped to the shared RoutinePublicUpdateService',
         'profiles'=>$profileReceipts,
