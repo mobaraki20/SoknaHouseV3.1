@@ -97,11 +97,11 @@ jobs:
       - name: Run only the affected disposable finance test scopes
         env:
           BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          DIFF_TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
           MANUAL_SCOPE: ${{ inputs.scope }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then BEFORE="$(git rev-parse "$GITHUB_SHA^1")"; fi
           legacy=false; ux=false; readback=false; local_ui=false; guest_ui=false
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             case "$MANUAL_SCOPE" in
@@ -114,7 +114,7 @@ jobs:
             esac
           else
             git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
-            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            changed=$(git diff --name-only "$BEFORE" "$DIFF_TARGET")
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
             if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/Orders/GuestOrderService.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/Orders/OrderStaffActionService.php' <<< "$changed" || grep -Fxq 'apps/local/src/Core/Bootstrap.php' <<< "$changed" || grep -Fxq 'apps/local/public/operator/api.php' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/hall-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/product-ui.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed" || grep -Fxq 'release-ops/tests/local_pending_guest_order_review_mariadb.php' <<< "$changed"; then readback=true; fi
@@ -172,6 +172,7 @@ jobs:
         id: scope
         env:
           BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          DIFF_TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
           MANUAL_SCOPE: ${{ inputs.scope }}
         shell: bash
         run: |
@@ -181,7 +182,7 @@ jobs:
             exit 0
           fi
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
-          changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          changed=$(git diff --name-only "$BEFORE" "$DIFF_TARGET")
           if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/guest-content-workspace.js' <<< "$changed" || grep -Fxq 'release-ops/tests/test_guest_featured_cross_menu.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
