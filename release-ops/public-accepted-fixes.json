@@ -180,7 +180,17 @@
       "source_approved_for_release": false,
       "field_host_accepted": false,
       "production_authorized": false,
-      "notes": "Build 38F from the exact field-accepted 38D baseline. 38E was not installed; guest-facing 38E evidence remains reusable because guest files are unchanged. This candidate adds staff shell, hall heading and shared data-panel parity only."
+      "notes": "Build 38F from the exact field-accepted 38D baseline. 38E was not installed; guest-facing 38E evidence remains reusable because guest files are unchanged. This candidate adds staff shell, hall heading and shared data-panel parity only.",
+      "scope": "QA_ONLY_NOT_INSTALL",
+      "reason": "38F cumulative candidate from the exact field-accepted 38D baseline. It aligns staff shell and hall titles, shared data panels, report date controls and validation. 38E remains uninstalled; this candidate is QA-only and does not authorize live installation or production release.",
+      "live_host_mutation": false,
+      "requested_on": "2026-12-28",
+      "local_client": {
+        "repository": "mobaraki20/SoknaHouseV3.1",
+        "branch": "migration/scm-mig-20261209",
+        "commit": "4a1755ae708422931b498ec37987f7738199ad50"
+      },
+      "superseded_candidate_run_id": 52249830281
     }
   }
 }
