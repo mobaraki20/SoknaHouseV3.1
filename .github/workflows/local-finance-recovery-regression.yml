@@ -101,6 +101,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then BEFORE="$(git rev-parse "$GITHUB_SHA^1")"; fi
           legacy=false; ux=false; readback=false; local_ui=false; guest_ui=false
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             case "$MANUAL_SCOPE" in
