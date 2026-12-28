@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C103_PUBLIC_STAFF_UI_PARITY_STATIC_QA_PASS_WITH_38D_ROUTE_GATE_PENDING",
+    "status": "C103_PUBLIC_STAFF_UI_PARITY_QA_PASS_38D_TO_38F_ROUTE_PASS_FIELD_ACCEPTANCE_PENDING",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -180,9 +180,9 @@
       "source_approved_for_release": false,
       "field_host_accepted": false,
       "production_authorized": false,
-      "notes": "Build 38F from the exact field-accepted 38D baseline. 38E was not installed; guest-facing 38E evidence remains reusable because guest files are unchanged. This candidate adds staff shell, hall heading and shared data-panel parity only.",
+      "notes": "38E remains uninstalled. Five unchanged native receipts were reused only after exact package/launcher/source SHA verification; mod_php and the 38D-to-38F route were freshly executed in run 52318082896. No stage, activation or live-host mutation occurred in the cross-app route test. Candidate remains operator-blocked and not release-ready.",
       "scope": "QA_ONLY_NOT_INSTALL",
-      "reason": "38F cumulative candidate from the exact field-accepted 38D baseline. It aligns staff shell and hall titles, shared data panels, report date controls and validation. 38E remains uninstalled; this candidate is QA-only and does not authorize live installation or production release.",
+      "reason": "38F cumulative candidate from the exact field-accepted 38D baseline. Staff shell, hall headings, shared data panels, report date controls and validation passed source parity and six exact-byte native runtime receipts. The exact Local v3 universal-full sender and Public shared Routine receiver passed for exact and cPanel EA-PHP83 profiles. QA only; source approval, field-host acceptance, backup/restore and production release remain unapproved.",
       "live_host_mutation": false,
       "requested_on": "2026-12-28",
       "local_client": {
@@ -192,27 +192,35 @@
       },
       "superseded_candidate_run_id": 52249830281,
       "latest_build_attempt": {
-        "run_id": 52313751820,
+        "run_id": 52318082896,
+        "job_id": 161805466942,
+        "workflow_commit": "64013d37b463104dc06501ead924d58a619a27e6",
         "source_commit": "065fa33f249e6c361770cdadc72e044b4ce706e9",
         "version": "3.0.0-g3.6-workspace.38f",
         "candidate_package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
         "wrapper_sha256": "c73753e0f77610283f91168904742497546fe41da3ce4dd9e90792aa8328a56c",
+        "launcher_sha256": "86ff1e72b8ad8ac4cd7672d819c6bd52509291f071ac9a2ac987c791ec521f15",
         "source_tree_sha256": "9454576d59e88874ccb75205e4044e5f5b898d397d7b1cf98e2ba740bf51deb0",
         "target_tree_sha256": "4e9668e427452b8aee1bc8e12184ad575db009efd4a1235066f74bae1a64702c",
+        "candidate_artifact_id": 18057754332,
+        "wrapper_artifact_id": 18058757791,
+        "mod_php_receipt_artifact_id": 18058373460,
         "shared_ui_parity": "PASS_21_SHARED_FILES_16_HOST_EXCEPTIONS",
         "report_js_syntax": "PASS",
         "report_php_syntax": "PASS",
         "host_matrix": {
-          "litespeed": "PASS",
-          "php82_mod_php": "PASS",
-          "mod_php_active_cache": "PASS",
-          "php_fpm": "PASS",
-          "litespeed_browser": "PASS",
-          "mod_php": "FAIL_TEST_INPUT_MISMATCH"
+          "litespeed": "PASS_REUSED",
+          "litespeed_browser": "PASS_REUSED",
+          "mod_php_active_cache": "PASS_REUSED",
+          "php82_mod_php": "PASS_REUSED",
+          "php_fpm": "PASS_REUSED",
+          "mod_php": "PASS_FRESH"
         },
-        "failed_gate": "Verify ordinary Local-to-Public 38D universal-full route",
-        "failure_reason": "The current 38F qa-target.zip was passed to test_public_local_to_public_38d.php, which deliberately requires a 38E candidate. This is a QA workflow input mismatch; it does not demonstrate a Local publisher or Public receiver defect. The job produced a 38F package in its runner but did not upload a candidate artifact because the gate failed.",
-        "candidate_artifact_uploaded": false,
+        "reused_five_exact_receipts_from_run": 52313751820,
+        "final_factory_gate": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
+        "factory_gate_run_id": 52318082896,
+        "final_receipt_artifact_id": 18059936295,
+        "final_decision_artifact_id": 18058874760,
         "release_ready": false,
         "source_approved": false,
         "field_host_accepted": false,
@@ -229,7 +237,59 @@
         "candidate_source_commit": "7e9d43c468da4f3985b2cfa7b54d298cb124ae2b",
         "status": "PASS_PREVIOUS_EXACT_38D_TO_38E_ROUTE",
         "notes": "The exact prior 38D-to-38E route receipt passed for exact and cPanel EA-PHP83 profiles, with no stage, activation, or live-host mutation. Reuse requires confirming route-critical Local/Public bytes remain unchanged; current 38F first-hop host lanes are tested separately."
+      },
+      "attempt_history": [
+        {
+          "run_id": 52313751820,
+          "job_id": 161790600359,
+          "status": "FAIL_TEST_INPUT_MISMATCH",
+          "reason": "38F candidate was passed to a route test that still required 38E; five other runtime lanes passed."
+        },
+        {
+          "run_id": 52317421455,
+          "job_id": 161803191892,
+          "status": "FAIL_SOURCE_PIN_CHECKOUT_MISMATCH",
+          "reason": "The exact 38F source commit was pinned but not checked out; the source preparation script correctly rejected the mismatch. Corrected with a detached worktree at the exact pinned product commit."
+        }
+      ],
+      "local_to_public_38d_to_38f_route_evidence": {
+        "status": "PASS",
+        "run_id": 52318082896,
+        "job_id": 161805466942,
+        "receipt_artifact_id": 18058373460,
+        "baseline_version": "3.0.0-g3.6-workspace.38d",
+        "candidate_version": "3.0.0-g3.6-workspace.38f",
+        "candidate_package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
+        "exact_profile": "PASS_universal_full_and_receiver",
+        "cpanel_ea_php83_profile": "PASS_universal_full_and_receiver",
+        "canonical_source_bytes_verified": 263,
+        "accepted_fix_hashes_verified": 17,
+        "delta_files": 16,
+        "deletions": 0,
+        "two_route_same_routine_contract": "PASS",
+        "missing_38d_baseline": "REJECTED",
+        "stage_or_activation_performed": false,
+        "live_host_mutation": false,
+        "production_authorized": false
+      },
+      "unified_factory_gate": {
+        "status": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
+        "run_id": 52318082896,
+        "receipt_artifact_id": 18059936295,
+        "decision_artifact_id": 18058874760,
+        "factory_validated_same_zip": true,
+        "built_inside_factory": true,
+        "source_approved": false,
+        "field_host_accepted": false,
+        "field_host_activation": "NOT_RUN",
+        "field_host_backup_restore": "NOT_RUN",
+        "operator_package_created": false,
+        "production_authorized": false
       }
-    }
+    },
+    "source_approved_for_release": false,
+    "field_host_accepted": false,
+    "production_authorized": false,
+    "live_host_mutation": false
   }
 }
