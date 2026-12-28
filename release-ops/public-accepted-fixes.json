@@ -126,6 +126,11 @@
         "repository": "mobaraki20/SoknaHouseV3.1",
         "branch": "migration/scm-mig-20261209",
         "commit": "05050a32494e517a0089d53a569fc31b5a18047a"
+      },
+      "ui_parity_review": {
+        "target_product_source_commit": "7e9d43c468da4f3985b2cfa7b54d298cb124ae2b",
+        "status": "PENDING_DEDICATED_CHROMIUM_QA",
+        "reason": "The current 38E source includes later GuestPageRenderer.php, guest.js and guest.css changes than the previously accepted UI parity run; rerun the existing responsive Chromium suite against this exact product source."
       }
     },
     "featured_rail_scope": "all active guest-visible menus; only active, guest-visible, schedule-eligible and available items are shown",
