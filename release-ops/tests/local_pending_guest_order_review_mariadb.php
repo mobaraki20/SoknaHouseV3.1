@@ -69,7 +69,8 @@ try{
         @unlink($configPath);
     }
     pendingCheck(($seed['seeded']??false)===true&&($seed['status']??'')==='complete','seed real Local catalog fixture');
-    pendingCheck(count($migrations->appliedVersions())===94,'apply exact Local migration set');
+    $expectedMigrationCount=count(glob($root.'/database/migrations/*.sql')?:[]);
+    pendingCheck($expectedMigrationCount>0&&count($migrations->appliedVersions())===$expectedMigrationCount,'apply exact Local migration set');
 
     $core=\Sokna\Local\Core\Bootstrap::fromArray([
         'db'=>['host'=>'127.0.0.1','port'=>3306,'name'=>$db,'user'=>'root','pass'=>'fixture-db-only'],
