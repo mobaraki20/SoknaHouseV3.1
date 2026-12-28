@@ -54,7 +54,19 @@ try{
         $resourceRoot,
         $tmp.'/guest-media'
     );
-    $seed=$seeder->seed($adminId);
+    $configPath=dirname($root).'/config.php';
+    if(file_exists($configPath)||is_link($configPath))throw new RuntimeException('Existing configuration refused');
+    $configHandle=fopen($configPath,'xb');
+    if($configHandle===false)throw new RuntimeException('Fixture config could not be created');
+    try{
+        $configCode='<?php return '.var_export(['app'=>['data_dir'=>$tmp.'/data']],true).';';
+        if(fwrite($configHandle,$configCode)!==strlen($configCode))throw new RuntimeException('Fixture config write');
+        fclose($configHandle);$configHandle=null;
+        $seed=$seeder->seed($adminId);
+    }finally{
+        if(is_resource($configHandle))fclose($configHandle);
+        @unlink($configPath);
+    }
     pendingCheck(($seed['seeded']??false)===true&&($seed['status']??'')==='complete','seed real Local catalog fixture');
     $migrations->migrate();
     pendingCheck(count($migrations->appliedVersions())===94,'apply exact Local migration set');
