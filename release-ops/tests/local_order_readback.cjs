@@ -99,6 +99,8 @@ assert.ok(hall.includes("pendingOrders=Array.isArray(snap?.attention_orders)?sna
 assert.ok(hall.includes("const rounds=[...confirmed,...pending]"),'pending guest orders join the normal account round timeline');
 assert.ok(hall.includes("function pendingApprovalFooter()")&&hall.includes("${pendingApprovalFooter()}"),'approval and rejection controls are anchored below the account bill');
 assert.ok(hall.includes("function pendingOrderLine(id)")&&hall.includes("action:'pending_order_edit'"),'pending lines use the shared account editor and the dedicated pending edit action');
+assert.ok(hall.includes('function pendingOrderEditable(order)')&&hall.includes('pendingOrderEditable(r)'),'ambiguous legacy rows fail closed instead of entering a lossy full replacement');
+assert.ok(staffActions.includes("unset($result['old_total_amount'],$result['client_token'],$result['order_code']);"),'staff edit response never exposes guest device credentials');
 assert.ok(hall.includes("if(Number(group?.pendingOrderId||0)>0){await commitPendingGuestOrderEdit"),'pending edits never use the accounted-order adjustment endpoint');
 assert.ok(hall.includes("action:'order_item_adjust'"),'normal accounted-order adjustments remain available');
 assert.ok(orderWorkspace.includes("GuestOrderService::editSignature")&&orderWorkspace.includes("current_catalog_price"),'pending projection includes edit signature and current-price guard data');

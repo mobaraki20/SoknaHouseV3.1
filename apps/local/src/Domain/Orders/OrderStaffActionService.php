@@ -85,7 +85,7 @@ final class OrderStaffActionService
                 ]);
             }
             if($ownsTransaction)$this->pdo->commit();
-            unset($result['old_total_amount']);
+            unset($result['old_total_amount'],$result['client_token'],$result['order_code']);
             return $result;
         }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
