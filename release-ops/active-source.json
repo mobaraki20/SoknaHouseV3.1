@@ -56,7 +56,7 @@
       "source_pin_artifact_name": null,
       "source_pin_artifact_sha256": null,
       "source_pin_artifact_bytes": null,
-      "shared_manifest_sha256": "6f1819b87b82554a34077e22fab53c4b62b3c7dac51fdbfdaa08e904b44422ca",
+      "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
       "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
     },
     "public": {
@@ -580,7 +580,7 @@
     "private_drive_visibility_status": "permission_metadata_available"
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
-  "updated_at": "2026-12-28T16:25:00Z",
+  "updated_at": "2026-12-28T16:30:00Z",
   "previous_last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",

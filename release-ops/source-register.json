@@ -5325,16 +5325,63 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/c105-shared-staff-ui-manifest-20261228.json",
-        "shared_manifest_sha256": null,
+        "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
         "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
         "shared_manifest_update": {
-          "status": "PENDING_C105_LOCAL_HOST_EXCEPTION_HASH_REFRESH",
+          "status": "PASS_C105_LOCAL_HOST_EXCEPTION_HASH_REFRESH",
           "reviewed_at": "2026-12-28",
           "shared_paths": 21,
           "host_exceptions": 16,
           "shared_files_byte_identical": true,
-          "host_exception_hashes_verified": false,
-          "note": "C105 updates only the Local Hall host adapter. The shared PHP template remains byte-identical across Local and Public; refresh the Local hall-workspace.js exception hash in the identical Local/Public manifests before final source pin."
+          "host_exception_hashes_verified": true,
+          "note": "C105 updates only the Local Hall host adapter. The shared PHP template remains byte-identical across Local and Public; refresh the Local hall-workspace.js exception hash in the identical Local/Public manifests before final source pin.",
+          "local_public_changed_files": [
+            {
+              "path": "resources/shared-staff-ui/hall-workspace.php",
+              "local_sha256": "c96424cb8c37d69813522ea239bd2e57a3cf1cc1474a9ff15b56653234963b6d",
+              "public_sha256": "c96424cb8c37d69813522ea239bd2e57a3cf1cc1474a9ff15b56653234963b6d",
+              "bytes_aligned": true
+            },
+            {
+              "path": "public/assets/product-ui.css",
+              "local_sha256": "272d24727cb231c910f62149d0bc1549945db10ec401a464ece13930ced035fa",
+              "public_sha256": "be2626a98530cf0baff018b37bcfe203e8ffb6839ca841eabe920fb02154c89a",
+              "bytes_aligned": false,
+              "shared_contract": "Host-specific styling; Local pending guest-order decision-bar placement and Add Order action gating remain Local-only; Public CSS is unchanged."
+            },
+            {
+              "path": "src/UI/ProductShell.php",
+              "local_sha256": "612200fe7025f73d2c8b761a908b5277786224658198cba04c81dcc1e79eb78a",
+              "public_sha256": "37ba0b5233606b60be407836db7a49c95ff30da59b0aee899b4fdbfe51d20480",
+              "bytes_aligned": false
+            },
+            {
+              "path": "public/assets/staff-app/data-panels.js",
+              "sha256": "c1c7ac139fd7a24a6851c68aa8596c45b8def1e69e4239eee3ff1527a1b7fa07",
+              "bytes_aligned": true
+            },
+            {
+              "path": "public/assets/reports-workspace.js",
+              "local_sha256": "9ed55afade3ef1bd55037245d28c018f0a9e74b3fd0a973722c08523b1375438",
+              "public_sha256": "f185eefd997fa2540c6921042ecd0e1dce5e486c1989b53e2c9ee545a3a8cd20",
+              "bytes_aligned": false,
+              "shared_contract": "range validation, Jalali guidance, date errors and export guard"
+            },
+            {
+              "path": "resources/shared-staff-ui/reports-workspace.php",
+              "local_sha256": "40c4d83e701040b1622e8457f4772c238716c1ba723ed4f228b32050736397c4",
+              "public_sha256": "f0389f5b101e5de155d626df2031b2a24e1ab318337ad2a5ebdee40c61b7e9ad",
+              "bytes_aligned": false,
+              "shared_contract": "report navigation, date labels, hints and accessible section announcements"
+            },
+            {
+              "path": "public/assets/staff-app/hall-workspace.js",
+              "local_sha256": "63a97e65a94404cbe4310c874879e4b90e7cc9078ca57d468d109c25f4eaad02",
+              "public_sha256": "b5eba0346b41cf50d9c193c0a78c8faafce55ff54593df7ad458f1ee4e8a6cd9",
+              "bytes_aligned": false,
+              "shared_contract": "Local-only Hall pending guest-order deduplication and prototype copy; Public Hall remains unchanged."
+            }
+          ]
         },
         "previous_owner_installable_baseline": {
           "version": "3.1.4-g6.2-workspace.232c102qa-qa",
@@ -5500,7 +5547,7 @@
         "host_specific_differences_preserved": [
           "Local C104 approval-bar placement and pending-order Add Order gating remain in the Local host adapter; Public product behavior and its pinned assets remain unchanged."
         ],
-        "note": "C105 removes duplicate pending guest-order entries from the generic attention inbox, keeps that inbox for waiter calls, prevents a table with a pending order from appearing again in the in-service grid, aligns the pending section copy with the approved prototype, and preserves C104 account timeline/decision-bar/Add Order behavior. No schema or migration change."
+        "note": "C105 removes duplicate pending guest-order entries from the generic attention inbox, keeps that inbox for waiter calls, prevents a table with a pending order from appearing again in the in-service grid, aligns the pending section copy with the approved prototype, and preserves C104 account timeline/decision-bar/Add Order behavior. No schema or migration change. Shared manifest hash refresh is mirrored byte-identically on Local and Public; only the Local Hall JS host-exception hash changed."
       },
       "sources": {
         "local": {
@@ -5550,7 +5597,7 @@
           },
           "qa_candidate_metadata": {},
           "source_pin_status": "PENDING_C105_SOURCE_PIN",
-          "shared_manifest_sha256": null,
+          "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
           "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
         }
       },
@@ -5799,5 +5846,5 @@
       "note": "C104 3.1.6 remains a valid owner-installable intermediate baseline. C105 is a cumulative follow-up required to align the Hall pending-order section with the approved prototype. Do not treat C104 alone as final visual acceptance."
     }
   },
-  "updated_at": "2026-12-28T16:25:00Z"
+  "updated_at": "2026-12-28T16:30:00Z"
 }

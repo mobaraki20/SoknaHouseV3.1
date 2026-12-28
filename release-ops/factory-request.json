@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C105_EXACT_LOCAL_SOURCE_PIN_APPROVED_PROTOTYPE_DEDUP_20261228",
+  "request_revision": "C105_EXACT_LOCAL_SOURCE_PIN_AFTER_MIRRORED_MANIFEST_REFRESH_20261228",
   "source_pin_artifact": null,
   "prior_failed_attempt": {
     "run_id": 52253253336,
@@ -72,7 +72,7 @@
   "display_version": "3.1.7",
   "delivery_sequence": 202612280021,
   "source_pin": null,
-  "shared_manifest_sha256": null,
+  "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "source_pin_artifact_sha256": null,
   "source_pin_artifact_bytes": null,
