@@ -4118,11 +4118,29 @@
               "No SQL migration, schema change, security-control bypass, or relaxation of recovery and maintenance guards.",
               "No production deployment, public release, or production authorization."
             ],
-            "source_git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
-            "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+            "source_git_tree_sha": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
+            "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
             "production_authorized": false,
             "installation_authorized": false,
-            "distribution_authorized": true
+            "distribution_authorized": true,
+            "source_pin_refresh": {
+              "status": "PASS_SCOPE_PRESERVING_FINAL_C103_SOURCE_PIN_REFRESH",
+              "previous_source_git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+              "previous_source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+              "current_source_git_tree_sha": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
+              "current_source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+              "changed_files": 6,
+              "unchanged_files": 633,
+              "migrations_before": 101,
+              "migrations_after": 101,
+              "migrations_added": 0,
+              "migrations_removed": 0,
+              "approved_scope_unchanged": true,
+              "reason": "The final C103 source contains only the six changes already enumerated in the approved C103 checkpoint scope: shared hall heading, Local/Public product shell styling, completed-update/version diagnostics, and the shared UI manifest. The source pin is refreshed to the exact final archive/tree so the existing private-delivery gate can verify the same approved scope. No new feature or authority is added.",
+              "production_authorized": false,
+              "installation_authorized": false,
+              "live_cafe_installation": false
+            }
           },
           "qa_candidate_metadata": {},
           "source_pin_status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
@@ -4289,5 +4307,5 @@
       "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T14:55:00Z"
+  "updated_at": "2026-12-28T14:57:00Z"
 }
