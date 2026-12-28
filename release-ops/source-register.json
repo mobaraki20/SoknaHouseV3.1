@@ -3645,7 +3645,82 @@
         "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
         "artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385"
       },
-      "owner_installable_update": null,
+      "owner_installable_update": {
+        "status": "OWNER_INSTALLABLE_NATIVE_CANARY_PASS_NOT_FIELD_INSTALLED",
+        "checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
+        "version": "3.1.4-g6.2-workspace.232c102qa-qa",
+        "display_version": "3.1.4",
+        "package_file": "SOKNA-LOCAL-UPDATE-3.1.4.zip",
+        "package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+        "package_bytes": 9582350,
+        "web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6",
+        "source_archive_sha256": "8ecf004f4b55bf72b53c0a2684992d9b12c1e627d81e56a3e2dc94c78ae4014e",
+        "source_tree_sha256": "520bc3847832bd2abce142c2c23238e645768b43723ec8652606c748af0fa4ae",
+        "native_run_id": 52254186297,
+        "native_artifact_id": 18032557956,
+        "native_artifact_sha256": "edf718a1c84d82fba80c031ecd01b2a988ade66b478e231a357dd4459d81df26",
+        "native_artifact_name": "SCM-OPS-LOCAL-232C102QA-OWNER-INSTALLABLE",
+        "owner_receipt_sha256": "c2f1f799005d9280ff510ed4a67427e2994e9cfc3393c6c3b4ad4fd22c48fee6",
+        "delivery_run_id": 52255110118,
+        "delivery_artifact_id": 18034430422,
+        "delivery_artifact_name": "SOKNA-LOCAL-UPDATE-3.1.4",
+        "delivery_artifact_sha256": "897373d3c5aff395714784a162684c6fa444936873ab53d89dc6d4fd4fd8cf26",
+        "drive_file_id": "1E8C1hDPKp6qJnESRVuBfkMUsW_EL1asu",
+        "drive_url": "https://drive.google.com/file/d/1E8C1hDPKp6qJnESRVuBfkMUsW_EL1asu/view?usp=drivesdk",
+        "drive_parent_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+        "drive_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+        "drive_md5": "f7f1f20ebceb18973923929695a67ff6",
+        "drive_size_bytes": 9582350,
+        "drive_shared": false,
+        "baseline_version": "3.1.3-g6.2-workspace.232r20qa-qa",
+        "baseline_package_sha256": "a877fea8fe2aba86fddc4ff3f4f2bf4ba697fbb1e42dd09955e6ee768144717c",
+        "native_acceptance": "PASS",
+        "owner_installable": true,
+        "distribution_authorized": true,
+        "production_authorized": false,
+        "installation_authorized": false,
+        "live_cafe_installation": false,
+        "field_install_verified": false,
+        "migrations": {
+          "before": 101,
+          "after": 101,
+          "added": 0
+        },
+        "preservation": {
+          "panel_activation": true,
+          "http_health_readback": true,
+          "independent_restore": true,
+          "account_rows": true,
+          "financial_rows": true,
+          "customer_balances": true,
+          "normal_print_queue": true,
+          "media_witness": true,
+          "idempotent_replay": true,
+          "quarantine_rejection": true,
+          "operator_upload_stage": true,
+          "stage_did_not_mutate_active_web": true,
+          "target_web_cutover": true,
+          "database_forward_migration": true,
+          "isolated_clone_migration": true
+        },
+        "receipts": {
+          "owner_receipt_sha256": "c2f1f799005d9280ff510ed4a67427e2994e9cfc3393c6c3b4ad4fd22c48fee6",
+          "baseline_attestation_sha256": "8a0e113dfee748d51384f12920ca4376277c79c4dc780c447fc79923d8e82065",
+          "panel_canary_receipt_sha256": "9d50afac7240b7c1df65f474259fcceb2bc5b5669c2a3c9e61eed00c53799fd8",
+          "activation_core_receipt_sha256": "e82e36920e7c02f07f84589d6cb5c364b2998c1eb497609b3c30951fe8ad8f79",
+          "activation_full_receipt_sha256": "0818a5b036a48638425dacfe1d1e91bec2cbe3bfa743d48be56469f85ab8cecd",
+          "clone_migration_receipt_sha256": "eac08b6088a9608afb2ac8646c5ea96743153aef906642b49df6d631b4d0a357",
+          "matrix_receipt_sha256": "6fbe23761fce8aa34cba1658bf074241b7ab98f8eea1b0668735ab0fa9459432",
+          "quarantine_receipt_sha256": "a5a0f9e3ca7eb6275164818354a8faa8c0e9a7cd1552aed5cd33376352b7933e",
+          "qualification_evidence_sha256": "6582b5b742d2cab37d9429c5176e28587785f958e9ae32e5f0a9276042e06c81",
+          "historical_engine_reuse_sha256": "f90c1124d24fc7bccc2768f3c4f5154593de357e126b4bff4b2d935b2a25f678",
+          "controlled_package_receipt_sha256": "1d3647762e36edb96c0de82d4dcab9aa8bcc71e339fdb8ca8f870a783e09e3c5",
+          "native_matrix_pin_sha256": "c11e667e5294d98442531dfca236e8dfd389a1c3e75956a80bfe00c11b0833b0"
+        },
+        "maintenance_version": "0.3.31",
+        "failure_matrix_cases_reused": 308,
+        "operator_installation_on_live_cafe": "NOT_AUTHORIZED"
+      },
       "local_update_qa_attempts": [
         {
           "run_id": 52253253336,
@@ -3734,6 +3809,18 @@
             "database_forward_migration": true,
             "isolated_clone_migration": true
           }
+        },
+        {
+          "run_id": 52255110118,
+          "artifact_id": 18034430422,
+          "route": "local-c102-delivery-export",
+          "status": "PASS_PRIVATE_DRIVE_DELIVERY_AND_SHA256_MATCH",
+          "package_file": "SOKNA-LOCAL-UPDATE-3.1.4.zip",
+          "package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+          "drive_file_id": "1E8C1hDPKp6qJnESRVuBfkMUsW_EL1asu",
+          "drive_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+          "drive_shared": false,
+          "package_bytes": 9582350
         }
       ],
       "native_owner_installable_artifact": {
@@ -3801,6 +3888,23 @@
         "maintenance_version": "0.3.31",
         "failure_matrix_cases_reused": 308,
         "operator_installation_on_live_cafe": "NOT_AUTHORIZED"
+      },
+      "delivery_export": {
+        "status": "PASS_EXACT_PRIVATE_DRIVE_PACKAGE_HASH_MATCH",
+        "run_id": 52255110118,
+        "artifact_id": 18034430422,
+        "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.4",
+        "artifact_sha256": "897373d3c5aff395714784a162684c6fa444936873ab53d89dc6d4fd4fd8cf26",
+        "package_file": "SOKNA-LOCAL-UPDATE-3.1.4.zip",
+        "package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+        "package_bytes": 9582350,
+        "drive_file_id": "1E8C1hDPKp6qJnESRVuBfkMUsW_EL1asu",
+        "drive_url": "https://drive.google.com/file/d/1E8C1hDPKp6qJnESRVuBfkMUsW_EL1asu/view?usp=drivesdk",
+        "drive_parent_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+        "drive_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+        "drive_md5": "f7f1f20ebceb18973923929695a67ff6",
+        "drive_size_bytes": 9582350,
+        "drive_shared": false
       }
     }
   }
