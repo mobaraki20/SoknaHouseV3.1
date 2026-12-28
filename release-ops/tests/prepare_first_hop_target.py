@@ -8,6 +8,7 @@ import argparse
 import base64
 import hashlib
 import importlib.util
+import io
 import json
 import pathlib
 import shutil
