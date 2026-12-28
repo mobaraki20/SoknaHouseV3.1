@@ -3917,7 +3917,7 @@
         "parent_checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
         "base_commit": "df0cc624f2c1884a56b40259e757c994e0e05e08",
         "feature_commit": "d27c34b8840ee604ac771e4c262592b8d28a19ac",
-        "registration_commit": null,
+        "registration_commit": "da4d3c5710fdb49deadd6ed3563c40dbe0274dee",
         "base_local_tree": "6e28d2581ba4433ae3f9045b3b37a410b675dbef",
         "local_source_tree": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
         "changed_files": [
@@ -3940,7 +3940,7 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
-        "shared_manifest_sha256": "7a69befc9ca4e7e4e135104db85650ea900287c8",
+        "shared_manifest_sha256": "734d44e68037f51ee39c7693b1d844f35da74d0ee3c241ddf3d3a6dcee52621c",
         "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
         "shared_manifest_update": {
           "status": "PASS_C103_LOCAL_PUBLIC_SHARED_UI_PARITY_REFRESH",
@@ -4081,8 +4081,9 @@
           "source_pin_job_id": 161642813906,
           "source_pin_artifact_id": 18039091964,
           "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-          "source_pin_artifact_sha256": "3e3fd1a0e27d",
-          "last_static_candidate": null
+          "source_pin_artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
+          "last_static_candidate": null,
+          "source_pin_artifact_bytes": 9350699
         }
       },
       "source_pin": {
@@ -4098,10 +4099,24 @@
         "job_id": 161642813906,
         "artifact_id": 18039091964,
         "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-        "artifact_sha256": "3e3fd1a0e27d"
+        "artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
+        "artifact_bytes": 9350699
       },
       "owner_installable_update": null,
-      "local_update_qa_attempts": [],
+      "local_update_qa_attempts": [
+        {
+          "run_id": 52270442786,
+          "job_id": 161645924765,
+          "route": "local-c102-static-update",
+          "version": "3.1.5-g6.2-workspace.232c103qa-qa",
+          "status": "FAIL_PARITY_AUDIT_FIX_REQUIRED",
+          "reason": "The new cross-branch parity audit serialized the ledger separators as literal backslash sequences; no candidate package was created. Product source and data were not mutated.",
+          "candidate_created": false,
+          "artifact_created": false,
+          "source_pin_unchanged": true,
+          "corrective_action": "Corrected the parity audit to serialize NUL and newline delimiters exactly as the established shared-manifest ledger."
+        }
+      ],
       "native_owner_installable_artifact": null,
       "delivery_export": null,
       "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
@@ -4110,5 +4125,5 @@
       "updated_at": "2026-12-28T09:20:00Z"
     }
   },
-  "updated_at": "2026-12-28T09:20:00Z"
+  "updated_at": "2026-12-28T09:30:00Z"
 }

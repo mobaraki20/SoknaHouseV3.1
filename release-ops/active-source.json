@@ -53,9 +53,10 @@
       "source_pin_job_id": 161642813906,
       "source_pin_artifact_id": 18039091964,
       "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-      "source_pin_artifact_sha256": "3e3fd1a0e27d",
-      "shared_manifest_sha256": "7a69befc9ca4e7e4e135104db85650ea900287c8",
-      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
+      "source_pin_artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
+      "shared_manifest_sha256": "734d44e68037f51ee39c7693b1d844f35da74d0ee3c241ddf3d3a6dcee52621c",
+      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+      "source_pin_artifact_bytes": 9350699
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -74,12 +75,13 @@
     "display_version": "3.1.5",
     "source_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
     "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
-    "shared_manifest_sha256": "7a69befc9ca4e7e4e135104db85650ea900287c8",
+    "shared_manifest_sha256": "734d44e68037f51ee39c7693b1d844f35da74d0ee3c241ddf3d3a6dcee52621c",
     "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
     "native_acceptance": "NOT_RUN",
     "installable": false,
     "production_authorized": false,
-    "installation_authorized": false
+    "installation_authorized": false,
+    "source_pin_artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44"
   },
   "last_owner_installable_update": {
     "status": "OWNER_INSTALLABLE_NATIVE_CANARY_PASS_NOT_FIELD_INSTALLED",
@@ -496,7 +498,15 @@
     "production_authorized": false,
     "installation_authorized": false,
     "live_cafe_installation": false,
-    "field_install_verified": false
+    "field_install_verified": false,
+    "shared_manifest_sha256": "734d44e68037f51ee39c7693b1d844f35da74d0ee3c241ddf3d3a6dcee52621c",
+    "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+    "source_pin_artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
+    "last_attempt": {
+      "run_id": 52270442786,
+      "status": "FAIL_PARITY_AUDIT_FIX_REQUIRED",
+      "reason": "shared ledger serialization mismatch; no candidate created"
+    }
   },
   "previous_owner_installable_update": {
     "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
@@ -564,7 +574,7 @@
     "public_release_authorized": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
-  "updated_at": "2026-12-28T09:20:00Z",
+  "updated_at": "2026-12-28T09:30:00Z",
   "previous_last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
