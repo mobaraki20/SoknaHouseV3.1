@@ -3906,6 +3906,209 @@
         "drive_size_bytes": 9582350,
         "drive_shared": false
       }
+    },
+    "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-authorized Local C102 package preparation; source pin only until the existing factory and native acceptance gates pass.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
+        "base_commit": "df0cc624f2c1884a56b40259e757c994e0e05e08",
+        "feature_commit": "d27c34b8840ee604ac771e4c262592b8d28a19ac",
+        "registration_commit": null,
+        "base_local_tree": "6e28d2581ba4433ae3f9045b3b37a410b675dbef",
+        "local_source_tree": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+        "changed_files": [
+          "resources/shared-staff-ui/hall-workspace.php",
+          "public/assets/product-ui.css",
+          "src/Domain/System/SystemDiagnosticsService.php",
+          "src/Domain/Update/ComponentUpdateCenterService.php",
+          "public/assets/system-diagnostics.js",
+          "resources/SHARED_STAFF_UI_MANIFEST.json"
+        ],
+        "unchanged_files": 633,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
+        "shared_manifest_sha256": "7a69befc9ca4e7e4e135104db85650ea900287c8",
+        "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+        "shared_manifest_update": {
+          "status": "PASS_C103_LOCAL_PUBLIC_SHARED_UI_PARITY_REFRESH",
+          "previous_shared_paths": 21,
+          "current_shared_paths": 21,
+          "previous_host_exceptions": 16,
+          "current_host_exceptions": 16,
+          "local_public_changed_files": [
+            {
+              "path": "resources/shared-staff-ui/hall-workspace.php",
+              "local_sha256": "c96424cb8c37d69813522ea239bd2e57a3cf1cc1474a9ff15b56653234963b6d",
+              "public_sha256": "c96424cb8c37d69813522ea239bd2e57a3cf1cc1474a9ff15b56653234963b6d",
+              "bytes_aligned": true
+            },
+            {
+              "path": "public/assets/product-ui.css",
+              "local_sha256": "ed0e66b565b0116735c0dbcb4028502c1575cdb7e11793646ebe1857588efe32",
+              "public_sha256": "7ecca2ced5851385e70d7945d801974697618cbe6939e76bbc56525f5294c022",
+              "bytes_aligned": false
+            },
+            {
+              "path": "src/UI/ProductShell.php",
+              "local_sha256": "612200fe7025f73d2c8b761a908b5277786224658198cba04c81dcc1e79eb78a",
+              "public_sha256": "37ba0b5233606b60be407836db7a49c95ff30da59b0aee899b4fdbfe51d20480",
+              "bytes_aligned": false
+            },
+            {
+              "path": "public/assets/staff-app/data-panels.js",
+              "sha256": "c1c7ac139fd7a24a6851c68aa8596c45b8def1e69e4239eee3ff1527a1b7fa07",
+              "bytes_aligned": true
+            }
+          ],
+          "public_source_changed": true,
+          "reason": "C103 aligns Local/Public page and hall titles, synchronizes the customer-list renderer, and preserves explicit host-specific exceptions for the pending guest-order workflow and Local/Public update capabilities."
+        },
+        "previous_owner_installable_baseline": {
+          "version": "3.1.4-g6.2-workspace.232c102qa-qa",
+          "package_file": "LOCAL-232C102QA-UPDATE-OWNER-CONTROLLED.zip",
+          "package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+          "owner_artifact_name": "SCM-OPS-LOCAL-232C102QA-OWNER-INSTALLABLE",
+          "owner_artifact_id": 18032557956,
+          "owner_run_id": 52254186297,
+          "owner_artifact_sha256": "edf718a1c84d82fba80c031ecd01b2a988ade66b478e231a357dd4459d81df26",
+          "native_acceptance": "PASS",
+          "owner_installable": true,
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "live_cafe_installation": false,
+          "field_install_verified": false
+        },
+        "prior_test_evidence": {
+          "c102_static_qa": {
+            "run_id": 52253815446,
+            "artifact_id": 18032482812,
+            "status": "PASS_STATIC_QA_NOT_INSTALL",
+            "package_sha256": "31733373b3a6160dd7655c9a1ab31b7d3c75b59a7467907e01e4a147e81695ce"
+          },
+          "c102_native_acceptance": {
+            "run_id": 52254186297,
+            "artifact_id": 18032557956,
+            "status": "PASS_NATIVE_ACCEPTANCE_OWNER_INSTALLABLE",
+            "package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+            "migrations_before": 101,
+            "migrations_after": 101,
+            "migrations_added": 0
+          },
+          "c102_delivery": {
+            "run_id": 52255110118,
+            "artifact_id": 18034430422,
+            "status": "PASS_PRIVATE_DRIVE_PACKAGE_HASH_MATCH",
+            "package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf"
+          }
+        },
+        "source_pin": {
+          "status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+          "git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+          "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
+          "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "archive_bytes": 16631971,
+          "run_id": 52269510129,
+          "job_id": 161642813906,
+          "artifact_id": 18039091964,
+          "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+          "artifact_sha256": "3e3fd1a0e27d"
+        }
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228-SOFTWARE-ONLY.zip",
+          "file_count": 639,
+          "files": 639,
+          "migrations": 101,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+          "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
+          "zip_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+          "sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+          "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+          "archive_bytes": 16631971,
+          "source_approved_for_release_preparation": true,
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
+            "component": "local",
+            "approved_on": "2026-12-28",
+            "approval_basis": "Owner requested cumulative Local and Public updates to address staff UI inconsistencies, Public version display, and the persistent completed-update notice; build and validate both update packages for owner review. This authorizes source registration, package preparation, required QA/native canary, and private owner-controlled delivery only.",
+            "approved_scope": [
+              "Register the exact C103 Local source tree and deterministic source archive.",
+              "Build one cumulative Local 3.1.5 update from the exact 3.1.4 owner-installable baseline.",
+              "Align the Local and Public page-title/subtitle and hall-section heading layout while preserving host-specific behavior and the C102 pending guest-order flow.",
+              "Correct Public installed-version authority and display of the exact Public build code; remove the persistent Local update-completion notice after success.",
+              "Reuse the existing Local update factory, maintenance contract, exact 3.1.4 baseline attestation, native canary, and private owner delivery path.",
+              "Preserve the exact existing 101-migration ledger; no database migration is introduced.",
+              "Allow private owner-controlled distribution only after all existing static and native package gates pass."
+            ],
+            "explicit_exclusions": [
+              "No installation or activation on the live cafe system.",
+              "No mutation of real business, finance, customer, order, or operational data.",
+              "No Public production deployment or installation; Public package remains QA-only until its own acceptance.",
+              "No Clean Install package or parallel factory/engine.",
+              "No SQL migration, schema change, security-control bypass, or relaxation of recovery and maintenance guards.",
+              "No production deployment, public release, or production authorization."
+            ],
+            "source_git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+            "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+            "production_authorized": false,
+            "installation_authorized": false,
+            "distribution_authorized": true
+          },
+          "qa_candidate_metadata": {},
+          "source_pin_status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+          "source_pin_run_id": 52269510129,
+          "source_pin_job_id": 161642813906,
+          "source_pin_artifact_id": 18039091964,
+          "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+          "source_pin_artifact_sha256": "3e3fd1a0e27d",
+          "last_static_candidate": null
+        }
+      },
+      "source_pin": {
+        "status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+        "git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+        "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
+        "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+        "file_count": 639,
+        "migration_count": 101,
+        "original_version": "3.0.0-g6.2-workspace.232b",
+        "archive_bytes": 16631971,
+        "run_id": 52269510129,
+        "job_id": 161642813906,
+        "artifact_id": 18039091964,
+        "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+        "artifact_sha256": "3e3fd1a0e27d"
+      },
+      "owner_installable_update": null,
+      "local_update_qa_attempts": [],
+      "native_owner_installable_artifact": null,
+      "delivery_export": null,
+      "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
+      "production_installable": false,
+      "created_at": "2026-12-28T09:00:00Z",
+      "updated_at": "2026-12-28T09:20:00Z"
     }
-  }
+  },
+  "updated_at": "2026-12-28T09:20:00Z"
 }
