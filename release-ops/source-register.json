@@ -3463,7 +3463,7 @@
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
         "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
-        "shared_manifest_sha256": "dbc2d83de885685010fdf1cd12e256bb6daf4bd4cf03adde3344ad6e6d584431",
+        "shared_manifest_sha256": "757b9b2f7dd0ffe741403e8d4de6a99f88d829597c88da2bdb9b5aaf14bb4f1a",
         "previous_owner_installable_baseline": {
           "version": "3.1.3-g6.2-workspace.232r20qa-qa",
           "package_file": "LOCAL-232R20QA-UPDATE-OWNER-CONTROLLED.zip",
@@ -3507,7 +3507,34 @@
           "artifact_id": 18032891372,
           "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
           "artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385"
-        }
+        },
+        "shared_manifest_update": {
+          "status": "PASS_C102_LOCAL_HOST_EXCEPTION_REFRESH",
+          "previous_shared_paths": 22,
+          "current_shared_paths": 21,
+          "previous_host_exceptions": 15,
+          "current_host_exceptions": 16,
+          "local_only_changed_files": [
+            {
+              "path": "resources/shared-staff-ui/hall-workspace.php",
+              "sha256": "b7da68fbcb18b562c7c391b739134dc0383d2117bec9270c575cfc3b5d6f55d3",
+              "size": 22362
+            },
+            {
+              "path": "public/assets/product-ui.css",
+              "sha256": "a46f4b7233bf3b1fcaac35dbc249c541dfb4baa5487756ea17cbf763e8ff56b1",
+              "size": 762481
+            },
+            {
+              "path": "public/assets/staff-app/hall-workspace.js",
+              "sha256": "411f3555700250e8c445ebaf777db069180ce7a2f5142eab54ee2d4b506a1454",
+              "size": 192820
+            }
+          ],
+          "public_source_changed": false,
+          "reason": "C102 changed Local-only hall markup, hall renderer and host-specific style bytes; shared parity ledger now records these as Local host exceptions."
+        },
+        "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
       },
       "sources": {
         "local": {
@@ -3578,7 +3605,22 @@
         "artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385"
       },
       "owner_installable_update": null,
-      "local_update_qa_attempts": []
+      "local_update_qa_attempts": [
+        {
+          "run_id": 52253253336,
+          "job_id": 161589356308,
+          "route": "local-c102-static-update",
+          "version": "3.1.4-g6.2-workspace.232c102qa-qa",
+          "qa_sequence": 202612280001,
+          "status": "FAIL",
+          "reason": "LOCAL_SHARED_FILE_DRIFT",
+          "candidate_created": false,
+          "artifact_created": false,
+          "product_data_mutation": false,
+          "source_pin_unchanged": true,
+          "corrective_action": "Refresh the existing Local/Public shared-path ledger for the three C102 Local-only host exceptions; do not weaken the shared-file guard."
+        }
+      ]
     }
   }
 }

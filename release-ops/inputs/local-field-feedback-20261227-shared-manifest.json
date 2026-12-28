@@ -1,8 +1,8 @@
 {
-  "artifact_sha256": "c53c6703bdf22b6851143dfe6d82f6fa2d503becaf360b50cd7ad8f56ab5cadc",
+  "artifact_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
   "authority": "local-build-time",
-  "classification_note": "R19 Local-only UX refresh: 22 shared paths remain byte-identical across Local and Public; 15 host exceptions are explicitly preserved, including the Local Jalali field UX adapter. This ledger proves byte identity, not visual or behavioral acceptance. No Public source bytes are changed.",
+  "classification_note": "C102 Local-only pending guest-order review: 21 shared paths remain byte-identical across Local and Public; 16 host exceptions are explicitly preserved, including Local-only hall markup, renderer and styles. This ledger proves byte identity, not visual or behavioral acceptance. No Public source bytes are changed.",
   "contract": "shared-staff-ui-v2",
   "files": [
     {
@@ -132,13 +132,6 @@
       "transform": "byte"
     },
     {
-      "local_path": "resources/shared-staff-ui/hall-workspace.php",
-      "public_path": "resources/shared-staff-ui/hall-workspace.php",
-      "sha256": "c56253c4d841b5a93f837c187ac2a09a802cf2bba67f32153519fe87ae1c5626",
-      "size": 22358,
-      "transform": "byte"
-    },
-    {
       "local_path": "resources/shared-staff-ui/notifications-workspace.php",
       "public_path": "resources/shared-staff-ui/notifications-workspace.php",
       "sha256": "839a369946145fea117d1edd44da4e7aca7b7d451af506ed42734d1549827207",
@@ -200,14 +193,14 @@
     {
       "comparison": "host-adapter-with-shared-visual-contract",
       "local_path": "public/assets/product-ui.css",
-      "local_sha256": "1570e83394a86df46253aeab07a930f96fb8e41ebfb90b8267c09ef98097b796",
-      "local_size_bytes": 760722,
+      "local_sha256": "a46f4b7233bf3b1fcaac35dbc249c541dfb4baa5487756ea17cbf763e8ff56b1",
+      "local_size_bytes": 762481,
       "owner": "host-specific-style-scope",
       "public_path": "assets/product-ui.css",
       "public_sha256": "3370c13b4ac354c9d3d85c9408ff98a4f6abfec963b9fd55bc2072f587a8980d",
       "public_size_bytes": 705287,
-      "reason": "Field UX R2 recorded CSS as a host-specific exception: Local-only screens and host-specific report capabilities are retained; do not overwrite either file.",
-      "reviewed_at": "2026-12-03"
+      "reason": "C102 Local-only hall/account styling, including the pending-order decision bar and responsive unified card/timeline layout. Public styling and behavior remain unchanged; preserve the host-specific Local style scope.",
+      "reviewed_at": "2026-12-28"
     },
     {
       "comparison": "host-adapter-with-shared-visual-contract",
@@ -223,13 +216,14 @@
     },
     {
       "local_path": "public/assets/staff-app/hall-workspace.js",
-      "local_sha256": "fc6b7c46c273a945a600f631edd705d4ea6581a5713eede474a345dd27d5779c",
-      "local_size_bytes": 183414,
-      "owner": "public-action-readiness-hall",
+      "local_sha256": "411f3555700250e8c445ebaf777db069180ce7a2f5142eab54ee2d4b506a1454",
+      "local_size_bytes": 192820,
+      "owner": "local-pending-guest-order-unified-review",
       "public_path": "assets/staff-app/hall-workspace.js",
       "public_sha256": "eec47dc3e8dd85a80b1c49fc228d1a41473ddecbae2219ceedcfa56872095287",
       "public_size_bytes": 152275,
-      "reason": "Public Hall integrates transport recovery and execution-time mutation readiness without changing Local authority. C07 transport-aware natural account opening; unchanged exact Local counterpart."
+      "reason": "C102 Local-only pending guest-order renderer, unified account timeline, safe pre-approval editing and decision controls. Public hall execution remains unchanged.",
+      "reviewed_at": "2026-12-28"
     },
     {
       "local_path": "public/assets/staff-app/order-draft-workspace.js",
@@ -329,6 +323,18 @@
       "public_size_bytes": 28619,
       "reason": "H321+ Local host adapter retained; owner-approved Local-only version display now prioritizes the product major.minor.patch label over internal workspace identifiers. Public shell bytes and its identity projection remain unchanged.",
       "reviewed_at": "2026-12-27"
+    },
+    {
+      "comparison": "host-adapter-with-shared-visual-contract",
+      "local_path": "resources/shared-staff-ui/hall-workspace.php",
+      "local_sha256": "b7da68fbcb18b562c7c391b739134dc0383d2117bec9270c575cfc3b5d6f55d3",
+      "local_size_bytes": 22362,
+      "owner": "local-pending-guest-order-unified-review",
+      "public_path": "resources/shared-staff-ui/hall-workspace.php",
+      "public_sha256": "c56253c4d841b5a93f837c187ac2a09a802cf2bba67f32153519fe87ae1c5626",
+      "public_size_bytes": 22358,
+      "reason": "C102 adds a Local-only hall pending-order anchor and account-pane structure for unified guest-order review. Public retains its previous markup and behavior; do not overwrite or migrate the Public counterpart.",
+      "reviewed_at": "2026-12-28"
     }
   ],
   "local_version": "3.1.2-g6.2-workspace.232r19qa-qa",

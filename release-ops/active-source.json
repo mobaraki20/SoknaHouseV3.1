@@ -154,7 +154,9 @@
       "source_pin_job_id": 161586124799,
       "source_pin_artifact_id": 18032891372,
       "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-      "source_pin_artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385"
+      "source_pin_artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385",
+      "shared_manifest_sha256": "757b9b2f7dd0ffe741403e8d4de6a99f88d829597c88da2bdb9b5aaf14bb4f1a",
+      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -555,6 +557,15 @@
     "static_qa": "PENDING",
     "native_acceptance": "NOT_RUN",
     "installation_authorized": false,
-    "production_authorized": false
+    "production_authorized": false,
+    "last_attempt": {
+      "run_id": 52253253336,
+      "job_id": 161589356308,
+      "status": "FAIL",
+      "reason": "LOCAL_SHARED_FILE_DRIFT",
+      "candidate_created": false,
+      "artifact_created": false,
+      "corrective_action": "Refresh the shared-path ledger for the C102 Local-only host exceptions."
+    }
   }
 }
