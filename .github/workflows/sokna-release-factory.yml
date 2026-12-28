@@ -51,7 +51,7 @@ jobs:
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(req['producer_run_id']))
                   assert req['artifact_name']=='SOKNA-PUBLIC-CLEAN-MIGRATION-QA-NOT-INSTALL'
                   f.write('producer_run_id='+str(req['producer_run_id'])+'\nartifact_name='+req['artifact_name']+'\n')
-              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native','local-r16-target-native','local-r16-finalize','local-r17-target-native','local-r18-target-native','local-r18-delivery-export','local-r20-target-native','local-r20-delivery-export'):
+              elif route in ('local-source-candidate-review','local-r15c-source-candidate-review','local-r15c-target-admission','local-r15c-target-native','local-r16-target-native','local-r16-finalize','local-r17-target-native','local-r18-target-native','local-r18-delivery-export','local-r20-target-native','local-r20-delivery-export','local-c102-target-native','local-c102-delivery-export'):
                   run_id=req['producer_run_id']; artifact=req['artifact_name']
                   assert re.fullmatch(r'[1-9][0-9]{0,18}',str(run_id))
                   assert re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',artifact)
@@ -3791,7 +3791,7 @@ jobs:
           assert active["production_installable"] is False
           row=register["checkpoints"][checkpoint]; source_pin=row["sources"]["local"]
           assert source_pin["zip_sha256"]==active["components"]["local"]["sha256"]
-          owner_artifact=(root/"r19-owner-artifact.zip").read_bytes()
+          owner_artifact=(root/"r20-owner-artifact.zip").read_bytes()
           maintenance_artifact=(root/"r15c-maintenance-evidence.zip").read_bytes()
           owner_artifact_sha=H(owner_artifact)
           assert owner_artifact_sha==req["rehearsal"]["baseline_artifact_sha256"],"R20QA_OWNER_ARTIFACT_SHA_DRIFT"
@@ -3957,7 +3957,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ needs.select.outputs.candidate_artifact_name }}
-          path: ${{ runner.temp }}/r20-candidate-artifact/
+          path: ${{ runner.temp }}/c102-candidate-artifact/
           if-no-files-found: error
           retention-days: 90
 
