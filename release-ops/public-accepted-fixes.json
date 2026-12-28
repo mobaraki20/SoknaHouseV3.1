@@ -103,10 +103,30 @@
     "candidate_qa": {
       "candidate_code": "38E",
       "scope": "QA_ONLY_NOT_INSTALL",
-      "reason": "Build and run the next unique exact-source Public update candidate after the 38D live field acceptance, guest-home parity changes, and first-hop preflight diagnostics correction; this is CI-only candidate qualification and does not authorize live-host mutation or production installation.",
+      "reason": "Build the exact current-source 38E candidate with both the original 35JX baseline and the exact field-accepted installed 38D baseline; prove Local universal-full v3 preflight and Public receiver admission in disposable exact and cPanel-handler fixtures. QA only; no live-host mutation or production installation.",
       "live_host_mutation": false,
       "production_authorized": false,
-      "requested_on": "2026-12-28"
+      "requested_on": "2026-12-28",
+      "superseded_candidate_run_id": 52242990210,
+      "installed_baseline_artifact": {
+        "run_id": 52122777063,
+        "artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",
+        "package": "SOKNA-PUBLIC-38D-F10-UPDATE-CANDIDATE.zip",
+        "version": "3.0.0-g3.6-workspace.38d",
+        "source_commit": "e80ac03631df20c01d6e11527fbcb453217b3653",
+        "package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+        "target_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa",
+        "origin_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+        "product_htaccess_sha256": "2a283af54e39b66743d9ee00583c7eb72ff779f3f64ce3a072770c55bc58882b",
+        "field_acceptance_status": "accepted_live_38d",
+        "field_acceptance_checkpoint": "SCM-OPS-Public-F10-continuity-checkpoint-20261227-r19",
+        "field_acceptance_date": "2026-12-27"
+      },
+      "local_client": {
+        "repository": "mobaraki20/SoknaHouseV3.1",
+        "branch": "migration/scm-mig-20261209",
+        "commit": "05050a32494e517a0089d53a569fc31b5a18047a"
+      }
     },
     "featured_rail_scope": "all active guest-visible menus; only active, guest-visible, schedule-eligible and available items are shown",
     "rotation_scope": "per installation"

@@ -864,6 +864,28 @@ jobs:
           name: SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/jx-origin
+      - name: Read pinned field-accepted 38D baseline artifact identity
+        if: ${{ !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
+        id: public_38d_baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          spec=json.loads(Path("release-ops/public-accepted-fixes.json").read_text(encoding="utf-8"))["reviewed_guest_home_parity"]["candidate_qa"]["installed_baseline_artifact"]
+          print(f"run_id={spec['run_id']}")
+          print(f"artifact_name={spec['artifact_name']}")
+          PY
+      - name: Recover exact field-accepted 38D baseline artifact
+        if: ${{ !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          run-id: ${{ steps.public_38d_baseline.outputs.run_id }}
+          name: ${{ steps.public_38d_baseline.outputs.artifact_name }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-38d-baseline
       - name: Native PHP 8.2 dependencies for targeted receipt-only proof
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: |
@@ -981,7 +1003,7 @@ jobs:
             # Existing fixture-only builder. Never reserve or reissue 37M.
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           else
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA" --candidate-code 38e
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases" --source-commit "$GITHUB_SHA" --candidate-code 38e --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline"
             sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
             # Verify every package byte against apps/public and pin the owner-accepted Public files.
             # Candidate-generated VERSION.txt and emergency-owner metadata are checked against the package contract, not pinned to source bytes.
@@ -1020,6 +1042,27 @@ jobs:
           if [ "${{ matrix.runtime }}" = mod_php ]; then
             python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$GITHUB_SHA" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 38e
           fi
+      - name: Checkout pinned Local update client for cross-application acceptance
+        if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
+        uses: actions/checkout@v4
+        with:
+          ref: 05050a32494e517a0089d53a569fc31b5a18047a
+          path: local-source
+          persist-credentials: false
+      - name: Verify ordinary Local-to-Public 38D universal-full route
+        if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C local-source rev-parse HEAD)" = "05050a32494e517a0089d53a569fc31b5a18047a"
+          php -l local-source/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php
+          php -l local-source/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php
+          php -l apps/public/src/Update/RoutinePublicUpdateService.php
+          php release-ops/tests/test_public_local_to_public_38d.php \
+            "$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" \
+            "$RUNNER_TEMP/public-38d-baseline" \
+            "$GITHUB_WORKSPACE/local-source" \
+            "$RUNNER_TEMP/first-hop-target-proof/local-to-public-38d-receipt.json"
       - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
