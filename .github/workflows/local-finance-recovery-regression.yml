@@ -21,6 +21,12 @@ on:
       - 'release-ops/tests/local_staff_ux_mariadb.php'
       - 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php'
       - 'apps/local/src/Domain/Orders/OrderWorkspaceService.php'
+      - 'apps/local/src/Domain/Orders/GuestOrderService.php'
+      - 'apps/local/src/Domain/Orders/OrderStaffActionService.php'
+      - 'apps/local/src/Core/Bootstrap.php'
+      - 'apps/local/public/operator/api.php'
+      - 'apps/local/resources/shared-staff-ui/hall-workspace.php'
+      - 'apps/local/public/assets/product-ui.css'
       - 'apps/local/public/assets/staff-app/hall-workspace.js'
       - 'apps/local/public/assets/staff-app/local-runtime-adapter.js'
       - 'apps/local/public/staff/api.php'
@@ -42,6 +48,20 @@ on:
       - 'apps/local/public/assets/guest-content-workspace.js'
       - 'release-ops/tests/test_guest_featured_cross_menu.php'
       - 'release-ops/tests/local_guest_ui_parity.py'
+  pull_request:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/local-finance-recovery-regression.yml'
+      - 'apps/local/src/Domain/Orders/OrderWorkspaceService.php'
+      - 'apps/local/src/Domain/Orders/GuestOrderService.php'
+      - 'apps/local/src/Domain/Orders/OrderStaffActionService.php'
+      - 'apps/local/src/Core/Bootstrap.php'
+      - 'apps/local/public/operator/api.php'
+      - 'apps/local/resources/shared-staff-ui/hall-workspace.php'
+      - 'apps/local/public/assets/product-ui.css'
+      - 'apps/local/public/assets/staff-app/hall-workspace.js'
+      - 'release-ops/tests/local_order_readback.cjs'
 permissions:
   contents: read
 jobs:
@@ -74,7 +94,7 @@ jobs:
           coverage: none
       - name: Run only the affected disposable finance test scopes
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
           MANUAL_SCOPE: ${{ inputs.scope }}
         shell: bash
         run: |
@@ -94,7 +114,7 @@ jobs:
             changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
             if grep -Fxq 'release-ops/tests/local_finance_recovery_mariadb.php' <<< "$changed"; then legacy=true; fi
             if grep -Fxq 'release-ops/tests/local_staff_ux_mariadb.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php' <<< "$changed"; then ux=true; fi
-            if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed"; then readback=true; fi
+            if grep -Fxq 'apps/local/src/Domain/Orders/OrderWorkspaceService.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/Orders/GuestOrderService.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/Orders/OrderStaffActionService.php' <<< "$changed" || grep -Fxq 'apps/local/src/Core/Bootstrap.php' <<< "$changed" || grep -Fxq 'apps/local/public/operator/api.php' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/hall-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/product-ui.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/hall-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-app/local-runtime-adapter.js' <<< "$changed" || grep -Fxq 'apps/local/public/staff/api.php' <<< "$changed" || grep -Fxq 'apps/local/src/Domain/System/SupportBundleWriter.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_order_readback.cjs' <<< "$changed"; then readback=true; fi
             if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/guest-content-workspace.js' <<< "$changed" || grep -Fxq 'release-ops/tests/test_guest_featured_cross_menu.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed" || grep -Fxq '.github/workflows/local-finance-recovery-regression.yml' <<< "$changed"; then guest_ui=true; fi
             if grep -Fxq 'release-ops/tests/local_ux_audit_regression.cjs' <<< "$changed" || grep -Fxq 'apps/local/public/assets/jalali-fields.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/reports-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/foodcost-pricing.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-consumption-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/local-workspace-ux.css' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/reports-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/staff-consumption/index.php' <<< "$changed" || grep -Fxq 'apps/local/public/reports/department.php' <<< "$changed" || grep -Fxq 'apps/local/assets/scds/tokens.css' <<< "$changed"; then local_ui=true; fi
             # Preserve the historical behavior for workflow-only changes.
@@ -110,6 +130,11 @@ jobs:
           fi
           if $readback; then
             php -l apps/local/src/Domain/Orders/OrderWorkspaceService.php
+            php -l apps/local/src/Domain/Orders/GuestOrderService.php
+            php -l apps/local/src/Domain/Orders/OrderStaffActionService.php
+            php -l apps/local/src/Core/Bootstrap.php
+            php -l apps/local/public/operator/api.php
+            php -l apps/local/resources/shared-staff-ui/hall-workspace.php
             php -l apps/local/public/staff/api.php
             php -l apps/local/src/Domain/System/SupportBundleWriter.php
             node --check apps/local/public/assets/staff-app/hall-workspace.js
@@ -141,7 +166,7 @@ jobs:
       - name: Select only a Local guest UI change
         id: scope
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
           MANUAL_SCOPE: ${{ inputs.scope }}
         shell: bash
         run: |

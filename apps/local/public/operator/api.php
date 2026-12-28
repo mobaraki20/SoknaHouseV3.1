@@ -25,6 +25,7 @@ try{
     if($action==='table_close_empty')WebAction::json($core->tableChanges()->closeEmpty($data,$user));
     if($action==='order_reprint')WebAction::json($core->orderStaffActions()->reprintPreparation($data,$user));
     if($action==='order_item_adjust')WebAction::json($core->orderStaffActions()->adjustItemQuantity($data,$user));
+    if($action==='pending_order_edit')WebAction::json($core->orderStaffActions()->editPendingGuestOrder($data,$user));
     if($action==='order_cancel')WebAction::json($core->orderStaffActions()->cancelWholeOrder($data,$user));
     if($action==='order_cancel_selection')WebAction::json($core->orderStaffActions()->cancelSelection(
         $data,$user,

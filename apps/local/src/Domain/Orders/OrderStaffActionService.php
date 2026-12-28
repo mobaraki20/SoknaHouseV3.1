@@ -23,6 +23,7 @@ final class OrderStaffActionService
         private readonly PrintService $printing,
         private readonly PreparationService $preparation,
         private readonly ?SettlementService $settlement=null,
+        private readonly ?GuestOrderService $guestOrders=null,
     ){}
 
 
@@ -58,6 +59,35 @@ final class OrderStaffActionService
     private function preparationAutoPrintEnabled(): bool
     {
         $stmt=$this->pdo->prepare("SELECT setting_value FROM settings WHERE setting_key='printing.quick.auto_preparation' LIMIT 1");$stmt->execute();$raw=$stmt->fetchColumn();return $raw===false||in_array(strtolower(trim((string)$raw)),['1','true','yes','on'],true);
+    }
+
+    /** Edit a guest order while it is still pending approval.
+     * The GuestOrderService owns snapshot, price and concurrency validation;
+     * this boundary adds the Local orders_floor authorization and audit trail.
+     */
+    public function editPendingGuestOrder(array $data,array $user): array
+    {
+        $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
+        try{
+            $actor=$this->actor($user);
+            $orderId=filter_var($data['order_id']??null,FILTER_VALIDATE_INT);
+            $signature=trim((string)($data['expected_signature']??''));$items=$data['items']??null;
+            if($orderId===false||$orderId<1||preg_match('/^[a-f0-9]{32}$/D',$signature)!==1||!is_array($items)||$items===[])
+                throw new OrderStaffActionException('invalid_pending_edit','اطلاعات ویرایش سفارش معتبر نیست.',422);
+            if($this->guestOrders===null)throw new OrderStaffActionException('pending_edit_unavailable','ویرایش سفارش مهمان در دسترس نیست.',503);
+            $result=$this->guestOrders->staffUpdatePendingTx(['order_id'=>(int)$orderId,'expected_signature'=>$signature,'items'=>$items]);
+            if(!empty($result['updated'])&&empty($result['idempotent'])){
+                $reason=self::cutText(trim((string)($data['reason']??'')),250);
+                $this->audit('guest_order.adjusted_before_approval',(int)$orderId,$actor,[
+                    'table_id'=>(int)$result['table_id'],'session_id'=>(int)$result['session_id'],
+                    'order_number'=>(int)$result['order_number'],'from_total_amount'=>(int)$result['old_total_amount'],
+                    'to_total_amount'=>(int)$result['total_amount'],'reason'=>$reason!==''?$reason:'اصلاح پیش از تأیید',
+                ]);
+            }
+            if($ownsTransaction)$this->pdo->commit();
+            unset($result['old_total_amount']);
+            return $result;
+        }catch(Throwable $e){if($ownsTransaction&&$this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
     }
 
     public function changeStatus(array $data,array $user): array

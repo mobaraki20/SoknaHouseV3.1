@@ -267,16 +267,16 @@ final class OrderWorkspaceService
                     'fulfillment_mode'=>(string)($r['fulfillment_mode']??'dine_in'),'preparation_station'=>(string)($r['preparation_station']??''),'order_id'=>$orderId,'order_number'=>(int)$r['business_order_number'],'accounting_origin'=>(string)($r['accounting_origin']??'regular'),
                 ];
             }
-            $pendingStmt=$this->pdo->prepare("SELECT o.id,o.business_order_number,o.status,o.total_amount,o.customer_note,o.created_at,
+            $pendingStmt=$this->pdo->prepare("SELECT o.id,o.business_order_number,o.status,o.order_source,o.total_amount,o.customer_note,o.created_at,o.updated_at,
                 COUNT(oi.id) item_count,COALESCE(SUM(oi.quantity),0) quantity_count
                 FROM orders o LEFT JOIN order_items oi ON oi.order_id=o.id AND oi.quantity>0
                 WHERE o.session_id=? AND o.status IN('pending_approval','new')
-                GROUP BY o.id,o.business_order_number,o.status,o.total_amount,o.customer_note,o.created_at ORDER BY o.created_at,o.id");
+                GROUP BY o.id,o.business_order_number,o.status,o.order_source,o.total_amount,o.customer_note,o.created_at,o.updated_at ORDER BY o.created_at,o.id");
             $pendingStmt->execute([$sessionId]);
             foreach($pendingStmt->fetchAll(PDO::FETCH_ASSOC) as $r)$pending[]=[
-                'id'=>(int)$r['id'],'order_number'=>(int)$r['business_order_number'],'status'=>(string)$r['status'],'total_amount'=>(int)$r['total_amount'],
+                'id'=>(int)$r['id'],'order_number'=>(int)$r['business_order_number'],'status'=>(string)$r['status'],'order_source'=>(string)$r['order_source'],'total_amount'=>(int)$r['total_amount'],
                 'item_count'=>(int)($r['item_count']??0),'quantity_count'=>(int)($r['quantity_count']??0),
-                'note'=>(string)($r['customer_note']??''),'created_at'=>(string)$r['created_at'],
+                'note'=>(string)($r['customer_note']??''),'created_at'=>(string)$r['created_at'],'updated_at'=>(string)$r['updated_at'],
             ];
             // Read-only review projection: pending order lines are NOT accounted lines.
             // One bounded session query preserves order-specific approval and prevents N+1 reads.
@@ -284,25 +284,48 @@ final class OrderWorkspaceService
                 $pendingIndex=[];
                 foreach($pending as $ix=>$row){$pending[$ix]['items']=[];$pendingIndex[(int)$row['id']]=$ix;}
                 $pendingLines=$this->pdo->prepare("SELECT oi.order_id,oi.id order_item_id,oi.item_id,oi.item_name,oi.unit_price,
-                    oi.quantity,oi.line_total,oi.item_note,oi.fulfillment_mode
-                    FROM order_items oi JOIN orders o ON o.id=oi.order_id
-                    WHERE o.session_id=? AND o.status IN('pending_approval','new') AND oi.quantity>0
+                    oi.quantity,oi.ordered_quantity,oi.line_total,oi.item_note,oi.fulfillment_mode,oi.preparation_station,oi.bundle_distribution_origin_id,
+                    EXISTS(SELECT 1 FROM order_item_bundle_components bc WHERE bc.order_item_id=oi.id) has_bundle_snapshot,
+                    (SELECT bc.component_item_id FROM order_item_bundle_components bc WHERE bc.order_item_id=oi.id AND bc.component_mode='choice' ORDER BY bc.id LIMIT 1) bundle_choice_item_id,
+                    ci.price current_catalog_price
+                    FROM order_items oi JOIN orders o ON o.id=oi.order_id LEFT JOIN items ci ON ci.id=oi.item_id
+                    WHERE o.session_id=? AND o.status IN('pending_approval','new')
                     ORDER BY o.created_at,o.id,oi.id");
                 $pendingLines->execute([$sessionId]);
                 foreach($pendingLines->fetchAll(PDO::FETCH_ASSOC) as $line){
                     $ix=$pendingIndex[(int)$line['order_id']]??null;
                     if($ix===null)continue;
+                    $currentPrice=$line['current_catalog_price']!==null?(int)$line['current_catalog_price']:null;
+                    $unitPrice=(int)$line['unit_price'];
                     $pending[$ix]['items'][]=[
-                        'order_item_id'=>(int)$line['order_item_id'],
-                        'item_id'=>$line['item_id']!==null?(int)$line['item_id']:null,
-                        'name'=>(string)$line['item_name'],
-                        'unit_price'=>(int)$line['unit_price'],
-                        'quantity'=>(int)$line['quantity'],
-                        'line_total'=>(int)$line['line_total'],
-                        'note'=>(string)($line['item_note']??''),
+                        'order_item_id'=>(int)$line['order_item_id'],'order_id'=>(int)$line['order_id'],
+                        'item_id'=>$line['item_id']!==null?(int)$line['item_id']:null,'name'=>(string)$line['item_name'],
+                        'unit_price'=>$unitPrice,'current_price'=>$currentPrice,'price_changed'=>$currentPrice!==null&&$currentPrice!==$unitPrice,
+                        'quantity'=>(int)$line['quantity'],'ordered_quantity'=>(int)($line['ordered_quantity']??$line['quantity']),
+                        'line_total'=>(int)$line['line_total'],'note'=>(string)($line['item_note']??''),
                         'fulfillment_mode'=>(string)($line['fulfillment_mode']??'dine_in'),
+                        'preparation_station'=>(string)($line['preparation_station']??''),
+                        'bundle_group_id'=>!empty($line['bundle_distribution_origin_id'])?(int)$line['bundle_distribution_origin_id']:(!empty($line['has_bundle_snapshot'])?(int)$line['order_item_id']:null),
+                        'bundle_choice_item_id'=>(int)($line['bundle_choice_item_id']??0),
+                        'paid_quantity'=>0,'remaining_quantity'=>(int)$line['quantity'],
+                        'order_number'=>(int)$pending[$ix]['order_number'],'order_status'=>(string)$pending[$ix]['status'],
+                        'order_source'=>(string)$pending[$ix]['order_source'],'created_at'=>(string)$pending[$ix]['created_at'],
                     ];
                 }
+                foreach($pending as &$row){
+                    $signatureItems=array_map(static fn(array $line):array=>[
+                        'item_id'=>$line['item_id'],'quantity'=>$line['quantity'],'unit_price'=>$line['unit_price'],
+                        'item_note'=>$line['note'],'fulfillment_mode'=>$line['fulfillment_mode'],
+                        'bundle_choice_item_id'=>$line['bundle_choice_item_id'],
+                    ],$row['items']);
+                    $row['edit_signature']=(string)$row['order_source']==='guest'
+                        ?GuestOrderService::editSignature([
+                            'id'=>$row['id'],'status'=>$row['status'],'customer_note'=>$row['note'],'updated_at'=>$row['updated_at'],
+                        ],$signatureItems)
+                        :'';
+                    unset($row['updated_at']);
+                }
+                unset($row);
             }
             $callStmt=$this->pdo->prepare("SELECT id,status,created_at,accepted_at FROM waiter_calls WHERE table_id=? AND session_id=? AND status IN('new','accepted') ORDER BY created_at,id");
             $callStmt->execute([$tableId,$sessionId]);

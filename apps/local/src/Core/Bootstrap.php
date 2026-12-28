@@ -474,7 +474,7 @@ final class Bootstrap
     {
         return $this->orderStaffActions ??= new OrderStaffActionService(
             $this->database(),$this->identityRepository(),$this->capabilities(),$this->inventoryOrders(),$this->printing(),$this->preparation(),
-            $this->settlements()
+            $this->settlements(),$this->guestOrders()
         );
     }
 
