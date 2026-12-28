@@ -103,11 +103,11 @@
     "candidate_qa": {
       "candidate_code": "38E",
       "scope": "QA_ONLY_NOT_INSTALL",
-      "reason": "Build the exact current-source 38E candidate with both the original 35JX baseline and the exact field-accepted installed 38D baseline; prove Local universal-full v3 preflight and Public receiver admission in disposable exact and cPanel-handler fixtures. QA only; no live-host mutation or production installation.",
+      "reason": "Build the exact current-source 38E candidate against the field-accepted 38D baseline; verify Local universal-full preflight, Public Routine receiver admission, exact/cPanel handler preservation, all owner-accepted fix hashes, canonical source bytes, exact changed-file/deletion catalog, and the Emergency bridge's convergence on the same Routine engine. The PHP 8.2 disposable lane also executes the Local v3 successor lifecycle against the same QA successor ZIP used by Emergency lanes. QA only; no live-host mutation or production installation.",
       "live_host_mutation": false,
       "production_authorized": false,
       "requested_on": "2026-12-28",
-      "superseded_candidate_run_id": 52242990210,
+      "superseded_candidate_run_id": 52247535085,
       "installed_baseline_artifact": {
         "run_id": 52122777063,
         "artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",

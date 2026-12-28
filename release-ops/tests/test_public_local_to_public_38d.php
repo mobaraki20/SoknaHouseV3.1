@@ -150,6 +150,15 @@ function verifyPublicReceiver(
     $hostProof=$normalized['provenance']['host_handler_v1']??null;
     need(is_array($hostProof),'Public receiver did not return the host-handler proof');
     need(hash_file('sha256',$statePath)===$stateHashBefore,'Public receiver verification mutated routine state');
+    $deltaRows=[];
+    foreach((array)($normalized['files']??[]) as $entry){
+        if(!is_array($entry))continue;
+        $deltaRows[]=['path'=>(string)($entry['path']??''),'sha256'=>(string)($entry['sha256']??'')];
+    }
+    usort($deltaRows,static fn(array $a,array $b):int=>strcmp($a['path'],$b['path']));
+    $deltaPaths=array_values(array_map(static fn(array $e):string=>$e['path'],$deltaRows));
+    $deltaDeletes=array_values((array)($normalized['deletes']??[]));
+    $deltaCatalogSha=hash('sha256',json_encode(['changed_paths'=>$deltaPaths,'deletes'=>$deltaDeletes],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
     return [
         'status'=>'PASS',
         'base_version'=>$baseVersion,
@@ -158,6 +167,10 @@ function verifyPublicReceiver(
         'strict_multibaseline_v1'=>true,
         'signature_status'=>$result['signature_status'],
         'host_handler_classification'=>$hostProof['classification']??'verified',
+        'delta_file_count'=>count($deltaRows),
+        'delta_paths'=>$deltaPaths,
+        'delta_deletes'=>$deltaDeletes,
+        'delta_catalog_sha256'=>$deltaCatalogSha,
         'state_unchanged'=>true
     ];
 }
@@ -220,13 +233,46 @@ $identityRaw=$candidateZipProbe->getFromName('payload/resources/release-identity
 need(is_string($identityRaw),'38E release identity resource missing');
 $identity=json_decode($identityRaw,true,512,JSON_THROW_ON_ERROR);
 need(in_array($baseVersion,(array)($identity['baseline']['source_versions']??[]),true),'38E release identity omits installed 38D source version');
+
+$generatedSourceFiles=['VERSION.txt','src/Update/emergency-owner-v1.json','resources/build-provenance.json','resources/release-identity-v1.json'];
+$sourceBytesVerified=0;
+foreach($candidateManifest['files'] as $entry){
+    $path=(string)$entry['path'];
+    if(in_array($path,$generatedSourceFiles,true))continue;
+    $sourcePath=$publicRoot.'/apps/public/'.$path;
+    need(is_file($sourcePath),'canonical Public source file missing: '.$path);
+    $sourceBytes=file_get_contents($sourcePath);
+    $payloadBytes=$candidateZipProbe->getFromName('payload/'.$path);
+    need(is_string($sourceBytes)&&is_string($payloadBytes),'canonical source/payload read failed: '.$path);
+    need(hash('sha256',$sourceBytes)===(string)$entry['sha256']&&hash('sha256',$payloadBytes)===(string)$entry['sha256'],'canonical source byte mismatch: '.$path);
+    $sourceBytesVerified++;
+}
+need($sourceBytesVerified===count($candidateManifest['files'])-count($generatedSourceFiles),'canonical source byte coverage count mismatch');
+
+$acceptedFixes=jsonFile($publicRoot.'/release-ops/public-accepted-fixes.json');
+$requiredFixes=$acceptedFixes['required_files']??[];
+need(is_array($requiredFixes)&&count($requiredFixes)>0,'accepted Public fix manifest is missing');
+$acceptedFixCount=0;
+foreach($requiredFixes as $fix){
+    $path=(string)($fix['path']??'');$sha=(string)($fix['sha256']??'');
+    need($path!==''&&preg_match('/^[a-f0-9]{64}$/D',$sha)===1,'accepted Public fix manifest row is invalid');
+    need(($targetMap[$path]??null)===$sha,'accepted Public fix hash is not preserved in 38E: '.$path);
+    $payloadBytes=$candidateZipProbe->getFromName('payload/'.$path);
+    need(is_string($payloadBytes)&&hash('sha256',$payloadBytes)===$sha,'accepted Public fix payload bytes differ: '.$path);
+    $acceptedFixCount++;
+}
+need($acceptedFixCount===count($requiredFixes),'accepted Public fix coverage count mismatch');
+
 $candidateZipProbe->close();
 
 $publisher=file_get_contents($localRoot.'/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php');
 $adapter=file_get_contents($publicRoot.'/apps/public/src/Http/EmergencyLocalHttpAdapter.php');
 $routineSource=file_get_contents($publicRoot.'/apps/public/src/Update/RoutinePublicUpdateService.php');
+$bridgeSource=file_get_contents($publicRoot.'/apps/public/src/Update/IndependentEmergencyRoutineBridge.php');
+$emergencyEntry=file_get_contents($publicRoot.'/apps/public/emergency.php');
 need(is_string($publisher)&&str_contains($publisher,"'/api/v1/local/update/v3':'/api/v1/local/update/v2'")&&str_contains($publisher,"['mode']==='universal_full'"),'Local publisher does not route universal-full packages through v3');
 need(is_string($adapter)&&str_contains($adapter,"'/api/v1/local/update/v3/upload/start'=>'/api/v1/local/update/v2/upload/start'")&&str_contains($adapter,'$strictV3=isset($v3Routes[$path])')&&str_contains($adapter,'$routine->supportsStrictMultiBaselineV1()')&&str_contains($adapter,'$routine->finishUpload(')&&is_string($routineSource)&&str_contains($routineSource,'function supportsStrictMultiBaselineV1')&&str_contains($routineSource,'private function verifyUnifiedFullZip('),'Public v3 transport does not converge on the shared Routine engine');
+need(is_string($bridgeSource)&&str_contains($bridgeSource,'RoutinePublicUpdateService')&&str_contains($bridgeSource,'$this->routine->stageUploadedDeltaZip($path')&&str_contains($bridgeSource,"'emergency:'")&&is_string($emergencyEntry)&&str_contains($emergencyEntry,'IndependentEmergencyRoutineBridge'),'Public Emergency bridge does not converge on the same Routine engine');
 
 $profiles=[
     ['id'=>'exact','suffix'=>''],
@@ -255,6 +301,20 @@ try{
         ];
     }
 
+    $exactDelta=$profileReceipts['exact']['public_receiver'];
+    $handlerDelta=$profileReceipts['cpanel_ea_php83']['public_receiver'];
+    need($exactDelta['delta_paths']===$handlerDelta['delta_paths']&&$exactDelta['delta_catalog_sha256']===$handlerDelta['delta_catalog_sha256'],'exact and cPanel profiles produced different update delta catalogs');
+    need($exactDelta['delta_deletes']===[]&&$handlerDelta['delta_deletes']===[],'38D-to-38E candidate unexpectedly deletes managed files');
+    $deltaCatalog=[
+        'format'=>'sokna-public-delta-catalog-v1',
+        'package_sha256'=>hash_file('sha256',$candidatePath),
+        'baseline_version'=>$baseVersion,
+        'changed_paths'=>$exactDelta['delta_paths'],
+        'deletes'=>$exactDelta['delta_deletes'],
+        'changed_file_count'=>$exactDelta['delta_file_count'],
+        'catalog_sha256'=>$exactDelta['delta_catalog_sha256']
+    ];
+
     [$inventoryFiles,$inventoryMap,$rawTree]=baselineInventory($baselineManifest,$baseHtaccess,'');
     [$status,$diagnostics]=localStatus($baseVersion,$inventoryFiles,$rawTree);
     $bad=$candidateManifest;
@@ -281,6 +341,19 @@ try{
         'local_transport'=>'/api/v1/local/update/v3',
         'public_transport'=>'v3 routes mapped to the shared RoutinePublicUpdateService',
         'profiles'=>$profileReceipts,
+        'canonical_source_byte_equivalence'=>[
+            'status'=>'PASS',
+            'verified_files'=>$sourceBytesVerified,
+            'generated_files_excluded'=>$generatedSourceFiles
+        ],
+        'accepted_fix_preservation'=>[
+            'status'=>'PASS',
+            'verified_files'=>$acceptedFixCount,
+            'manifest_file'=>'release-ops/public-accepted-fixes.json'
+        ],
+        'delta_catalog'=>$deltaCatalog,
+        'two_route_same_routine_contract'=>'PASS',
+        'emergency_route'=>'IndependentEmergencyRoutineBridge -> RoutinePublicUpdateService::stageUploadedDeltaZip',
         'negative_missing_38d_baseline'=>'REJECTED',
         'stage_or_activation_performed'=>false,
         'live_host_mutation'=>false,

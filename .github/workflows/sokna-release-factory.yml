@@ -1028,7 +1028,7 @@ jobs:
               sudo env SOKNA_QA_LSAPI_INI_DRIFT=1 /usr/bin/python3 release-ops/tests/test_first_hop_litespeed.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --product-cases "$cases" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
             fi
           elif [ "${{ matrix.runtime }}" = php82_mod_php ]; then
-            sudo env SOKNA_QA_PHP82_INI_DRIFT=1 SOKNA_QA_LOCAL_SUCCESSOR=${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '1' || '0' }} /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --legacy-utf8mb3-database --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
+            sudo env SOKNA_QA_PHP82_INI_DRIFT=1 SOKNA_QA_LOCAL_SUCCESSOR=${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:') || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi')) && '0' || '1' }} /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --legacy-utf8mb3-database --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           else
             sudo /usr/bin/python3 release-ops/tests/test_first_hop_browser.py --origin "$origin" --entry "$cases/valid/sokna-first-hop.php" --target-cases "$cases" --database-preflight --file-apply --handoff "${runtime_flags[@]}" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/first-hop-target-proof/native-receipt.json"
           fi
@@ -1358,12 +1358,24 @@ jobs:
           assert p82['runtime']['qualified'] is True and p82['runtime']['php_version'].startswith('8.2.') and p82['runtime']['sapi']=='apache2handler'
           assert p82['php82_ini_drift_fixture'] is True and p82['legacy_utf8mb3_database'] is True and p82['passed']>0
           assert len(native)==6 and all(n['completed'] is True and n['native_product_transaction_run'] is True for n in native)
+          successor_routes={n.get('successor_route') for n in native if n.get('successor_route')}
+          successor_hashes={n.get('successor_package_sha256') for n in native if n.get('successor_route')}
+          assert {'local','emergency'} <= successor_routes
+          assert len(successor_hashes)==1 and None not in successor_hashes
           assert all(n.get('scope','').startswith(('actual installed-owner handoff','exact native LiteSpeed product transaction')) for n in native)
           assert all(any('host-owned resources' in c.lower() for c in n['checks']) for n in native)
           ls=[n for n in native if n.get('runtime_fixture')=='litespeed-lsapi']
           assert len(ls)==2 and sum(n.get('browser_single_click') is True for n in ls)==1
           assert all(n['completed'] is True and n['native_product_transaction_run'] is True and n['package_sha256']==r['package_sha256'] and n['ini_added_after_commit_fixture'] is True and n['configured_php_slot']=='82' and n['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f' for n in ls)
-          r.update(native=checks,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
+          lp_paths=list(pathlib.Path('native-proof').glob('*/local-to-public-38d-receipt.json'))
+          assert len(lp_paths)==1
+          lp=json.loads(lp_paths[0].read_bytes())
+          assert lp['candidate_package_sha256']==r['package_sha256'] and lp['installed_baseline_version']=='3.0.0-g3.6-workspace.38d'
+          assert lp['profiles']['exact']['local_preflight']=='PASS' and lp['profiles']['cpanel_ea_php83']['local_preflight']=='PASS'
+          assert lp['profiles']['exact']['public_receiver']['status']=='PASS' and lp['profiles']['cpanel_ea_php83']['public_receiver']['status']=='PASS'
+          assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS'
+          assert lp['delta_catalog']['deletes']==[] and lp['two_route_same_routine_contract']=='PASS'
+          r.update(native=checks,successor_routes=sorted(successor_routes),successor_package_sha256=next(iter(successor_hashes)),local_to_public_38d_qa=lp,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
       - name: Upload final decision only; never install ZIP or mutate host
