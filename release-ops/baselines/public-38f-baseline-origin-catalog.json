@@ -4,9 +4,14 @@
   "candidate": {
     "code": "38f",
     "version": "3.0.0-g3.6-workspace.38f",
-    "source_commit": "065fa33f249e6c361770cdadc72e044b4ce706e9",
-    "package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
-    "target_managed_tree_sha256": "4e9668e427452b8aee1bc8e12184ad575db009efd4a1235066f74bae1a64702c"
+    "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+    "source_tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
+    "package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+    "target_managed_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e",
+    "producer_run_id": 52387714611,
+    "artifact_id": 18089047236,
+    "wrapper_sha256": "129313ba4f07b888ff59a629355aafc18af0a9d3741c2a5ce6eb8bea6872c025",
+    "launcher_sha256": "2b65ae923b0548473c94a102c4ce3ce1ca552e71d1b7c52eba2d553f5f09d398"
   },
   "entries": [
     {
@@ -64,6 +69,6 @@
       }
     ]
   },
-  "audit_scope": "This catalog proves the exact source archive origins for the two baseline identities declared by the 38F candidate. It does not grant source release approval, field-host acceptance, installation authorization, or production deployment authorization.",
+  "audit_scope": "Exact origin evidence for the 38F candidate built from Public source commit dbb3403f970eb408c6103db991a2d26bb3df5e6b. It proves source archive origins for the two declared supported baselines only; it does not grant source release approval, field-host acceptance, installation authorization, or production deployment authorization.",
   "created_at": "2026-12-28"
 }

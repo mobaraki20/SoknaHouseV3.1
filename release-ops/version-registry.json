@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-28",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -215,9 +215,73 @@
       "sha256": "ac9b9e4787d72553f4a0a95714ab08597ee1a2e2b327431a7457d4a46341e48f",
       "status": "SUPERSEDED_NOT_RELEASED_PHP82_GATE_INCORRECT_AND_JX_RUNTIME_RESOURCES_NOT_PRESERVED",
       "evidence": "Exact source commit 4efc410d52bacf79601c7f4bbc170e85137085c6; inner target ZIP SHA256 ac9b9e4787d72553f4a0a95714ab08597ee1a2e2b327431a7457d4a46341e48f; launcher SHA256 08ad1282080450cf76e1a6a0b71f63cf09f947fde5d67b2bd93a2c0800dc0b9a. Native runtime receipts run 51533813824: Apache 56, active-cache Apache 77, PHP-FPM 48, LiteSpeed 30, LiteSpeed real browser 9; PHP 8.2.36 negative control 4 checks, GET/POST 503 before authentication/preflight, product tree and ledger unchanged, no backup. Exact receipt artifacts 17746636850,17746721332,17746152487,17745673494,17747645001,17746284473. Candidate wrapper repack pending because the first factory attempt exposed a missing CLI allow-list entry for 37y; no runtime tests need repeating because exact source/package hashes and all six receipts are preserved. QA only; source approval, field host acceptance, and production authorization absent. 2026-12-24 correction: PHP 8.2 is the approved minimum; the 37Y receipt treated PHP 8.2.36 as unqualified and did not execute a product transaction. The 37Y target ZIP also omits three exact JX managed resources (H297 menu model and two Maintenance V4 owner protocol files); no preservation guarantee was tested. Do not install or release 37Y."
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "38f",
+      "version": "3.0.0-g3.6-workspace.38f",
+      "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+      "status": "EXACT_FACTORY_NATIVE_SIX_PROFILE_AND_LOCAL_TO_PUBLIC_ROUTE_PASS_QA_ONLY_SOURCE_AND_FIELD_APPROVAL_BLOCKED",
+      "evidence": "Producer run 52387714611, exact source commit dbb3403f970eb408c6103db991a2d26bb3df5e6b, target tree 7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e. Six fresh native profiles passed (LiteSpeed 34, LiteSpeed browser 11, mod_php 64, active-cache 86, PHP 8.2 mod_php 71, PHP-FPM 56). Local-to-Public route-only receipt run 52389374057 artifact 18089781811 records Local C105 commit 3ca67cc96ac9a05d7d3184463f927121d99d5322; 263 canonical source bytes, 17 accepted fix hashes, 16 delta files, zero deletions, same Routine contract PASS, missing 38D baseline rejected. Shared unified factory same-ZIP gate passed run 52387714611. QA only: source approval false, field host acceptance/activation/backup-restore not run, operator package not created, production authorization false.",
+      "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+      "source_tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
+      "target_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e",
+      "owner_artifact_id": 18089047236,
+      "owner_artifact_sha256": "08a556011f6a2d92c6137f55b12dd7d622c546f1e98a77b8f2fc177f2552b4cd",
+      "wrapper_artifact_id": 18087959341,
+      "wrapper_sha256": "129313ba4f07b888ff59a629355aafc18af0a9d3741c2a5ce6eb8bea6872c025",
+      "launcher_sha256": "2b65ae923b0548473c94a102c4ce3ce1ca552e71d1b7c52eba2d553f5f09d398",
+      "producer_run_id": 52387714611,
+      "native_receipts": [
+        {
+          "runtime": "litespeed",
+          "passed": 34,
+          "receipt_sha256": "629d930c025874133420fda4915f4798d1f6cfb3988b3261e94286991d746529"
+        },
+        {
+          "runtime": "litespeed_browser",
+          "passed": 11,
+          "receipt_sha256": "83467abe1583c88e5201b2839d1587bbe5f42e447d5f4394f1ee3f3abf9aaeff"
+        },
+        {
+          "runtime": "mod_php",
+          "passed": 64,
+          "receipt_sha256": "6ef39e76d1f479c031034c28acc7cdbf50d1449dd4d64513825274c1ff43ff65"
+        },
+        {
+          "runtime": "mod_php_active_cache",
+          "passed": 86,
+          "receipt_sha256": "10899fb618f2d17323ff2c591ec78357ab637bedfe810517f3e37abfd23097e0"
+        },
+        {
+          "runtime": "php82_mod_php",
+          "passed": 71,
+          "receipt_sha256": "2cedd2620f029c1ac3ec5bd150d057b53e78d2727d48e81a529b43ba357b8b60"
+        },
+        {
+          "runtime": "php_fpm",
+          "passed": 56,
+          "receipt_sha256": "a69eafb1e0817cc842491cdd1a579c46e45b4350970e83e7939beffd83ad384f"
+        }
+      ],
+      "route_receipt_run_id": 52389374057,
+      "route_receipt_artifact_id": 18089781811,
+      "route_receipt_artifact_sha256": "4a264a4096ffb8d04f8657d3359d25e37b0bc7a52e5a478f3d73ca1efc395144",
+      "route_receipt_sha256": "421a7e05f35f6563eb47e5f6d6ba3b24e6ecfb9df9413160fe6f58df0bcecefc",
+      "baseline_version": "3.0.0-g3.6-workspace.38d",
+      "baseline_package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+      "factory_gate_run_id": 52387714611,
+      "final_decision_artifact_id": 18089495703,
+      "owner_installable": false,
+      "field_install_verified": false,
+      "installation_authorized": false,
+      "production_authorized": false,
+      "live_host_installation": false,
+      "distribution_scope": "QA_ONLY_NOT_INSTALL"
     }
   ],
-  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes.",
+  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. 38F QA candidate hash 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674 passed six native profiles and exact Local-to-Public route; it is observed QA-only, not released or installable. Source and field approval remain false.",
   "rejected": [
     {
       "component": "public",

@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C105_SOURCE_SNAPSHOT_ROUTE_RECHECK_PENDING_FIELD_ACCEPTANCE_PENDING",
+    "status": "C105_NATIVE_MATRIX_AND_LOCAL_TO_PUBLIC_ROUTE_QA_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -192,40 +192,106 @@
       },
       "superseded_candidate_run_id": 52249830281,
       "latest_build_attempt": {
-        "run_id": 52318082896,
-        "job_id": 161805466942,
-        "workflow_commit": "64013d37b463104dc06501ead924d58a619a27e6",
-        "source_commit": "065fa33f249e6c361770cdadc72e044b4ce706e9",
+        "run_id": 52387714611,
+        "job_id": 162044103920,
+        "workflow_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+        "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
         "version": "3.0.0-g3.6-workspace.38f",
-        "candidate_package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
-        "wrapper_sha256": "c73753e0f77610283f91168904742497546fe41da3ce4dd9e90792aa8328a56c",
-        "launcher_sha256": "86ff1e72b8ad8ac4cd7672d819c6bd52509291f071ac9a2ac987c791ec521f15",
-        "source_tree_sha256": "9454576d59e88874ccb75205e4044e5f5b898d397d7b1cf98e2ba740bf51deb0",
-        "target_tree_sha256": "4e9668e427452b8aee1bc8e12184ad575db009efd4a1235066f74bae1a64702c",
-        "candidate_artifact_id": 18057754332,
-        "wrapper_artifact_id": 18058757791,
-        "mod_php_receipt_artifact_id": 18058373460,
-        "shared_ui_parity": "PASS_21_SHARED_FILES_16_HOST_EXCEPTIONS",
-        "report_js_syntax": "PASS",
-        "report_php_syntax": "PASS",
-        "host_matrix": {
-          "litespeed": "PASS_REUSED",
-          "litespeed_browser": "PASS_REUSED",
-          "mod_php_active_cache": "PASS_REUSED",
-          "php82_mod_php": "PASS_REUSED",
-          "php_fpm": "PASS_REUSED",
-          "mod_php": "PASS_FRESH"
+        "candidate_package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+        "wrapper_sha256": "129313ba4f07b888ff59a629355aafc18af0a9d3741c2a5ce6eb8bea6872c025",
+        "launcher_sha256": "2b65ae923b0548473c94a102c4ce3ce1ca552e71d1b7c52eba2d553f5f09d398",
+        "source_tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
+        "target_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e",
+        "candidate_artifact_id": 18089047236,
+        "candidate_artifact_sha256": "08a556011f6a2d92c6137f55b12dd7d622c546f1e98a77b8f2fc177f2552b4cd",
+        "wrapper_artifact_id": 18087959341,
+        "wrapper_artifact_sha256": "399124695f511c0fda6ea9ad285a4d1ae168f2c9d28b6fc9456d69492d19be4a",
+        "local_client": {
+          "repository": "mobaraki20/SoknaHouseV3.1",
+          "branch": "migration/scm-mig-20261209",
+          "commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322"
         },
-        "reused_five_exact_receipts_from_run": 52313751820,
+        "shared_ui_parity": "PASS_21_SHARED_FILES_16_HOST_EXCEPTIONS",
+        "canonical_source_byte_equivalence": "PASS_263_FILES",
+        "accepted_fix_preservation": "PASS_17_FILES",
+        "delta_file_count": 16,
+        "delta_deletions": 0,
+        "baseline_version": "3.0.0-g3.6-workspace.38d",
+        "baseline_package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+        "baseline_origin_catalog_sha256": "6e1971095910b1aa1a718bdaa7bcf7b2d848405a",
+        "host_matrix": {
+          "litespeed": "PASS_FRESH",
+          "litespeed_browser": "PASS_FRESH",
+          "mod_php": "PASS_FRESH",
+          "mod_php_active_cache": "PASS_FRESH",
+          "php82_mod_php": "PASS_FRESH",
+          "php_fpm": "PASS_FRESH"
+        },
+        "native_receipts": [
+          {
+            "runtime": "litespeed",
+            "artifact_id": 18089287161,
+            "artifact_sha256": "51310c9ead9c31a1430d61bd8ce952906c4fd01143e0ddbf18248c9c165b4078",
+            "receipt_sha256": "629d930c025874133420fda4915f4798d1f6cfb3988b3261e94286991d746529",
+            "passed": 34
+          },
+          {
+            "runtime": "litespeed_browser",
+            "artifact_id": 18088267772,
+            "artifact_sha256": "35b218513970770b9ba07c8e45f2615cc9af038c8284a8ece73011a8032540fc",
+            "receipt_sha256": "83467abe1583c88e5201b2839d1587bbe5f42e447d5f4394f1ee3f3abf9aaeff",
+            "passed": 11
+          },
+          {
+            "runtime": "mod_php",
+            "artifact_id": 18087049419,
+            "artifact_sha256": "2de4304203f97ddd28db4cefa19f50fe28d261d1cdbb34afdd3bf6da9e9a7d76",
+            "receipt_sha256": "6ef39e76d1f479c031034c28acc7cdbf50d1449dd4d64513825274c1ff43ff65",
+            "passed": 64
+          },
+          {
+            "runtime": "mod_php_active_cache",
+            "artifact_id": 18086424913,
+            "artifact_sha256": "eb063487b7b8be576e2b593995a3bb633523223a18b4ace1a4546ed873540d8d",
+            "receipt_sha256": "10899fb618f2d17323ff2c591ec78357ab637bedfe810517f3e37abfd23097e0",
+            "passed": 86
+          },
+          {
+            "runtime": "php82_mod_php",
+            "artifact_id": 18087173868,
+            "artifact_sha256": "fd387fe9fb6f614a95ea756d418744cd9acf653a4c102ff57082aa55559b7fb5",
+            "receipt_sha256": "2cedd2620f029c1ac3ec5bd150d057b53e78d2727d48e81a529b43ba357b8b60",
+            "passed": 71
+          },
+          {
+            "runtime": "php_fpm",
+            "artifact_id": 18088292189,
+            "artifact_sha256": "377a44ffbb29bff53f920da0ea8f979bc3ae4cfdd7f793eb65c054493a4fa3c5",
+            "receipt_sha256": "a69eafb1e0817cc842491cdd1a579c46e45b4350970e83e7939beffd83ad384f",
+            "passed": 56
+          }
+        ],
+        "route_receipt_run_id": 52389374057,
+        "route_receipt_job_id": 162049752134,
+        "route_receipt_artifact_id": 18089781811,
+        "route_receipt_artifact_sha256": "4a264a4096ffb8d04f8657d3359d25e37b0bc7a52e5a478f3d73ca1efc395144",
+        "route_receipt_sha256": "421a7e05f35f6563eb47e5f6d6ba3b24e6ecfb9df9413160fe6f58df0bcecefc",
+        "local_to_public_route": "PASS_38D_TO_38F_UNIVERSAL_FULL_AND_PUBLIC_ROUTINE_RECEIVER",
         "final_factory_gate": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
-        "factory_gate_run_id": 52318082896,
-        "final_receipt_artifact_id": 18059936295,
-        "final_decision_artifact_id": 18058874760,
+        "factory_gate_run_id": 52387714611,
+        "shared_gate_job_id": 162046549773,
+        "final_gate_job_id": 162046680405,
+        "shared_gate_receipt_artifact_id": 18087884466,
+        "final_decision_artifact_id": 18089495703,
+        "final_decision_artifact_sha256": "4f741cadfd52a7903ce4d3202f4557f8c488574b60257a3bee310e2a2c6b6fed",
         "release_ready": false,
         "source_approved": false,
         "field_host_accepted": false,
-        "production_authorized": false,
-        "installation_authorized": false
+        "field_host_activation": "NOT_RUN",
+        "field_host_backup_restore": "NOT_RUN",
+        "operator_package_created": false,
+        "installation_authorized": false,
+        "production_authorized": false
       },
       "reusable_38d_to_38e_route_evidence": {
         "run_id": 52249830281,
@@ -254,6 +320,150 @@
       ],
       "local_to_public_38d_to_38f_route_evidence": {
         "status": "PASS",
+        "run_id": 52389374057,
+        "job_id": 162049752134,
+        "receipt_artifact_id": 18089781811,
+        "receipt_artifact_sha256": "4a264a4096ffb8d04f8657d3359d25e37b0bc7a52e5a478f3d73ca1efc395144",
+        "receipt_file_sha256": "421a7e05f35f6563eb47e5f6d6ba3b24e6ecfb9df9413160fe6f58df0bcecefc",
+        "candidate_version": "3.0.0-g3.6-workspace.38f",
+        "candidate_package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+        "candidate_target_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e",
+        "baseline_version": "3.0.0-g3.6-workspace.38d",
+        "baseline_package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+        "local_branch": "migration/scm-mig-20261209",
+        "local_branch_commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322",
+        "public_source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+        "exact_profile": "PASS_UNIVERSAL_FULL_AND_PUBLIC_ROUTINE_RECEIVER",
+        "cpanel_ea_php83_profile": "PASS_UNIVERSAL_FULL_AND_PUBLIC_ROUTINE_RECEIVER",
+        "canonical_source_bytes_verified": 263,
+        "accepted_fix_hashes_verified": 17,
+        "delta_files": 16,
+        "deletions": 0,
+        "two_route_same_routine_contract": "PASS",
+        "missing_38d_baseline": "REJECTED",
+        "stage_or_activation_performed": false,
+        "live_host_mutation": false,
+        "field_acceptance_of_candidate": false,
+        "production_authorized": false,
+        "release_ready": false
+      },
+      "unified_factory_gate": {
+        "status": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
+        "run_id": 52387714611,
+        "receipt_artifact_id": 18087884466,
+        "decision_artifact_id": 18089495703,
+        "decision_artifact_sha256": "4f741cadfd52a7903ce4d3202f4557f8c488574b60257a3bee310e2a2c6b6fed",
+        "factory_validated_same_zip": true,
+        "built_inside_factory": true,
+        "candidate_package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+        "source_approved": false,
+        "field_host_accepted": false,
+        "field_host_activation": "NOT_RUN",
+        "field_host_backup_restore": "NOT_RUN",
+        "operator_package_created": false,
+        "production_authorized": false
+      },
+      "baseline_origin_catalog": {
+        "path": "release-ops/baselines/public-38f-baseline-origin-catalog.json",
+        "sha256": "ab8029416f0b1d3845be1e8b2384a3da0d1dead5e40a2453f14e53a6e6e19a9e",
+        "status": "PASS_EXACT_38F_SOURCE_AUDIT_TWO_SUPPORTED_BASELINES",
+        "supported_baseline_count": 2,
+        "entries": [
+          {
+            "origin": "full",
+            "source_archive": "PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip",
+            "source_archive_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+            "identity": {
+              "public": {
+                "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+                "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b"
+              }
+            },
+            "evidence": {
+              "repository": "mobaraki20/SoknaCafeV3",
+              "run_id": 47892289451,
+              "artifact_name": "SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL",
+              "verification": "The Public factory workflow recovers this immutable historical QA fixture and verifies the exact SHA-256 with sha256sum -c before first-hop tests. It is an origin fixture only, not product source for SoknaHouseV3.1."
+            }
+          },
+          {
+            "origin": "delta",
+            "source_archive": "SOKNA-PUBLIC-38D-F10-UPDATE-CANDIDATE.zip",
+            "source_archive_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+            "identity": {
+              "public": {
+                "version": "3.0.0-g3.6-workspace.38d",
+                "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa"
+              }
+            },
+            "evidence": {
+              "repository": "mobaraki20/SoknaHouseV3.1",
+              "run_id": 52122777063,
+              "artifact_id": 17981396874,
+              "artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",
+              "source_commit": "e80ac03631df20c01d6e11527fbcb453217b3653",
+              "field_acceptance_status": "accepted_live_38d",
+              "field_acceptance_checkpoint": "SCM-OPS-Public-F10-continuity-checkpoint-20261227-r19",
+              "field_acceptance_date": "2026-12-27",
+              "verification": "The exact inner update archive was downloaded from the recorded Actions artifact, its ZIP CRC passed, and its SHA-256 matched the accepted baseline package_sha256."
+            }
+          }
+        ],
+        "scope": "Exact origin evidence for 38F's declared supported baselines only; not source release approval or field-host acceptance or production deployment authorization.",
+        "git_blob_sha": null,
+        "candidate": {
+          "code": "38f",
+          "version": "3.0.0-g3.6-workspace.38f",
+          "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+          "source_tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
+          "package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+          "target_managed_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e",
+          "producer_run_id": 52387714611,
+          "artifact_id": 18089047236,
+          "wrapper_sha256": "129313ba4f07b888ff59a629355aafc18af0a9d3741c2a5ce6eb8bea6872c025",
+          "launcher_sha256": "2b65ae923b0548473c94a102c4ce3ce1ca552e71d1b7c52eba2d553f5f09d398"
+        }
+      },
+      "previous_build_attempts": [
+        {
+          "run_id": 52318082896,
+          "job_id": 161805466942,
+          "workflow_commit": "64013d37b463104dc06501ead924d58a619a27e6",
+          "source_commit": "065fa33f249e6c361770cdadc72e044b4ce706e9",
+          "version": "3.0.0-g3.6-workspace.38f",
+          "candidate_package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
+          "wrapper_sha256": "c73753e0f77610283f91168904742497546fe41da3ce4dd9e90792aa8328a56c",
+          "launcher_sha256": "86ff1e72b8ad8ac4cd7672d819c6bd52509291f071ac9a2ac987c791ec521f15",
+          "source_tree_sha256": "9454576d59e88874ccb75205e4044e5f5b898d397d7b1cf98e2ba740bf51deb0",
+          "target_tree_sha256": "4e9668e427452b8aee1bc8e12184ad575db009efd4a1235066f74bae1a64702c",
+          "candidate_artifact_id": 18057754332,
+          "wrapper_artifact_id": 18058757791,
+          "mod_php_receipt_artifact_id": 18058373460,
+          "shared_ui_parity": "PASS_21_SHARED_FILES_16_HOST_EXCEPTIONS",
+          "report_js_syntax": "PASS",
+          "report_php_syntax": "PASS",
+          "host_matrix": {
+            "litespeed": "PASS_REUSED",
+            "litespeed_browser": "PASS_REUSED",
+            "mod_php_active_cache": "PASS_REUSED",
+            "php82_mod_php": "PASS_REUSED",
+            "php_fpm": "PASS_REUSED",
+            "mod_php": "PASS_FRESH"
+          },
+          "reused_five_exact_receipts_from_run": 52313751820,
+          "final_factory_gate": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
+          "factory_gate_run_id": 52318082896,
+          "final_receipt_artifact_id": 18059936295,
+          "final_decision_artifact_id": 18058874760,
+          "release_ready": false,
+          "source_approved": false,
+          "field_host_accepted": false,
+          "production_authorized": false,
+          "installation_authorized": false
+        }
+      ],
+      "previous_local_to_public_38d_to_38f_route_evidence": {
+        "status": "PASS",
         "run_id": 52318082896,
         "job_id": 161805466942,
         "receipt_artifact_id": 18058373460,
@@ -271,48 +481,13 @@
         "stage_or_activation_performed": false,
         "live_host_mutation": false,
         "production_authorized": false
-      },
-      "unified_factory_gate": {
-        "status": "QA_EXACT_ZIPS_VERIFIED_IN_UNIFIED_FACTORY__OPERATOR_BLOCKED",
-        "run_id": 52318082896,
-        "receipt_artifact_id": 18059936295,
-        "decision_artifact_id": 18058874760,
-        "factory_validated_same_zip": true,
-        "built_inside_factory": true,
-        "source_approved": false,
-        "field_host_accepted": false,
-        "field_host_activation": "NOT_RUN",
-        "field_host_backup_restore": "NOT_RUN",
-        "operator_package_created": false,
-        "production_authorized": false
-      },
-      "baseline_origin_catalog": {
-        "path": "release-ops/baselines/public-38f-baseline-origin-catalog.json",
-        "sha256": "ca65408a35bcc9136960c7c76766364c279305385410c38855aeb3095b453999",
-        "status": "ASSEMBLED_AWAITING_EXACT_38F_AUDIT",
-        "supported_baseline_count": 2,
-        "entries": [
-          {
-            "origin": "full",
-            "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
-            "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b",
-            "source_archive_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae"
-          },
-          {
-            "origin": "delta",
-            "version": "3.0.0-g3.6-workspace.38d",
-            "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa",
-            "source_archive_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc"
-          }
-        ],
-        "scope": "Exact origin evidence for 38F's declared supported baselines only; not source release approval or field-install authorization."
       }
     },
     "source_approved_for_release": false,
     "field_host_accepted": false,
     "production_authorized": false,
     "live_host_mutation": false,
-    "notes": "Static audit for exact 38F source snapshot and the full 35JX-full / 38D-delta origin catalog passed in run 52377307731. The 38F first-hop browser/runtime sequence passed through actual backup/restore, handoff, activation, recovery and successor update in the disposable QA host. The Local-to-Public route then failed only because test_public_local_to_public_38d.php compared candidate payload bytes against the current branch checkout (C105 control-plane commit) instead of the exact 38F source worktree at 065fa33. The test now accepts a distinct pinned Public source root and loads candidate product code/bytes from that exact worktree; the current branch remains the control-plane source for accepted-fix policy. This is a QA harness correction, not a product payload change. Field-host acceptance and production authorization remain false.",
+    "notes": "C105 source parity is pinned to Local commit 3ca67cc96ac9a05d7d3184463f927121d99d5322. The current 38F candidate was built in factory run 52387714611 from exact Public source commit dbb3403f970eb408c6103db991a2d26bb3df5e6b; exact package SHA256 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674. Static origin audit passed for both supported baselines (35JX full and field-accepted 38D delta). All six fresh native profiles passed, including LiteSpeed browser one-click, PHP 8.2, PHP-FPM, active-cache, and standard mod_php. Local-to-Public universal-full and Public Routine receiver route passed with a corrected receipt that records the actual Local C105 commit; 263 canonical bytes and 17 accepted-fix hashes verified, 16 delta files, zero deletions, same Routine contract PASS, missing 38D baseline rejected. Same exact ZIP passed the unified factory gate. This is QA-only. Source approval, field-host activation and backup/restore, operator package creation, installation, and production authorization remain false.",
     "attempt_history": [
       {
         "run_id": 52330398322,
@@ -331,7 +506,91 @@
         "job_id": 162008525076,
         "status": "FAIL_ROUTE_TEST_USED_CURRENT_CONTROL_PLANE_PRODUCT_TREE",
         "reason": "Static audit passed with the exact source worktree and complete baseline-origin catalog; the disposable first-hop browser lifecycle passed. The cross-app Local-to-Public route failed because the PHP test read canonical Public product bytes and runtime classes from the current branch control-plane checkout instead of the pinned 38F source worktree. The failure was a test source-root wiring defect. No live-host mutation and no product package change."
+      },
+      {
+        "run_id": 52387714611,
+        "job_id": 162044103920,
+        "status": "PASS_SIX_NATIVE_PROFILES_AND_FACTORY_GATE_OPERATOR_BLOCKED",
+        "candidate_package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+        "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+        "native_receipts": [
+          {
+            "runtime": "litespeed",
+            "artifact_id": 18089287161,
+            "artifact_sha256": "51310c9ead9c31a1430d61bd8ce952906c4fd01143e0ddbf18248c9c165b4078",
+            "receipt_sha256": "629d930c025874133420fda4915f4798d1f6cfb3988b3261e94286991d746529",
+            "passed": 34
+          },
+          {
+            "runtime": "litespeed_browser",
+            "artifact_id": 18088267772,
+            "artifact_sha256": "35b218513970770b9ba07c8e45f2615cc9af038c8284a8ece73011a8032540fc",
+            "receipt_sha256": "83467abe1583c88e5201b2839d1587bbe5f42e447d5f4394f1ee3f3abf9aaeff",
+            "passed": 11
+          },
+          {
+            "runtime": "mod_php",
+            "artifact_id": 18087049419,
+            "artifact_sha256": "2de4304203f97ddd28db4cefa19f50fe28d261d1cdbb34afdd3bf6da9e9a7d76",
+            "receipt_sha256": "6ef39e76d1f479c031034c28acc7cdbf50d1449dd4d64513825274c1ff43ff65",
+            "passed": 64
+          },
+          {
+            "runtime": "mod_php_active_cache",
+            "artifact_id": 18086424913,
+            "artifact_sha256": "eb063487b7b8be576e2b593995a3bb633523223a18b4ace1a4546ed873540d8d",
+            "receipt_sha256": "10899fb618f2d17323ff2c591ec78357ab637bedfe810517f3e37abfd23097e0",
+            "passed": 86
+          },
+          {
+            "runtime": "php82_mod_php",
+            "artifact_id": 18087173868,
+            "artifact_sha256": "fd387fe9fb6f614a95ea756d418744cd9acf653a4c102ff57082aa55559b7fb5",
+            "receipt_sha256": "2cedd2620f029c1ac3ec5bd150d057b53e78d2727d48e81a529b43ba357b8b60",
+            "passed": 71
+          },
+          {
+            "runtime": "php_fpm",
+            "artifact_id": 18088292189,
+            "artifact_sha256": "377a44ffbb29bff53f920da0ea8f979bc3ae4cfdd7f793eb65c054493a4fa3c5",
+            "receipt_sha256": "a69eafb1e0817cc842491cdd1a579c46e45b4350970e83e7939beffd83ad384f",
+            "passed": 56
+          }
+        ],
+        "shared_gate_job_id": 162046549773,
+        "final_decision_artifact_id": 18089495703,
+        "source_approved": false,
+        "field_host_accepted": false,
+        "production_authorized": false,
+        "live_host_mutation": false
+      },
+      {
+        "run_id": 52389134374,
+        "job_id": 162048916661,
+        "status": "FAIL_RECEIPT_ONLY_HARNESS_ZIP_BYTES_TYPE",
+        "reason": "Receipt-only correction job passed artifact recovery and checkout but the Python harness passed raw bytes to zipfile.ZipFile; no candidate or product mutation. Corrected in subsequent harness commit."
+      },
+      {
+        "run_id": 52389265659,
+        "job_id": 162049379185,
+        "status": "FAIL_RECEIPT_ONLY_HARNESS_MISSING_IO_IMPORT",
+        "reason": "Receipt-only correction job had the corrected file-like ZipFile call but its local script block omitted the io import; no candidate or product mutation. Replaced with path-based ZIP verification."
+      },
+      {
+        "run_id": 52389374057,
+        "job_id": 162049752134,
+        "status": "PASS_ROUTE_RECEIPT_CORRECT_LOCAL_COMMIT",
+        "receipt_artifact_id": 18089781811,
+        "receipt_artifact_sha256": "4a264a4096ffb8d04f8657d3359d25e37b0bc7a52e5a478f3d73ca1efc395144",
+        "receipt_file_sha256": "421a7e05f35f6563eb47e5f6d6ba3b24e6ecfb9df9413160fe6f58df0bcecefc",
+        "candidate_package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+        "local_branch_commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322",
+        "source_approved": false,
+        "field_host_accepted": false,
+        "production_authorized": false,
+        "live_host_mutation": false
       }
     ]
-  }
+  },
+  "updated_at": "2026-12-28"
 }
