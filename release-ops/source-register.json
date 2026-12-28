@@ -4108,7 +4108,7 @@
               "Correct the Public product-version display to the exact semantic version, retaining the full build identifier in the detail/title.",
               "Reuse the existing Local update factory, maintenance contract, exact 3.1.4 baseline attestation, native canary, and private owner delivery path.",
               "Preserve the exact existing 101-migration ledger; no database migration is introduced.",
-              "Allow private owner-controlled distribution only after all existing static and native package gates pass."
+              "Create and privately deliver one owner-deliverable Local-only update artifact only after all existing static and native package gates pass."
             ],
             "explicit_exclusions": [
               "No installation or activation on the live cafe system.",
@@ -4225,6 +4225,23 @@
           "installation_authorized": false,
           "live_cafe_installation": false,
           "field_host_identity_verified": false
+        },
+        {
+          "run_id": 52318709892,
+          "job_id": 161807723137,
+          "route": "local-c102-target-native",
+          "status": "BLOCKED_APPROVAL_SCOPE_LABEL_MISMATCH",
+          "reason": "Existing owner approval allowed private owner-controlled distribution after static/native gates, but the approved_scope wording did not contain the exact phrase required by the factory guard. The guard correctly failed closed before package assembly, Stage, Activate or native canary.",
+          "candidate_sha256": "f344fc459b086ac3955576c062f38ca178d4a37d797e014198c85f2d1710d963",
+          "candidate_artifact_id": 18057985889,
+          "baseline_package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+          "package_created": false,
+          "stage_performed": false,
+          "activation_performed": false,
+          "native_acceptance": "NOT_RUN",
+          "product_source_unchanged": true,
+          "live_cafe_mutation": false,
+          "production_authorized": false
         }
       ],
       "native_owner_installable_artifact": null,
@@ -4272,5 +4289,5 @@
       "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T14:05:00Z"
+  "updated_at": "2026-12-28T14:55:00Z"
 }

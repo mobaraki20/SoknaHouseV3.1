@@ -26,7 +26,7 @@
           "Correct the Public product-version display to the exact semantic version, retaining the full build identifier in the detail/title.",
           "Reuse the existing Local update factory, maintenance contract, exact 3.1.4 baseline attestation, native canary, and private owner delivery path.",
           "Preserve the exact existing 101-migration ledger; no database migration is introduced.",
-          "Allow private owner-controlled distribution only after all existing static and native package gates pass."
+          "Create and privately deliver one owner-deliverable Local-only update artifact only after all existing static and native package gates pass."
         ],
         "explicit_exclusions": [
           "No installation or activation on the live cafe system.",
@@ -490,9 +490,9 @@
     "field_install_verified": false
   },
   "pending_local_update": {
-    "status": "PASS_STATIC_QA_NOT_INSTALL",
+    "status": "PENDING_C103_NATIVE_QA",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-    "route": "local-c102-static-update",
+    "route": "local-c102-target-native",
     "version": "3.1.5-g6.2-workspace.232c103qa-qa",
     "display_version": "3.1.5",
     "source_pin_status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
@@ -513,7 +513,7 @@
     "baseline_package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
     "baseline_artifact_id": 18032557956,
     "baseline_artifact_sha256": "edf718a1c84d82fba80c031ecd01b2a988ade66b478e231a357dd4459d81df26",
-    "native_acceptance": "NOT_RUN",
+    "native_acceptance": "NOT_RUN_APPROVAL_SCOPE_ALIGNMENT_RETRY",
     "owner_installable": false,
     "delivery_complete": false,
     "production_authorized": false,
@@ -553,7 +553,18 @@
     "web_sha256": "9d96cc50f2727c11ac97529af5c3a3181cc67e7678b32a35006d7dc82aea6529",
     "source_to_candidate_status": "PASS",
     "static_audit": "PASS",
-    "migrations_added": 0
+    "migrations_added": 0,
+    "last_native_attempt": {
+      "run_id": 52318709892,
+      "job_id": 161807723137,
+      "status": "BLOCKED_APPROVAL_SCOPE_LABEL_MISMATCH",
+      "reason": "The existing owner approval already authorized private owner-controlled delivery after all static/native gates, but its approved_scope wording did not contain the exact phrase required by the existing factory guard. The factory failed closed before package assembly, Stage, Activate or native canary. No product or live data mutation occurred.",
+      "package_created": false,
+      "stage_performed": false,
+      "activation_performed": false,
+      "native_acceptance": "NOT_RUN",
+      "corrective_action": "Clarify the existing approved_scope wording without expanding it, then retry the same exact C103 candidate and baseline."
+    }
   },
   "previous_owner_installable_update": {
     "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
@@ -621,7 +632,7 @@
     "public_release_authorized": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "updated_at": "2026-12-28T14:18:00Z",
+  "updated_at": "2026-12-28T14:55:00Z",
   "previous_last_update_qa_static": {
     "status": "PENDING_C103_STATIC_QA",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
