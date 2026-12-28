@@ -1205,14 +1205,14 @@ jobs:
           assert r['package_sha256']=='6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674'
           raw=(c/r['package']).read_bytes()
           assert H(raw)==r['package_sha256']
-          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+          P(sys.argv[3]).write_bytes(raw)
+          with zipfile.ZipFile(sys.argv[3]) as z:
               assert z.testzip() is None
               assert json.loads(z.read('manifest.json'))['version']=='3.0.0-g3.6-workspace.38f'
           br=json.loads((b/'factory-build-receipt.json').read_bytes())
           assert br['version']=='3.0.0-g3.6-workspace.38d'
           assert br['package_sha256']=='a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc'
           assert H((b/br['package']).read_bytes())==br['package_sha256']
-          P(sys.argv[3]).write_bytes(raw)
           print('PASS exact previously tested 38F and accepted 38D bytes recovered; no rebuild')
           PY
           test "$(git -C local-source rev-parse HEAD)" = "3ca67cc96ac9a05d7d3184463f927121d99d5322"
