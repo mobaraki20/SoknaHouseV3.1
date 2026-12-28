@@ -931,7 +931,7 @@ jobs:
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: python release-ops/tests/test_public_first_hop_handoff_probe.py
       - name: Public release audit source-generation contract
-        if: ${{ matrix.runtime == 'php82_mod_php' }}
+        if: ${{ matrix.runtime == 'php82_mod_php' || matrix.runtime == 'mod_php' }}
         run: python release-ops/tests/test_audit.py
       - name: Public Local/Emergency shared update-engine contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
@@ -1029,7 +1029,16 @@ jobs:
             fi
             # Verify every package byte against apps/public and pin the owner-accepted Public files.
             # Candidate-generated VERSION.txt and emergency-owner metadata are checked against the package contract, not pinned to source bytes.
-            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --version-registry release-ops/version-registry.json --source-dir apps/public --accepted release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
+            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --baseline-catalog release-ops/baselines/public-38f-baseline-origin-catalog.json --version-registry release-ops/version-registry.json --source-dir "$source_repo/apps/public" --accepted-fixes release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
+          python3 - "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert r["static"] == "PASS", r
+          assert r.get("baseline_count") == 2, r
+          assert "FULL_DELTA_ORIGIN_CATALOG_NOT_AUDITED" not in r.get("not_proven",[]), r
+          assert "PACKAGE_DIFFERS_FROM_DECLARED_SOURCE" not in r.get("errors",[]), r
+          print("PASS exact 38F source snapshot and complete 35JX-full / 38D-delta baseline origin catalog")
+          PY
           fi
           php -l "$cases/valid/sokna-first-hop.php"
           runtime_flags=(--runtime-proof)

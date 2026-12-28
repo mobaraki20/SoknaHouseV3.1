@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C105_LOCAL_CLIENT_PIN_UPDATED_PARITY_RECHECK_PENDING_FIELD_ACCEPTANCE_PENDING",
+    "status": "C105_LOCAL_PIN_AND_ORIGIN_CATALOG_RECHECK_PENDING_FIELD_ACCEPTANCE_PENDING",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -285,19 +285,46 @@
         "field_host_backup_restore": "NOT_RUN",
         "operator_package_created": false,
         "production_authorized": false
+      },
+      "baseline_origin_catalog": {
+        "path": "release-ops/baselines/public-38f-baseline-origin-catalog.json",
+        "sha256": "ca65408a35bcc9136960c7c76766364c279305385410c38855aeb3095b453999",
+        "status": "ASSEMBLED_AWAITING_EXACT_38F_AUDIT",
+        "supported_baseline_count": 2,
+        "entries": [
+          {
+            "origin": "full",
+            "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+            "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b",
+            "source_archive_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae"
+          },
+          {
+            "origin": "delta",
+            "version": "3.0.0-g3.6-workspace.38d",
+            "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa",
+            "source_archive_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc"
+          }
+        ],
+        "scope": "Exact origin evidence for 38F's declared supported baselines only; not source release approval or field-install authorization."
       }
     },
     "source_approved_for_release": false,
     "field_host_accepted": false,
     "production_authorized": false,
     "live_host_mutation": false,
-    "notes": "C105 parity recheck is pending. The current Local and Public shared UI manifests are byte-identical (SHA 8bdc4525bada05698191b8bb29a652eba60a3a53); 21 shared paths match and 16 host exceptions remain explicit. Local PublicEdge sender files PublicUpdatePackagePreflight.php, PublicEdgePublisherService.php and PublicEdgeSyncClient.php are byte-identical to the prior accepted Local client pin. The previous 52330398322 attempt used stale Local C103 pin 4a1755 while Public had moved to C104/C105 manifest, so the parity guard correctly failed; its PHP 8.2 lane also hit a frozen Ondrej PPA 503. No live-host mutation occurred. Re-run the exact 38F route with the current Local C105 pin before reusing prior receipts. Source approval, field-host acceptance and production authorization remain false.",
+    "notes": "C105 parity recheck uses current Local commit 3ca67cc96ac9a05d7d3184463f927121d99d5322. Current Local/Public shared manifests are byte-identical (SHA 8bdc4525bada05698191b8bb29a652eba60a3a53); 21 shared paths match and 16 host exceptions remain explicit. Route-critical Local PublicEdge sender files are unchanged from prior accepted Local pin. The 52375644597 attempt correctly exposed two audit-input defects: it compared the exact 38F candidate source commit 065fa33 against the current branch apps/public tree instead of the pinned source worktree, and omitted the full baseline-origin catalog. Both are corrected without changing the product package. The catalog is grounded in the verified 35JX full-origin archive (SHA 080d62...) and the field-accepted 38D delta package (SHA a1c333...). Source approval, field-host acceptance and production authorization remain false.",
     "attempt_history": [
       {
         "run_id": 52330398322,
         "job_id": 161847687464,
         "status": "FAIL_STALE_LOCAL_CLIENT_PIN_AND_PHP82_PPA_503",
         "reason": "The mod_php lane checked out Local C103 commit 4a1755 while Public had advanced to the C104 manifest, so the shared UI manifest guard failed. The PHP 8.2 mod_php lane could not fetch packages from the frozen Ondrej PPA (503). Disposable first-hop lifecycle checks passed; no live-host mutation. This run's package SHA a91a178b2a4f982aff4c30b0a122f975906931e38945f0239d25a3b7509d1697 is not the accepted 38F package and is not release-authorized."
+      },
+      {
+        "run_id": 52375644597,
+        "job_id": 162002811420,
+        "status": "FAIL_SOURCE_SNAPSHOT_MISMATCH_AND_BASELINE_ORIGIN_CATALOG_NOT_SUPPLIED",
+        "reason": "The exact 38F source worktree at 065fa33 was used to prepare the target, but the static audit compared payload bytes against current branch apps/public (C105 manifest) instead of the pinned source worktree; the audit invocation also omitted the required full baseline-origin catalog. No product files or live host were mutated. This was an audit input wiring failure, not a 38F runtime or field-host result."
       }
     ]
   }

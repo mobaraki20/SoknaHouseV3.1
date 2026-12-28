@@ -1,0 +1,69 @@
+{
+  "format": "sokna-public-baseline-origin-catalog-v1",
+  "component": "public",
+  "candidate": {
+    "code": "38f",
+    "version": "3.0.0-g3.6-workspace.38f",
+    "source_commit": "065fa33f249e6c361770cdadc72e044b4ce706e9",
+    "package_sha256": "e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f",
+    "target_managed_tree_sha256": "4e9668e427452b8aee1bc8e12184ad575db009efd4a1235066f74bae1a64702c"
+  },
+  "entries": [
+    {
+      "origin": "full",
+      "source_archive": "PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip",
+      "source_archive_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+      "identity": {
+        "public": {
+          "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+          "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b"
+        }
+      },
+      "evidence": {
+        "repository": "mobaraki20/SoknaCafeV3",
+        "run_id": 47892289451,
+        "artifact_name": "SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL",
+        "verification": "The Public factory workflow recovers this immutable historical QA fixture and verifies the exact SHA-256 with sha256sum -c before first-hop tests. It is an origin fixture only, not product source for SoknaHouseV3.1."
+      }
+    },
+    {
+      "origin": "delta",
+      "source_archive": "SOKNA-PUBLIC-38D-F10-UPDATE-CANDIDATE.zip",
+      "source_archive_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+      "identity": {
+        "public": {
+          "version": "3.0.0-g3.6-workspace.38d",
+          "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa"
+        }
+      },
+      "evidence": {
+        "repository": "mobaraki20/SoknaHouseV3.1",
+        "run_id": 52122777063,
+        "artifact_id": 17981396874,
+        "artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",
+        "source_commit": "e80ac03631df20c01d6e11527fbcb453217b3653",
+        "field_acceptance_status": "accepted_live_38d",
+        "field_acceptance_checkpoint": "SCM-OPS-Public-F10-continuity-checkpoint-20261227-r19",
+        "field_acceptance_date": "2026-12-27",
+        "verification": "The exact inner update archive was downloaded from the recorded Actions artifact, its ZIP CRC passed, and its SHA-256 matched the accepted baseline package_sha256."
+      }
+    }
+  ],
+  "coverage": {
+    "supported_baseline_count": 2,
+    "catalog_entry_count": 2,
+    "uncovered_count": 0,
+    "identities": [
+      {
+        "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+        "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b"
+      },
+      {
+        "version": "3.0.0-g3.6-workspace.38d",
+        "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa"
+      }
+    ]
+  },
+  "audit_scope": "This catalog proves the exact source archive origins for the two baseline identities declared by the 38F candidate. It does not grant source release approval, field-host acceptance, installation authorization, or production deployment authorization.",
+  "created_at": "2026-12-28"
+}
