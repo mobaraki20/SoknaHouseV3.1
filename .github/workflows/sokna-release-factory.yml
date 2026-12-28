@@ -1102,17 +1102,24 @@ jobs:
       - name: Verify ordinary Local-to-Public 38D universal-full route
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         shell: bash
+        env:
+          SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
+          REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
         run: |
           set -euo pipefail
           test "$(git -C local-source rev-parse HEAD)" = "3ca67cc96ac9a05d7d3184463f927121d99d5322"
+          public_source="$GITHUB_WORKSPACE"
+          if [ "$REUSE_38F_SOURCE" = "1" ]; then public_source="$RUNNER_TEMP/public-source-38f"; fi
+          test "$(git -C "$public_source" rev-parse HEAD)" = "$SOURCE_COMMIT"
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php
-          php -l apps/public/src/Update/RoutinePublicUpdateService.php
+          php -l "$public_source/apps/public/src/Update/RoutinePublicUpdateService.php"
           php -l release-ops/tests/test_public_local_to_public_38d.php
           php release-ops/tests/test_public_local_to_public_38d.php \
             "$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" \
             "$RUNNER_TEMP/public-38d-baseline" \
             "$GITHUB_WORKSPACE/local-source" \
+            "$public_source" \
             "$RUNNER_TEMP/first-hop-target-proof/local-to-public-38d-receipt.json"
       - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}

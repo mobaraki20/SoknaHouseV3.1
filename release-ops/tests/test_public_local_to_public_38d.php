@@ -175,17 +175,17 @@ function verifyPublicReceiver(
     ];
 }
 
-if($argc!==5)throw new RuntimeException('usage: test_public_local_to_public_38d.php candidate.zip baseline-artifact-dir local-source receipt.json');
+if($argc!==6)throw new RuntimeException('usage: test_public_local_to_public_38d.php candidate.zip baseline-artifact-dir local-source public-source receipt.json');
 $publicRoot=dirname(__DIR__,2);
-$candidatePath=$argv[1];$baselineDir=$argv[2];$localRoot=$argv[3];$receiptPath=$argv[4];
+$candidatePath=$argv[1];$baselineDir=$argv[2];$localRoot=$argv[3];$publicSourceRoot=$argv[4];$receiptPath=$argv[5];
 need(is_file($candidatePath),'candidate ZIP is missing');
-need(is_dir($baselineDir)&&is_dir($localRoot),'baseline artifact or pinned Local checkout is missing');
+need(is_dir($baselineDir)&&is_dir($localRoot)&&is_dir($publicSourceRoot),'baseline artifact or pinned Local/Public checkout is missing');
 
 require_once $localRoot.'/apps/local/src/Domain/PublicEdge/PublicEdgeSyncException.php';
 require_once $localRoot.'/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php';
-require_once $publicRoot.'/apps/public/src/Emergency/PublicUpdateException.php';
-require_once $publicRoot.'/apps/public/src/Update/PublicHostHandler.php';
-require_once $publicRoot.'/apps/public/src/Update/RoutinePublicUpdateService.php';
+require_once $publicSourceRoot.'/apps/public/src/Emergency/PublicUpdateException.php';
+require_once $publicSourceRoot.'/apps/public/src/Update/PublicHostHandler.php';
+require_once $publicSourceRoot.'/apps/public/src/Update/RoutinePublicUpdateService.php';
 
 $accepted=jsonFile($publicRoot.'/release-ops/public-accepted-fixes.json');
 $spec=$accepted['reviewed_guest_home_parity']['candidate_qa']['installed_baseline_artifact']??null;
@@ -244,7 +244,7 @@ $sourceBytesVerified=0;
 foreach($candidateManifest['files'] as $entry){
     $path=(string)$entry['path'];
     if(in_array($path,$generatedSourceFiles,true))continue;
-    $sourcePath=$publicRoot.'/apps/public/'.$path;
+    $sourcePath=$publicSourceRoot.'/apps/public/'.$path;
     need(is_file($sourcePath),'canonical Public source file missing: '.$path);
     $sourceBytes=file_get_contents($sourcePath);
     $payloadBytes=$candidateZipProbe->getFromName('payload/'.$path);
@@ -271,10 +271,10 @@ need($acceptedFixCount===count($requiredFixes),'accepted Public fix coverage cou
 $candidateZipProbe->close();
 
 $publisher=file_get_contents($localRoot.'/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php');
-$adapter=file_get_contents($publicRoot.'/apps/public/src/Http/EmergencyLocalHttpAdapter.php');
-$routineSource=file_get_contents($publicRoot.'/apps/public/src/Update/RoutinePublicUpdateService.php');
-$bridgeSource=file_get_contents($publicRoot.'/apps/public/src/Update/IndependentEmergencyRoutineBridge.php');
-$emergencyEntry=file_get_contents($publicRoot.'/apps/public/emergency.php');
+$adapter=file_get_contents($publicSourceRoot.'/apps/public/src/Http/EmergencyLocalHttpAdapter.php');
+$routineSource=file_get_contents($publicSourceRoot.'/apps/public/src/Update/RoutinePublicUpdateService.php');
+$bridgeSource=file_get_contents($publicSourceRoot.'/apps/public/src/Update/IndependentEmergencyRoutineBridge.php');
+$emergencyEntry=file_get_contents($publicSourceRoot.'/apps/public/emergency.php');
 need(is_string($publisher)&&str_contains($publisher,"'/api/v1/local/update/v3':'/api/v1/local/update/v2'")&&str_contains($publisher,"['mode']==='universal_full'"),'Local publisher does not route universal-full packages through v3');
 need(is_string($adapter)&&str_contains($adapter,"'/api/v1/local/update/v3/upload/start'=>'/api/v1/local/update/v2/upload/start'")&&str_contains($adapter,'$strictV3=isset($v3Routes[$path])')&&str_contains($adapter,'$routine->supportsStrictMultiBaselineV1()')&&str_contains($adapter,'$routine->finishUpload(')&&is_string($routineSource)&&str_contains($routineSource,'function supportsStrictMultiBaselineV1')&&str_contains($routineSource,'private function verifyUnifiedFullZip('),'Public v3 transport does not converge on the shared Routine engine');
 need(is_string($bridgeSource)&&str_contains($bridgeSource,'RoutinePublicUpdateService')&&str_contains($bridgeSource,'$this->routine->stageUploadedDeltaZip($path')&&str_contains($bridgeSource,"'emergency:'")&&is_string($emergencyEntry)&&str_contains($emergencyEntry,'IndependentEmergencyRoutineBridge'),'Public Emergency bridge does not converge on the same Routine engine');

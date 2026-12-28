@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C105_LOCAL_PIN_AND_ORIGIN_CATALOG_RECHECK_PENDING_FIELD_ACCEPTANCE_PENDING",
+    "status": "C105_SOURCE_SNAPSHOT_ROUTE_RECHECK_PENDING_FIELD_ACCEPTANCE_PENDING",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -312,7 +312,7 @@
     "field_host_accepted": false,
     "production_authorized": false,
     "live_host_mutation": false,
-    "notes": "C105 parity recheck uses current Local commit 3ca67cc96ac9a05d7d3184463f927121d99d5322. Current Local/Public shared manifests are byte-identical (SHA 8bdc4525bada05698191b8bb29a652eba60a3a53); 21 shared paths match and 16 host exceptions remain explicit. Route-critical Local PublicEdge sender files are unchanged from prior accepted Local pin. The 52375644597 attempt correctly exposed two audit-input defects: it compared the exact 38F candidate source commit 065fa33 against the current branch apps/public tree instead of the pinned source worktree, and omitted the full baseline-origin catalog. Both are corrected without changing the product package. The catalog is grounded in the verified 35JX full-origin archive (SHA 080d62...) and the field-accepted 38D delta package (SHA a1c333...). Source approval, field-host acceptance and production authorization remain false.",
+    "notes": "Static audit for exact 38F source snapshot and the full 35JX-full / 38D-delta origin catalog passed in run 52377307731. The 38F first-hop browser/runtime sequence passed through actual backup/restore, handoff, activation, recovery and successor update in the disposable QA host. The Local-to-Public route then failed only because test_public_local_to_public_38d.php compared candidate payload bytes against the current branch checkout (C105 control-plane commit) instead of the exact 38F source worktree at 065fa33. The test now accepts a distinct pinned Public source root and loads candidate product code/bytes from that exact worktree; the current branch remains the control-plane source for accepted-fix policy. This is a QA harness correction, not a product payload change. Field-host acceptance and production authorization remain false.",
     "attempt_history": [
       {
         "run_id": 52330398322,
@@ -325,6 +325,12 @@
         "job_id": 162002811420,
         "status": "FAIL_SOURCE_SNAPSHOT_MISMATCH_AND_BASELINE_ORIGIN_CATALOG_NOT_SUPPLIED",
         "reason": "The exact 38F source worktree at 065fa33 was used to prepare the target, but the static audit compared payload bytes against current branch apps/public (C105 manifest) instead of the pinned source worktree; the audit invocation also omitted the required full baseline-origin catalog. No product files or live host were mutated. This was an audit input wiring failure, not a 38F runtime or field-host result."
+      },
+      {
+        "run_id": 52377307731,
+        "job_id": 162008525076,
+        "status": "FAIL_ROUTE_TEST_USED_CURRENT_CONTROL_PLANE_PRODUCT_TREE",
+        "reason": "Static audit passed with the exact source worktree and complete baseline-origin catalog; the disposable first-hop browser lifecycle passed. The cross-app Local-to-Public route failed because the PHP test read canonical Public product bytes and runtime classes from the current branch control-plane checkout instead of the pinned 38F source worktree. The failure was a test source-root wiring defect. No live-host mutation and no product package change."
       }
     ]
   }
