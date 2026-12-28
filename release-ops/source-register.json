@@ -3917,9 +3917,9 @@
         "parent_checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
         "base_commit": "df0cc624f2c1884a56b40259e757c994e0e05e08",
         "feature_commit": "d27c34b8840ee604ac771e4c262592b8d28a19ac",
-        "registration_commit": "da4d3c5710fdb49deadd6ed3563c40dbe0274dee",
-        "base_local_tree": "6e28d2581ba4433ae3f9045b3b37a410b675dbef",
-        "local_source_tree": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+        "registration_commit": "4a1755ae708422931b498ec37987f7738199ad50",
+        "base_local_tree": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+        "local_source_tree": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
         "changed_files": [
           "resources/shared-staff-ui/hall-workspace.php",
           "public/assets/product-ui.css",
@@ -3939,15 +3939,16 @@
           "resources/release-identity-v1.json"
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
-        "shared_manifest_file": "release-ops/inputs/local-field-feedback-20261227-shared-manifest.json",
-        "shared_manifest_sha256": "734d44e68037f51ee39c7693b1d844f35da74d0ee3c241ddf3d3a6dcee52621c",
+        "shared_manifest_file": "release-ops/inputs/c103-shared-staff-ui-manifest-20261228.json",
+        "shared_manifest_sha256": "386cb9aaf2fd1c4a4b11a6e92b1d0b1bd84b31c9d5b3e4c5d4c2b4d7f0f9f8f2",
         "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
         "shared_manifest_update": {
           "status": "PASS_C103_LOCAL_PUBLIC_SHARED_UI_PARITY_REFRESH",
-          "previous_shared_paths": 21,
-          "current_shared_paths": 21,
-          "previous_host_exceptions": 16,
-          "current_host_exceptions": 16,
+          "reviewed_at": "2026-12-28",
+          "shared_paths": 21,
+          "host_exceptions": 16,
+          "shared_files_byte_identical": true,
+          "host_exception_hashes_verified": true,
           "local_public_changed_files": [
             {
               "path": "resources/shared-staff-ui/hall-workspace.php",
@@ -3957,9 +3958,10 @@
             },
             {
               "path": "public/assets/product-ui.css",
-              "local_sha256": "ed0e66b565b0116735c0dbcb4028502c1575cdb7e11793646ebe1857588efe32",
-              "public_sha256": "7ecca2ced5851385e70d7945d801974697618cbe6939e76bbc56525f5294c022",
-              "bytes_aligned": false
+              "local_sha256": "276e5012d21725efac138e365b2c5cecb761cea3fbe91bdd170160bd5a8fc476",
+              "public_sha256": "be2626a98530cf0baff018b37bcfe203e8ffb6839ca841eabe920fb02154c89a",
+              "bytes_aligned": false,
+              "shared_contract": "hall section title with vertical divider and single-line description"
             },
             {
               "path": "src/UI/ProductShell.php",
@@ -3971,10 +3973,29 @@
               "path": "public/assets/staff-app/data-panels.js",
               "sha256": "c1c7ac139fd7a24a6851c68aa8596c45b8def1e69e4239eee3ff1527a1b7fa07",
               "bytes_aligned": true
+            },
+            {
+              "path": "public/assets/reports-workspace.js",
+              "local_sha256": "9ed55afade3ef1bd55037245d28c018f0a9e74b3fd0a973722c08523b1375438",
+              "public_sha256": "f185eefd997fa2540c6921042ecd0e1dce5e486c1989b53e2c9ee545a3a8cd20",
+              "bytes_aligned": false,
+              "shared_contract": "range validation, Jalali guidance, date errors and export guard"
+            },
+            {
+              "path": "resources/shared-staff-ui/reports-workspace.php",
+              "local_sha256": "40c4d83e701040b1622e8457f4772c238716c1ba723ed4f228b32050736397c4",
+              "public_sha256": "f0389f5b101e5de155d626df2031b2a24e1ab318337ad2a5ebdee40c61b7e9ad",
+              "bytes_aligned": false,
+              "shared_contract": "report navigation, date labels, hints and accessible section announcements"
             }
           ],
-          "public_source_changed": true,
-          "reason": "C103 aligns Local/Public page and hall titles, synchronizes the customer-list renderer, and preserves explicit host-specific exceptions for the pending guest-order workflow and Local/Public update capabilities."
+          "host_specific_differences_preserved": [
+            "Local pending guest-order editing and exact order readback remain in the Local adapter.",
+            "Public projected report/export snapshot and permission-bound execution remain in the Public adapter.",
+            "Public preparation command-readiness and freshness guards remain intact.",
+            "Public settlement relay/retry handling remains intact."
+          ],
+          "note": "21 shared files are byte-identical. All 16 host-specific exceptions are hash-pinned against current Local and Public branches; shared visual contracts were aligned without copying host-specific business logic."
         },
         "previous_owner_installable_baseline": {
           "version": "3.1.4-g6.2-workspace.232c102qa-qa",
@@ -4038,12 +4059,12 @@
           "migrations": 101,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
-          "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
-          "zip_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
-          "sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
-          "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
-          "archive_bytes": 16631971,
+          "git_tree_sha": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
+          "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
+          "zip_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+          "sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+          "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+          "archive_bytes": 16632380,
           "source_approved_for_release_preparation": true,
           "owner_approval": {
             "schema": "sokna-local-source-approval-v1",
@@ -4056,7 +4077,7 @@
               "Register the exact C103 Local source tree and deterministic source archive.",
               "Build one cumulative Local 3.1.5 update from the exact 3.1.4 owner-installable baseline.",
               "Align the Local and Public page-title/subtitle and hall-section heading layout while preserving host-specific behavior and the C102 pending guest-order flow.",
-              "Correct Public installed-version authority and display of the exact Public build code; remove the persistent Local update-completion notice after success.",
+              "Correct the Public product-version display to the exact semantic version, retaining the full build identifier in the detail/title.",
               "Reuse the existing Local update factory, maintenance contract, exact 3.1.4 baseline attestation, native canary, and private owner delivery path.",
               "Preserve the exact existing 101-migration ledger; no database migration is introduced.",
               "Allow private owner-controlled distribution only after all existing static and native package gates pass."
@@ -4077,30 +4098,32 @@
           },
           "qa_candidate_metadata": {},
           "source_pin_status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-          "source_pin_run_id": 52269510129,
-          "source_pin_job_id": 161642813906,
-          "source_pin_artifact_id": 18039091964,
+          "source_pin_run_id": 52306637253,
+          "source_pin_job_id": 161766658624,
+          "source_pin_artifact_id": 18054727618,
           "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-          "source_pin_artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
+          "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
           "last_static_candidate": null,
-          "source_pin_artifact_bytes": 9350699
+          "source_pin_artifact_bytes": 9350775,
+          "shared_manifest_sha256": "386cb9aaf2fd1c4a4b11a6e92b1d0b1bd84b31c9d5b3e4c5d4c2b4d7f0f9f8f2",
+          "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
         }
       },
       "source_pin": {
         "status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-        "git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
-        "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
-        "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+        "git_tree_sha": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
+        "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
+        "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
         "file_count": 639,
         "migration_count": 101,
         "original_version": "3.0.0-g6.2-workspace.232b",
-        "archive_bytes": 16631971,
-        "run_id": 52269510129,
-        "job_id": 161642813906,
-        "artifact_id": 18039091964,
+        "archive_bytes": 16632380,
+        "run_id": 52306637253,
+        "job_id": 161766658624,
+        "artifact_id": 18054727618,
         "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-        "artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
-        "artifact_bytes": 9350699
+        "artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
+        "artifact_bytes": 9350775
       },
       "owner_installable_update": null,
       "local_update_qa_attempts": [
@@ -4115,6 +4138,18 @@
           "artifact_created": false,
           "source_pin_unchanged": true,
           "corrective_action": "Corrected the parity audit to serialize NUL and newline delimiters exactly as the established shared-manifest ledger."
+        },
+        {
+          "run_id": 52306637253,
+          "job_id": 161766658624,
+          "artifact_id": 18054727618,
+          "status": "PASS_EXACT_SOURCE_PIN_REFRESH",
+          "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
+          "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+          "files": 639,
+          "migrations": 101,
+          "production_authorized": false,
+          "installation_authorized": false
         }
       ],
       "native_owner_installable_artifact": null,
@@ -4122,8 +4157,45 @@
       "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
       "production_installable": false,
       "created_at": "2026-12-28T09:00:00Z",
-      "updated_at": "2026-12-28T09:20:00Z"
+      "updated_at": "2026-12-28T13:45:00Z",
+      "source_pin_history": [
+        {
+          "status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+          "git_tree_sha": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
+          "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
+          "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "archive_bytes": 16631971,
+          "run_id": 52269510129,
+          "job_id": 161642813906,
+          "artifact_id": 18039091964,
+          "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+          "artifact_sha256": "3e3fd1a0a740f0dd72663e71c859ae2effb3243edae71e86e78df3c186046f44",
+          "artifact_bytes": 9350699
+        },
+        {
+          "status": "PASS_EXACT_C103_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+          "git_tree_sha": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
+          "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
+          "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "archive_bytes": 16632380,
+          "run_id": 52306637253,
+          "job_id": 161766658624,
+          "artifact_id": 18054727618,
+          "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+          "artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
+          "artifact_bytes": 9350775
+        }
+      ],
+      "source_pin_only": false,
+      "production_authorized": false,
+      "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T09:30:00Z"
+  "updated_at": "2026-12-28T13:45:00Z"
 }
