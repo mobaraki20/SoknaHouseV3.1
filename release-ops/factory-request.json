@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-target-native",
+  "route": "local-c102-delivery-export",
   "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
   "source_pin_only": false,
   "source_tree": "6e28d2581ba4433ae3f9045b3b37a410b675dbef",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C103_TARGET_NATIVE_QA_RETRY_AFTER_FINAL_SOURCE_PIN_REFRESH_20261228",
+  "request_revision": "C103_DELIVERY_EXPORT_PRIVATE_OWNER_20261228",
   "source_pin_artifact": {
     "run_id": 52306637253,
     "job_id": 161766658624,
@@ -59,20 +59,20 @@
     "reason": "LOCAL_SHARED_FILE_DRIFT",
     "candidate_created": false
   },
-  "producer_run_id": 52313352565,
-  "artifact_name": "SCM-OPS-LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL",
+  "producer_run_id": 52320733740,
+  "artifact_name": "SCM-OPS-LOCAL-232C103QA-OWNER-INSTALLABLE",
   "candidate_artifact_id": 18057985889,
   "candidate_artifact_sha256": "827c23c4f6bcf835cbee0834c9909f00ac475069bc0beec539db6a79f58be52a",
   "candidate_package_sha256": "f344fc459b086ac3955576c062f38ca178d4a37d797e014198c85f2d1710d963",
   "candidate_web_sha256": "9d96cc50f2727c11ac97529af5c3a3181cc67e7678b32a35006d7dc82aea6529",
-  "owner_artifact_id": null,
-  "owner_artifact_sha256": null,
-  "owner_package_sha256": null,
-  "owner_web_sha256": null,
-  "owner_receipt_sha256": null,
-  "native_acceptance": "PENDING_C103_TARGET_NATIVE",
-  "owner_installable": false,
-  "distribution_authorized": false,
+  "owner_artifact_id": 18060492917,
+  "owner_artifact_sha256": "f2c60c4d4c383ec1d9b978f25a22e926e7d607953211cef737706646e373ffb3",
+  "owner_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+  "owner_web_sha256": "9d96cc50f2727c11ac97529af5c3a3181cc67e7678b32a35006d7dc82aea6529",
+  "owner_receipt_sha256": "0d7533150a086c6398082d6a7855e1ef48091aa2138573e4bb14c95dc7b1f3c5",
+  "native_acceptance": "PASS",
+  "owner_installable": true,
+  "distribution_authorized": true,
   "live_cafe_installation": false,
   "field_install_verified": false,
   "delivery_complete": false,
@@ -119,6 +119,18 @@
       "activation_performed": false,
       "live_cafe_installation": false,
       "source_pin_refresh_commit": "673a56583afde513c38f077831a1c0f35df9dfb5"
+    },
+    {
+      "run_id": 52320733740,
+      "job_id": 161814691820,
+      "status": "PASS",
+      "native_acceptance": "PASS",
+      "owner_artifact_id": 18060492917,
+      "owner_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+      "production_authorized": false,
+      "live_cafe_installation": false
     }
-  ]
+  ],
+  "delivery_export_pending": true,
+  "delivery_export_status": "PENDING"
 }
