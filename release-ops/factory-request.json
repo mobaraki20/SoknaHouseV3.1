@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C104_SINGLE_PACKAGE_DELIVERY_EXPORT_COMPLETE_20261228",
+  "request_revision": "C104_SINGLE_PACKAGE_DELIVERY_EXPORT_COMPLETE_DRIVE_VERIFIED_20261228",
   "source_pin_artifact": {
     "run_id": 52330530328,
     "job_id": 161848263298,
@@ -170,5 +170,14 @@
   "owner_source_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
   "native_run_id": 52331573792,
   "native_job_id": 161851918001,
-  "operator_install_allowed": true
+  "operator_install_allowed": true,
+  "drive_file_id": "1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh",
+  "drive_file_url": "https://drive.google.com/file/d/1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh/view?usp=drivesdk",
+  "drive_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+  "drive_sha256_checksum": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+  "drive_size_bytes": 9583261,
+  "drive_verified": true,
+  "drive_upload_verified": true,
+  "drive_shared": false,
+  "drive_visibility_status": "permission_metadata_available"
 }

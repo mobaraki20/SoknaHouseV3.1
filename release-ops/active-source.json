@@ -190,7 +190,15 @@
     "field_install_verified": false,
     "package_crc": "PASS",
     "downloaded_package_sha256_verified": true,
-    "downloaded_package_size_verified": true
+    "downloaded_package_size_verified": true,
+    "private_drive_file_id": "1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh",
+    "private_drive_package_url": "https://drive.google.com/file/d/1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh/view?usp=drivesdk",
+    "private_drive_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+    "private_drive_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "private_drive_size_bytes": 9583261,
+    "private_drive_verified": true,
+    "private_drive_shared": false,
+    "private_drive_visibility_status": "permission_metadata_available"
   },
   "last_web_qa_clean": {
     "status": "PASS_R20_WEB_QA_BROWSER_SETUP_DATABASE_AND_FULL_UI_AUDIT_NOT_INSTALLER",
@@ -514,7 +522,14 @@
     "delivery_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
     "delivery_package_bytes": 9583261,
     "delivery_complete": true,
-    "field_install_verified": false
+    "field_install_verified": false,
+    "private_drive_file_id": "1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh",
+    "private_drive_package_url": "https://drive.google.com/file/d/1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh/view?usp=drivesdk",
+    "private_drive_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+    "private_drive_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "private_drive_size_bytes": 9583261,
+    "private_drive_verified": true,
+    "private_drive_shared": false
   },
   "previous_owner_installable_update": {
     "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_QA",
@@ -567,7 +582,7 @@
     "field_install_verified": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "updated_at": "2026-12-28T16:07:00Z",
+  "updated_at": "2026-12-28T16:09:00Z",
   "previous_last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",

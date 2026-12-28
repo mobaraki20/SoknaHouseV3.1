@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-source-register-v1",
-  "note": "C104 Local 3.1.6 source, static QA, native owner-installable canary and single-package private delivery all passed. Live field installation and visual acceptance remain pending; no production installation authorized.",
+  "note": "C104 Local 3.1.6 source, static QA, native owner-installable canary and single-package private delivery all passed. Live field installation and visual acceptance remain pending; no production installation authorized. The single package was uploaded to the private Local RELEASES folder; Drive SHA256 and byte size match the owner package exactly.",
   "checkpoints": {
     "R233-20261115": {
       "status": "SOURCE_ONLY_NOT_INSTALLABLE",
@@ -4918,6 +4918,15 @@
           "distribution_authorized": true,
           "production_authorized": false,
           "installation_authorized": false
+        },
+        {
+          "status": "PASS_PRIVATE_DRIVE_UPLOAD_AND_CHECKSUM_VERIFICATION",
+          "private_drive_file_id": "1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh",
+          "private_drive_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "private_drive_size_bytes": 9583261,
+          "verified": true,
+          "shared": false
         }
       ],
       "native_owner_installable_artifact": {
@@ -4998,7 +5007,15 @@
         "field_install_verified": false,
         "package_crc": "PASS",
         "downloaded_package_sha256_verified": true,
-        "downloaded_package_size_verified": true
+        "downloaded_package_size_verified": true,
+        "private_drive_file_id": "1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh",
+        "private_drive_package_url": "https://drive.google.com/file/d/1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh/view?usp=drivesdk",
+        "private_drive_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+        "private_drive_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+        "private_drive_size_bytes": 9583261,
+        "private_drive_verified": true,
+        "private_drive_shared": false,
+        "private_drive_visibility_status": "permission_metadata_available"
       },
       "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
       "production_installable": false,
@@ -5260,7 +5277,15 @@
           "field_install_verified": false,
           "package_crc": "PASS",
           "downloaded_package_sha256_verified": true,
-          "downloaded_package_size_verified": true
+          "downloaded_package_size_verified": true,
+          "private_drive_file_id": "1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh",
+          "private_drive_package_url": "https://drive.google.com/file/d/1nDrKBBKxr-XQcKGpiQOPlnYkH_7VfMvh/view?usp=drivesdk",
+          "private_drive_folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+          "private_drive_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "private_drive_size_bytes": 9583261,
+          "private_drive_verified": true,
+          "private_drive_shared": false,
+          "private_drive_visibility_status": "permission_metadata_available"
         }
       },
       "native_acceptance": "PASS",
@@ -5271,5 +5296,5 @@
       "field_install_verified": false
     }
   },
-  "updated_at": "2026-12-28T16:07:00Z"
+  "updated_at": "2026-12-28T16:09:00Z"
 }
