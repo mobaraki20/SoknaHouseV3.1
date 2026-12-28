@@ -93,7 +93,7 @@
     "artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
     "artifact_bytes": 9350775
   },
-  "shared_manifest_sha256": "386cb9aaf2fd1c4a4b11a6e92b1d0b1bd84b31c9d5b3e4c5d4c2b4d7f0f9f8f2",
+  "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
   "source_pin_artifact_bytes": 9350775

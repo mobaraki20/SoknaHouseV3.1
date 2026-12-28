@@ -55,7 +55,7 @@
       "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
       "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
       "source_pin_artifact_bytes": 9350775,
-      "shared_manifest_sha256": "386cb9aaf2fd1c4a4b11a6e92b1d0b1bd84b31c9d5b3e4c5d4c2b4d7f0f9f8f2",
+      "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
       "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
     },
     "public": {
@@ -76,7 +76,7 @@
     "source_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
     "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
     "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
-    "shared_manifest_sha256": "386cb9aaf2fd1c4a4b11a6e92b1d0b1bd84b31c9d5b3e4c5d4c2b4d7f0f9f8f2",
+    "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
     "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
     "native_acceptance": "NOT_RUN",
     "installable": false,
@@ -483,7 +483,7 @@
     "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
     "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
     "source_pin_artifact_sha256": "ad0006431ec069a561c8a4149e5e91f18ad0ad0af1e0dbbd06dd1ee2dd8bf993",
-    "shared_manifest_sha256": "386cb9aaf2fd1c4a4b11a6e92b1d0b1bd84b31c9d5b3e4c5d4c2b4d7f0f9f8f2",
+    "shared_manifest_sha256": "b3a3f810bff5408aaaefbff7c90def7db4cc069bfc899a40383931e86b574a9a",
     "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
     "candidate_artifact_name": "SCM-OPS-LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL",
     "candidate_file": "LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL.zip",
@@ -573,7 +573,7 @@
     "public_release_authorized": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "updated_at": "2026-12-28T13:45:00Z",
+  "updated_at": "2026-12-28T13:47:00Z",
   "previous_last_update_qa_static": {
     "status": "PENDING_C103_STATIC_QA",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
