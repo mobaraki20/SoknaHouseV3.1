@@ -5297,7 +5297,7 @@
       "note": "C104 3.1.6 remains a valid owner-installable intermediate baseline. C105 is a cumulative follow-up required to align the Hall pending-order section with the approved prototype. Do not treat C104 alone as final visual acceptance."
     },
     "SCM-OPS-LOCAL-C105-PENDING-GUEST-ORDER-HALL-PROTOTYPE-PARITY-20261228": {
-      "status": "SOURCE_ONLY_PENDING_C105_SOURCE_PIN",
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
       "authority": "Owner-directed Local-only correction against the previously approved pending guest-order prototype. Exact source may proceed through the existing static/native update factory and private owner-controlled delivery; no live installation or production activation.",
       "source_approved": false,
       "owner_approval_for_release": false,
@@ -5306,9 +5306,9 @@
         "parent_checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
         "base_commit": "c8f1f592368e731b6a492b0fedb4014b932bc4ff",
         "feature_commit": "c7831a095e3a588e4d1a6b9b1cf89283fe87e768",
-        "registration_commit": "4a1755ae708422931b498ec37987f7738199ad50",
+        "registration_commit": "174fbc4e2e85097a4e8bcac76abf5cb0f93b1d67",
         "base_local_tree": "1d84d32ac65419fa40ea9fed688dcba1249a04c9",
-        "local_source_tree": "2de12381639a98c4eed06166a9f8cd83eedcdac2",
+        "local_source_tree": "7cadec84df4d339725e039209516c46cdc3d3cc8",
         "changed_files": [
           "public/assets/staff-app/hall-workspace.js",
           "resources/SHARED_STAFF_UI_MANIFEST.json"
@@ -5547,7 +5547,11 @@
         "host_specific_differences_preserved": [
           "Local C104 approval-bar placement and pending-order Add Order gating remain in the Local host adapter; Public product behavior and its pinned assets remain unchanged."
         ],
-        "note": "C105 removes duplicate pending guest-order entries from the generic attention inbox, keeps that inbox for waiter calls, prevents a table with a pending order from appearing again in the in-service grid, aligns the pending section copy with the approved prototype, and preserves C104 account timeline/decision-bar/Add Order behavior. No schema or migration change. Shared manifest hash refresh is mirrored byte-identically on Local and Public; only the Local Hall JS host-exception hash changed."
+        "note": "C105 removes duplicate pending guest-order entries from the generic attention inbox, keeps that inbox for waiter calls, prevents a table with a pending order from appearing again in the in-service grid, aligns the pending section copy with the approved prototype, and preserves C104 account timeline/decision-bar/Add Order behavior. No schema or migration change. Shared manifest hash refresh is mirrored byte-identically on Local and Public; only the Local Hall JS host-exception hash changed.",
+        "source_tree_sha256": "b8874dc40eaa2a7377bc30a517c4e4615b08d89b6d630dbb091331613ddbeddc",
+        "source_archive_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+        "file_count": 639,
+        "migration_count": 101
       },
       "sources": {
         "local": {
@@ -5557,12 +5561,12 @@
           "migrations": 101,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "git_tree_sha": null,
-          "source_tree_sha256": null,
-          "zip_sha256": null,
-          "sha256": null,
-          "source_archive_sha256": null,
-          "archive_bytes": null,
+          "git_tree_sha": "7cadec84df4d339725e039209516c46cdc3d3cc8",
+          "source_tree_sha256": "b8874dc40eaa2a7377bc30a517c4e4615b08d89b6d630dbb091331613ddbeddc",
+          "zip_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+          "sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+          "source_archive_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+          "archive_bytes": 16633991,
           "source_approved_for_release_preparation": true,
           "owner_approval": {
             "schema": "sokna-local-source-approval-v1",
@@ -5596,12 +5600,33 @@
             "distribution_authorized": true
           },
           "qa_candidate_metadata": {},
-          "source_pin_status": "PENDING_C105_SOURCE_PIN",
+          "source_pin_status": "PASS_EXACT_C105_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
           "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
-          "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
+          "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+          "source_pin_run_id": 52336359682,
+          "source_pin_job_id": 161868313952,
+          "source_pin_artifact_id": 18065534147,
+          "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+          "source_pin_artifact_sha256": "43d0303dd82703d30c0318849b054069885c25aa9d448edd2e623ed6c3ddf879",
+          "source_pin_artifact_bytes": 9351259
         }
       },
-      "source_pin": null,
+      "source_pin": {
+        "status": "PASS_EXACT_C105_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+        "git_tree_sha": "7cadec84df4d339725e039209516c46cdc3d3cc8",
+        "source_tree_sha256": "b8874dc40eaa2a7377bc30a517c4e4615b08d89b6d630dbb091331613ddbeddc",
+        "source_archive_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+        "file_count": 639,
+        "migration_count": 101,
+        "original_version": "3.0.0-g6.2-workspace.232b",
+        "archive_bytes": 16633991,
+        "run_id": 52336359682,
+        "job_id": 161868313952,
+        "artifact_id": 18065534147,
+        "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+        "artifact_sha256": "43d0303dd82703d30c0318849b054069885c25aa9d448edd2e623ed6c3ddf879",
+        "artifact_bytes": 9351259
+      },
       "owner_installable_update": null,
       "local_update_qa_attempts": [],
       "native_owner_installable_artifact": null,
@@ -5691,12 +5716,28 @@
           "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
           "artifact_sha256": "985e32294719500ed770fe0af0a30c4fe2e419223d3f0299a0d1fba9259fabe0",
           "artifact_bytes": 9351113
+        },
+        {
+          "status": "PASS_EXACT_C105_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+          "git_tree_sha": "7cadec84df4d339725e039209516c46cdc3d3cc8",
+          "source_tree_sha256": "b8874dc40eaa2a7377bc30a517c4e4615b08d89b6d630dbb091331613ddbeddc",
+          "source_archive_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+          "file_count": 639,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "archive_bytes": 16633991,
+          "run_id": 52336359682,
+          "job_id": 161868313952,
+          "artifact_id": 18065534147,
+          "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+          "artifact_sha256": "43d0303dd82703d30c0318849b054069885c25aa9d448edd2e623ed6c3ddf879",
+          "artifact_bytes": 9351259
         }
       ],
-      "source_pin_only": true,
+      "source_pin_only": false,
       "production_authorized": false,
       "installation_authorized": false,
-      "source_pin_status": "PENDING_C105_SOURCE_PIN",
+      "source_pin_status": "PASS_EXACT_C105_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
       "previous_owner_installable_baseline": {
         "version": "3.1.6-g6.2-workspace.232c104qa-qa",
         "package_file": "SOKNA-LOCAL-UPDATE-3.1.6.zip",
@@ -5846,5 +5887,5 @@
       "note": "C104 3.1.6 remains a valid owner-installable intermediate baseline. C105 is a cumulative follow-up required to align the Hall pending-order section with the approved prototype. Do not treat C104 alone as final visual acceptance."
     }
   },
-  "updated_at": "2026-12-28T16:30:00Z"
+  "updated_at": "2026-12-28T16:35:00Z"
 }

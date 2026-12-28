@@ -11,7 +11,7 @@
       "file": "SOKNA-LOCAL-C105-PENDING-GUEST-ORDER-HALL-PROTOTYPE-PARITY-20261228-SOFTWARE-ONLY.zip",
       "files": 639,
       "migrations": 101,
-      "git_tree_sha": null,
+      "git_tree_sha": "7cadec84df4d339725e039209516c46cdc3d3cc8",
       "owner_approval": {
         "schema": "sokna-local-source-approval-v1",
         "status": "APPROVED_FOR_RELEASE_PREPARATION",
@@ -44,18 +44,18 @@
         "distribution_authorized": true
       },
       "source_approved_for_release_preparation": true,
-      "sha256": null,
-      "source_tree_sha256": null,
-      "source_archive_sha256": null,
-      "archive_bytes": null,
-      "source_pin_status": "PENDING_C105_SOURCE_PIN",
+      "sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+      "source_tree_sha256": "b8874dc40eaa2a7377bc30a517c4e4615b08d89b6d630dbb091331613ddbeddc",
+      "source_archive_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+      "archive_bytes": 16633991,
+      "source_pin_status": "PASS_EXACT_C105_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
       "file_count": 639,
-      "source_pin_run_id": null,
-      "source_pin_job_id": 161848263298,
-      "source_pin_artifact_id": null,
-      "source_pin_artifact_name": null,
-      "source_pin_artifact_sha256": null,
-      "source_pin_artifact_bytes": null,
+      "source_pin_run_id": 52336359682,
+      "source_pin_job_id": 161868313952,
+      "source_pin_artifact_id": 18065534147,
+      "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+      "source_pin_artifact_sha256": "43d0303dd82703d30c0318849b054069885c25aa9d448edd2e623ed6c3ddf879",
+      "source_pin_artifact_bytes": 9351259,
       "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
       "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
     },
@@ -68,7 +68,7 @@
     }
   },
   "web_qa_status": "PASS_OWNER_CONTROLLED_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
-  "update_qa_status": "PENDING_C105_SOURCE_PIN",
+  "update_qa_status": "SOURCE_PIN_PASS_PENDING_STATIC_QA",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
@@ -476,20 +476,21 @@
     "field_install_verified": false
   },
   "pending_local_update": {
-    "status": "PENDING_C105_SOURCE_PIN",
+    "status": "SOURCE_PIN_PASS_PENDING_STATIC_QA",
     "checkpoint": "SCM-OPS-LOCAL-C105-PENDING-GUEST-ORDER-HALL-PROTOTYPE-PARITY-20261228",
     "version": "3.1.7-g6.2-workspace.232c105qa-qa",
     "display_version": "3.1.7",
     "baseline_version": "3.1.6-g6.2-workspace.232c104qa-qa",
     "baseline_package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
-    "source_sha256": null,
-    "source_tree_sha256": null,
+    "source_sha256": "3dfa0c7e86fd4d53a3ca697adb108999e3611458ef5a8115c7c3e3fd6c31c06a",
+    "source_tree_sha256": "b8874dc40eaa2a7377bc30a517c4e4615b08d89b6d630dbb091331613ddbeddc",
+    "source_pin_run_id": 52336359682,
+    "source_pin_artifact_id": 18065534147,
     "candidate_file": "LOCAL-232C105QA-UPDATE-QA-NOT-INSTALL.zip",
     "candidate_created": false,
     "owner_installable": false,
     "production_authorized": false,
-    "installation_authorized": false,
-    "field_install_verified": false
+    "installation_authorized": false
   },
   "previous_owner_installable_update": {
     "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
@@ -580,7 +581,7 @@
     "private_drive_visibility_status": "permission_metadata_available"
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
-  "updated_at": "2026-12-28T16:30:00Z",
+  "updated_at": "2026-12-28T16:35:00Z",
   "previous_last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
