@@ -38,7 +38,8 @@ def main() -> None:
         if hall.count('class="sc-panel-title-inline"')<4 or "وضعیت زنده میزها</p>" not in hall: fail(name+" hall titles not inline")
         for t in ("سالن و میزها","منتظر تأیید","در سرویس","میزهای آزاد"):
             if t not in hall: fail(name+" hall title missing: "+t)
-        css=(app/"public"/"assets"/"product-ui.css").read_text(encoding="utf-8")
+        css_path=(app/"public"/"assets"/"product-ui.css") if name=="Local" else (app/"assets"/"product-ui.css")
+        css=css_path.read_text(encoding="utf-8")
         if ".sc-hall-section-head>div.sc-panel-title-inline" not in css: fail(name+" hall heading CSS missing")
         if "border-inline-start:1px solid var(--sc-page-rule)" not in css or "text-overflow:ellipsis" not in css: fail(name+" hall title divider/one-line layout missing")
         shell=(app/"src"/"UI"/"ProductShell.php").read_text(encoding="utf-8")
