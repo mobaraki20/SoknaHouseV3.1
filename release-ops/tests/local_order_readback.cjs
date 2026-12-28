@@ -14,6 +14,7 @@ const orderWorkspace=fs.readFileSync(path.join(root,'apps/local/src/Domain/Order
 const guestOrders=fs.readFileSync(path.join(root,'apps/local/src/Domain/Orders/GuestOrderService.php'),'utf8');
 const staffActions=fs.readFileSync(path.join(root,'apps/local/src/Domain/Orders/OrderStaffActionService.php'),'utf8');
 const bootstrap=fs.readFileSync(path.join(root,'apps/local/src/Core/Bootstrap.php'),'utf8');
+const quickOrders=fs.readFileSync(path.join(root,'apps/local/src/Domain/Orders/StaffQuickOrderService.php'),'utf8');
 const hallTemplate=fs.readFileSync(path.join(root,'apps/local/resources/shared-staff-ui/hall-workspace.php'),'utf8');
 const hallCss=fs.readFileSync(path.join(root,'apps/local/public/assets/product-ui.css'),'utf8');
 
@@ -114,5 +115,8 @@ assert.ok(operatorApi.includes("$action==='pending_order_edit'"),'operator API e
 assert.ok(bootstrap.includes("$this->settlements(),$this->guestOrders()"),'the existing guest order service is injected without a parallel engine');
 assert.ok(hallTemplate.includes("سفارش‌های مهمان هنوز تأیید نشده‌اند"),'pending section copy remains accurate for already-open accounts');
 assert.ok(hallCss.includes(".sc-hall-pending-approval")&&hallCss.includes(".sc-hall-open-grid"),'approval footer gets compact styling while pending cards inherit Hall grid density');
-console.log('PASS pending guest order unified review, safe edit, account timeline and responsive style contracts');
+assert.ok(hallCss.includes('grid-template-areas:"head" "alert" "body" "decision" "footer"')&&hallCss.includes('.sc-hall-account-card>.sc-hall-pending-approval{\n  grid-area:decision;'),'approval bar is placed after the order timeline and before checkout');
+assert.ok(hall.includes('pendingOrderActionRequired=')&&hall.includes('data-account-order ${pendingOrderActionRequired?\'disabled title="ابتدا سفارش مهمان را تأیید یا رد کنید."\':\'\'}'),'Add Order is disabled while a pending order blocks the server action');
+assert.ok(quickOrders.includes("throw new StaffQuickOrderException('pending_guest_order'"),'server retains the pending-order guard that the UI now reflects');
+console.log('PASS pending guest order unified review, safe edit, account timeline, approval placement and action gating');
 

@@ -7476,3 +7476,16 @@ body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-blo
 .sc-hall-section-head>div.sc-panel-title-inline>strong{flex:0 0 auto;white-space:nowrap;font-size:.8rem}
 .sc-hall-section-head>div.sc-panel-title-inline>p{flex:1 1 auto;min-inline-size:0;max-inline-size:100%;margin:0;padding-inline-start:9px;border-inline-start:1px solid var(--sc-page-rule);color:var(--sc-muted);font-size:.72rem;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:560px){.sc-hall-section-head>div.sc-panel-title-inline>strong{font-size:.72rem}.sc-hall-section-head>div.sc-panel-title-inline>p{padding-inline-start:7px;font-size:.66rem}}
+
+
+/* R45 — Keep guest approval at the end of the account content, after the
+   normal order timeline and before the financial checkout. The legacy
+   .sc-hall-pending-account alert-area rule must not move this decision bar
+   above the order lines. Mobile keeps the existing DOM/flex order. */
+body[data-page="operator"] .sc-hall-account-card{
+  grid-template-rows:72px auto minmax(0,1fr) auto auto;
+  grid-template-areas:"head" "alert" "body" "decision" "footer";
+}
+body[data-page="operator"] .sc-hall-account-card>.sc-hall-pending-approval{
+  grid-area:decision;
+}
