@@ -808,7 +808,7 @@ jobs:
           proof="$RUNNER_TEMP/single-click-proof"
           mkdir -p "$cases/valid" "$proof"
           python3 - "$cases" <<'PY'
-          import hashlib,json,pathlib,sys,zipfile
+          import hashlib,io,json,pathlib,sys,zipfile
           H=lambda b:hashlib.sha256(b).hexdigest()
           cases=pathlib.Path(sys.argv[1])
           r=json.loads(pathlib.Path('exact-wrapper/factory-build-receipt.json').read_bytes())
@@ -1205,7 +1205,7 @@ jobs:
           assert r['package_sha256']=='6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674'
           raw=(c/r['package']).read_bytes()
           assert H(raw)==r['package_sha256']
-          with zipfile.ZipFile(raw) as z:
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
               assert z.testzip() is None
               assert json.loads(z.read('manifest.json'))['version']=='3.0.0-g3.6-workspace.38f'
           br=json.loads((b/'factory-build-receipt.json').read_bytes())
