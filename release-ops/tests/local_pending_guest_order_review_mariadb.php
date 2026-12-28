@@ -33,7 +33,7 @@ $admin=new PDO($dsn,'root','fixture-db-only',$options);
 $prefix='sokna_pending_guest_'.bin2hex(random_bytes(6));
 $db=$prefix;
 $tmp=rtrim((string)getenv('RUNNER_TEMP'),'/').'/'.$prefix;
-if(!mkdir($tmp,0700)||!mkdir($tmp.'/guest-media',0700)||!mkdir($tmp.'/data',0700))throw new RuntimeException('Pending guest fixture directories');
+if(!mkdir($tmp,0700)||!mkdir($tmp.'/data',0700)||!mkdir($tmp.'/data/guest-media',0700))throw new RuntimeException('Pending guest fixture directories');
 $created=false;
 
 try{
@@ -60,7 +60,7 @@ try{
             $pdo,
             new \Sokna\Local\Domain\Sellables\CategoryIconLibrary($resourceRoot.'/category-icons.json'),
             $resourceRoot,
-            $tmp.'/guest-media'
+            $tmp.'/data/guest-media'
         );
         $seed=$seeder->seed($adminId);
         $migrations->migrate();
