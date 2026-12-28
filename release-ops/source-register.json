@@ -4260,6 +4260,21 @@
           "product_source_unchanged": true,
           "live_cafe_mutation": false,
           "production_authorized": false
+        },
+        {
+          "run_id": 52320037754,
+          "job_id": 161812449333,
+          "route": "local-c102-target-native",
+          "status": "BLOCKED_APPROVAL_SOURCE_PIN_MISMATCH",
+          "reason": "The workflow run checked out the request commit from before the exact C103 source-pin refresh. The existing approval still carried the previous source tree/archive pins in that run's checkout, so the owner-delivery factory correctly rejected the mismatch before package assembly, Stage, Activate or native canary. The exact final C103 tree/archive pins were refreshed in commit 673a56583afde513c38f077831a1c0f35df9dfb5; retry must use that commit.",
+          "source_tree_sha256": "e812d8d78a0c7f1fe91e61053a363100c5700e75d76be316b9c85ab81fa70c6e",
+          "source_archive_sha256": "411a7361fc785b08e0c4f4cc76a27c87efe988e7e1129f16209a2737325d0df1",
+          "package_created": false,
+          "stage_performed": false,
+          "activation_performed": false,
+          "native_acceptance": "NOT_RUN",
+          "live_cafe_installation": false,
+          "production_authorized": false
         }
       ],
       "native_owner_installable_artifact": null,
@@ -4307,5 +4322,5 @@
       "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T14:57:00Z"
+  "updated_at": "2026-12-28T14:58:00Z"
 }
