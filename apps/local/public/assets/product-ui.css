@@ -7470,3 +7470,8 @@ body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-blo
   body[data-page="operator"] .sc-hall-pending-approval__actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-width:0;padding-inline:6px}
 }
+
+/* C103: hall section titles use the shared compact inline-title contract. */
+body[data-page="operator"] .sc-hall-section-head>div.sc-panel-title-inline{display:flex;align-items:baseline;flex-wrap:nowrap;gap:9px;min-inline-size:0}
+body[data-page="operator"] .sc-hall-section-head>div.sc-panel-title-inline>strong{flex:0 0 auto;white-space:nowrap}
+body[data-page="operator"] .sc-hall-section-head>div.sc-panel-title-inline>p{flex:1 1 auto;min-inline-size:0;max-inline-size:100%}

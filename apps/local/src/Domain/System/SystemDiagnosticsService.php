@@ -156,6 +156,23 @@ final class SystemDiagnosticsService
     public function publicConnectionStatus(bool $activeProbe=false): array{return $this->publicStatus($activeProbe);}
 
     /** Display only: no Maintenance, WAN, database queries or managed-tree hashing. */
+    private static function hasPendingPublicActivation(array $state): bool
+    {
+        return !empty($state['pending_verification']) || !empty($state['activation_journal'])
+            || !empty($state['interrupted_activation']) || !empty($state['maintenance_release_pending']);
+    }
+
+    private static function authoritativePublicVersion(array $routine, array $legacy): string
+    {
+        $routineActive=trim((string)($routine['active_version']??''));
+        if($routineActive!=='')return $routineActive;
+        $legacyActive=trim((string)($legacy['active_version']??''));
+        if($legacyActive!=='')return $legacyActive;
+        if(self::hasPendingPublicActivation($routine)||self::hasPendingPublicActivation($legacy))return '';
+        $routineCurrent=trim((string)($routine['current_version']??''));
+        return $routineCurrent!==''?$routineCurrent:trim((string)($legacy['current_version']??''));
+    }
+
     public function cachedUpdateVersions(): array
     {
         $local=$this->readTrim($this->versionFile);
@@ -171,10 +188,9 @@ final class SystemDiagnosticsService
         $owner=$preferControl?$status:$diag;
         $routine=(array)($owner['routine_update']??[]);
         $legacy=(array)($owner['update']??($preferControl?[]:($live['update']??[])));
-        $version=trim((string)($routine['active_version']??$routine['current_version']??''));
-        if($version==='')$version=trim((string)($legacy['active_version']??$legacy['current_version']??''));
+        $version=self::authoritativePublicVersion($routine,$legacy);
         $at=$preferControl?($control['cached_at']??null):($probe['cached_at']??null);
-        if($version===''){$version=trim((string)($live['version']??''));$at=$probe['cached_at']??null;}
+        if($version===''&&!self::hasPendingPublicActivation($routine)&&!self::hasPendingPublicActivation($legacy)){$version=trim((string)($live['version']??''));if($version!=='')$at=$probe['cached_at']??null;}
         return ['local'=>$local,'public'=>$version,'public_cached_at'=>$version!==''&&is_string($at)?$at:null];
     }
 
@@ -433,10 +449,10 @@ final class SystemDiagnosticsService
         $updateProtocols=$preferUpdateControl?(array)($updateControl['protocols']??[]):(array)($diag['protocols']??[]);
         // Version identity follows the newest authoritative control state after an update commit.
         // A passive page must not keep showing the older probe-cache version until another WAN probe.
-        $effectiveVersion=trim((string)($live['version']??''));
-        if($effectiveVersion==='')$effectiveVersion=trim((string)($routineUpdateSnapshot['active_version']??$routineUpdateSnapshot['current_version']??''));
+        $effectiveVersion=self::authoritativePublicVersion($routineUpdateSnapshot,$updateSnapshot);
+        if($effectiveVersion===''&&!self::hasPendingPublicActivation($routineUpdateSnapshot)&&!self::hasPendingPublicActivation($updateSnapshot))$effectiveVersion=trim((string)($live['version']??''));
         if($preferUpdateControl){
-            $controlVersion=trim((string)($routineUpdateSnapshot['active_version']??$routineUpdateSnapshot['current_version']??''));
+            $controlVersion=self::authoritativePublicVersion($routineUpdateSnapshot,$updateSnapshot);
             if($controlVersion!=='')$effectiveVersion=$controlVersion;
         }
         if($activeProbe&&$configured&&$this->publicClient!==null){
@@ -447,15 +463,15 @@ final class SystemDiagnosticsService
                 $live=(array)($diag['health']??[]);
                 $connectivity=(array)($diag['connectivity']??[]);
                 $this->savePublicProbeCache($diag);$probeCacheAge=0;
-                $effectiveVersion=trim((string)($live['version']??''));
                 $updateSnapshot=(array)($diag['update']??($live['update']??[]));
                 $routineUpdateSnapshot=(array)($diag['routine_update']??($live['routine_update']??[]));
                 $updateProtocols=(array)($diag['protocols']??[]);
-                if($effectiveVersion==='')$effectiveVersion=trim((string)($routineUpdateSnapshot['active_version']??$routineUpdateSnapshot['current_version']??''));
+                $effectiveVersion=self::authoritativePublicVersion($routineUpdateSnapshot,$updateSnapshot);
+                if($effectiveVersion===''&&!self::hasPendingPublicActivation($routineUpdateSnapshot)&&!self::hasPendingPublicActivation($updateSnapshot))$effectiveVersion=trim((string)($live['version']??''));
             }catch(PublicEdgeSyncException $e){
                 $liveError=$e->errorCode;
                 if($e->errorCode!=='public_unreachable'){
-                    try{$health=$this->publicClient->health(2)['body'];if(is_array($health)){$live=$health;$effectiveVersion=trim((string)($health['version']??''));}}catch(Throwable){}
+                    try{$health=$this->publicClient->health(2)['body'];if(is_array($health)){$live=$health;$updateSnapshot=(array)($health['update']??$updateSnapshot);$routineUpdateSnapshot=(array)($health['routine_update']??$routineUpdateSnapshot);$effectiveVersion=self::authoritativePublicVersion($routineUpdateSnapshot,$updateSnapshot);if($effectiveVersion===''&&!self::hasPendingPublicActivation($routineUpdateSnapshot)&&!self::hasPendingPublicActivation($updateSnapshot))$effectiveVersion=trim((string)($health['version']??''));}}catch(Throwable){}
                 }
             }catch(Throwable){$liveError='public_probe_failed';}
         }
