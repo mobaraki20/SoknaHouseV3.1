@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-28T16:09:00Z",
+  "updated_at": "2026-12-28",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -500,7 +500,7 @@
       "live_cafe_installation": false
     }
   ],
-  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. C103 3.1.5: owner reported field version and Local UI showed 3.1.5, but exact installed package SHA remains unverified. C104 3.1.6: owner-installable native PASS and private Drive delivery checksum verified; not field-installed and no production authorization.",
+  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. C103 3.1.5: owner reported field version and Local UI showed 3.1.5, but exact installed package SHA remains unverified. C104 3.1.6: owner-installable native PASS and private Drive delivery checksum verified; not field-installed and no production authorization. C104 3.1.6 is privately delivered and retained as the exact intermediate baseline for C105 3.1.7; C105 is the next one-step version transition.",
   "rejected": [
     {
       "component": "public",
@@ -516,8 +516,8 @@
   "product_version_policy": {
     "format": "sokna-local-product-version-policy-v1",
     "visible_format": "major.minor.patch",
-    "current_display_version": "3.1.5",
-    "next_expected_display_version": "3.1.6",
+    "current_display_version": "3.1.6",
+    "next_expected_display_version": "3.1.7",
     "maximum_patch": 99,
     "progression": "increment patch by one; after .99 increment minor and reset patch to .0",
     "owner_directed_transition": {
