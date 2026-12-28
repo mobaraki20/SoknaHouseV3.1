@@ -1071,7 +1071,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C local-source rev-parse HEAD)" = "05050a32494e517a0089d53a569fc31b5a18047a"
+          test "$(git -C local-source rev-parse HEAD)" = "4a1755ae708422931b498ec37987f7738199ad50"
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
