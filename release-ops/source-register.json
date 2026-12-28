@@ -3580,13 +3580,54 @@
             "installation_authorized": false,
             "distribution_authorized": true
           },
-          "qa_candidate_metadata": {},
+          "qa_candidate_metadata": {
+            "local-maintenance-update": {
+              "package_sha256": "31733373b3a6160dd7655c9a1ab31b7d3c75b59a7467907e01e4a147e81695ce",
+              "web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6",
+              "version": "3.1.4-g6.2-workspace.232c102qa-qa",
+              "source_pins_sha256": "8ecf004f4b55bf72b53c0a2684992d9b12c1e627d81e56a3e2dc94c78ae4014e",
+              "generated": {
+                "resources/build-provenance.json": "92b1c3fcf927eb5d7eafaca9987bd7d304c9c1ca9449d153e93b1312ff1c6311",
+                "resources/release-identity-v1.json": "da4f469cf8cec558cc3ec72381272e7d1ace50ec8778de7e313725a33707dc74"
+              },
+              "restamped": {
+                "VERSION.txt": "933561522e5034f897d2e43949eebf163cefb9bb5840db42f0cdeedee96ee3e8",
+                "resources/SHARED_STAFF_UI_MANIFEST.json": "3f7051621be5e7eb08cbc1c1c7140ee6e2bea9619fd72f3afdffd14ffac52241"
+              },
+              "shared_manifest_input": {
+                "file": "inputs/local-field-feedback-20261227-shared-manifest.json",
+                "sha256": "757b9b2f7dd0ffe741403e8d4de6a99f88d829597c88da2bdb9b5aaf14bb4f1a"
+              }
+            }
+          },
           "source_pin_status": "PASS_EXACT_C102_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
           "source_pin_run_id": 52252257088,
           "source_pin_job_id": 161586124799,
           "source_pin_artifact_id": 18032891372,
           "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-          "source_pin_artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385"
+          "source_pin_artifact_sha256": "e9f0581c491983e2d5a682fe2ad351095f0dc146875cdecc6470e12e457d3385",
+          "last_static_candidate": {
+            "run_id": 52253815446,
+            "job_id": 161591185627,
+            "artifact_id": 18032482812,
+            "artifact_name": "SCM-OPS-LOCAL-232C102QA-UPDATE-QA-NOT-INSTALL",
+            "artifact_sha256": "25eb6cf193cb45718b02f614cef8c4ddda6b37c8f096b47e2f165556882c9eba",
+            "file": "LOCAL-232C102QA-UPDATE-QA-NOT-INSTALL.zip",
+            "package_sha256": "31733373b3a6160dd7655c9a1ab31b7d3c75b59a7467907e01e4a147e81695ce",
+            "web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6",
+            "version": "3.1.4-g6.2-workspace.232c102qa-qa",
+            "source_sha256": "8ecf004f4b55bf72b53c0a2684992d9b12c1e627d81e56a3e2dc94c78ae4014e",
+            "migrations_before": 101,
+            "migrations_after": 101,
+            "migrations_added": 0,
+            "source_to_candidate": "PASS",
+            "static_audit": "PASS",
+            "functional_drift_count": 0,
+            "native_acceptance": "NOT_RUN",
+            "installable": false,
+            "production_authorized": false,
+            "installation_authorized": false
+          }
         }
       },
       "source_pin": {
@@ -3619,6 +3660,30 @@
           "product_data_mutation": false,
           "source_pin_unchanged": true,
           "corrective_action": "Refresh the existing Local/Public shared-path ledger for the three C102 Local-only host exceptions; do not weaken the shared-file guard."
+        },
+        {
+          "run_id": 52253815446,
+          "job_id": 161591185627,
+          "artifact_id": 18032482812,
+          "route": "local-c102-static-update",
+          "version": "3.1.4-g6.2-workspace.232c102qa-qa",
+          "qa_sequence": 202612280003,
+          "status": "PASS_STATIC_QA_NOT_INSTALL",
+          "candidate_file": "LOCAL-232C102QA-UPDATE-QA-NOT-INSTALL.zip",
+          "candidate_artifact_sha256": "25eb6cf193cb45718b02f614cef8c4ddda6b37c8f096b47e2f165556882c9eba",
+          "candidate_package_sha256": "31733373b3a6160dd7655c9a1ab31b7d3c75b59a7467907e01e4a147e81695ce",
+          "candidate_web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6",
+          "source_sha256": "8ecf004f4b55bf72b53c0a2684992d9b12c1e627d81e56a3e2dc94c78ae4014e",
+          "source_to_candidate": "PASS",
+          "static_audit": "PASS",
+          "functional_drift_count": 0,
+          "migrations_before": 101,
+          "migrations_after": 101,
+          "migrations_added": 0,
+          "native_acceptance": "NOT_RUN",
+          "installable": false,
+          "production_authorized": false,
+          "installation_authorized": false
         }
       ]
     }
