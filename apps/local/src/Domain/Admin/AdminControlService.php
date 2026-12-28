@@ -177,6 +177,7 @@ final class AdminControlService
         $active=$this->bool($data['active']??true);$systemAccess=$active&&$this->bool($data['system_access']??false);
         $username=$this->text($data['username']??'',80);$password=(string)($data['password']??'');
         $caps=$this->stringList($data['capabilities']??[],Capabilities::DEFINITIONS);$areas=$this->stringList($data['preparation_areas']??[],['kitchen','bar']);
+        if(in_array('remote_notifications',$caps,true)&&!in_array('remote_access',$caps,true))throw new AdminControlException('remote_notifications_requires_remote_access','برای دریافت اعلان روی گوشی، ابتدا دسترسی اینترنتی این حساب را فعال کن.',422);
         $this->pdo->beginTransaction();
         try{
             $this->lockAdminActor((int)$admin['id']);

@@ -48,6 +48,7 @@
   },
   "permission": {
     "direct_user_gesture_required": true,
-    "ios_requires_home_screen_app": true
+    "ios_requires_home_screen_app": true,
+    "remote_subscription_capabilities": ["remote_access", "remote_notifications"]
   }
 }

@@ -23,6 +23,7 @@ final class Capabilities
         'staff_consumption_reports',
         'catalog_manage',
         'remote_access',
+        'remote_notifications',
     ];
 
     public function __construct(private readonly IdentityRepository $repository)

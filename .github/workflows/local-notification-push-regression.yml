@@ -1,0 +1,45 @@
+name: Local notification Push permission regression
+on:
+  push:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/local-notification-push-regression.yml'
+      - 'apps/local/src/Core/Capabilities.php'
+      - 'apps/local/src/Domain/Admin/AdminControlService.php'
+      - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
+      - 'apps/local/public/assets/admin-workspace.js'
+      - 'apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'
+      - 'release-ops/tests/local_notification_push_permissions.php'
+  pull_request:
+    branches:
+      - migration/scm-mig-20261209
+    paths:
+      - '.github/workflows/local-notification-push-regression.yml'
+      - 'apps/local/src/Core/Capabilities.php'
+      - 'apps/local/src/Domain/Admin/AdminControlService.php'
+      - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
+      - 'apps/local/public/assets/admin-workspace.js'
+      - 'apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'
+      - 'release-ops/tests/local_notification_push_permissions.php'
+permissions:
+  contents: read
+jobs:
+  permission-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Run targeted capability and notification access regression
+        run: |
+          php -l apps/local/src/Core/Capabilities.php
+          php -l apps/local/src/Domain/Admin/AdminControlService.php
+          php -l apps/local/src/Relay/NotificationPushRealtimeAdapter.php
+          php -l release-ops/tests/local_notification_push_permissions.php
+          php release-ops/tests/local_notification_push_permissions.php
