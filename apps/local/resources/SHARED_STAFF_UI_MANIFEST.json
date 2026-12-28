@@ -2,7 +2,7 @@
   "artifact_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
   "authority": "local-build-time",
-  "classification_note": "C104 Local pending guest-order UI correction: 21 common paths remain byte-identical across Local and Public; 16 host exceptions remain explicit. Local account approval placement and pending-order action gating are updated only in the Local host adapter; Public hall behavior remains unchanged. This ledger proves source parity, not live visual acceptance.",
+  "classification_note": "C105 Local Hall layout now matches the approved pending guest-order prototype: guest orders appear once in the dedicated pending section; the generic attention inbox remains for waiter calls; tables with pending orders are excluded from the in-service grid. C104 account decision-bar placement and Add Order gating are retained. Public product code remains unchanged; 21 shared paths and 16 host exceptions remain explicit. This ledger proves source parity, not live visual acceptance.",
   "contract": "shared-staff-ui-v2",
   "files": [
     {
@@ -216,13 +216,13 @@
     },
     {
       "local_path": "public/assets/staff-app/hall-workspace.js",
-      "local_sha256": "2d1b4b3351b78ba0a61e47defcd8d97c783e1e08481c4118568fafdd68f2b993",
-      "local_size_bytes": 193138,
+      "local_sha256": "63a97e65a94404cbe4310c874879e4b90e7cc9078ca57d468d109c25f4eaad02",
+      "local_size_bytes": 193301,
       "owner": "local-pending-guest-order-unified-review",
       "public_path": "assets/staff-app/hall-workspace.js",
       "public_sha256": "b5eba0346b41cf50d9c193c0a78c8faafce55ff54593df7ad458f1ee4e8a6cd9",
       "public_size_bytes": 155568,
-      "reason": "Local C102 pending guest-order editing, exact readback, approval placement and action gating remain host-specific; Public hall summary and retry adapter remain unchanged and hash-pinned.",
+      "reason": "Local C105 matches the approved pending guest-order Hall prototype: pending orders appear once in their dedicated section, generic attention remains for waiter calls, and pending tables are excluded from the in-service grid. Public Hall remains unchanged.",
       "reviewed_at": "2026-12-28"
     },
     {
@@ -338,7 +338,7 @@
       "reviewed_at": "2026-12-28"
     }
   ],
-  "local_version": "3.1.6-g6.2-workspace.232c104qa-qa",
+  "local_version": "3.1.7-g6.2-workspace.232c105qa-qa",
   "runtime_dependency_on_local_assets": false,
   "schema": 2
 }
