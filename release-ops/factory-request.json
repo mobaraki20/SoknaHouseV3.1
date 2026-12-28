@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-target-native",
+  "route": "local-c102-delivery-export",
   "checkpoint": "SCM-OPS-LOCAL-C102-PENDING-GUEST-ORDER-UNIFIED-REVIEW-20261228",
   "source_pin_only": false,
   "source_tree": "6e28d2581ba4433ae3f9045b3b37a410b675dbef",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C102_PENDING_GUEST_ORDER_UNIFIED_REVIEW_20261228_NATIVE_CANARY",
+  "request_revision": "C102_PENDING_GUEST_ORDER_UNIFIED_REVIEW_20261228_FINAL_DELIVERY_EXPORT",
   "source_pin_artifact": {
     "run_id": 52252257088,
     "job_id": 161586124799,
@@ -58,10 +58,21 @@
     "reason": "LOCAL_SHARED_FILE_DRIFT",
     "candidate_created": false
   },
-  "producer_run_id": 52253815446,
-  "artifact_name": "SCM-OPS-LOCAL-232C102QA-UPDATE-QA-NOT-INSTALL",
+  "producer_run_id": 52254186297,
+  "artifact_name": "SCM-OPS-LOCAL-232C102QA-OWNER-INSTALLABLE",
   "candidate_artifact_id": 18032482812,
   "candidate_artifact_sha256": "25eb6cf193cb45718b02f614cef8c4ddda6b37c8f096b47e2f165556882c9eba",
   "candidate_package_sha256": "31733373b3a6160dd7655c9a1ab31b7d3c75b59a7467907e01e4a147e81695ce",
-  "candidate_web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6"
+  "candidate_web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6",
+  "owner_artifact_id": 18032557956,
+  "owner_artifact_sha256": "edf718a1c84d82fba80c031ecd01b2a988ade66b478e231a357dd4459d81df26",
+  "owner_package_sha256": "5468b304e74d8a866e89da5f439f3918da2520d5944a1d2ed6a8a4b1cf141ebf",
+  "owner_web_sha256": "c8e048aa018824b75065387d2823a1596ac76ca1a808f6601ae8326c0bdd1bc6",
+  "owner_receipt_sha256": "c2f1f799005d9280ff510ed4a67427e2994e9cfc3393c6c3b4ad4fd22c48fee6",
+  "native_acceptance": "PASS",
+  "owner_installable": true,
+  "distribution_authorized": true,
+  "live_cafe_installation": false,
+  "field_install_verified": false,
+  "delivery_complete": false
 }
