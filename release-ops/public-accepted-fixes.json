@@ -103,7 +103,7 @@
     "candidate_qa": {
       "candidate_code": "38E",
       "scope": "QA_ONLY_NOT_INSTALL",
-      "reason": "Build the exact current-source 38E candidate against the field-accepted 38D baseline; verify Local universal-full preflight, Public Routine receiver admission, exact/cPanel handler preservation, all owner-accepted fix hashes, canonical source bytes, exact changed-file/deletion catalog, and the Emergency bridge's convergence on the same Routine engine. The PHP 8.2 disposable lane also executes the Local v3 successor lifecycle against the same QA successor ZIP used by Emergency lanes. QA only; no live-host mutation or production installation.",
+      "reason": "38E candidate from the field-accepted 38D baseline has exact Local preflight and Public receiver admission in standard and cPanel EA-PHP83 profiles; 263 canonical source bytes, all 17 accepted fix hashes, exact 9-file delta catalog and zero deletions verified. Six native runtime lanes and shared exact-ZIP gate passed. Disposable full lifecycle exercised Local v3 and Emergency routes using the same QA successor ZIP. Current 38E guest UI source separately passed 60 Chromium responsive configurations. QA only; no live-host mutation. Source approval, 38E field acceptance and production release remain unauthorized.",
       "live_host_mutation": false,
       "production_authorized": false,
       "requested_on": "2026-12-28",
@@ -129,8 +129,29 @@
       },
       "ui_parity_review": {
         "target_product_source_commit": "7e9d43c468da4f3985b2cfa7b54d298cb124ae2b",
-        "status": "PENDING_DEDICATED_CHROMIUM_QA",
-        "reason": "The current 38E source includes later GuestPageRenderer.php, guest.js and guest.css changes than the previously accepted UI parity run; rerun the existing responsive Chromium suite against this exact product source."
+        "status": "PASS",
+        "run_id": 52250472897,
+        "run_number": 852,
+        "job_id": 161580342032,
+        "themes": 4,
+        "widths_per_theme": 15,
+        "layout_configurations": 60,
+        "page_errors": 0,
+        "keyboard_search_visible": true,
+        "featured_initial_render": true,
+        "featured_cross_menu": "PASS",
+        "price_range_and_rotation": "PASS",
+        "product_source_changed_after_candidate": false
+      },
+      "latest_candidate_run": {
+        "run_id": 52249830281,
+        "run_number": 851,
+        "source_commit": "7e9d43c468da4f3985b2cfa7b54d298cb124ae2b",
+        "version": "3.0.0-g3.6-workspace.38e",
+        "package_sha256": "18c7be60bb06fd053d02f7728ac2b1cd3e65fd85a9263170fb9923b641d49eb2",
+        "release_ready": false,
+        "source_approved": false,
+        "field_host_accepted": false
       }
     },
     "featured_rail_scope": "all active guest-visible menus; only active, guest-visible, schedule-eligible and available items are shown",
