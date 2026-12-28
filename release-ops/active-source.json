@@ -84,8 +84,8 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PASS_NATIVE_QA_OWNER_DELIVERY_EXPORT_PENDING",
-  "update_qa_status": "PASS_NATIVE_QA_OWNER_DELIVERY_EXPORT_PENDING",
+  "web_qa_status": "PASS_OWNER_CONTROLLED_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
+  "update_qa_status": "PASS_OWNER_CONTROLLED_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
@@ -508,7 +508,7 @@
     "field_install_verified": false
   },
   "pending_local_update": {
-    "status": "PASS_NATIVE_QA_OWNER_DELIVERY_EXPORT_PENDING",
+    "status": "PASS_OWNER_CONTROLLED_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
     "route": "local-c102-target-native",
     "version": "3.1.5-g6.2-workspace.232c103qa-qa",
@@ -533,7 +533,7 @@
     "baseline_artifact_sha256": "edf718a1c84d82fba80c031ecd01b2a988ade66b478e231a357dd4459d81df26",
     "native_acceptance": "PASS",
     "owner_installable": true,
-    "delivery_complete": false,
+    "delivery_complete": true,
     "production_authorized": false,
     "installation_authorized": false,
     "live_cafe_installation": false,
@@ -692,7 +692,7 @@
       "live_cafe_installation": false,
       "delivery_export_pending": true
     },
-    "delivery_export_pending": true,
+    "delivery_export_pending": false,
     "native_attempt_history": [
       {
         "run_id": 52318709892,
@@ -713,7 +713,38 @@
         "native_acceptance": "PASS",
         "owner_artifact_id": 18060492917
       }
-    ]
+    ],
+    "delivery_export_status": "PASS",
+    "delivery_run_id": 52321817830,
+    "delivery_job_id": 161818549485,
+    "delivery_artifact_id": 18061556171,
+    "delivery_artifact_sha256": "de4b88b2097968f4d99286c0cbee8e8faefd6d071db5ad9a264b67a182e126b9",
+    "delivery_file": "SOKNA-LOCAL-UPDATE-3.1.5.zip",
+    "delivery_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+    "delivery_package_bytes": 9582856,
+    "delivery_artifact_bytes": 9585892,
+    "delivery_evidence": {
+      "status": "PASS_SINGLE_PACKAGE_EXPORT",
+      "run_id": 52321817830,
+      "job_id": 161818549485,
+      "artifact_id": 18061556171,
+      "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.5",
+      "artifact_sha256": "de4b88b2097968f4d99286c0cbee8e8faefd6d071db5ad9a264b67a182e126b9",
+      "artifact_bytes": 9585892,
+      "file": "SOKNA-LOCAL-UPDATE-3.1.5.zip",
+      "package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+      "package_bytes": 9582856,
+      "package_crc": "PASS",
+      "owner_receipt_sha256": "0d7533150a086c6398082d6a7855e1ef48091aa2138573e4bb14c95dc7b1f3c5",
+      "native_run_id": 52320733740,
+      "native_acceptance": "PASS",
+      "owner_installable": true,
+      "distribution_authorized": true,
+      "production_authorized": false,
+      "installation_authorized": false,
+      "field_install_verified": false,
+      "live_cafe_installation": false
+    }
   },
   "previous_owner_installable_update": {
     "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
@@ -781,7 +812,7 @@
     "public_release_authorized": false
   },
   "previous_active_checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "updated_at": "2026-12-28T15:03:00Z",
+  "updated_at": "2026-12-28T15:06:00Z",
   "previous_last_update_qa_static": {
     "status": "PENDING_C103_STATIC_QA",
     "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",

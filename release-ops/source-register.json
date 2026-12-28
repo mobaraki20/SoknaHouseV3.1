@@ -3908,8 +3908,8 @@
       }
     },
     "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228": {
-      "status": "OWNER_INSTALLABLE_QA_NATIVE_PASS_PRIVATE_DELIVERY_PENDING",
-      "authority": "Owner-authorized Local C102 package preparation; source pin only until the existing factory and native acceptance gates pass.",
+      "status": "OWNER_INSTALLABLE_QA_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
+      "authority": "Owner-approved private owner-controlled Local update package delivered as a single download after exact source, static, native Windows/MariaDB canary and data-preservation gates passed. No live cafe installation, field verification or production deployment is authorized.",
       "source_approved": false,
       "owner_approval_for_release": false,
       "development_only": true,
@@ -4135,6 +4135,28 @@
           "production_authorized": false,
           "field_install_verified": false,
           "live_cafe_installation": false
+        },
+        "delivery_export": {
+          "status": "PASS_SINGLE_PACKAGE_EXPORT",
+          "run_id": 52321817830,
+          "job_id": 161818549485,
+          "artifact_id": 18061556171,
+          "artifact_name": "SOKNA-LOCAL-UPDATE-3.1.5",
+          "artifact_sha256": "de4b88b2097968f4d99286c0cbee8e8faefd6d071db5ad9a264b67a182e126b9",
+          "artifact_bytes": 9585892,
+          "file": "SOKNA-LOCAL-UPDATE-3.1.5.zip",
+          "package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+          "package_bytes": 9582856,
+          "package_crc": "PASS",
+          "owner_receipt_sha256": "0d7533150a086c6398082d6a7855e1ef48091aa2138573e4bb14c95dc7b1f3c5",
+          "native_run_id": 52320733740,
+          "native_acceptance": "PASS",
+          "owner_installable": true,
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "installation_authorized": false,
+          "field_install_verified": false,
+          "live_cafe_installation": false
         }
       },
       "sources": {
@@ -4338,7 +4360,7 @@
           "run_id": 52320733740,
           "job_id": 161814691820,
           "route": "local-c102-target-native",
-          "status": "PASS",
+          "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE_NATIVE_QA",
           "owner_artifact_id": 18060492917,
           "owner_artifact_name": "SCM-OPS-LOCAL-232C103QA-OWNER-INSTALLABLE",
           "owner_artifact_sha256": "f2c60c4d4c383ec1d9b978f25a22e926e7d607953211cef737706646e373ffb3",
@@ -4381,7 +4403,8 @@
           "live_cafe_installation": false,
           "delivery_export_pending": true,
           "scope": "DISPOSABLE_WINDOWS_2022_AND_MARIADB_SUPERVISOR_CANARY_ONLY",
-          "production_deployment_authorized": false
+          "production_deployment_authorized": false,
+          "native_acceptance": "PASS"
         }
       ],
       "native_owner_installable_artifact": null,
@@ -4429,5 +4452,5 @@
       "installation_authorized": false
     }
   },
-  "updated_at": "2026-12-28T15:03:00Z"
+  "updated_at": "2026-12-28T15:06:00Z"
 }

@@ -75,7 +75,7 @@
   "distribution_authorized": true,
   "live_cafe_installation": false,
   "field_install_verified": false,
-  "delivery_complete": false,
+  "delivery_complete": true,
   "display_version": "3.1.5",
   "delivery_sequence": 202612280015,
   "source_pin": {
@@ -131,6 +131,14 @@
       "live_cafe_installation": false
     }
   ],
-  "delivery_export_pending": true,
-  "delivery_export_status": "PENDING"
+  "delivery_export_pending": false,
+  "delivery_export_status": "PASS",
+  "delivery_run_id": 52321817830,
+  "delivery_job_id": 161818549485,
+  "delivery_artifact_id": 18061556171,
+  "delivery_artifact_sha256": "de4b88b2097968f4d99286c0cbee8e8faefd6d071db5ad9a264b67a182e126b9",
+  "delivery_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+  "delivery_artifact_bytes": 9585892,
+  "delivery_package_bytes": 9582856,
+  "delivery_file": "SOKNA-LOCAL-UPDATE-3.1.5.zip"
 }
