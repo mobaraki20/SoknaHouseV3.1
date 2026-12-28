@@ -39,21 +39,6 @@ $created=false;
 try{
     $admin->exec('CREATE DATABASE '.$db.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');$created=true;
     $pdo=new PDO($dsn.';dbname='.$db,'root','fixture-db-only',$options);
-    $migrations=new \Sokna\Local\Core\Migrations($pdo,$root.'/database/migrations');
-    $migrations->migrate('0059_menu_business_reconciliation_v4');
-    $adminId=pendingAdd($pdo,'users',[
-        'username'=>'pending-fixture-'.bin2hex(random_bytes(5)),
-        'password_hash'=>password_hash(bin2hex(random_bytes(24)),PASSWORD_DEFAULT),
-        'display_name'=>'Synthetic pending guest administrator',
-        'role'=>'admin',
-    ]);
-    $resourceRoot=$root.'/resources/default-content/v1';
-    $seeder=new \Sokna\Local\Domain\Sellables\DefaultContentSeeder(
-        $pdo,
-        new \Sokna\Local\Domain\Sellables\CategoryIconLibrary($resourceRoot.'/category-icons.json'),
-        $resourceRoot,
-        $tmp.'/guest-media'
-    );
     $configPath=dirname($root).'/config.php';
     if(file_exists($configPath)||is_link($configPath))throw new RuntimeException('Existing configuration refused');
     $configHandle=fopen($configPath,'xb');
@@ -62,6 +47,21 @@ try{
         $configCode='<?php return '.var_export(['app'=>['data_dir'=>$tmp.'/data']],true).';';
         if(fwrite($configHandle,$configCode)!==strlen($configCode))throw new RuntimeException('Fixture config write');
         fclose($configHandle);$configHandle=null;
+        $migrations=new \\Sokna\\Local\\Core\\Migrations($pdo,$root.'/database/migrations');
+        $migrations->migrate('0059_menu_business_reconciliation_v4');
+        $adminId=pendingAdd($pdo,'users',[
+            'username'=>'pending-fixture-'.bin2hex(random_bytes(5)),
+            'password_hash'=>password_hash(bin2hex(random_bytes(24)),PASSWORD_DEFAULT),
+            'display_name'=>'Synthetic pending guest administrator',
+            'role'=>'admin',
+        ]);
+        $resourceRoot=$root.'/resources/default-content/v1';
+        $seeder=new \\Sokna\\Local\\Domain\\Sellables\\DefaultContentSeeder(
+            $pdo,
+            new \\Sokna\\Local\\Domain\\Sellables\\CategoryIconLibrary($resourceRoot.'/category-icons.json'),
+            $resourceRoot,
+            $tmp.'/guest-media'
+        );
         $seed=$seeder->seed($adminId);
         $migrations->migrate();
     }finally{
