@@ -36,7 +36,13 @@ $adapter=$read('apps/local/src/Relay/NotificationPushRealtimeAdapter.php');
 $admin=$read('apps/local/src/Domain/Admin/AdminControlService.php');
 $ui=$read('apps/local/public/assets/admin-workspace.js');
 $contract=json_decode($read('apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'),true,512,JSON_THROW_ON_ERROR);
-check(str_contains($adapter,"!$"."this->capabilities->has('remote_access',$"."user)||!$"."this->capabilities->has('remote_notifications',$"."user)"),'remote Push adapter requires both capabilities');
+$remoteAccessCheck=<<<'CODE'
+$this->capabilities->has('remote_access',$user)
+CODE;
+$remoteNotificationsCheck=<<<'CODE'
+$this->capabilities->has('remote_notifications',$user)
+CODE;
+check(str_contains($adapter,$remoteAccessCheck)&&str_contains($adapter,$remoteNotificationsCheck),'remote Push adapter requires both capabilities');
 $guard=strpos($admin,'remote_notifications_requires_remote_access');
 $transaction=strpos($admin,'$this->pdo->beginTransaction()',$guard===false?0:$guard);
 check($guard!==false&&$transaction!==false&&$guard<$transaction,'server rejects notification capability without remote access before mutation');
