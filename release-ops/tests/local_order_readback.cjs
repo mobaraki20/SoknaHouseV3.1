@@ -118,7 +118,7 @@ assert.ok(hall.includes('pendingTableIds=new Set(pendingOrders.map(o=>Number(o.t
 assert.ok(hall.includes('rows.filter(t=>!pendingTableIds.has(Number(t.id))&&isWorking(t))'),'a table with a pending guest order is not duplicated in the in-service grid');
 assert.ok(hall.includes('if(os)os.textContent=L.integer(open.length)'),'in-service count matches the cards actually shown');
 assert.ok(hall.includes('const needsOrder=!pendingOrder&&'),'dedicated pending-order cards do not repeat the attention badge');
-assert.ok(hallTemplate.includes("سفارش‌های در انتظار تأیید")&&hallTemplate.includes("سفارش مهمان تا تعیین تکلیف در این بخش نمایش داده می‌شود"),'pending section matches the approved prototype wording');
+assert.ok(hall.includes("pendingHeading.textContent!=='سفارش‌های در انتظار تأیید'")&&hall.includes("pendingDescription.textContent!=='سفارش مهمان تا تعیین تکلیف در این بخش نمایش داده می‌شود"),'Local Hall applies the approved prototype copy without changing shared Local/Public markup');
 assert.ok(hallCss.includes(".sc-hall-pending-approval")&&hallCss.includes(".sc-hall-open-grid"),'approval footer gets compact styling while pending cards inherit Hall grid density');
 assert.ok(hallCss.includes('grid-template-areas:"head" "alert" "body" "decision" "footer"')&&hallCss.includes('.sc-hall-account-card>.sc-hall-pending-approval{\n  grid-area:decision;'),'approval bar is placed after the order timeline and before checkout');
 assert.ok(hall.includes('pendingOrderActionRequired=')&&hall.includes('data-account-order ${pendingOrderActionRequired?\'disabled title="ابتدا سفارش مهمان را تأیید یا رد کنید."\':\'\'}'),'Add Order is disabled while a pending order blocks the server action');
