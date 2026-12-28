@@ -127,6 +127,7 @@ try{
     $afterPending=null;
     foreach(($afterProjection['pending_orders']??[]) as $candidate){if((int)$candidate['id']===$orderId){$afterPending=$candidate;break;}}
     pendingCheck(is_array($afterPending)&&(int)$afterPending['items'][0]['quantity']===1&&($afterProjection['lines']??[])===[],'edited order remains in the normal pending account timeline, not finance lines');
+    pendingCheck(preg_match('/^[a-f0-9]{32}$/D',(string)($afterPending['edit_signature']??''))===1&&(string)$afterPending['edit_signature']!==(string)$payload['expected_signature'],'successful edit rotates the signed projection version');
     $auditAfter=(int)pendingScalar($pdo,"SELECT COUNT(*) FROM audit_log WHERE entity_type='order' AND entity_id=? AND event_name='guest_order.adjusted_before_approval'",[$orderId]);
     pendingCheck($auditAfter===1,'pre-approval edit writes one audit record');
     pendingCheck((int)pendingScalar($pdo,'SELECT COUNT(*) FROM settlement_records')===$settlementsBefore&&(int)pendingScalar($pdo,'SELECT COUNT(*) FROM order_status_history')===$statusHistoryBefore,'pre-approval edit does not create settlement or status-transition records');
