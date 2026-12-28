@@ -8,8 +8,10 @@ on:
       - 'apps/public/src/Update/RoutinePublicUpdateService.php'
       - 'apps/public/src/UI/ProductShell.php'
       - 'apps/public/resources/shared-staff-ui/hall-workspace.php'
+      - 'apps/public/resources/shared-staff-ui/reports-workspace.php'
       - 'apps/public/assets/product-ui.css'
       - 'apps/public/assets/staff-app/data-panels.js'
+      - 'apps/public/assets/reports-workspace.js'
       - 'apps/public/resources/SHARED_STAFF_UI_MANIFEST.json'
       - 'release-ops/tests/public_staff_ui_parity.py'
       - 'apps/public/src/Update/IndependentEmergencyRoutineBridge.php'
@@ -1052,7 +1054,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         uses: actions/checkout@v4
         with:
-          ref: d27c34b8840ee604ac771e4c262592b8d28a19ac
+          ref: 4bd51a2998a575b42e0af36a7208ec882a183194
           path: local-source
           persist-credentials: false
       - name: Verify 21 shared UI files and 16 host exceptions against Local
@@ -1061,6 +1063,8 @@ jobs:
         run: |
           set -euo pipefail
           node --check apps/public/assets/staff-app/data-panels.js
+          node --check apps/public/assets/reports-workspace.js
+          php -l apps/public/resources/shared-staff-ui/reports-workspace.php
           python3 release-ops/tests/public_staff_ui_parity.py --local-root "$GITHUB_WORKSPACE/local-source" --public-root "$GITHUB_WORKSPACE"
       - name: Verify ordinary Local-to-Public 38D universal-full route
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
