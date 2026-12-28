@@ -156,5 +156,31 @@
     },
     "featured_rail_scope": "all active guest-visible menus; only active, guest-visible, schedule-eligible and available items are shown",
     "rotation_scope": "per installation"
+  },
+  "reviewed_staff_ui_parity": {
+    "status": "C103_PUBLIC_STAFF_UI_PARITY_CANDIDATE_PREPARATION",
+    "reviewed_at": "2026-12-28",
+    "scope": "QA_ONLY_NOT_INSTALL",
+    "candidate_qa": {
+      "candidate_code": "38f",
+      "installed_baseline_artifact": {
+        "run_id": 52122777063,
+        "artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",
+        "package": "SOKNA-PUBLIC-38D-F10-UPDATE-CANDIDATE.zip",
+        "version": "3.0.0-g3.6-workspace.38d",
+        "source_commit": "e80ac03631df20c01d6e11527fbcb453217b3653",
+        "package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+        "target_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa",
+        "origin_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+        "product_htaccess_sha256": "2a283af54e39b66743d9ee00583c7eb72ff779f3f64ce3a072770c55bc58882b",
+        "field_acceptance_status": "accepted_live_38d",
+        "field_acceptance_checkpoint": "SCM-OPS-Public-F10-continuity-checkpoint-20261227-r19",
+        "field_acceptance_date": "2026-12-27"
+      },
+      "source_approved_for_release": false,
+      "field_host_accepted": false,
+      "production_authorized": false,
+      "notes": "Build 38F from the exact field-accepted 38D baseline. 38E was not installed; guest-facing 38E evidence remains reusable because guest files are unchanged. This candidate adds staff shell, hall heading and shared data-panel parity only."
+    }
   }
 }

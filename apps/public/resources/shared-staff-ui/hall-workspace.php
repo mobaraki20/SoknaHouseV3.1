@@ -29,7 +29,7 @@ $hallAutoLoad=(bool)($hallConfig['auto_load']??true);
       </aside>
       <main class="sc-hall-tables">
         <header class="sc-hall-toolbar">
-          <div class="sc-hall-toolbar__title"><span class="sc-hall-toolbar__title-icon" aria-hidden="true">▦</span><div><h2>سالن و میزها</h2><small>وضعیت زنده میزها</small></div></div>
+          <div class="sc-hall-toolbar__title"><span class="sc-hall-toolbar__title-icon" aria-hidden="true">▦</span><div class="sc-panel-title-inline"><h2>سالن و میزها</h2><p>وضعیت زنده میزها</p></div></div>
           <div class="sc-hall-toolbar__grow" aria-hidden="true"></div>
           <nav class="sc-hall-zones" aria-label="بخش سالن" data-zone-tabs></nav>
           <div class="sc-hall-display-controls" aria-label="نحوه نمایش میزها">
@@ -56,9 +56,9 @@ $hallAutoLoad=(bool)($hallConfig['auto_load']??true);
         </section>
         <div class="sc-hall-status" role="status" aria-live="polite" data-status>در حال دریافت وضعیت سالن…</div>
         <div class="sc-hall-scroll" data-hall-scroll>
-          <section class="sc-hall-section sc-hall-section--pending" data-hall-pending-section hidden><div class="sc-hall-section-head"><div><strong>منتظر تأیید</strong><small>سفارش مهمان هنوز وارد حساب نشده است</small></div><span class="sc-hall-count is-pending" data-pending-count>۰</span></div><div class="sc-hall-open-grid" data-pending-tables></div></section>
-          <section class="sc-hall-section" data-hall-open-section><div class="sc-hall-section-head"><div><strong>در سرویس</strong><small>میزهای دارای حساب تأییدشده یا سفارش موقت</small></div><span class="sc-hall-count is-open" data-open-count>۰</span></div><div class="sc-hall-open-grid" data-open-tables></div></section>
-          <section class="sc-hall-section" data-hall-free-section><div class="sc-hall-section-head"><div><strong>میزهای آزاد</strong><small>آماده ثبت سفارش</small></div><span class="sc-hall-count" data-free-count>۰</span></div><div class="sc-hall-free-grid" data-free-tables></div></section>
+          <section class="sc-hall-section sc-hall-section--pending" data-hall-pending-section hidden><div class="sc-hall-section-head"><div class="sc-panel-title-inline"><strong>منتظر تأیید</strong><p>سفارش‌های مهمان هنوز تأیید نشده‌اند</p></div><span class="sc-hall-count is-pending" data-pending-count>۰</span></div><div class="sc-hall-open-grid" data-pending-tables></div></section>
+          <section class="sc-hall-section" data-hall-open-section><div class="sc-hall-section-head"><div class="sc-panel-title-inline"><strong>در سرویس</strong><p>میزهای دارای حساب تأییدشده یا سفارش موقت</p></div><span class="sc-hall-count is-open" data-open-count>۰</span></div><div class="sc-hall-open-grid" data-open-tables></div></section>
+          <section class="sc-hall-section" data-hall-free-section><div class="sc-hall-section-head"><div class="sc-panel-title-inline"><strong>میزهای آزاد</strong><p>آماده ثبت سفارش</p></div><span class="sc-hall-count" data-free-count>۰</span></div><div class="sc-hall-free-grid" data-free-tables></div></section>
         </div>
       </main>
     </div>

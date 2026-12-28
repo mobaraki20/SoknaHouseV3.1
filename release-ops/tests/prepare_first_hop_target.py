@@ -46,13 +46,14 @@ def load_installed_baseline(repo,baseline_dir,candidate_code):
     baseline_dir=P(baseline_dir).resolve()
     root=repo if (repo/'release-ops/public-accepted-fixes.json').is_file() else repo.parent.parent
     accepted=json.loads((root/'release-ops/public-accepted-fixes.json').read_text(encoding='utf-8'))
-    qa=accepted.get('reviewed_guest_home_parity',{}).get('candidate_qa',{})
+    qa_key='reviewed_staff_ui_parity' if str(candidate_code).lower()=='38f' else 'reviewed_guest_home_parity'
+    qa=accepted.get(qa_key,{}).get('candidate_qa',{})
     if str(qa.get('candidate_code','')).lower()!=str(candidate_code).lower():
         raise ValueError('candidate code does not match the pinned accepted-fixes record')
     spec=qa.get('installed_baseline_artifact')
     if not isinstance(spec,dict) or spec.get('field_acceptance_status')!='accepted_live_38d':
         raise ValueError('field-accepted 38D baseline provenance is missing')
-    if str(candidate_code).lower()!='38e' or spec.get('version')!='3.0.0-g3.6-workspace.38d':
+    if str(candidate_code).lower() not in ('38e','38f') or spec.get('version')!='3.0.0-g3.6-workspace.38d':
         raise ValueError('the pinned installed baseline is not the expected 38D-to-38E transition')
     receipt_path=baseline_dir/'factory-build-receipt.json'
     if not receipt_path.is_file(): raise ValueError('field-accepted baseline factory receipt is missing')
@@ -104,7 +105,7 @@ def pack(p, d):
 
 def prepare(repo, origin, out, source_commit=None, candidate_code='37q', installed_baseline_dir=None):
     # Candidate mode builds fresh release-intent bytes, never relabels a QA ZIP.
-    assert candidate_code in ('37q','37u','37y','37z','38c','38d','38e')
+    assert candidate_code in ('37q','37u','37y','37z','38c','38d','38e','38f')
     V = '3.0.0-g3.6-workspace.'+candidate_code if source_commit is not None else globals()['V']
     additional_baseline=None;additional_baseline_provenance=None
     if source_commit is not None:
@@ -154,7 +155,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q', install
     case('valid',managed)
     # The next ordinary update is a separate exact test snapshot, not an
     # owner package. It preserves all protected paths and the Recovery entry.
-    successor_versions={'3.0.0-g3.6-workspace.38e':'3.0.0-g3.6-workspace.38f-successor-qa','3.0.0-g3.6-workspace.38d':'3.0.0-g3.6-workspace.38e-successor-qa','3.0.0-g3.6-workspace.38c':'3.0.0-g3.6-workspace.38d-successor-qa','3.0.0-g3.6-workspace.37z':'3.0.0-g3.6-workspace.38c-successor-qa','3.0.0-g3.6-workspace.37y':'3.0.0-g3.6-workspace.38a-successor-qa','3.0.0-g3.6-workspace.37u':'3.0.0-g3.6-workspace.37v-successor-qa'}
+    successor_versions={'3.0.0-g3.6-workspace.38f':'3.0.0-g3.6-workspace.38g-successor-qa','3.0.0-g3.6-workspace.38e':'3.0.0-g3.6-workspace.38f-successor-qa','3.0.0-g3.6-workspace.38d':'3.0.0-g3.6-workspace.38e-successor-qa','3.0.0-g3.6-workspace.38c':'3.0.0-g3.6-workspace.38d-successor-qa','3.0.0-g3.6-workspace.37z':'3.0.0-g3.6-workspace.38c-successor-qa','3.0.0-g3.6-workspace.37y':'3.0.0-g3.6-workspace.38a-successor-qa','3.0.0-g3.6-workspace.37u':'3.0.0-g3.6-workspace.37v-successor-qa'}
     successor_version=(successor_versions.get(V,'3.0.0-g3.6-workspace.37r-successor-qa') if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa')
     successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
     # Deliberately change executable managed owners, not just version metadata.
@@ -197,4 +198,4 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q', install
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e'],default='37q');p.add_argument('--installed-baseline-dir',type=P);a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code,a.installed_baseline_dir)
+    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e','38f'],default='37q');p.add_argument('--installed-baseline-dir',type=P);a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code,a.installed_baseline_dir)

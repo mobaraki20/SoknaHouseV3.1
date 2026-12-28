@@ -121,7 +121,7 @@ final class ProductShell
         echo $mobileRoute($mobileThird);
         echo '<button class="sc-mobile-bottom-nav__item sc-mobile-bottom-nav__more" type="button" data-product-nav-toggle data-mobile-nav-more aria-label="بیشتر، باز کردن فهرست" aria-controls="productNav" aria-expanded="false"><span class="sc-mobile-bottom-nav__icon">'.self::icon('menu').'</span><span>بیشتر</span></button>';
         echo '</nav>';
-        echo '<div class="sc-shell__content"><section class="sc-page-header'.($hasLocalTabs?' sc-page-header--with-tabs':'').'" aria-labelledby="scPageTitle"><div class="sc-page-header__main"><div class="sc-page-header__copy sc-page-header__copy--inline"><h1 id="scPageTitle">'.$safeTitle.'</h1>'.($safeSubtitle!==''?'<details class="sc-page-help" data-page-help><summary aria-label="راهنمای این صفحه" title="راهنمای این صفحه">'.self::icon('info').'</summary><p>'.$safeSubtitle.'</p></details>':'').'</div></div><div class="sc-page-header__actions" data-page-header-actions>'.$pageStatusHtml.'</div></section>';
+        echo '<div class="sc-shell__content"><section class="sc-page-header'.($hasLocalTabs?' sc-page-header--with-tabs':'').'" aria-labelledby="scPageTitle"><div class="sc-page-header__main"><div class="sc-page-header__copy sc-page-header__copy--inline"><h1 id="scPageTitle">'.$safeTitle.'</h1>'.($safeSubtitle!==''?'<p>'.$safeSubtitle.'</p>':'').'</div></div><div class="sc-page-header__actions" data-page-header-actions>'.$pageStatusHtml.'</div></section>';
     }
 
 
