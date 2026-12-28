@@ -63,12 +63,12 @@ try{
         if(fwrite($configHandle,$configCode)!==strlen($configCode))throw new RuntimeException('Fixture config write');
         fclose($configHandle);$configHandle=null;
         $seed=$seeder->seed($adminId);
+        $migrations->migrate();
     }finally{
         if(is_resource($configHandle))fclose($configHandle);
         @unlink($configPath);
     }
     pendingCheck(($seed['seeded']??false)===true&&($seed['status']??'')==='complete','seed real Local catalog fixture');
-    $migrations->migrate();
     pendingCheck(count($migrations->appliedVersions())===94,'apply exact Local migration set');
 
     $core=\Sokna\Local\Core\Bootstrap::fromArray([
