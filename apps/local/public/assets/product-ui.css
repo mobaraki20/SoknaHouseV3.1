@@ -7471,7 +7471,8 @@ body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-blo
   body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-width:0;padding-inline:6px}
 }
 
-/* C103: hall section titles use the shared compact inline-title contract. */
-body[data-page="operator"] .sc-hall-section-head>div.sc-panel-title-inline{display:flex;align-items:baseline;flex-wrap:nowrap;gap:9px;min-inline-size:0}
-body[data-page="operator"] .sc-hall-section-head>div.sc-panel-title-inline>strong{flex:0 0 auto;white-space:nowrap}
-body[data-page="operator"] .sc-hall-section-head>div.sc-panel-title-inline>p{flex:1 1 auto;min-inline-size:0;max-inline-size:100%}
+/* C103: compact hall headings use the same title | description contract as the page header. */
+.sc-hall-section-head>div.sc-panel-title-inline{display:flex;align-items:baseline;flex-wrap:nowrap;gap:0;min-inline-size:0;max-inline-size:100%;overflow:hidden}
+.sc-hall-section-head>div.sc-panel-title-inline>strong{flex:0 0 auto;white-space:nowrap;font-size:.8rem}
+.sc-hall-section-head>div.sc-panel-title-inline>p{flex:1 1 auto;min-inline-size:0;max-inline-size:100%;margin:0;padding-inline-start:9px;border-inline-start:1px solid var(--sc-page-rule);color:var(--sc-muted);font-size:.72rem;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:560px){.sc-hall-section-head>div.sc-panel-title-inline>strong{font-size:.72rem}.sc-hall-section-head>div.sc-panel-title-inline>p{padding-inline-start:7px;font-size:.66rem}}
