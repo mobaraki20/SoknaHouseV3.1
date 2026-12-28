@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C103_PUBLIC_STAFF_UI_PARITY_QA_PASS_38D_TO_38F_ROUTE_PASS_FIELD_ACCEPTANCE_PENDING",
+    "status": "C105_LOCAL_CLIENT_PIN_UPDATED_PARITY_RECHECK_PENDING_FIELD_ACCEPTANCE_PENDING",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -188,7 +188,7 @@
       "local_client": {
         "repository": "mobaraki20/SoknaHouseV3.1",
         "branch": "migration/scm-mig-20261209",
-        "commit": "4a1755ae708422931b498ec37987f7738199ad50"
+        "commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322"
       },
       "superseded_candidate_run_id": 52249830281,
       "latest_build_attempt": {
@@ -290,6 +290,15 @@
     "source_approved_for_release": false,
     "field_host_accepted": false,
     "production_authorized": false,
-    "live_host_mutation": false
+    "live_host_mutation": false,
+    "notes": "C105 parity recheck is pending. The current Local and Public shared UI manifests are byte-identical (SHA 8bdc4525bada05698191b8bb29a652eba60a3a53); 21 shared paths match and 16 host exceptions remain explicit. Local PublicEdge sender files PublicUpdatePackagePreflight.php, PublicEdgePublisherService.php and PublicEdgeSyncClient.php are byte-identical to the prior accepted Local client pin. The previous 52330398322 attempt used stale Local C103 pin 4a1755 while Public had moved to C104/C105 manifest, so the parity guard correctly failed; its PHP 8.2 lane also hit a frozen Ondrej PPA 503. No live-host mutation occurred. Re-run the exact 38F route with the current Local C105 pin before reusing prior receipts. Source approval, field-host acceptance and production authorization remain false.",
+    "attempt_history": [
+      {
+        "run_id": 52330398322,
+        "job_id": 161847687464,
+        "status": "FAIL_STALE_LOCAL_CLIENT_PIN_AND_PHP82_PPA_503",
+        "reason": "The mod_php lane checked out Local C103 commit 4a1755 while Public had advanced to the C104 manifest, so the shared UI manifest guard failed. The PHP 8.2 mod_php lane could not fetch packages from the frozen Ondrej PPA (503). Disposable first-hop lifecycle checks passed; no live-host mutation. This run's package SHA a91a178b2a4f982aff4c30b0a122f975906931e38945f0239d25a3b7509d1697 is not the accepted 38F package and is not release-authorized."
+      }
+    ]
   }
 }

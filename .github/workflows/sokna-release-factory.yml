@@ -1078,7 +1078,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         uses: actions/checkout@v4
         with:
-          ref: 4a1755ae708422931b498ec37987f7738199ad50
+          ref: 3ca67cc96ac9a05d7d3184463f927121d99d5322
           path: local-source
           persist-credentials: false
       - name: Verify 21 shared UI files and 16 host exceptions against Local
@@ -1095,7 +1095,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C local-source rev-parse HEAD)" = "4a1755ae708422931b498ec37987f7738199ad50"
+          test "$(git -C local-source rev-parse HEAD)" = "3ca67cc96ac9a05d7d3184463f927121d99d5322"
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicUpdatePackagePreflight.php
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php
           php -l apps/public/src/Update/RoutinePublicUpdateService.php
