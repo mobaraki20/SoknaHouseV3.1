@@ -218,7 +218,7 @@
         "delta_deletions": 0,
         "baseline_version": "3.0.0-g3.6-workspace.38d",
         "baseline_package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
-        "baseline_origin_catalog_sha256": "6e1971095910b1aa1a718bdaa7bcf7b2d848405a",
+        "baseline_origin_catalog_sha256": "ab8029416f0b1d3845be1e8b2384a3da0d1dead5e40a2453f14e53a6e6e19a9e",
         "host_matrix": {
           "litespeed": "PASS_FRESH",
           "litespeed_browser": "PASS_FRESH",
@@ -291,7 +291,8 @@
         "field_host_backup_restore": "NOT_RUN",
         "operator_package_created": false,
         "installation_authorized": false,
-        "production_authorized": false
+        "production_authorized": false,
+        "baseline_origin_catalog_git_blob_sha": "4ae0736a5b35aefe72607d9a73e5d6f5a5d2aa0b"
       },
       "reusable_38d_to_38e_route_evidence": {
         "run_id": 52249830281,
@@ -410,7 +411,7 @@
           }
         ],
         "scope": "Exact origin evidence for 38F's declared supported baselines only; not source release approval or field-host acceptance or production deployment authorization.",
-        "git_blob_sha": null,
+        "git_blob_sha": "4ae0736a5b35aefe72607d9a73e5d6f5a5d2aa0b",
         "candidate": {
           "code": "38f",
           "version": "3.0.0-g3.6-workspace.38f",
