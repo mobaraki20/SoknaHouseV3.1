@@ -1,9 +1,9 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-static-update",
+  "route": "local-c102-source-pin",
   "checkpoint": "SCM-OPS-LOCAL-C103-STAFF-UI-PARITY-AND-PUBLIC-VERSION-20261228",
-  "source_pin_only": false,
+  "source_pin_only": true,
   "source_tree": "6e28d2581ba4433ae3f9045b3b37a410b675dbef",
   "source_tree_sha256": "e63c21bf6f927a775521b0bc75ad77caaa341365c1c8d62b8d081a22e124b9dd",
   "source_archive_sha256": "b4b7a8c95de642b19801d876db691b8b83f3b86c4d90e8c6bf5304a55214c1fa",
@@ -12,8 +12,8 @@
   "candidate_artifact_name": "SCM-OPS-LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL",
   "candidate_file": "LOCAL-232C103QA-UPDATE-QA-NOT-INSTALL.zip",
   "qa_sequence": 202612280006,
-  "qa_created_at": "2026-12-28T09:30:00Z",
-  "qa_expires_at": "2027-01-27T09:30:00Z",
+  "qa_created_at": "2026-12-28T16:50:00Z",
+  "qa_expires_at": "2027-01-27T16:50:00Z",
   "owner_sequence": 202612280007,
   "owner_artifact_name": "SCM-OPS-LOCAL-232C103QA-OWNER-INSTALLABLE",
   "owner_package_file": "LOCAL-232C103QA-UPDATE-OWNER-CONTROLLED.zip",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C103_STAFF_UI_PARITY_PUBLIC_VERSION_STATIC_QA_RETRY1",
+  "request_revision": "C103_EXACT_SOURCE_PIN_REFRESH_20261228",
   "source_pin_artifact": {
     "run_id": 52252257088,
     "job_id": 161586124799,
