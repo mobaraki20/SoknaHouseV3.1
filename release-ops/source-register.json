@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-source-register-v1",
-  "note": "C104 is the exact Local source checkpoint for owner-directed pending guest-order UI corrections and the existing explicit Push permission gate. No migrations or Public product changes.",
+  "note": "C104 Local source passed static QA and exact 3.1.5-baseline native update canary. One owner-controlled 3.1.6 package is prepared for single-file export; no live installation or production activation.",
   "checkpoints": {
     "R233-20261115": {
       "status": "SOURCE_ONLY_NOT_INSTALLABLE",
@@ -4452,7 +4452,7 @@
       "installation_authorized": false
     },
     "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228": {
-      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "status": "OWNER_INSTALLABLE_QA_NATIVE_PASS_PRIVATE_DELIVERY_PENDING_FIELD_INSTALL_PENDING",
       "authority": "Owner-directed C104 Local correction checkpoint. Exact source is pinned and eligible for the existing static/native owner-update factory only; no live installation, production activation or data mutation.",
       "source_approved": false,
       "owner_approval_for_release": false,
@@ -4821,7 +4821,35 @@
         "artifact_sha256": "985e32294719500ed770fe0af0a30c4fe2e419223d3f0299a0d1fba9259fabe0",
         "artifact_bytes": 9351113
       },
-      "owner_installable_update": null,
+      "owner_installable_update": {
+        "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+        "version": "3.1.6-g6.2-workspace.232c104qa-qa",
+        "display_version": "3.1.6",
+        "package_file": "LOCAL-232C104QA-UPDATE-OWNER-CONTROLLED.zip",
+        "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+        "package_bytes": 9583261,
+        "owner_artifact_id": 18065122476,
+        "owner_artifact_name": "SCM-OPS-LOCAL-232C104QA-OWNER-INSTALLABLE",
+        "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+        "owner_receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+        "native_run_id": 52331573792,
+        "native_acceptance": "PASS",
+        "owner_installable": true,
+        "operator_install_allowed": true,
+        "distribution_authorized": true,
+        "production_authorized": false,
+        "installation_authorized": false,
+        "live_cafe_installation": false,
+        "field_install_verified": false,
+        "baseline_version": "3.1.5-g6.2-workspace.232c103qa-qa",
+        "baseline_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+        "web_sha256": "4038ba5e1001a789d44d1a8fe0a114367b14aee42ca10cbfec136ebf6586e663",
+        "source_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
+        "migrations_before": 101,
+        "migrations_after": 101,
+        "migrations_applied": [],
+        "database_mutation_performed": false
+      },
       "local_update_qa_attempts": [
         {
           "run_id": 52331146927,
@@ -4840,9 +4868,77 @@
           "owner_installable": false,
           "production_authorized": false,
           "installation_authorized": false
+        },
+        {
+          "run_id": 52331573792,
+          "job_id": 161851918001,
+          "artifact_id": 18065122476,
+          "artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+          "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+          "status": "PASS_NATIVE_OWNER_INSTALLABLE",
+          "baseline_version": "3.1.5-g6.2-workspace.232c103qa-qa",
+          "baseline_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+          "migrations_before": 101,
+          "migrations_after": 101,
+          "migrations_applied": [],
+          "database_mutation_performed": false,
+          "owner_installable": true,
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "installation_authorized": false
         }
       ],
-      "native_owner_installable_artifact": null,
+      "native_owner_installable_artifact": {
+        "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+        "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
+        "version": "3.1.6-g6.2-workspace.232c104qa-qa",
+        "display_version": "3.1.6",
+        "owner_artifact_id": 18065122476,
+        "owner_artifact_name": "SCM-OPS-LOCAL-232C104QA-OWNER-INSTALLABLE",
+        "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+        "owner_artifact_bytes": 18958885,
+        "owner_artifact_run_id": 52331573792,
+        "owner_artifact_job_id": 161851918001,
+        "package_file": "LOCAL-232C104QA-UPDATE-OWNER-CONTROLLED.zip",
+        "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+        "package_bytes": 9583261,
+        "receipt_file": "LOCAL-232C104QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
+        "receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+        "receipt_bytes": 2175,
+        "qa_candidate_sha256": "2502d735e34859bb3de19ea2a6be822025a53bdf524e4fe6d65720ea50bd64d9",
+        "web_sha256": "4038ba5e1001a789d44d1a8fe0a114367b14aee42ca10cbfec136ebf6586e663",
+        "source_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
+        "baseline_version": "3.1.5-g6.2-workspace.232c103qa-qa",
+        "baseline_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+        "native_run_id": 52331573792,
+        "native_job_id": 161851918001,
+        "native_acceptance": "PASS",
+        "baseline_attestation_type": "PASS_EXACT_PREVIOUS_OWNER_INSTALLABLE_BASELINE",
+        "baseline_attestation_sha256": "e34d446fb970450786b57fe5a06baaec01e10b1f1992bccacae3972e4987cffb",
+        "target_migration_head": "0101_local_followups_marketing_subscribers",
+        "migrations_before": 101,
+        "migrations_after": 101,
+        "migrations_applied": [],
+        "database_mutation_performed": false,
+        "owner_installable": true,
+        "operator_install_allowed": true,
+        "distribution_authorized": true,
+        "production_authorized": false,
+        "production_deployment_authorized": false,
+        "installation_authorized": false,
+        "live_cafe_installation": false,
+        "field_install_verified": false,
+        "receipts": {
+          "matrix": "bb55bcb221920d8167525b6816538c0a8b606b2e8bbbb9189289d231a7d220cd",
+          "panel": "57cc36979269a930400ccf5c828d7712ab37b42b00d410062cf444e3da61e1e4",
+          "activation_core": "67067ad91be780e24345835674652428a3dcf524364c4df7243e57a278e8eedc",
+          "activation_full": "4baf25e79d94fad910610ae995fe1970fa180f2b9278d82d9376f2c7c9bad5ec",
+          "clone_migration": "ca0bf4568506504d7135d8985a8af783e086c3303dbb0a841148960779cc5d7d",
+          "quarantine": "170738fee4e520cf1bad43f2688a625f8c65a60f22b8b428fa00940a5ed4ec01",
+          "native_pin": "19cf7a1367ad6ad0eda342681edd72372c89bf9a47ccd038fe4f0dc85c5f114c"
+        }
+      },
       "delivery_export": null,
       "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
       "production_installable": false,
@@ -5002,9 +5098,88 @@
           "owner_installable": false,
           "production_authorized": false,
           "installation_authorized": false
+        },
+        "c104_native_acceptance": {
+          "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+          "checkpoint": "SCM-OPS-LOCAL-C104-PENDING-GUEST-ORDER-UI-CORRECTIONS-20261228",
+          "version": "3.1.6-g6.2-workspace.232c104qa-qa",
+          "display_version": "3.1.6",
+          "owner_artifact_id": 18065122476,
+          "owner_artifact_name": "SCM-OPS-LOCAL-232C104QA-OWNER-INSTALLABLE",
+          "owner_artifact_sha256": "7e513490282c14a76a4d57ca82aca2104d362f3a9807c7af0c661e137f227c85",
+          "owner_artifact_bytes": 18958885,
+          "owner_artifact_run_id": 52331573792,
+          "owner_artifact_job_id": 161851918001,
+          "package_file": "LOCAL-232C104QA-UPDATE-OWNER-CONTROLLED.zip",
+          "package_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+          "package_bytes": 9583261,
+          "receipt_file": "LOCAL-232C104QA-UPDATE-OWNER-CONTROLLED-RECEIPT.json",
+          "receipt_sha256": "a24370872e2d52b380f5ce53b94a29f8dd2db79f1866ca016b68b0d722ce4927",
+          "receipt_bytes": 2175,
+          "qa_candidate_sha256": "2502d735e34859bb3de19ea2a6be822025a53bdf524e4fe6d65720ea50bd64d9",
+          "web_sha256": "4038ba5e1001a789d44d1a8fe0a114367b14aee42ca10cbfec136ebf6586e663",
+          "source_sha256": "57e2ccbcd86865bd5c369eae6ef067d314ae361ae1f0e3d72876f36cfce3e575",
+          "baseline_version": "3.1.5-g6.2-workspace.232c103qa-qa",
+          "baseline_package_sha256": "6796dedf9d1694cc04e477506b560859365dfa5312888828d6f0207f6b445f94",
+          "native_run_id": 52331573792,
+          "native_job_id": 161851918001,
+          "native_acceptance": "PASS",
+          "baseline_attestation_type": "PASS_EXACT_PREVIOUS_OWNER_INSTALLABLE_BASELINE",
+          "baseline_attestation_sha256": "e34d446fb970450786b57fe5a06baaec01e10b1f1992bccacae3972e4987cffb",
+          "target_migration_head": "0101_local_followups_marketing_subscribers",
+          "migrations_before": 101,
+          "migrations_after": 101,
+          "migrations_applied": [],
+          "database_mutation_performed": false,
+          "owner_installable": true,
+          "operator_install_allowed": true,
+          "distribution_authorized": true,
+          "production_authorized": false,
+          "production_deployment_authorized": false,
+          "installation_authorized": false,
+          "live_cafe_installation": false,
+          "field_install_verified": false,
+          "receipts": {
+            "matrix": "bb55bcb221920d8167525b6816538c0a8b606b2e8bbbb9189289d231a7d220cd",
+            "panel": "57cc36979269a930400ccf5c828d7712ab37b42b00d410062cf444e3da61e1e4",
+            "activation_core": "67067ad91be780e24345835674652428a3dcf524364c4df7243e57a278e8eedc",
+            "activation_full": "4baf25e79d94fad910610ae995fe1970fa180f2b9278d82d9376f2c7c9bad5ec",
+            "clone_migration": "ca0bf4568506504d7135d8985a8af783e086c3303dbb0a841148960779cc5d7d",
+            "quarantine": "170738fee4e520cf1bad43f2688a625f8c65a60f22b8b428fa00940a5ed4ec01",
+            "native_pin": "19cf7a1367ad6ad0eda342681edd72372c89bf9a47ccd038fe4f0dc85c5f114c"
+          }
+        },
+        "c104_public_manifest_metadata_qa": {
+          "run_id": 52330398322,
+          "status": "MIXED_HOST_QA_METADATA_ONLY",
+          "passed_jobs": [
+            "SOKNA-Local-UI-LiteSpeed",
+            "SOKNA-Local-UI-PHP-FPM",
+            "SOKNA-Local-UI-PHP-FPM-Alternate"
+          ],
+          "failed_jobs": [
+            {
+              "name": "SOKNA-Local-UI-mod_php",
+              "reason": "The Public workflow checked out Local source commit 4a1755ae (C103) before the Local C104 mirror commit was pushed, so the cross-branch manifest comparison was transiently stale. Current Local/Public manifests are byte-identical and C104 static parity passed."
+            },
+            {
+              "name": "SOKNA-Local-UI-PHP82-mod_php",
+              "reason": "External ondrej/php PPA returned HTTP 503; environment dependency failure, not a product assertion."
+            }
+          ],
+          "public_product_code_changed": false,
+          "current_manifest_byte_identical": true,
+          "c104_static_parity": "PASS",
+          "rerun_not_required": true
         }
-      }
+      },
+      "native_acceptance": "PASS",
+      "owner_installable": true,
+      "operator_install_allowed": true,
+      "distribution_authorized": true,
+      "live_cafe_installation": false,
+      "field_install_verified": false
     }
   },
-  "updated_at": "2026-12-28T15:58:00Z"
+  "updated_at": "2026-12-28T16:05:00Z"
 }
