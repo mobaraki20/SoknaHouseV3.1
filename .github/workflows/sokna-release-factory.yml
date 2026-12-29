@@ -847,7 +847,7 @@ jobs:
       # Pair PHP 8.2 Local with PHP-FPM Emergency in one run to compare identical deterministic successor ZIP bytes.
       matrix:
         runtime: >-
-          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && '["mod_php_active_cache"]' || (startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:')) && '["mod_php"]' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
+          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && '["mod_php_active_cache"]' || (startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:')) && '["mod_php"]' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -1000,7 +1000,7 @@ jobs:
       - name: Prepare exact current-source QA target and test original ZIP through shared verifier
         shell: bash
         env:
-          SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
+          SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
           REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
           CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
@@ -1009,7 +1009,7 @@ jobs:
           echo '080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae  '"$origin" | sha256sum -c -
           cases="$RUNNER_TEMP/first-hop-target-cases"
           source_repo="$GITHUB_WORKSPACE"
-          if [ "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') }}" = "true" ]; then
+          if [ "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') }}" = "true" ]; then
             git fetch --no-tags --depth=1 origin "$SOURCE_COMMIT"
             source_repo="$RUNNER_TEMP/public-source-38h"
             git worktree add --detach "$source_repo" "$SOURCE_COMMIT"
@@ -1089,7 +1089,7 @@ jobs:
           print("PASS exact "+sys.argv[3].upper()+" source snapshot and complete baseline origin catalog")
           PY
           fi
-          if [ "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') }}" = "true" ]; then
+          if [ "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') }}" = "true" ]; then
             echo "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3  $cases/valid/qa-target.zip" | sha256sum -c -
             echo "ed13e18891e6ade227aae92ba6a9790742cbb054524323f4100acd268dcb1b3c  $cases/valid/sokna-first-hop.php" | sha256sum -c -
             git rev-parse HEAD > "$RUNNER_TEMP/first-hop-target-proof/test-harness-commit.txt"
@@ -1157,7 +1157,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         shell: bash
         env:
-          SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
+          SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
           REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
           CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
@@ -1397,8 +1397,8 @@ jobs:
       contents: read
       actions: read
     with:
-      contract_path: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && 'release-ops/public-38h-exact-candidate-contract.json' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
-      producer_run_id: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && '52509244741' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+      contract_path: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && 'release-ops/public-38h-exact-candidate-contract.json' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
+      producer_run_id: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && '52509244741' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
       producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
@@ -1440,9 +1440,9 @@ jobs:
         shell: bash
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
-          EXPECTED_PRODUCER: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && '52509244741' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
+          EXPECTED_PRODUCER: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && '52509244741' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
           EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
-          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
+          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -1506,7 +1506,7 @@ jobs:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
           path: native-proof
       - name: Retrieve prior 38H native receipts for exact-byte reuse
-        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && needs.registered-candidate-gate.result == 'success' }}
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
@@ -1514,7 +1514,7 @@ jobs:
           github-token: ${{ github.token }}
           path: native-proof-prior
       - name: Merge five verified original 38H receipts without repeating their tests
-        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && needs.registered-candidate-gate.result == 'success' }}
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1603,7 +1603,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT
-          run-id: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && '52509244741' || github.run_id }}
+          run-id: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && '52509244741' || github.run_id }}
           github-token: ${{ github.token }}
           path: f10-candidate
       - name: Retrieve exact same-run 38G update ZIP for route receipt correlation
@@ -1617,14 +1617,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
-          run-id: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && '52509244741' || github.run_id }}
+          run-id: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && '52509244741' || github.run_id }}
           github-token: ${{ github.token }}
           path: f10-wrapper
       - name: Correlate native receipts, Local-to-Public route, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         env:
-          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
+          EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && 'b5c9c5d543a187eee9bc14a92faee927043c5e64' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
           CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           python3 - <<'PY'
@@ -1730,7 +1730,7 @@ jobs:
                   assert e['delta_catalog']['deletes']==[] and lp['delta_catalog']['deletes']==[] and lp['stage_or_activation_performed'] is False
                   route_receipts[code]=lp
               r.update(local_to_public_38h_qa=route_receipts,installed_baseline_versions=['3.0.0-g3.6-workspace.38d','3.0.0-g3.6-workspace.38e','3.0.0-g3.6-workspace.38g'])
-              if '${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate: retry exact cache') }}'=='true':
+              if '${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') }}'=='true':
                   r.update(built_inside_factory=False,original_producer_run_id=52509244741,reused_native_receipt_run_id=52509244741,retested_runtime='mod_php_active_cache')
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
