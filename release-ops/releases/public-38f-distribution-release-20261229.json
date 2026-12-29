@@ -1,0 +1,114 @@
+{
+  "schema": "sokna-public-distribution-release-v1",
+  "product": "SOKNA CAFE PUBLIC",
+  "component": "public",
+  "short_code": "38f",
+  "version": "3.0.0-g3.6-workspace.38f",
+  "published_at": "2026-12-29T05:43:52.447Z",
+  "owner_approval": {
+    "date": "2026-12-29",
+    "request": "بسته ی به روزرسانی رو منتشر کن",
+    "scope": "DISTRIBUTION_ONLY",
+    "source_approved_for_distribution": true,
+    "installation_authorized": false,
+    "production_authorized": false
+  },
+  "source": {
+    "repository": "mobaraki20/SoknaHouseV3.1",
+    "branch": "migration/public-n06-qa-20261209",
+    "commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+    "tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
+    "target_managed_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e"
+  },
+  "baseline": {
+    "version": "3.0.0-g3.6-workspace.38d",
+    "package_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+    "field_acceptance_checkpoint": "SCM-OPS-Public-F10-continuity-checkpoint-20261227-r19"
+  },
+  "packages": {
+    "update_zip": {
+      "file": "SOKNA-PUBLIC-38F-F10-UPDATE-CANDIDATE.zip",
+      "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674"
+    },
+    "first_hop_wrapper_zip": {
+      "file": "SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE.zip",
+      "sha256": "129313ba4f07b888ff59a629355aafc18af0a9d3741c2a5ce6eb8bea6872c025"
+    },
+    "first_hop_launcher": {
+      "file": "sokna-first-hop.php",
+      "sha256": "2b65ae923b0548473c94a102c4ce3ce1ca552e71d1b7c52eba2d553f5f09d398"
+    },
+    "release_bundle": {
+      "file": "SOKNA-PUBLIC-38F-UPDATE-RELEASE-20261229.zip",
+      "sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+      "size_bytes": 5084769
+    }
+  },
+  "published_file": {
+    "provider": "Google Drive",
+    "folder": "SOKNA CAFE - RELEASES/Public",
+    "file_id": "1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6",
+    "url": "https://drive.google.com/file/d/1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6/view?usp=drivesdk",
+    "mime_type": "application/zip",
+    "size_bytes": 5084769,
+    "sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+    "shared": false
+  },
+  "qa_evidence": {
+    "producer_run_id": 52387714611,
+    "factory_gate_run_id": 52387714611,
+    "factory_gate": "PASS_SAME_EXACT_ZIP",
+    "native_profiles": {
+      "litespeed": {
+        "status": "PASS",
+        "checks": 34
+      },
+      "litespeed_browser": {
+        "status": "PASS",
+        "checks": 11
+      },
+      "mod_php": {
+        "status": "PASS",
+        "checks": 64
+      },
+      "mod_php_active_cache": {
+        "status": "PASS",
+        "checks": 86
+      },
+      "php82_mod_php": {
+        "status": "PASS",
+        "checks": 71
+      },
+      "php_fpm": {
+        "status": "PASS",
+        "checks": 56
+      }
+    },
+    "local_to_public_route": {
+      "status": "PASS",
+      "run_id": 52389374057,
+      "local_branch": "migration/scm-mig-20261209",
+      "local_commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322",
+      "canonical_source_bytes_verified": 263,
+      "accepted_fix_hashes_verified": 17,
+      "delta_files": 16,
+      "delta_deletions": 0,
+      "two_route_same_routine_contract": "PASS",
+      "missing_38d_baseline": "REJECTED"
+    }
+  },
+  "field_host": {
+    "accepted": false,
+    "activation": "NOT_RUN",
+    "backup_restore": "NOT_RUN",
+    "live_host_mutation": false
+  },
+  "distribution_status": "PUBLISHED",
+  "installation_authorized": false,
+  "production_authorized": false,
+  "notes": [
+    "The update ZIP, wrapper ZIP and extracted launcher are byte-identical to the factory-produced artifacts; no product payload was rebuilt or edited for this release bundle.",
+    "The original QA factory receipt is retained unchanged and records its pre-approval state. This release record documents the owner's subsequent distribution-only approval.",
+    "Publication to the authoritative private Drive release folder does not mean the update is installed or activated on the live Public host."
+  ]
+}

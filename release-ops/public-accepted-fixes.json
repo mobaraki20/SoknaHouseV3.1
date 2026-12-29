@@ -158,7 +158,7 @@
     "rotation_scope": "per installation"
   },
   "reviewed_staff_ui_parity": {
-    "status": "C105_NATIVE_MATRIX_AND_LOCAL_TO_PUBLIC_ROUTE_QA_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED",
+    "status": "C105_NATIVE_MATRIX_AND_LOCAL_TO_PUBLIC_ROUTE_QA_PASS_DISTRIBUTION_PUBLISHED_FIELD_ACCEPTANCE_PENDING",
     "reviewed_at": "2026-12-28",
     "scope": "QA_ONLY_NOT_INSTALL",
     "candidate_qa": {
@@ -482,13 +482,26 @@
         "stage_or_activation_performed": false,
         "live_host_mutation": false,
         "production_authorized": false
+      },
+      "distribution_release": {
+        "status": "PUBLISHED_DISTRIBUTION_ONLY",
+        "release_record": "release-ops/releases/public-38f-distribution-release-20261229.json",
+        "drive_file_id": "1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6",
+        "drive_url": "https://drive.google.com/file/d/1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6/view?usp=drivesdk",
+        "bundle_sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+        "package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+        "published_at": "2026-12-29T05:43:52.447Z",
+        "source_approved_for_distribution": true,
+        "field_host_accepted": false,
+        "installation_authorized": false,
+        "production_authorized": false
       }
     },
-    "source_approved_for_release": false,
+    "source_approved_for_release": true,
     "field_host_accepted": false,
     "production_authorized": false,
     "live_host_mutation": false,
-    "notes": "C105 source parity is pinned to Local commit 3ca67cc96ac9a05d7d3184463f927121d99d5322. The current 38F candidate was built in factory run 52387714611 from exact Public source commit dbb3403f970eb408c6103db991a2d26bb3df5e6b; exact package SHA256 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674. Static origin audit passed for both supported baselines (35JX full and field-accepted 38D delta). All six fresh native profiles passed, including LiteSpeed browser one-click, PHP 8.2, PHP-FPM, active-cache, and standard mod_php. Local-to-Public universal-full and Public Routine receiver route passed with a corrected receipt that records the actual Local C105 commit; 263 canonical bytes and 17 accepted-fix hashes verified, 16 delta files, zero deletions, same Routine contract PASS, missing 38D baseline rejected. Same exact ZIP passed the unified factory gate. This is QA-only. Source approval, field-host activation and backup/restore, operator package creation, installation, and production authorization remain false.",
+    "notes": "Owner approved distribution of Public 38F on 2026-12-29. The exact factory-produced update ZIP and first-hop launcher were assembled without modifying their bytes into a distribution bundle and uploaded to the authoritative private Drive folder SOKNA CAFE - RELEASES/Public. Drive metadata confirms exact bundle SHA-256 f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77 and size 5,084,769 bytes. All six native profiles and the exact Local-to-Public route had passed. Field-host acceptance, live backup/restore, activation, installation and production authorization remain false/not run; distribution approval does not grant those operations.",
     "attempt_history": [
       {
         "run_id": 52330398322,
@@ -591,7 +604,20 @@
         "production_authorized": false,
         "live_host_mutation": false
       }
-    ]
+    ],
+    "source_release_approval": {
+      "date": "2026-12-29",
+      "scope": "DISTRIBUTION_ONLY",
+      "version": "3.0.0-g3.6-workspace.38f",
+      "package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+      "release_bundle_sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+      "drive_file_id": "1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6",
+      "drive_url": "https://drive.google.com/file/d/1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6/view?usp=drivesdk",
+      "field_host_accepted": false,
+      "installation_authorized": false,
+      "production_authorized": false,
+      "evidence_path": "release-ops/releases/public-38f-distribution-release-20261229.json"
+    }
   },
-  "updated_at": "2026-12-28"
+  "updated_at": "2026-12-29"
 }

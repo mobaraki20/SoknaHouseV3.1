@@ -1,12 +1,30 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
     "35gg"
   ],
-  "released": [],
+  "released": [
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "38f",
+      "version": "3.0.0-g3.6-workspace.38f",
+      "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+      "status": "PUBLISHED_DISTRIBUTION_ONLY_FIELD_HOST_ACCEPTANCE_PENDING",
+      "published_at": "2026-12-29T05:43:52.447Z",
+      "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
+      "release_bundle_sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+      "distribution_file_id": "1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6",
+      "distribution_url": "https://drive.google.com/file/d/1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6/view?usp=drivesdk",
+      "field_host_accepted": false,
+      "installation_authorized": false,
+      "production_authorized": false,
+      "evidence": "Owner-approved distribution-only release record release-ops/releases/public-38f-distribution-release-20261229.json; six native profiles and exact Local-to-Public route passed. Package is published but not installed."
+    }
+  ],
   "instructions": "Add only immutable, actually approved component/kind/short_code/version/sha256 records with source evidence. Do not seed from filenames, branches or a successful source-only CI. Historical backfill remains NOT_PROVEN.",
   "observed": [
     {
@@ -222,8 +240,8 @@
       "short_code": "38f",
       "version": "3.0.0-g3.6-workspace.38f",
       "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
-      "status": "EXACT_FACTORY_NATIVE_SIX_PROFILE_AND_LOCAL_TO_PUBLIC_ROUTE_PASS_QA_ONLY_SOURCE_AND_FIELD_APPROVAL_BLOCKED",
-      "evidence": "Producer run 52387714611, exact source commit dbb3403f970eb408c6103db991a2d26bb3df5e6b, target tree 7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e. Six fresh native profiles passed (LiteSpeed 34, LiteSpeed browser 11, mod_php 64, active-cache 86, PHP 8.2 mod_php 71, PHP-FPM 56). Local-to-Public route-only receipt run 52389374057 artifact 18089781811 records Local C105 commit 3ca67cc96ac9a05d7d3184463f927121d99d5322; 263 canonical source bytes, 17 accepted fix hashes, 16 delta files, zero deletions, same Routine contract PASS, missing 38D baseline rejected. Shared unified factory same-ZIP gate passed run 52387714611. QA only: source approval false, field host acceptance/activation/backup-restore not run, operator package not created, production authorization false.",
+      "status": "PUBLISHED_DISTRIBUTION_ONLY_FIELD_HOST_ACCEPTANCE_PENDING",
+      "evidence": "Producer run 52387714611, exact source commit dbb3403f970eb408c6103db991a2d26bb3df5e6b, target tree 7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e. Six fresh native profiles passed (LiteSpeed 34, LiteSpeed browser 11, mod_php 64, active-cache 86, PHP 8.2 mod_php 71, PHP-FPM 56). Local-to-Public route-only receipt run 52389374057 artifact 18089781811 records Local C105 commit 3ca67cc96ac9a05d7d3184463f927121d99d5322; 263 canonical source bytes, 17 accepted fix hashes, 16 delta files, zero deletions, same Routine contract PASS, missing 38D baseline rejected. Shared unified factory same-ZIP gate passed run 52387714611. QA only: source approval false, field host acceptance/activation/backup-restore not run, operator package not created, production authorization false. Distribution-only publication on 2026-12-29: release bundle SHA256 f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77 in Drive file 1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6. Field-host acceptance and production installation remain pending/not authorized.",
       "source_commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b",
       "source_tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
       "target_tree_sha256": "7de2b573ac1280f1ac7dfe6864b144d1c49a05ee4b4e0e2acc6095f461ab471e",
@@ -278,10 +296,16 @@
       "installation_authorized": false,
       "production_authorized": false,
       "live_host_installation": false,
-      "distribution_scope": "QA_ONLY_NOT_INSTALL"
+      "distribution_scope": "QA_ONLY_NOT_INSTALL",
+      "distribution_bundle_sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+      "distribution_drive_file_id": "1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6",
+      "distribution_drive_url": "https://drive.google.com/file/d/1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6/view?usp=drivesdk",
+      "published_at": "2026-12-29T05:43:52.447Z",
+      "source_approved_for_distribution": true,
+      "field_host_accepted": false
     }
   ],
-  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. 38F QA candidate hash 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674 passed six native profiles and exact Local-to-Public route; it is observed QA-only, not released or installable. Source and field approval remain false.",
+  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. 38F hash 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674 is published for distribution only on 2026-12-29 in the authoritative Drive release folder; it is not installed. Field-host acceptance and production authorization remain false.",
   "rejected": [
     {
       "component": "public",
