@@ -6344,7 +6344,123 @@
       "installation_authorized": false,
       "source_pin_status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
       "note": "C106 is a Local-only update-probe/version-display correction. No database migration or Public source change."
+    },
+    "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner requested cumulative completion and private controlled updates for Local, Public, and Windows Services as needed; no live installation or public release.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
+        "base_commit": "52a69f5d6a13cac9fa4fd923e1938617b405250e",
+        "feature_commit": "e24de4581e665ea1370810edcd7403ac13408452",
+        "registration_commit": "f429dc5deb6882cedff1ffe38b51b4692f573a28",
+        "base_local_tree": "d510fd5c45ae8219e42948dc8e44a1835159911c",
+        "local_source_tree": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+        "changed_files": [
+          "bootstrap.php",
+          "public/admin/index.php",
+          "public/assets/admin-notifications.js",
+          "public/assets/connections-workspace.js",
+          "public/assets/staff-app/hall-workspace.js",
+          "public/integrations/index.php",
+          "public/notifications/api.php",
+          "resources/NOTIFICATION_EXPERIENCE_V1.json",
+          "resources/SHARED_STAFF_UI_MANIFEST.json",
+          "src/Core/Observability.php",
+          "src/Domain/LanStaff/LanStaffGatewayService.php",
+          "src/Domain/Notifications/NotificationService.php",
+          "src/Domain/Notifications/VapidKeyPair.php",
+          "src/Domain/Orders/OrderWorkspaceService.php",
+          "src/Domain/PublicEdge/PublicEdgeRelayService.php",
+          "src/Domain/System/CatalogPushReadOnlyAudit.php",
+          "src/Domain/System/WindowsServicesPairingService.php",
+          "src/Relay/HallStaffRealtimeAdapter.php",
+          "src/Relay/RealtimeDispatchService.php",
+          "src/Runtime/RuntimePushClient.php"
+        ],
+        "unchanged_files": 621,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
+        "shared_manifest_sha256": "c62814657a871e542009882d485feb7f1a59ccf6788807e2038f61ccc88530c9",
+        "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+        "note": "Cumulative Local source, Runtime transport owned by existing Windows component. No migration changes."
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230-SOFTWARE-ONLY.zip",
+          "file_count": 641,
+          "files": 641,
+          "migrations": 101,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+          "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
+          "zip_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+          "sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+          "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+          "archive_bytes": 16665599,
+          "source_approved_for_release_preparation": true,
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
+            "component": "local",
+            "approved_on": "2026-12-30",
+            "approval_basis": "Owner requested cumulative completion and private controlled updates for Local, Public, and Windows Services as needed; no live installation or public release.",
+            "approved_scope": [
+              "Cumulative retained pending guest-review, connections and staff UI changes; first-party Web Push through existing SoknaRuntime 1.0.8; preserve all 101 migrations and Local business state.",
+              "Use existing factory and exact 3.1.8 owner-installable baseline.",
+              "Private owner-controlled delivery only after actual package gates and coordinated component readiness."
+            ],
+            "explicit_exclusions": [
+              "No live installation, real data mutation, public release, security bypass, key rotation, new hosted Bridge or parallel service."
+            ],
+            "baseline_version": "3.1.8-g6.2-workspace.232c106qa-qa",
+            "baseline_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
+            "production_authorized": false,
+            "installation_authorized": false,
+            "distribution_authorized": true,
+            "source_git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+            "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d"
+          }
+        }
+      },
+      "source_pin": {
+        "status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+        "git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+        "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
+        "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+        "file_count": 641,
+        "migration_count": 101,
+        "original_version": "3.0.0-g6.2-workspace.232b",
+        "archive_bytes": 16665599,
+        "run_id": 52627914490,
+        "job_id": 162858741723,
+        "artifact_id": 18187934349,
+        "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+        "artifact_sha256": "c5d82c7129385f50e56f4f60d0feec678c10c87075808fe651236d8bf8cf23cd",
+        "artifact_bytes": 9358200
+      },
+      "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
+      "production_installable": false,
+      "created_at": "2026-12-30",
+      "updated_at": "2026-12-30",
+      "source_pin_only": false,
+      "production_authorized": false,
+      "installation_authorized": false,
+      "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN"
     }
   },
-  "updated_at": "2026-12-29"
+  "updated_at": "2026-12-30"
 }

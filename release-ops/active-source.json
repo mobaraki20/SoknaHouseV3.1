@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-active-source-v1",
-  "active_checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
+  "active_checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
   "source_only": true,
   "production_installable": false,
   "development_only": true,
@@ -8,58 +8,49 @@
   "owner_approval_for_release": false,
   "components": {
     "local": {
-      "file": "SOKNA-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229-SOFTWARE-ONLY.zip",
-      "files": 639,
+      "file": "SOKNA-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230-SOFTWARE-ONLY.zip",
+      "files": 641,
       "migrations": 101,
-      "git_tree_sha": "d510fd5c45ae8219e42948dc8e44a1835159911c",
+      "git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
       "owner_approval": {
         "schema": "sokna-local-source-approval-v1",
         "status": "APPROVED_FOR_RELEASE_PREPARATION",
-        "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
+        "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
         "component": "local",
-        "approved_on": "2026-12-29",
-        "approval_basis": "Owner reported repeated failure of the normal Local-to-Public update flow and incorrect Public version display, and explicitly requested resolution. This authorizes exact Local-only correction, source registration, static/native QA and private owner-controlled delivery only; it does not authorize live installation or production activation.",
+        "approved_on": "2026-12-30",
+        "approval_basis": "Owner requested cumulative completion and private controlled updates for Local, Public, and Windows Services as needed; no live installation or public release.",
         "approved_scope": [
-          "Increase only the asynchronous Local Public status-probe transport budget from 3 to 15 seconds; preserve every existing preflight, backup, recovery, identity, migration and activation gate.",
-          "Display the Public product version and its internal workspace build identifier separately in the Local update card; do not invent or silently bump the Public product semver.",
-          "Preserve the Local product version sequence and display version 3.1.8 for this Local correction.",
-          "Use the existing Local update factory and exact 3.1.7 owner-installable package as the baseline; preserve all 101 database migrations without schema or data changes.",
-          "Create one private owner-controlled Local update after existing static and native package gates pass.",
-          "owner-deliverable Local-only update artifact for private owner delivery after static and native package gates pass."
+          "Cumulative retained pending guest-review, connections and staff UI changes; first-party Web Push through existing SoknaRuntime 1.0.8; preserve all 101 migrations and Local business state.",
+          "Use existing factory and exact 3.1.8 owner-installable baseline.",
+          "Private owner-controlled delivery only after actual package gates and coordinated component readiness."
         ],
         "explicit_exclusions": [
-          "No live café installation or activation.",
-          "No mutation of real business, finance, customer, order or operational data.",
-          "No Public source-code changes in this Local package.",
-          "No Clean Install package or parallel factory/engine.",
-          "No SQL migration, schema change, security-control bypass or relaxation of recovery and maintenance guards.",
-          "No production authorization.",
-          "No installation or activation on the live cafe system."
+          "No live installation, real data mutation, public release, security bypass, key rotation, new hosted Bridge or parallel service."
         ],
-        "baseline_version": "3.1.7-g6.2-workspace.232c105qa-qa",
-        "baseline_package_sha256": "02b39a99f10fc08711bb6aa5f8ba84ada57b9fad0997bd2ad27128a46bf941d0",
+        "baseline_version": "3.1.8-g6.2-workspace.232c106qa-qa",
+        "baseline_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
         "production_authorized": false,
         "installation_authorized": false,
         "distribution_authorized": true,
-        "source_git_tree_sha": "d510fd5c45ae8219e42948dc8e44a1835159911c",
-        "source_archive_sha256": "84760e527cb3faa936761337df4f8f8ae09cd782d62e41bcca078424fa214fbd"
+        "source_git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+        "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d"
       },
       "source_approved_for_release_preparation": true,
-      "sha256": "84760e527cb3faa936761337df4f8f8ae09cd782d62e41bcca078424fa214fbd",
-      "source_tree_sha256": "1b952b69a33f7f93aa0415d3a834979dc6847fe5de523c6eda2f72b1b5161841",
-      "source_archive_sha256": "84760e527cb3faa936761337df4f8f8ae09cd782d62e41bcca078424fa214fbd",
-      "archive_bytes": 16634673,
-      "source_pin_status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-      "file_count": 639,
-      "source_pin_run_id": 52486393616,
-      "source_pin_job_id": 162373482321,
-      "source_pin_artifact_id": 18129084430,
+      "sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+      "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
+      "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+      "archive_bytes": 16665599,
+      "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+      "file_count": 641,
+      "source_pin_run_id": 52627914490,
+      "source_pin_job_id": 162858741723,
+      "source_pin_artifact_id": 18187934349,
       "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-      "source_pin_artifact_sha256": "4742cc504251ceaebbcb27331bc22dab8dd707d76ddf1e4646376f98cffd2352",
-      "source_pin_artifact_bytes": 9351498,
-      "shared_manifest_sha256": "f17700306e654a46c2325eb4040076637c059136a52866f651a2a5fc5a13d6c9",
+      "source_pin_artifact_sha256": "c5d82c7129385f50e56f4f60d0feec678c10c87075808fe651236d8bf8cf23cd",
+      "source_pin_artifact_bytes": 9358200,
+      "shared_manifest_sha256": "c62814657a871e542009882d485feb7f1a59ccf6788807e2038f61ccc88530c9",
       "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
-      "shared_manifest_file": "release-ops/inputs/c106-shared-staff-ui-manifest-20261229.json"
+      "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json"
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
@@ -69,8 +60,8 @@
       "git_tree_sha": "b662c84153d70564ad76f9e8fbb552700dc0f8b6"
     }
   },
-  "web_qa_status": "PASS_OWNER_CONTROLLED_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
-  "update_qa_status": "PASS_OWNER_INSTALLABLE_QA_PRIVATE_DELIVERY_COMPLETE_FIELD_INSTALL_PENDING",
+  "web_qa_status": "SOURCE_PIN_PASS_CUMULATIVE_STATIC_PENDING",
+  "update_qa_status": "STATIC_PENDING_NOT_INSTALLABLE",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",

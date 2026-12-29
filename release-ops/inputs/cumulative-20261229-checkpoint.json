@@ -5,7 +5,7 @@
   "repository": "mobaraki20/SoknaHouseV3.1",
   "source": {
     "local": {
-      "branch": "feature/windows-runtime-webpush-20261230",
+      "branch": "migration/scm-mig-20261209",
       "product_and_tests": "e24de4581e665ea1370810edcd7403ac13408452",
       "product": "e24de4581e665ea1370810edcd7403ac13408452",
       "tree": "6f2bd2aff498e7c283720bc93e2312db1e60cf07"
@@ -65,7 +65,7 @@
     },
     {
       "scope": "Public phone notification readiness",
-      "status": "WINDOWS_RUNTIME_TRANSPORT_IMPLEMENTED_COMPONENT_QA_PASS_LEGACY_ADOPTION_RETEST_PENDING",
+      "status": "WINDOWS_RUNTIME_TRANSPORT_IMPLEMENTED_AND_COMPONENT_QA_PASS",
       "verified": [
         "Existing Local NotificationService::deliverPush already POSTs to notifications.push_bridge_url over HTTPS with the existing Bearer-token contract; payload contains notification, subscriptions, idempotency_key, urgency and ttl_seconds. PushBridgeResult parses per-endpoint accepted/gone/transient/fatal results. No replacement worker or new engine is required.",
         "Existing Public Staff PWA uses pushManager.subscribe with the VAPID public key and the existing Service Worker receives Push events.",
@@ -395,7 +395,11 @@
     "installable": false,
     "mariadb_run": 52626756012,
     "mariadb_job": 162854705920,
-    "legacy_adoption_retest": "PENDING",
+    "legacy_adoption_retest": {
+      "status": "PASS",
+      "run": 52627663409,
+      "job": 162857816970
+    },
     "public_ordinary_38g_38h_run": 52524463309,
     "public_ordinary_38g_38h_job": 162501891746,
     "real_device_delivery": false
@@ -403,8 +407,24 @@
   "next_factory_request": {
     "local": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
     "version": "3.1.9-g6.2-workspace.232c108qa-qa",
-    "route": "local-c102-source-pin",
+    "route": "local-c102-static-update",
     "public": "3.1.1/38I target from 733e1d020d679f5e5d24fec2399299dfe2f7818a",
-    "windows": "compose 1.1.37 from retained 1.1.36 shell with exact Runtime 1.0.8; preserve other binaries; native acceptance required"
+    "windows": "compose 1.1.37 from retained 1.1.36 shell with exact Runtime 1.0.8; preserve other binaries; native acceptance required",
+    "local_source_pin": {
+      "status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+      "git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+      "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
+      "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+      "file_count": 641,
+      "migration_count": 101,
+      "original_version": "3.0.0-g6.2-workspace.232b",
+      "archive_bytes": 16665599,
+      "run_id": 52627914490,
+      "job_id": 162858741723,
+      "artifact_id": 18187934349,
+      "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+      "artifact_sha256": "c5d82c7129385f50e56f4f60d0feec678c10c87075808fe651236d8bf8cf23cd",
+      "artifact_bytes": 9358200
+    }
   }
 }
