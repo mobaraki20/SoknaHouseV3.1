@@ -23,7 +23,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "No partial distribution. Current Local notification engine, 5-second Windows Runtime trigger, Public PWA subscription/Service Worker and endpoint-generation protections are present. Historical C49 native old-Apache sender quiescence passed in a disposable Windows fixture; C49 natural scheduler passed. V3 Q4 WebPush crypto/MariaDB prototype passed only with injected transports and is explicitly DO_NOT_PROMOTE. An earlier separate SoknaCafe repository contains a complete direct VAPID/WebPush source implementation, but it is marked Pre-Operational/UAT required and no production keypair or phone receipt was found. SOKNA-Bridge is a Windows QA/workspace agent, not a Push sender. Current HouseV3.1 uses its HTTPS Bridge/Bearer contract; read-only legacy-key/table diagnostics are committed and regression-tested but not yet run on the operational database. No external Bridge deployment, real provider request or phone receipt has been found; cumulative source is not packaged/qualified; no operational installation or public release authorized."
+    "reason": "No partial distribution. Current Local notification engine, Public PWA subscription/Service Worker, generation-fenced endpoint ownership and installed SoknaRuntime 1.0.7 scheduler are present; Runtime invokes Local notifications.outbox every 5 seconds. Owner confirmed no external Bridge or third-party Push SaaS is to be used. Current NotificationService::deliverPush still delegates final delivery to an unconfigured notifications.push_bridge_url; this transport is missing. Correct next step is a first-party direct Web Push sender within the existing Local outbox worker, preserving the existing Windows Runtime trigger, endpoint receipts/retries and security controls. Historical native sender quiescence and scheduler evidence remain reusable. No actual provider/device receipt exists; implementation, real-device qualification and cumulative package remain incomplete. No operational installation or public release authorized."
   },
   "items": [
     {
@@ -64,7 +64,7 @@
     },
     {
       "scope": "Public phone notification readiness",
-      "status": "EXISTING_PIPELINE_AND_LEGACY_SENDER_SOURCE_FOUND_LIVE_DELIVERY_UNVERIFIED",
+      "status": "WINDOWS_RUNTIME_SCHEDULER_PRESENT_DIRECT_WEBPUSH_TRANSPORT_MISSING",
       "verified": [
         "Existing Local NotificationService::deliverPush already POSTs to notifications.push_bridge_url over HTTPS with the existing Bearer-token contract; payload contains notification, subscriptions, idempotency_key, urgency and ttl_seconds. PushBridgeResult parses per-endpoint accepted/gone/transient/fatal results. No replacement worker or new engine is required.",
         "Existing Public Staff PWA uses pushManager.subscribe with the VAPID public key and the existing Service Worker receives Push events.",
@@ -87,14 +87,19 @@
         "Observability now redacts private_pem, vapid_private_pem and push.vapid_private_pem. Focused SQLite regression verifies legacy key-pair detection, old subscription/queue table detection, missing-table tolerance, no secret export and separation from current Bridge readiness. Run 52530086746/job 162520992229 passed; follow-up after PEM redaction Run 52530302555/job 162521719855 passed. Windows environment check Run 52530302502/job 162521720269 passed and backup regression Run 52530302471/job 162521720079 passed.",
         "All accessible owner GitHub repositories were checked for Push/WebPush sender files. The only separate sender source found was the older mobaraki20/SoknaCafe direct sender described above. mobaraki20/SOKNA-Bridge is explicitly a Windows local development/automation/QA/workspace agent and its inspected tree contains no Push/notification/VAPID sender files; it is not the Push Bridge.",
         "Searches of connected Gmail, Google Drive and Library did not locate an external Push provider account, deployed Bridge hostname, VAPID credential store or production database backup. An inspected Library database.sql artifact had no matches for legacy push.vapid_* keys or push_subscriptions/push_event_queue tables; its provenance is not sufficient to infer the operational Local database is absent of them.",
-        "Current cumulative checkpoint now records the historical Q4 WebPush prototype, the older direct SoknaCafe source, the successful C49 native Apache-worker quiescence fixture, and the new read-only legacy database audit. Latest Windows environment/actionlint check Run 52530627750/job 162522851313 passed."
+        "Current cumulative checkpoint now records the historical Q4 WebPush prototype, the older direct SoknaCafe source, the successful C49 native Apache-worker quiescence fixture, and the new read-only legacy database audit. Latest Windows environment/actionlint check Run 52530627750/job 162522851313 passed.",
+        "Owner clarified 2026-12-29 that no separately hosted/third-party Push service is installed or acceptable; intended design is to use SOKNA's own installed Windows Services. Do not ask owner for an external Bridge hostname or credentials, and do not introduce a third-party Push SaaS or separately hosted Bridge.",
+        "Exact current source inspection: windows/runtime/source/Program.cs implements the installed SoknaRuntime Windows service (manifest version 1.0.7). It reads the local runtime config and invokes the loopback Local endpoint /internal/runtime/v1/trigger. RuntimeConfigReconciler registers notifications.outbox every 5 seconds; apps/local/src/Core/Bootstrap.php maps that trigger to NotificationService::processPending(100). The installed Runtime service therefore already schedules/drives the Local notification worker.",
+        "Exact current source inspection: apps/local/src/Domain/Notifications/NotificationService.php::deliverPush currently delegates final delivery to notifications.push_bridge_url using a Bearer token and PushBridgeResult response contract. This is the incomplete/mismatched dependency. Windows Runtime itself does not contain WebPush cryptography or send to browser endpoints; it is the scheduler/orchestrator. No separate Windows Push sender component is present in the installed component manifest.",
+        "Correct product direction from owner clarification: preserve the existing SoknaRuntime 1.0.7 + Local notification outbox + trigger pipeline. Replace only the unconfigured Bridge transport with a first-party direct Web Push sender in the existing Local worker path (or an equivalent implementation that remains owned by the existing Windows Runtime), with persistent VAPID keypair, VAPID JWT, aes128gcm encryption, HTTPS delivery to each stored browser subscription endpoint, bounded concurrency/timeouts, per-endpoint receipts/retry/deactivation and secret-safe diagnostics. Do not create a new independent Windows service or external Bridge.",
+        "Web Push protocol clarification: Chrome/Firefox/other browsers assign a Push endpoint to each subscription; the sender must make outbound HTTPS requests to that browser-vendor endpoint. This is not a separately purchased OneSignal/Firebase/Pushwoosh service, but it does mean pure Web Push cannot work with zero external network/provider endpoint. No third-party Push SaaS account is required."
       ],
       "remaining": [
-        "Obtain the new read-only legacy sender evidence from the installed Local database. The audit code is committed and tested but has not yet been executed against the cafe's live database; its output will be included in the next complete cumulative update/support bundle, not sent as a diagnostic-only partial package.",
-        "Locate the actual deployed external HTTPS Push Bridge endpoint and existing Bearer credential plus matching VAPID key pair from an authoritative operational host/account/secret store. GitHub/Library/Drive/prior-conversation searches did not find a deployment or credentials. Do not generate or rotate keys.",
-        "If the legacy direct-sender VAPID pair/tables are present, evaluate them as recoverable historical credentials/data only. The current HouseV3.1 sender still requires its HTTPS Bridge contract; do not activate/copy the old SoknaCafe direct sender into HouseV3.1 without a separate owner decision.",
-        "After current Public projection refresh and authorized sender configuration, verify one controlled real staff-device Push with actual sender receipt and device display. No real provider request or phone receipt has yet been observed.",
-        "Operational PC Apache/legacy worker state has not been inspected. The historical Windows native quiescence test is reusable evidence, not proof of current field process state; no live process stop or operational migration was performed."
+        "Run the committed read-only legacy sender audit on the operational Local database via the next complete cumulative update/support bundle. Determine whether the existing database already contains the historical VAPID pair or subscriptions; never export private key values.",
+        "Implement direct Web Push delivery behind the existing NotificationService::deliverPush worker boundary, retaining current outbox claims, endpoint-generation ownership, idempotency, per-endpoint receipts and retry policy. Reuse SoknaRuntime 1.0.7's existing 5-second notifications.outbox trigger; no new service, external Bridge or parallel queue.",
+        "Use an existing persisted VAPID keypair if its provenance and match to the currently served Public VAPID public key can be verified. Otherwise generate a single durable first-party keypair as part of the controlled implementation, protect the private key using the existing Local/Windows secret-protection boundary, and publish only its public key to the existing Staff PWA subscription flow. Do not silently rotate a key already bound to subscriptions.",
+        "Qualify real outbound Web Push to an actual staff-device subscription, with sender HTTP response and device display separately observed. Browser Push vendor endpoint is inherent to Web Push; no third-party SaaS or separately hosted Bridge is to be introduced.",
+        "After real device receipt, complete the cumulative package, Public projection compatibility checks and normal Local update qualification. No operational installation or public release is authorized by this clarification."
       ]
     },
     {
@@ -355,6 +360,22 @@
         "No access to the operational Windows Local database or external hosting control panel in this session.",
         "GitHub repository secrets are not readable through the connected GitHub integration; no workflow/source reference to an operational Push sender secret was found."
       ]
+    },
+    "owner_notification_architecture_20261229": {
+      "owner_requirement": "No separately hosted or third-party Push service; use SOKNA's own Windows Services.",
+      "existing_execution_path": {
+        "windows_service": "SoknaRuntime 1.0.7",
+        "service_source": "windows/runtime/source/Program.cs",
+        "trigger_catalog": "apps/local/src/Runtime/RuntimeConfigReconciler.php",
+        "trigger_key": "notifications.outbox",
+        "interval_seconds": 5,
+        "local_dispatch": "apps/local/public/internal/runtime/v1/trigger.php",
+        "handler": "apps/local/src/Core/Bootstrap.php -> NotificationService::processPending(100)",
+        "final_transport": "apps/local/src/Domain/Notifications/NotificationService.php::deliverPush -> notifications.push_bridge_url"
+      },
+      "gap": "Existing Windows Runtime schedules and invokes the Local outbox worker, but the Local worker delegates actual Push transport to an unconfigured Bridge. The direct transport implementation is missing from the current product.",
+      "target": "Keep the existing Windows Runtime and Local outbox/receipt pipeline; replace only the missing Bridge transport with a first-party direct Web Push sender. No new service, external Bridge, vendor SaaS or parallel queue.",
+      "protocol_boundary": "Browser Push endpoints are provided by the browser vendor and require outbound HTTPS. This is an inherent Web Push protocol dependency, not a separately operated third-party notification SaaS."
     }
   },
   "next": [
