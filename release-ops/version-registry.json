@@ -22,7 +22,14 @@
       "field_host_accepted": false,
       "installation_authorized": false,
       "production_authorized": false,
-      "evidence": "Owner-approved distribution-only release record release-ops/releases/public-38f-distribution-release-20261229.json; six native profiles and exact Local-to-Public route passed. Package is published but not installed."
+      "evidence": "Owner-approved distribution-only release record release-ops/releases/public-38f-distribution-release-20261229.json; six native profiles and exact Local-to-Public route passed. Package is published but not installed.",
+      "standalone_update_zip": {
+        "file": "SOKNA-PUBLIC-38F-F10-UPDATE.zip",
+        "drive_file_id": "1-BocSC_ll0izK_3hKN46DhErMFdm_zMR",
+        "drive_url": "https://drive.google.com/file/d/1-BocSC_ll0izK_3hKN46DhErMFdm_zMR/view?usp=drivesdk",
+        "size_bytes": 1610963,
+        "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674"
+      }
     }
   ],
   "instructions": "Add only immutable, actually approved component/kind/short_code/version/sha256 records with source evidence. Do not seed from filenames, branches or a successful source-only CI. Historical backfill remains NOT_PROVEN.",
@@ -302,7 +309,14 @@
       "distribution_drive_url": "https://drive.google.com/file/d/1ENN_QJswTQI0c0ZbZmlvRNw7NvFTCiG6/view?usp=drivesdk",
       "published_at": "2026-12-29T05:43:52.447Z",
       "source_approved_for_distribution": true,
-      "field_host_accepted": false
+      "field_host_accepted": false,
+      "standalone_update_zip": {
+        "file": "SOKNA-PUBLIC-38F-F10-UPDATE.zip",
+        "drive_file_id": "1-BocSC_ll0izK_3hKN46DhErMFdm_zMR",
+        "drive_url": "https://drive.google.com/file/d/1-BocSC_ll0izK_3hKN46DhErMFdm_zMR/view?usp=drivesdk",
+        "size_bytes": 1610963,
+        "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674"
+      }
     }
   ],
   "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. 38F hash 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674 is published for distribution only on 2026-12-29 in the authoritative Drive release folder; it is not installed. Field-host acceptance and production authorization remain false.",

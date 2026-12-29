@@ -494,7 +494,14 @@
         "source_approved_for_distribution": true,
         "field_host_accepted": false,
         "installation_authorized": false,
-        "production_authorized": false
+        "production_authorized": false,
+        "standalone_update_zip": {
+          "file": "SOKNA-PUBLIC-38F-F10-UPDATE.zip",
+          "drive_file_id": "1-BocSC_ll0izK_3hKN46DhErMFdm_zMR",
+          "drive_url": "https://drive.google.com/file/d/1-BocSC_ll0izK_3hKN46DhErMFdm_zMR/view?usp=drivesdk",
+          "size_bytes": 1610963,
+          "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674"
+        }
       }
     },
     "source_approved_for_release": true,
@@ -616,7 +623,14 @@
       "field_host_accepted": false,
       "installation_authorized": false,
       "production_authorized": false,
-      "evidence_path": "release-ops/releases/public-38f-distribution-release-20261229.json"
+      "evidence_path": "release-ops/releases/public-38f-distribution-release-20261229.json",
+      "standalone_update_zip": {
+        "file": "SOKNA-PUBLIC-38F-F10-UPDATE.zip",
+        "drive_file_id": "1-BocSC_ll0izK_3hKN46DhErMFdm_zMR",
+        "drive_url": "https://drive.google.com/file/d/1-BocSC_ll0izK_3hKN46DhErMFdm_zMR/view?usp=drivesdk",
+        "size_bytes": 1610963,
+        "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674"
+      }
     }
   },
   "updated_at": "2026-12-29"
