@@ -358,7 +358,7 @@ final class PublicEdgeRelayService
             $result['affected_model_requirements']=$requirements;
             // Staff Hall/Cashier already owns operations.read. Never expose table cards to Guest/preparation-only actors.
             if(preg_match('/^user:[1-9][0-9]*$/D',(string)($envelope['actor_projection_id']??''))===1&&
-                (str_starts_with($kind,'table_draft.')||str_starts_with($kind,'settlement.')||in_array($kind,['hall.table_move','hall.order_item_adjust'],true))){
+                (str_starts_with($kind,'table_draft.')||str_starts_with($kind,'settlement.')||in_array($kind,['hall.table_move','hall.order_item_adjust','hall.pending_order_edit'],true))){
                 $patch=$this->publisher->committedTableStates((array)($envelope['payload']??[]),$result,$requirements);
                 if($patch!==null)$result['committed_table_states']=$patch;
             }

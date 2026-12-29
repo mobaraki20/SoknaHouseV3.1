@@ -27,7 +27,7 @@ final class HallStaffRealtimeAdapter
     public function dispatch(array $envelope): array
     {
         $kind=trim((string)($envelope['kind']??''));
-        if(!in_array($kind,['hall.waiter_status','hall.table_move','hall.order_reprint','hall.order_item_adjust','hall.acceptance_update'],true))
+        if(!in_array($kind,['hall.waiter_status','hall.table_move','hall.order_reprint','hall.order_item_adjust','hall.pending_order_edit','hall.acceptance_update'],true))
             throw new OrderStaffActionException('unsupported_kind','عملیات سالن راه‌دور معتبر نیست.',422);
 
         $projection=trim((string)($envelope['actor_projection_id']??''));
@@ -47,6 +47,7 @@ final class HallStaffRealtimeAdapter
             'hall.table_move'=>$this->tableChanges->move($payload,$actor),
             'hall.order_reprint'=>$this->orderActions->reprintPreparation($payload,$actor),
             'hall.order_item_adjust'=>$this->orderActions->adjustItemQuantity($payload,$actor),
+            'hall.pending_order_edit'=>$this->orderActions->editPendingGuestOrder($payload,$actor),
         };
     }
 }

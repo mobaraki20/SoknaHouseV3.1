@@ -128,7 +128,14 @@ try{
     ];
     $settlementsBefore=(int)pendingScalar($pdo,'SELECT COUNT(*) FROM settlement_records');
     $statusHistoryBefore=(int)pendingScalar($pdo,'SELECT COUNT(*) FROM order_status_history');
-    $result=$core->orderStaffActions()->editPendingGuestOrder($payload,$user);
+    $envelope=['kind'=>'hall.pending_order_edit','actor_projection_id'=>'user:'.$adminId,'payload'=>$payload];
+    $dispatch=$core->realtimeDispatch();
+    pendingCheck($dispatch->isMutation($envelope),'remote pending edit is classified atomic mutation');
+    $publicHall=$core->orderWorkspace()->publicHallProjection();
+    pendingCheck(($publicHall['pending_guest_edit_contract']??0)===1&&($publicHall['accounts'][(string)$tableId]['pending_orders'][0]['edit_signature']??'')===$payload['expected_signature'],'Public projection advertises pending edit and same signed account');
+    $actorRejected=false;try{$dispatch->dispatch(array_replace($envelope,['actor_projection_id'=>'guest:fixture']));}catch(\Sokna\Local\Domain\Orders\OrderStaffActionException $e){$actorRejected=true;}
+    pendingCheck($actorRejected,'invalid remote actor cannot edit pending guest order');
+    $result=$dispatch->dispatch($envelope);
     pendingCheck(($result['success']??false)===true&&($result['updated']??false)===true,'authorized staff can edit a guest order before approval');
     pendingCheck(!array_key_exists('client_token',$result)&&!array_key_exists('order_code',$result),'staff edit response excludes guest device credentials');
 

@@ -196,6 +196,7 @@ final class OrderWorkspaceService
                 'draft_tables'=>count(array_filter($tables,static fn(array $r):bool=>!empty($r['has_draft']))),
             ],
             'attention_orders'=>$orders,
+            'pending_guest_edit_contract'=>1,
             'waiter_calls'=>$calls,
             'item_totals'=>$this->itemTotals(),
             'accounts'=>$accounts,

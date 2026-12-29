@@ -96,7 +96,7 @@ console.log('PASS readback reason-code transport and installed-file evidence con
 
 assert.ok(hall.includes("function tableCard(t,open,pendingOrder=null)"),'pending order cards use the existing table card component');
 assert.ok(hall.includes("function pendingOrderCard(order)")&&hall.includes("return tableCard(cardTable,true,order)"),'one card is rendered per pending order with the table card renderer');
-assert.ok(hall.includes("pendingOrders=Array.isArray(snap?.attention_orders)?snap.attention_orders.filter(o=>rows.some(t=>Number(t.id)===Number(o.table_id))):[]"),'pending cards respect the active zone filter');
+assert.ok(hall.includes("pendingOrders=Array.isArray(snap?.attention_orders)?snap.attention_orders.filter(o=>rows.some(t=>Number(t.id)===Number(o.table_id)&&isPending(t))):[]"),'pending cards respect the active zone filter');
 assert.ok(hall.includes("const rounds=[...confirmed,...pending]"),'pending guest orders join the normal account round timeline');
 assert.ok(hall.includes("function pendingApprovalFooter()")&&hall.includes("${pendingApprovalFooter()}"),'approval and rejection controls are anchored below the account bill');
 assert.ok(hall.includes("function pendingOrderLine(id)")&&hall.includes("action:'pending_order_edit'"),'pending lines use the shared account editor and the dedicated pending edit action');
@@ -114,8 +114,9 @@ assert.ok(staffActions.includes("public function editPendingGuestOrder")&&staffA
 assert.ok(operatorApi.includes("$action==='pending_order_edit'"),'operator API exposes the guarded pending edit action');
 assert.ok(bootstrap.includes("$this->settlements(),$this->guestOrders()"),'the existing guest order service is injected without a parallel engine');
 assert.ok(hall.includes("const items=[...calls]")&&!hall.includes("const orders=(snap?.attention_orders||[]).map(o=>"),'guest orders are not duplicated in the generic attention inbox');
-assert.ok(hall.includes('pendingTableIds=new Set(pendingOrders.map(o=>Number(o.table_id)))'),'pending-order tables are identified for single-section placement');
-assert.ok(hall.includes('rows.filter(t=>!pendingTableIds.has(Number(t.id))&&isWorking(t))'),'a table with a pending guest order is not duplicated in the in-service grid');
+assert.ok(hall.includes('Number(t.id)===Number(o.table_id)&&isPending(t)'),'only pending-only tables receive separate review cards');
+assert.ok(hall.includes('open=sortTables(rows.filter(isWorking),{open:true})'),'existing active accounts remain in their normal grid even with a pending guest order');
+assert.ok(hall.includes("if(!root.classList.contains('is-mobile-account-open'))showMobileAccount();await loadAccount(Number(t.id))"),'pending attention always opens the normal account on mobile');
 assert.ok(hall.includes('if(os)os.textContent=L.integer(open.length)'),'in-service count matches the cards actually shown');
 assert.ok(hall.includes('const needsOrder=!pendingOrder&&'),'dedicated pending-order cards do not repeat the attention badge');
 assert.ok(hall.includes("pendingHeading.textContent!=='سفارش‌های در انتظار تأیید'")&&hall.includes("pendingDescription.textContent!=='سفارش مهمان تا تعیین تکلیف در این بخش نمایش داده می‌شود"),'Local Hall applies the approved prototype copy without changing shared Local/Public markup');

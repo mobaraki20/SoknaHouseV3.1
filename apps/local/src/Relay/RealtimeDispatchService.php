@@ -32,7 +32,7 @@ final class RealtimeDispatchService
             'guest_order.submit','guest_table.context','order.edit','order.append','order.cancel',
             'waiter_call.create','waiter_call.cancel',
             'settlement.commit','settlement.late_commit','settlement.discount','settlement.discount_correction','settlement.discount_correction_abandon','settlement.account_preview_print','settlement.receipt_reprint','settlement.followup_detach','settlement.followup_destination',
-            'order.staff_status','hall.acceptance_update','hall.waiter_status','hall.table_move','hall.order_reprint','hall.order_item_adjust',
+            'order.staff_status','hall.acceptance_update','hall.waiter_status','hall.table_move','hall.order_reprint','hall.order_item_adjust','hall.pending_order_edit',
             'operations.mutate','account.password_change','preparation.mutate','notification.push.subscribe','notification.push.unsubscribe','notification.preferences.save',
             'table_draft.create','table_draft.edit','table_draft.finalize','table_draft.finalize_atomic','table_draft.cancel',
         ],true);
