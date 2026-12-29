@@ -188,7 +188,7 @@ internal static class WebPushTransport
             var endpoint = ParseEndpoint(subscription.EndpointUrl);
             var body = EncryptPayload(payload, subscription.P256dh, subscription.Auth);
             var jwt = BuildVapidJwt(endpoint.Audience, vapidPrivate, subject);
-            var topic = Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)).AsSpan(0, 16));
+            var topic = Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)).AsSpan(0, 16).ToArray());
 
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.Uri);
             request.Content = new ByteArrayContent(body);
