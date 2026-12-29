@@ -45,6 +45,7 @@ def main() -> None:
         shell=(app/"src"/"UI"/"ProductShell.php").read_text(encoding="utf-8")
         if "'.($safeSubtitle!==''?'<p>'.$safeSubtitle.'</p>':'')" not in shell: fail(name+" page subtitle not inline")
         if '<details class="sc-page-help" data-page-help>' in shell: fail(name+" header help popover remains")
+        if name=="Public" and "return $product.' · ساخت '.$build;" not in shell: fail("Public product shell does not show product version and build identifier")
     report_php=(q/"resources"/"shared-staff-ui"/"reports-workspace.php").read_text(encoding="utf-8")
     for token in ('aria-label="بخش‌های گزارش"','id="report-range-from"','id="report-range-to"','data-report-date-error="from"','data-report-date-error="to"','id="report-current-title"','id="report-current-description"'):
         if token not in report_php: fail("Public report markup missing: "+token)
@@ -57,6 +58,9 @@ def main() -> None:
     js=(l/"public"/"assets"/"system-diagnostics.js").read_text(encoding="utf-8")
     if "maintenanceCompletedKey" in js: fail("Local completion notice remains persistent")
     if "publicShortVersion" in js or "node.textContent=shortVersion(raw)" not in js: fail("Public version badge does not show the product version")
+    if "build.textContent=code?'ساخت '+code:''" not in js or "build.hidden=!code" not in js: fail("Local Public build identifier is not displayed separately")
+    update_html=(l/"public"/"system"/"index.php").read_text(encoding="utf-8")
+    if "data-public-build-version" not in update_html: fail("Local Public build identifier markup is missing")
     if "نسخهٔ فعال ${shortVersion(active)} با موفقیت نصب و تأیید شد." in js: fail("Local success confirmation is still displayed after completion")
     if "host.hidden=true;message.textContent='';" not in js: fail("Local completion progress panel is not cleared after successful install")
     php=(l/"src"/"Domain"/"System"/"SystemDiagnosticsService.php").read_text(encoding="utf-8")

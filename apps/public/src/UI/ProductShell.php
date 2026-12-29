@@ -261,12 +261,11 @@ final class ProductShell
     private static function displayVersion(string $version): string
     {
         $version=trim($version);
-        if(preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z]+)(?:[-+.]|$)/i',$version,$short)===1)return strtoupper($short[1]);
-        if(preg_match('/^v?(\d+\.\d+\.\d+)/',$version,$semver)===1){
-            $display=(string)$semver[1];
-            if(preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z]*)(?:[-+.]|$)/i',$version,$build)===1)$display.='.'.(string)$build[1];
-            return $display;
-        }
+        $product=preg_match('/^v?(\d+\.\d+\.\d+)(?:$|[-+])/',$version,$semver)===1?(string)$semver[1]:'';
+        $build=preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z][0-9a-z]*)(?:[-+.]|$)/i',$version,$short)===1?strtoupper($short[1]):'';
+        if($product!==''&&$build!=='')return $product.' · ساخت '.$build;
+        if($product!=='')return $product;
+        if($build!=='')return $build;
         return $version!==''?$version:'—';
     }
 
