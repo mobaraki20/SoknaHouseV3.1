@@ -1,0 +1,99 @@
+{
+  "format": "sokna-public-baseline-origin-catalog-v1",
+  "component": "public",
+  "entries": [
+    {
+      "origin": "full",
+      "source_archive": "PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip",
+      "source_archive_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+      "identity": {
+        "public": {
+          "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+          "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b"
+        }
+      },
+      "evidence": {
+        "repository": "mobaraki20/SoknaCafeV3",
+        "run_id": 47892289451,
+        "artifact_name": "SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL",
+        "verification": "The Public factory workflow recovers this immutable historical QA fixture and verifies the exact SHA-256 with sha256sum -c before first-hop tests. It is an origin fixture only, not product source for SoknaHouseV3.1."
+      }
+    },
+    {
+      "origin": "delta",
+      "source_archive": "SOKNA-PUBLIC-38D-F10-UPDATE-CANDIDATE.zip",
+      "source_archive_sha256": "a1c33354f9326d5a6f669479f1cc2a4e4cce5422626969568f3c6bc9f5db1cbc",
+      "identity": {
+        "public": {
+          "version": "3.0.0-g3.6-workspace.38d",
+          "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa"
+        }
+      },
+      "evidence": {
+        "repository": "mobaraki20/SoknaHouseV3.1",
+        "run_id": 52122777063,
+        "artifact_id": 17981396874,
+        "artifact_name": "SOKNA-PUBLIC-38D-F10-CANDIDATE-EXACT-INPUT",
+        "source_commit": "e80ac03631df20c01d6e11527fbcb453217b3653",
+        "field_acceptance_status": "accepted_live_38d",
+        "field_acceptance_checkpoint": "SCM-OPS-Public-F10-continuity-checkpoint-20261227-r19",
+        "field_acceptance_date": "2026-12-27",
+        "verification": "The exact inner update archive was downloaded from the recorded Actions artifact, its ZIP CRC passed, and its SHA-256 matched the accepted baseline package_sha256."
+      }
+    },
+    {
+      "origin": "delta",
+      "source_archive": "SOKNA-PUBLIC-38E-F10-UPDATE-CANDIDATE.zip",
+      "source_archive_sha256": "18c7be60bb06fd053d02f7728ac2b1cd3e65fd85a9263170fb9923b641d49eb2",
+      "identity": {
+        "public": {
+          "version": "3.0.0-g3.6-workspace.38e",
+          "managed_tree_sha256": "6f4911c7b3397352ce9aca2a19cecc197245f5a63749ae8d6f7f6384bf5a4ee2"
+        }
+      },
+      "evidence": {
+        "repository": "mobaraki20/SoknaHouseV3.1",
+        "run_id": 52249830281,
+        "artifact_id": 18030838184,
+        "artifact_name": "SOKNA-PUBLIC-38E-F10-CANDIDATE-EXACT-INPUT",
+        "source_commit": "7e9d43c468da4f3985b2cfa7b54d298cb124ae2b",
+        "source_tree_sha256": "3e871b708af13112156b241fcddb9b19c4aabd7f098db6372a548eccb7a30eef",
+        "package_sha256": "18c7be60bb06fd053d02f7728ac2b1cd3e65fd85a9263170fb9923b641d49eb2",
+        "target_tree_sha256": "6f4911c7b3397352ce9aca2a19cecc197245f5a63749ae8d6f7f6384bf5a4ee2",
+        "origin_sha256": "080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae",
+        "product_htaccess_sha256": "2a283af54e39b66743d9ee00583c7eb72ff779f3f64ce3a072770c55bc58882b",
+        "field_acceptance_status": "accepted_live_38e",
+        "field_acceptance_checkpoint": "sokna-public-support-1798447600050.json",
+        "field_acceptance_date": "2026-12-28",
+        "live_version": "3.0.0-g3.6-workspace.38e",
+        "live_managed_tree_sha256": "43f5e3964131c4308ab711dbc11f1e04e1a413ada6401ad62647be135c243298",
+        "live_expected_managed_tree_sha256": "43f5e3964131c4308ab711dbc11f1e04e1a413ada6401ad62647be135c243298",
+        "live_htaccess_size_bytes": 2862,
+        "live_htaccess_sha256": "319c995e0d1a7c5e31ef9896c77a1ffe5a3f7de311b06aba9eb9272d4c27fbb1",
+        "live_handler_profile": "cpanel-ea-php82-with-description",
+        "verification": "The exact 38E candidate artifact and its factory receipt were recovered and SHA-256 verified. The 2026-12-28 Public support bundle confirms active version 38e and the live managed-tree/.htaccess hashes. Reconstructing the 38E manifest with the exact cPanel EA-PHP82 descriptive handler suffix reproduces live managed tree 43f5e3964131c4308ab711dbc11f1e04e1a413ada6401ad62647be135c243298 exactly."
+      }
+    }
+  ],
+  "coverage": {
+    "supported_baseline_count": 3,
+    "catalog_entry_count": 3,
+    "uncovered_count": 0,
+    "identities": [
+      {
+        "version": "3.0.0-g3.6-workspace.35jx-n06-correction-qa-20261207",
+        "managed_tree_sha256": "814da400b87bb2054dc8576846d8291d4503d46a810a2557e95df5da6022e41b"
+      },
+      {
+        "version": "3.0.0-g3.6-workspace.38d",
+        "managed_tree_sha256": "cc3fc55becf841c32652571dcf5879a57695c6d3a694e1861415501e1dae56fa"
+      },
+      {
+        "version": "3.0.0-g3.6-workspace.38e",
+        "managed_tree_sha256": "6f4911c7b3397352ce9aca2a19cecc197245f5a63749ae8d6f7f6384bf5a4ee2"
+      }
+    ]
+  },
+  "audit_scope": "Exact origin evidence for the 38G candidate. It proves source archive origins for the historical 35JX full baseline, field-accepted 38D delta baseline, and field-accepted live 38E delta baseline. It does not grant source release approval, field-host acceptance of 38G, installation authorization, or production deployment authorization.",
+  "created_at": "2026-12-29"
+}

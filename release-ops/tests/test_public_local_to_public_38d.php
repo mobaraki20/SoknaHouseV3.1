@@ -175,11 +175,11 @@ function verifyPublicReceiver(
     ];
 }
 
-if($argc!==6)throw new RuntimeException('usage: test_public_local_to_public_38d.php candidate.zip baseline-artifact-dir local-source public-source receipt.json');
+if($argc!==6&&$argc!==7)throw new RuntimeException('usage: test_public_local_to_public_38d.php candidate.zip baseline-38d-dir [baseline-38e-dir] local-source public-source receipt.json');
 $publicRoot=dirname(__DIR__,2);
-$candidatePath=$argv[1];$baselineDir=$argv[2];$localRoot=$argv[3];$publicSourceRoot=$argv[4];$receiptPath=$argv[5];
+$candidatePath=$argv[1];$baselineDir=$argv[2];$baselineEdir=$argc===7?$argv[3]:'';$localRoot=$argc===7?$argv[4]:$argv[3];$publicSourceRoot=$argc===7?$argv[5]:$argv[4];$receiptPath=$argc===7?$argv[6]:$argv[5];
 need(is_file($candidatePath),'candidate ZIP is missing');
-need(is_dir($baselineDir)&&is_dir($localRoot)&&is_dir($publicSourceRoot),'baseline artifact or pinned Local/Public checkout is missing');
+need(is_dir($baselineDir)&&is_dir($localRoot)&&is_dir($publicSourceRoot),'38D baseline artifact or pinned Local/Public checkout is missing');
 $localCommitLines=[];$localCommitExit=0;
 exec('git -C '.escapeshellarg($localRoot).' rev-parse HEAD 2>/dev/null',$localCommitLines,$localCommitExit);
 $localCommit=$localCommitExit===0?trim(implode("\\n",$localCommitLines)):'';
@@ -226,9 +226,10 @@ $candidateVersion=(string)($candidateManifest['version']??'');
 $candidateCode=match($candidateVersion){
     '3.0.0-g3.6-workspace.38e'=>'38e',
     '3.0.0-g3.6-workspace.38f'=>'38f',
+    '3.0.0-g3.6-workspace.38g'=>'38g',
     default=>''
 };
-need($candidateCode!=='','candidate is not an allowed 38D successor: '.$candidateVersion);
+need($candidateCode!=='','candidate is not an allowed Local-to-Public successor: '.$candidateVersion);
 $targetMap=[];
 foreach($candidateManifest['files'] as $entry)$targetMap[(string)$entry['path']]=(string)$entry['sha256'];
 need(treeDigest($targetMap)===($candidateManifest['target_managed_tree_sha256']??null),'candidate target tree mismatch');
@@ -242,6 +243,57 @@ $identityRaw=$candidateZipProbe->getFromName('payload/resources/release-identity
 need(is_string($identityRaw),'candidate release identity resource missing');
 $identity=json_decode($identityRaw,true,512,JSON_THROW_ON_ERROR);
 need(in_array($baseVersion,(array)($identity['baseline']['source_versions']??[]),true),'candidate release identity omits installed 38D source version');
+
+$baselineEZip=null;$baselineEManifest=null;$baseEVersion=null;$baseEHtaccess=null;$specE=null;$live38eSuffix='';
+if($candidateCode==='38g'){
+    need($baselineEdir!==''&&is_dir($baselineEdir),'38G requires the exact field-accepted 38E baseline artifact directory');
+    $catalog=jsonFile($publicRoot.'/release-ops/baselines/public-38g-baseline-origin-catalog.json');
+    $catalogRow=null;
+    foreach(($catalog['entries']??[]) as $row){
+        if(($row['identity']['public']['version']??null)==='3.0.0-g3.6-workspace.38e'){$catalogRow=$row;break;}
+    }
+    need(is_array($catalogRow)&&($catalogRow['origin']??null)==='delta','38G catalog lacks the exact 38E delta origin');
+    $specE=$catalogRow['evidence']??null;
+    need(is_array($specE)&&($specE['field_acceptance_status']??null)==='accepted_live_38e','38E live field-acceptance evidence missing');
+    need(($catalogRow['source_archive_sha256']??null)===($specE['package_sha256']??null),'38E package hash evidence mismatch');
+    need(($specE['field_acceptance_checkpoint']??null)==='sokna-public-support-1798447600050.json','38E support checkpoint pin mismatch');
+    need(($specE['live_version']??null)==='3.0.0-g3.6-workspace.38e','38E live version pin mismatch');
+    $baselineEReceipt=jsonFile($baselineEdir.'/factory-build-receipt.json');
+    foreach(['package','version','source_commit','package_sha256','target_tree_sha256','origin_sha256'] as $key){
+        $expected=$key==='package'?$catalogRow['source_archive']:($key==='package_sha256'?$catalogRow['source_archive_sha256']:($key==='version'?$catalogRow['identity']['public']['version']:($key==='target_tree_sha256'?$catalogRow['identity']['public']['managed_tree_sha256']:($key==='source_commit'?$specE['source_commit']:$specE['origin_sha256']))));
+        need(($baselineEReceipt[$key]??null)===$expected,'38E baseline receipt mismatch: '.$key);
+    }
+    need(($baselineEReceipt['production_authorized']??null)===false&&($baselineEReceipt['installation_authorized']??null)===false&&($baselineEReceipt['release_ready']??null)===false,'38E source artifact must remain QA-only');
+    $baselineEPackage=$baselineEdir.'/'.$baselineEReceipt['package'];
+    need(is_file($baselineEPackage),'38E baseline package file missing');
+    need(hash_file('sha256',$baselineEPackage)===$catalogRow['source_archive_sha256'],'38E baseline package SHA-256 mismatch');
+    $baselineEZip=new ZipArchive();
+    need($baselineEZip->open($baselineEPackage)===true,'38E baseline package cannot be opened');
+    $baselineERaw=$baselineEZip->getFromName('manifest.json');
+    need(is_string($baselineERaw),'38E baseline manifest missing');
+    $baselineEManifest=json_decode($baselineERaw,true,512,JSON_THROW_ON_ERROR);
+    $baseEVersion=(string)$baselineEManifest['version'];
+    need($baseEVersion===$catalogRow['identity']['public']['version'],'38E baseline manifest version mismatch');
+    need(($baselineEManifest['target_managed_tree_sha256']??null)===$catalogRow['identity']['public']['managed_tree_sha256'],'38E baseline target tree mismatch');
+    $baseEHtaccess=$baselineEZip->getFromName('payload/.htaccess');
+    need(is_string($baseEHtaccess)&&hash('sha256',$baseEHtaccess)===($specE['product_htaccess_sha256']??null),'38E baseline product .htaccess mismatch');
+    $baselineEMap=[];
+    foreach($baselineEManifest['files'] as $entry)$baselineEMap[(string)$entry['path']]=(string)$entry['sha256'];
+    need(treeDigest($baselineEMap)===$catalogRow['identity']['public']['managed_tree_sha256'],'38E baseline file list does not reproduce its accepted product tree');
+    need(count($candidateManifest['compatibility']['supported_baselines']??[])===3,'38G must declare exactly three accepted baseline identities');
+    $matchedE=null;
+    foreach($candidateManifest['compatibility']['supported_baselines']??[] as $row)if(($row['version']??null)===$baseEVersion)$matchedE=$row;
+    need(is_array($matchedE),'38G package does not declare the installed 38E baseline');
+    need(($matchedE['managed_tree_sha256']??null)===$catalogRow['identity']['public']['managed_tree_sha256'],'candidate 38E baseline tree identity mismatch');
+    need(base64_decode((string)($matchedE['product_htaccess_base64']??''),true)===$baseEHtaccess,'candidate 38E baseline .htaccess bytes mismatch');
+    need(in_array($baseEVersion,(array)($identity['baseline']['source_versions']??[]),true),'candidate release identity omits installed 38E source version');
+    $live38eSuffix="\n# php -- BEGIN cPanel-generated handler, do not edit\n# Set the “ea-php82” package as the default “PHP” programming language.\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php82 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n";
+    need(strlen($baseEHtaccess.$live38eSuffix)===(int)($specE['live_htaccess_size_bytes']??0),'38E live cPanel .htaccess size does not match support evidence');
+    need(hash('sha256',$baseEHtaccess.$live38eSuffix)===($specE['live_htaccess_sha256']??null),'38E live cPanel .htaccess bytes do not match support evidence');
+    [$live38eFiles,$live38eMap,$live38eTree]=baselineInventory($baselineEManifest,$baseEHtaccess,$live38eSuffix);
+    need($live38eTree===($specE['live_managed_tree_sha256']??null),'38E exact cPanel EA-PHP82 inventory does not reproduce the live Public tree');
+    need($live38eTree===($specE['live_expected_managed_tree_sha256']??null),'38E live managed tree is not the expected tree');
+}
 
 $generatedSourceFiles=['VERSION.txt','src/Update/emergency-owner-v1.json','resources/build-provenance.json','resources/release-identity-v1.json'];
 $sourceBytesVerified=0;
@@ -337,8 +389,63 @@ try{
     }catch(PublicEdgeSyncException $e){$rejected=true;}
     need($rejected,'Local preflight accepted a candidate after its exact 38D baseline was removed');
 
+
+    $profileReceipts38e=[];$deltaCatalog38e=null;
+    if($candidateCode==='38g'){
+        $profiles38e=[
+            ['id'=>'exact','suffix'=>''],
+            ['id'=>'cpanel_ea_php82_live','suffix'=>$live38eSuffix]
+        ];
+        foreach($profiles38e as $profile){
+            [$inventoryFiles,$inventoryMap,$rawTree]=baselineInventory($baselineEManifest,$baseEHtaccess,$profile['suffix']);
+            if($profile['id']==='cpanel_ea_php82_live'){
+                need($rawTree===$specE['live_managed_tree_sha256'],'38E cPanel profile drifted from exact live host tree');
+            }
+            [$status,$diagnostics]=localStatus($baseEVersion,$inventoryFiles,$rawTree);
+            $localResult=PublicUpdatePackagePreflight::inspect($candidatePath,$status,static fn():array=>$diagnostics);
+            need(($localResult['mode']??null)==='universal_full','Local preflight did not select universal_full for 38E: '.$profile['id']);
+            $fixtureRoot=$tempRoot.'/38e-'.$profile['id'];
+            if(!mkdir($fixtureRoot,0775,true))throw new RuntimeException('cannot create 38E profile fixture root');
+            $receiver=verifyPublicReceiver(
+                $candidatePath,$candidateManifest,$candidateHtaccess,
+                $baselineEZip,$baselineEManifest,$baseEVersion,$profile['suffix'],
+                $fixtureRoot
+            );
+            $profileReceipts38e[$profile['id']]=[
+                'local_preflight'=>'PASS',
+                'local_mode'=>$localResult['mode'],
+                'public_receiver'=>$receiver
+            ];
+        }
+        $exact38e=$profileReceipts38e['exact']['public_receiver'];
+        $live38e=$profileReceipts38e['cpanel_ea_php82_live']['public_receiver'];
+        need($exact38e['delta_paths']===$live38e['delta_paths']&&$exact38e['delta_catalog_sha256']===$live38e['delta_catalog_sha256'],'38E exact and live cPanel profiles produced different update delta catalogs');
+        need($exact38e['delta_deletes']===[]&&$live38e['delta_deletes']===[],'38E-to-38G package unexpectedly deletes managed files');
+        $deltaCatalog38e=[
+            'format'=>'sokna-public-delta-catalog-v1',
+            'package_sha256'=>hash_file('sha256',$candidatePath),
+            'baseline_version'=>$baseEVersion,
+            'changed_paths'=>$exact38e['delta_paths'],
+            'deletes'=>$exact38e['delta_deletes'],
+            'changed_file_count'=>$exact38e['delta_file_count'],
+            'catalog_sha256'=>$exact38e['delta_catalog_sha256']
+        ];
+        [$inventoryFiles,$inventoryMap,$rawTree]=baselineInventory($baselineEManifest,$baseEHtaccess,$live38eSuffix);
+        [$status,$diagnostics]=localStatus($baseEVersion,$inventoryFiles,$rawTree);
+        $badE=$candidateManifest;
+        $badE['compatibility']['supported_baselines']=array_values(array_filter(
+            $badE['compatibility']['supported_baselines']??[],
+            static fn(array $row):bool=>($row['version']??null)!==$baseEVersion
+        ));
+        $rejectedE=false;
+        try{
+            PublicUpdatePackagePreflight::check($badE,$status,static fn():array=>$diagnostics);
+        }catch(PublicEdgeSyncException $e){$rejectedE=true;}
+        need($rejectedE,'Local preflight accepted a candidate after its exact 38E baseline was removed');
+    }
+
     $receipt=[
-        'schema'=>'sokna-public-local-to-public-38d-qa-v1',
+        'schema'=>$candidateCode==='38g'?'sokna-public-local-to-public-38g-qa-v1':'sokna-public-local-to-public-38d-qa-v1',
         'candidate_version'=>$candidateVersion,
         'candidate_code'=>$candidateCode,
         'candidate_package_sha256'=>hash_file('sha256',$candidatePath),
@@ -351,6 +458,16 @@ try{
         'local_transport'=>'/api/v1/local/update/v3',
         'public_transport'=>'v3 routes mapped to the shared RoutinePublicUpdateService',
         'profiles'=>$profileReceipts,
+        'additional_installed_baseline'=>$candidateCode==='38g'?[
+            'version'=>$baseEVersion,
+            'package_sha256'=>$catalogRow['source_archive_sha256'],
+            'target_tree_sha256'=>$catalogRow['identity']['public']['managed_tree_sha256'],
+            'live_host_tree_sha256'=>$specE['live_managed_tree_sha256'],
+            'live_handler_profile'=>$specE['live_handler_profile'],
+            'profiles'=>$profileReceipts38e,
+            'delta_catalog'=>$deltaCatalog38e,
+            'negative_missing_38e_baseline'=>'REJECTED'
+        ]:null,
         'canonical_source_byte_equivalence'=>[
             'status'=>'PASS',
             'verified_files'=>$sourceBytesVerified,
@@ -365,6 +482,7 @@ try{
         'two_route_same_routine_contract'=>'PASS',
         'emergency_route'=>'IndependentEmergencyRoutineBridge -> RoutinePublicUpdateService::stageUploadedDeltaZip',
         'negative_missing_38d_baseline'=>'REJECTED',
+        'negative_missing_38e_baseline'=>$candidateCode==='38g'?'REJECTED':null,
         'stage_or_activation_performed'=>false,
         'live_host_mutation'=>false,
         'field_acceptance_of_candidate'=>false,
@@ -373,8 +491,13 @@ try{
     ];
     if(!is_dir(dirname($receiptPath))&&!mkdir(dirname($receiptPath),0775,true)&&!is_dir(dirname($receiptPath)))throw new RuntimeException('cannot create receipt directory');
     file_put_contents($receiptPath,json_encode($receipt,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
-    echo "PASS Local-to-Public 38D-to-{$candidateCode} universal-full preflight; Public Routine receiver admission; exact and cPanel EA-PHP83 handler preservation; missing baseline rejected; no stage/activation/host mutation\n";
+    if($candidateCode==='38g'){
+        echo "PASS Local-to-Public 38D/38E-to-38G universal-full preflight; Public Routine receiver admission; exact 38E cPanel EA-PHP82 live-host profile reproduced; both missing-baseline cases rejected; no stage/activation/host mutation\n";
+    }else{
+        echo "PASS Local-to-Public 38D-to-{$candidateCode} universal-full preflight; Public Routine receiver admission; exact and cPanel EA-PHP83 handler preservation; missing baseline rejected; no stage/activation/host mutation\n";
+    }
 } finally {
+    if($baselineEZip instanceof ZipArchive)$baselineEZip->close();
     $baselineZip->close();
     removeTree($tempRoot);
 }

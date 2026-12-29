@@ -15,6 +15,7 @@ on:
       - 'apps/public/resources/SHARED_STAFF_UI_MANIFEST.json'
       - 'release-ops/tests/public_staff_ui_parity.py'
       - 'release-ops/tests/test_public_local_to_public_38d.php'
+      - 'release-ops/baselines/public-38g-baseline-origin-catalog.json'
       - 'apps/public/src/Update/IndependentEmergencyRoutineBridge.php'
       - 'apps/public/src/Recovery/StableRecoveryService.php'
       - 'apps/public/emergency-next.php'
@@ -844,7 +845,7 @@ jobs:
       # Pair PHP 8.2 Local with PHP-FPM Emergency in one run to compare identical deterministic successor ZIP bytes.
       matrix:
         runtime: >-
-          ${{ fromJSON(startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '["mod_php"]' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
+          ${{ fromJSON((startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:')) && '["mod_php"]' || (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '["mod_php_active_cache"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: local') && '["php82_mod_php","php_fpm"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: lsapi') && '["litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2: protected') && '["php82_mod_php","litespeed"]' || startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && '["php82_mod_php"]' || '["mod_php","php_fpm","mod_php_active_cache","php82_mod_php","litespeed","litespeed_browser"]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -895,6 +896,15 @@ jobs:
           name: ${{ steps.public_38d_baseline.outputs.artifact_name }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/public-38d-baseline
+      - name: Recover exact field-accepted 38E baseline artifact for 38G Local-to-Public route
+        if: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') }}
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          run-id: 52249830281
+          name: SOKNA-PUBLIC-38E-F10-CANDIDATE-EXACT-INPUT
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-38e-baseline
       - name: Native PHP 8.2 dependencies for targeted receipt-only proof
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: |
@@ -978,6 +988,7 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
           REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
+          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           set -euo pipefail
           origin="$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip"
@@ -1017,29 +1028,22 @@ jobs:
           (cases/'valid/sokna-first-hop.php').write_bytes(entry)
           (cases/'expectations.json').write_bytes(e)
           PY
-            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 722acbe5872d2704e6c35b392417b0fce8b9fc4fc971f90334d72b4d585dca9d --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
-          elif [ "${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}" = true ]; then
-            # Existing fixture-only builder. Never reserve or reissue 37M.
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
-          else
-            python3 release-ops/tests/prepare_first_hop_target.py --repo "$source_repo" --origin "$origin" --out "$cases" --source-commit "$SOURCE_COMMIT" --candidate-code 38f --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline"
-            sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
-            if [ "$REUSE_38F_SOURCE" = "1" ]; then
-              test "$sha" = 'e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f'
+            baseline_catalog=release-ops/baselines/public-38f-baseline-origin-catalog.json
+            expected_baseline_count=2
+            if [ "$CANDIDATE_CODE" = "38g" ]; then
+              baseline_catalog=release-ops/baselines/public-38g-baseline-origin-catalog.json
+              expected_baseline_count=3
             fi
-            # Verify every package byte against apps/public and pin the owner-accepted Public files.
-            # Candidate-generated VERSION.txt and emergency-owner metadata are checked against the package contract, not pinned to source bytes.
-            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --baseline-catalog release-ops/baselines/public-38f-baseline-origin-catalog.json --version-registry release-ops/version-registry.json --source-dir "$source_repo/apps/public" --accepted-fixes release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
-          python3 - "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json" <<'PY'
+            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --baseline-catalog "$baseline_catalog" --version-registry release-ops/version-registry.json --source-dir "$source_repo/apps/public" --accepted-fixes release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
+          python3 - "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json" "$expected_baseline_count" "$CANDIDATE_CODE" <<'PY'
           import json,sys
           r=json.load(open(sys.argv[1],encoding="utf-8"))
           assert r["static"] == "PASS", r
-          assert r.get("baseline_count") == 2, r
+          assert r.get("baseline_count") == int(sys.argv[2]), r
           assert "FULL_DELTA_ORIGIN_CATALOG_NOT_AUDITED" not in r.get("not_proven",[]), r
           assert "PACKAGE_DIFFERS_FROM_DECLARED_SOURCE" not in r.get("errors",[]), r
-          print("PASS exact 38F source snapshot and complete 35JX-full / 38D-delta baseline origin catalog")
+          print("PASS exact "+sys.argv[3].upper()+" source snapshot and complete baseline origin catalog")
           PY
-          fi
           php -l "$cases/valid/sokna-first-hop.php"
           runtime_flags=(--runtime-proof)
           if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
@@ -1071,7 +1075,7 @@ jobs:
             printf '%s\n' "$SOURCE_COMMIT" > "$RUNNER_TEMP/first-hop-target-proof/source-commit.txt"
           fi
           if [ "${{ matrix.runtime }}" = mod_php ]; then
-            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$SOURCE_COMMIT" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code 38f
+            python3 release-ops/first-hop/package_candidate.py --cases "$cases" --source-commit "$SOURCE_COMMIT" --registered "$RUNNER_TEMP/f10-candidate" --handoff "$RUNNER_TEMP/f10-handoff" --candidate-code "$CANDIDATE_CODE"
             if [ "$REUSE_38F_SOURCE" = "1" ]; then
               python3 - "$RUNNER_TEMP/f10-candidate/factory-build-receipt.json" <<'PY'
           import json,sys
@@ -1115,17 +1119,19 @@ jobs:
           php -l local-source/apps/local/src/Domain/PublicEdge/PublicEdgePublisherService.php
           php -l "$public_source/apps/public/src/Update/RoutinePublicUpdateService.php"
           php -l release-ops/tests/test_public_local_to_public_38d.php
-          php release-ops/tests/test_public_local_to_public_38d.php \
-            "$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" \
-            "$RUNNER_TEMP/public-38d-baseline" \
-            "$GITHUB_WORKSPACE/local-source" \
-            "$public_source" \
-            "$RUNNER_TEMP/first-hop-target-proof/local-to-public-38d-receipt.json"
-      - name: Register original F10 update candidate with same-run contract
+          route_args=("$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" "$RUNNER_TEMP/public-38d-baseline")
+          route_receipt="$RUNNER_TEMP/first-hop-target-proof/local-to-public-38d-receipt.json"
+          if [ "$CANDIDATE_CODE" = "38g" ]; then
+            route_args+=("$RUNNER_TEMP/public-38e-baseline")
+            route_receipt="$RUNNER_TEMP/first-hop-target-proof/local-to-public-38g-receipt.json"
+          fi
+          route_args+=("$GITHUB_WORKSPACE/local-source" "$public_source" "$route_receipt")
+          php release-ops/tests/test_public_local_to_public_38d.php "${route_args[@]}"
+      - name: Register original F10 update candidate with same-run contract      - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT
+          name: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' }}
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -1133,7 +1139,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED
+          name: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -1336,7 +1342,7 @@ jobs:
     with:
       contract_path: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
@@ -1513,17 +1519,24 @@ jobs:
           run-id: 51269615310
           github-token: ${{ github.token }}
           path: f10-wrapper
+      - name: Retrieve exact same-run 38G update ZIP for route receipt correlation
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && needs.registered-candidate-gate.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT
+          path: f10-candidate
       - name: Retrieve original wrapper, not a rebuilt launcher
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
-          name: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
+          name: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
           path: f10-wrapper
-      - name: Correlate six native receipts, gate and wrapper
+      - name: Correlate native receipts, Local-to-Public route, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         env:
           EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
+          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           python3 - <<'PY'
           import hashlib,json,pathlib,zipfile,os
@@ -1543,31 +1556,64 @@ jobs:
               assert n['passed']>0 and not n['release_ready']
               native.append(n)
               checks.append({'runtime':p.parent.name,'runtime_fixture':n.get('runtime_fixture'),'passed':n['passed'],'native_receipt_sha256':H(p.read_bytes()),'operator_hash_transition':n['operator_hash_transition_fixture']})
-          assert len(checks)==6 and sum(c['operator_hash_transition'] for c in checks)==1
-          php82=[n for n in native if n.get('runtime_fixture')=='php82-mod-php']
-          assert len(php82)==1
-          p82=php82[0]
-          assert p82['completed'] is True and p82['native_product_transaction_run'] is True
-          assert p82['runtime']['qualified'] is True and p82['runtime']['php_version'].startswith('8.2.') and p82['runtime']['sapi']=='apache2handler'
-          assert p82['php82_ini_drift_fixture'] is True and p82['legacy_utf8mb3_database'] is True and p82['passed']>0
-          assert len(native)==6 and all(n['completed'] is True and n['native_product_transaction_run'] is True for n in native)
-          successor_routes={n.get('successor_route') for n in native if n.get('successor_route')}
-          successor_hashes={n.get('successor_package_sha256') for n in native if n.get('successor_route')}
-          assert {'local','emergency'} <= successor_routes
-          assert len(successor_hashes)==1 and None not in successor_hashes
-          assert all(n.get('scope','').startswith(('actual installed-owner handoff','exact native LiteSpeed product transaction')) for n in native)
-          assert all(any('host-owned resources' in c.lower() for c in n['checks']) for n in native)
-          ls=[n for n in native if n.get('runtime_fixture')=='litespeed-lsapi']
-          assert len(ls)==2 and sum(n.get('browser_single_click') is True for n in ls)==1
-          assert all(n['completed'] is True and n['native_product_transaction_run'] is True and n['package_sha256']==r['package_sha256'] and n['ini_added_after_commit_fixture'] is True and n['configured_php_slot']=='82' and n['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f' for n in ls)
-          lp_paths=list(pathlib.Path('native-proof').glob('*/local-to-public-38d-receipt.json'))
-          assert len(lp_paths)==1
-          lp=json.loads(lp_paths[0].read_bytes())
-          assert lp['candidate_package_sha256']==r['package_sha256'] and lp['installed_baseline_version']=='3.0.0-g3.6-workspace.38d'
-          assert lp['profiles']['exact']['local_preflight']=='PASS' and lp['profiles']['cpanel_ea_php83']['local_preflight']=='PASS'
-          assert lp['profiles']['exact']['public_receiver']['status']=='PASS' and lp['profiles']['cpanel_ea_php83']['public_receiver']['status']=='PASS'
-          assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS'
-          assert lp['delta_catalog']['deletes']==[] and lp['two_route_same_routine_contract']=='PASS'
+          if os.environ['CANDIDATE_CODE']=='38g':
+              assert len(checks)==1 and len(native)==1
+              assert native[0]['completed'] is True and native[0]['native_product_transaction_run'] is True and native[0]['passed']>0
+              package=pathlib.Path('f10-candidate')/r['package']
+              assert package.is_file() and H(package.read_bytes())==r['package_sha256']
+              with zipfile.ZipFile(package) as candidate_zip:
+                  assert candidate_zip.testzip() is None
+                  candidate_manifest=json.loads(candidate_zip.read('manifest.json'))
+                  assert candidate_manifest['version']=='3.0.0-g3.6-workspace.38g'
+                  baseline_versions=[x['version'] for x in candidate_manifest['compatibility']['supported_baselines']]
+                  assert baseline_versions==['3.0.0-g3.6-workspace.35jx','3.0.0-g3.6-workspace.38d','3.0.0-g3.6-workspace.38e'], baseline_versions
+              lp_paths=list(pathlib.Path('native-proof').glob('*/local-to-public-38g-receipt.json'))
+              assert len(lp_paths)==1
+              lp=json.loads(lp_paths[0].read_bytes())
+              assert lp['candidate_package_sha256']==r['package_sha256'] and lp['candidate_version']=='3.0.0-g3.6-workspace.38g'
+              assert lp['candidate_code']=='38g' and lp['installed_baseline_version']=='3.0.0-g3.6-workspace.38d'
+              e=lp['additional_installed_baseline']
+              assert e['version']=='3.0.0-g3.6-workspace.38e'
+              assert e['live_host_tree_sha256']=='43f5e3964131c4308ab711dbc11f1e04e1a413ada6401ad62647be135c243298'
+              assert e['live_handler_profile']=='cpanel-ea-php82-with-description'
+              assert e['profiles']['exact']['local_preflight']=='PASS'
+              assert e['profiles']['exact']['public_receiver']['status']=='PASS'
+              assert e['profiles']['cpanel_ea_php82_live']['local_preflight']=='PASS'
+              assert e['profiles']['cpanel_ea_php82_live']['public_receiver']['status']=='PASS'
+              assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['negative_missing_38e_baseline']=='REJECTED'
+              assert lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS'
+              assert lp['two_route_same_routine_contract']=='PASS'
+              assert lp['stage_or_activation_performed'] is False and lp['live_host_mutation'] is False
+              assert lp['field_acceptance_of_candidate'] is False and lp['production_authorized'] is False and lp['release_ready'] is False
+              assert e['delta_catalog']['deletes']==[] and lp['delta_catalog']['deletes']==[]
+              r.update(native=checks,local_to_public_38g_qa=lp,installed_baseline_versions=['3.0.0-g3.6-workspace.38d','3.0.0-g3.6-workspace.38e'],factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
+          else:
+              assert len(checks)==6 and sum(c['operator_hash_transition'] for c in checks)==1
+              php82=[n for n in native if n.get('runtime_fixture')=='php82-mod-php']
+              assert len(php82)==1
+              p82=php82[0]
+              assert p82['completed'] is True and p82['native_product_transaction_run'] is True
+              assert p82['runtime']['qualified'] is True and p82['runtime']['php_version'].startswith('8.2.') and p82['runtime']['sapi']=='apache2handler'
+              assert p82['php82_ini_drift_fixture'] is True and p82['legacy_utf8mb3_database'] is True and p82['passed']>0
+              assert len(native)==6 and all(n['completed'] is True and n['native_product_transaction_run'] is True for n in native)
+              successor_routes={n.get('successor_route') for n in native if n.get('successor_route')}
+              successor_hashes={n.get('successor_package_sha256') for n in native if n.get('successor_route')}
+              assert {'local','emergency'} <= successor_routes
+              assert len(successor_hashes)==1 and None not in successor_hashes
+              assert all(n.get('scope','').startswith(('actual installed-owner handoff','exact native LiteSpeed product transaction')) for n in native)
+              assert all(any('host-owned resources' in c.lower() for c in n['checks']) for n in native)
+              ls=[n for n in native if n.get('runtime_fixture')=='litespeed-lsapi']
+              assert len(ls)==2 and sum(n.get('browser_single_click') is True for n in ls)==1
+              assert all(n['completed'] is True and n['native_product_transaction_run'] is True and n['package_sha256']==r['package_sha256'] and n['ini_added_after_commit_fixture'] is True and n['configured_php_slot']=='82' and n['source_htaccess_sha256']=='067311fc12b51c703b583b835904d923ff0cdc5355a3baa21a7aa62ddd9e0c3f' for n in ls)
+              lp_paths=list(pathlib.Path('native-proof').glob('*/local-to-public-38d-receipt.json'))
+              assert len(lp_paths)==1
+              lp=json.loads(lp_paths[0].read_bytes())
+              assert lp['candidate_package_sha256']==r['package_sha256'] and lp['installed_baseline_version']=='3.0.0-g3.6-workspace.38d'
+              assert lp['profiles']['exact']['local_preflight']=='PASS' and lp['profiles']['cpanel_ea_php83']['local_preflight']=='PASS'
+              assert lp['profiles']['exact']['public_receiver']['status']=='PASS' and lp['profiles']['cpanel_ea_php83']['public_receiver']['status']=='PASS'
+              assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS'
+              assert lp['delta_catalog']['deletes']==[] and lp['two_route_same_routine_contract']=='PASS'
+              r.update(native=checks,successor_routes=sorted(successor_routes),successor_package_sha256=next(iter(successor_hashes)),local_to_public_38d_qa=lp,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           r.update(native=checks,successor_routes=sorted(successor_routes),successor_package_sha256=next(iter(successor_hashes)),local_to_public_38d_qa=lp,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
