@@ -32,6 +32,7 @@ on:
       - 'apps/local/public/staff/api.php'
       - 'apps/local/src/Domain/System/SupportBundleWriter.php'
       - 'release-ops/tests/local_order_readback.cjs'
+      - 'release-ops/tests/hall_guest_review_browser.py'
       - 'release-ops/tests/local_pending_guest_order_review_mariadb.php'
       - 'release-ops/tests/local_ux_audit_regression.cjs'
       - 'apps/local/public/assets/jalali-fields.js'
@@ -213,3 +214,53 @@ jobs:
           node --check apps/local/public/assets/guest-content-workspace.js
           php release-ops/tests/test_guest_featured_cross_menu.php
           python release-ops/tests/local_guest_ui_parity.py
+
+  hall-guest-review-browser:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select focused Hall browser regression
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
+          if git diff --name-only "$BEFORE" HEAD | grep -Eq '^(release-ops/tests/hall_guest_review_browser\.py|apps/local/public/assets/staff-app/hall-workspace\.js)$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.scope.outputs.run == 'true'
+        with:
+          ref: e496c8dc2d773f477e6df2ab8c6814d015b3383d
+          path: public-under-test
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        if: steps.scope.outputs.run == 'true'
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: actions/setup-python@v5
+        if: steps.scope.outputs.run == 'true'
+        with:
+          python-version: '3.13'
+      - if: steps.scope.outputs.run == 'true'
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Verify the two actual Hall renderers with synthetic transport
+        if: steps.scope.outputs.run == 'true'
+        run: python release-ops/tests/hall_guest_review_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.scope.outputs.run == 'true'
+        with:
+          name: hall-guest-review-browser-evidence
+          path: hall-browser-evidence
+          if-no-files-found: warn

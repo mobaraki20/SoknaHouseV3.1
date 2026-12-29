@@ -95,7 +95,7 @@ assert.deepEqual(apiCodes,supportCodes,'server and support-bundle allowlists sta
 console.log('PASS readback reason-code transport and installed-file evidence contract');
 
 assert.ok(hall.includes("function tableCard(t,open,pendingOrder=null)"),'pending order cards use the existing table card component');
-assert.ok(hall.includes("function pendingOrderCard(order)")&&hall.includes("return tableCard(cardTable,true,order)"),'one card is rendered per pending order with the table card renderer');
+assert.ok(hall.includes("function pendingOrderCard(order)")&&hall.includes("return tableCard(cardTable,true,Number(order.id)>0?order:null)"),'one card is rendered per pending order with the table card renderer');
 assert.ok(hall.includes("pendingOrders=Array.isArray(snap?.attention_orders)?snap.attention_orders.filter(o=>rows.some(t=>Number(t.id)===Number(o.table_id)&&isPending(t))):[]"),'pending cards respect the active zone filter');
 assert.ok(hall.includes("const rounds=[...confirmed,...pending]"),'pending guest orders join the normal account round timeline');
 assert.ok(hall.includes("function pendingApprovalFooter()")&&hall.includes("${pendingApprovalFooter()}"),'approval and rejection controls are anchored below the account bill');
