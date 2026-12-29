@@ -30,6 +30,30 @@
         "size_bytes": 1610963,
         "sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674"
       }
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "38g",
+      "version": "3.0.0-g3.6-workspace.38g",
+      "sha256": "33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f",
+      "status": "PUBLISHED_DISTRIBUTION_ONLY_FIELD_HOST_ACCEPTANCE_PENDING",
+      "published_at": "2026-12-29T06:39:26.757Z",
+      "source_commit": "6a663277ede1c52a19bb4af19e37529a8e4bd7f5",
+      "release_bundle_sha256": "33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f",
+      "distribution_file_id": "1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz",
+      "distribution_url": "https://drive.google.com/file/d/1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz/view?usp=drivesdk",
+      "field_host_accepted": false,
+      "installation_authorized": false,
+      "production_authorized": false,
+      "evidence": "Owner-approved distribution-only release record release-ops/releases/public-38g-distribution-release-20261229.json; exact standalone update ZIP was read back from Drive and SHA-256 verified. Emergency installation is owner-reported but no post-install support bundle or field acceptance receipt is recorded.",
+      "standalone_update_zip": {
+        "file": "SOKNA-PUBLIC-38G-F10-UPDATE.zip",
+        "drive_file_id": "1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz",
+        "drive_url": "https://drive.google.com/file/d/1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz/view?usp=drivesdk",
+        "size_bytes": 1611044,
+        "sha256": "33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f"
+      }
     }
   ],
   "instructions": "Add only immutable, actually approved component/kind/short_code/version/sha256 records with source evidence. Do not seed from filenames, branches or a successful source-only CI. Historical backfill remains NOT_PROVEN.",

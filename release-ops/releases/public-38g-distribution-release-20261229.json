@@ -104,7 +104,8 @@
     "accepted": false,
     "activation": "NOT_RUN",
     "backup_restore": "NOT_RUN",
-    "live_host_mutation": false
+    "live_host_mutation": false,
+    "owner_reported_emergency_commit": true
   },
   "distribution_status": "PUBLISHED",
   "installation_authorized": false,
@@ -114,5 +115,10 @@
     "Use the normal Local-to-Public update interface. The package's mandatory preflight, installed-origin, backup, recovery and lifecycle gates must pass; any failed or unknown gate means stop.",
     "Field QA exercised the 38D and 38E baseline routes. The package contains no changed SQL migration compared with 38E, but a live database upgrade and backup/restore test were not run.",
     "The uploaded Drive file was read back; its SHA-256 and size match the exact factory-produced update ZIP."
-  ]
+  ],
+  "version_display": {
+    "product_version": "3.0.0",
+    "build_identifier": "38G",
+    "rule": "Product version and internal workspace build identifier are separate; no new Public product semver has been assigned."
+  }
 }
