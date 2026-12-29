@@ -6,7 +6,7 @@ ProductShell::start($core,$user,'اتصال‌ها','integrations','وضعیت �
 ?>
 <section class="sc-workspace" data-connections-workspace data-api="integrations/api.php" data-csrf="<?= htmlspecialchars($csrf,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8') ?>">
   <div class="sc-toolbar sc-local-nav"><div class="sc-tabs" role="tablist" aria-label="اتصال‌ها"><?php if($accommodationEnabled): ?><button class="sc-tab" type="button" role="tab" aria-selected="true" data-tab="accommodation">اقامتگاه</button><?php endif; ?><button class="sc-tab" type="button" role="tab" aria-selected="<?=$accommodationEnabled?'false':'true'?>" data-tab="public">وب عمومی</button><button class="sc-tab" type="button" role="tab" aria-selected="false" data-tab="windows">سرویس‌های ویندوز</button></div><button class="sc-button sc-button--secondary sc-refresh-action" type="button" data-refresh aria-label="بازخوانی اطلاعات" title="بازخوانی اطلاعات"><svg class="sc-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.1-5.2L4 8m0-5v5h5M4 13a8 8 0 0 0 14.1 5.2L20 16m0 5v-5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-  <div class="sc-alert sc-alert--warning" role="status" aria-live="polite" data-status hidden></div>
+  <div class="sc-alert sc-alert--warning" role="status" aria-live="polite" data-status>در حال خواندن وضعیت اتصال‌ها از سیستم اصلی…</div>
 
   <?php if($accommodationEnabled): ?><section class="sc-work-panel" data-panel="accommodation">
     <div class="sc-section-head"><div><h2>اتصال اقامتگاه</h2><p>اینجا فقط راه‌اندازی اتصال انجام می‌شود؛ انتقال حساب و تاریخچه مالی در بخش «مالی» قرار دارد.</p></div><span class="sc-badge" data-accommodation-badge>—</span></div>
