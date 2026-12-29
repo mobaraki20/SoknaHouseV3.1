@@ -52,12 +52,12 @@ check(($contract['permission']['remote_subscription_capabilities']??[])===['remo
 
 require $root.'/apps/local/src/Core/Observability.php';
 $observability=new \Sokna\Local\Core\Observability(sys_get_temp_dir());
-foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url'] as $sensitiveKey){
+foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url','private_pem','vapid_private_pem','push.vapid_private_pem'] as $sensitiveKey){
     $redacted=$observability->redact([$sensitiveKey=>'private-fixture-value']);
     check(($redacted[$sensitiveKey]??null)==='[REDACTED]','diagnostics redact '.$sensitiveKey);
 }
-$nestedRedacted=$observability->redact(['notifications'=>['push_bridge_url'=>'https://bridge.example.invalid/send','push_bridge_token'=>'private-fixture-value']]);
-check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$nestedRedacted['notifications']['push_bridge_token']==='[REDACTED]','nested sender configuration is redacted');
+$nestedRedacted=$observability->redact(['notifications'=>['push_bridge_url'=>'https://bridge.example.invalid/send','push_bridge_token'=>'private-fixture-value'],'push'=>['vapid_private_pem'=>'private-fixture-pem']]);
+check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$nestedRedacted['notifications']['push_bridge_token']==='[REDACTED]'&&$nestedRedacted['push']['vapid_private_pem']==='[REDACTED]','nested sender configuration and legacy VAPID private key are redacted');
 $notificationService=$read('apps/local/src/Domain/Notifications/NotificationService.php');
 check(str_contains($notificationService,"'follow_location'=>0,'max_redirects'=>0"),'notification bearer token is not forwarded across HTTP redirects');
 
