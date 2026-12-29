@@ -838,7 +838,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -1390,7 +1390,7 @@ jobs:
 
   registered-candidate-gate:
     needs: [public-first-hop-target-admission, public-37y-package-only]
-    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA gate 37Q:') && needs.public-first-hop-target-admission.result == 'skipped') || (startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && needs.public-37y-package-only.result == 'success'))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') && (needs.public-first-hop-target-admission.result == 'success' || (startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') && needs.public-first-hop-target-admission.result == 'skipped') || (startsWith(github.event.head_commit.message, 'QA gate 37Q:') && needs.public-first-hop-target-admission.result == 'skipped') || (startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && needs.public-37y-package-only.result == 'success'))) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     name: ONE shared gate for new Public/Local candidate ZIPs and the R265/R266 old Emergency exception
     uses: ./.github/workflows/sokna-release-candidate-gate.yml
     permissions:
@@ -1500,11 +1500,19 @@ jobs:
           print(status)
           PY
       - name: Retrieve native receipts for exact candidate correlation
-        if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:') || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:')) }}
+        if: ${{ !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') && github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:') || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:')) }}
         uses: actions/download-artifact@v4
         with:
           pattern: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-*-RECEIPT-ONLY
           path: native-proof
+      - name: Retrieve successful exact cache receipt from the isolated retest
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') && needs.registered-candidate-gate.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php_active_cache-RECEIPT-ONLY
+          run-id: 52510333637
+          github-token: ${{ github.token }}
+          path: native-proof/SOKNA-PUBLIC-FIRST-HOP-RUNTIME-SUCCESSOR-mod_php_active_cache-RECEIPT-ONLY
       - name: Retrieve prior 38H native receipts for exact-byte reuse
         if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
@@ -1731,7 +1739,7 @@ jobs:
                   route_receipts[code]=lp
               r.update(local_to_public_38h_qa=route_receipts,installed_baseline_versions=['3.0.0-g3.6-workspace.38d','3.0.0-g3.6-workspace.38e','3.0.0-g3.6-workspace.38g'])
               if '${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache') }}'=='true':
-                  r.update(built_inside_factory=False,original_producer_run_id=52509244741,reused_native_receipt_run_id=52509244741,retested_runtime='mod_php_active_cache')
+                  r.update(built_inside_factory=False,original_producer_run_id=52509244741,reused_native_receipt_run_id=52509244741,retested_runtime='mod_php_active_cache',cache_retest_run_id=(52510333637 if '${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') }}'=='true' else int(os.environ['GITHUB_RUN_ID'])))
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
       - name: Upload final decision only; never install ZIP or mutate host

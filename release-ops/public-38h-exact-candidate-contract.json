@@ -24,6 +24,10 @@
     {
       "file": "factory-build-receipt.json",
       "sha256": "bcd688cb9bc0e2817c14ebd920a7e02e694cf25f7195051ac9174a41fe1364d1"
+    },
+    {
+      "file": "candidate-contract.json",
+      "sha256": "108ef96d0e4ca610e5ff5656debf666b3b2ff30c5d24468e5de08b028e55f816"
     }
   ]
 }
