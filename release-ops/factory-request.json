@@ -111,7 +111,7 @@
   "drive_upload_verified": true,
   "drive_shared": false,
   "drive_visibility_status": "permission_metadata_available",
-  "shared_manifest_file": "release-ops/inputs/c105-shared-staff-ui-manifest-20261228.json",
+  "shared_manifest_file": "release-ops/inputs/c106-shared-staff-ui-manifest-20261229.json",
   "updated_at": "2026-12-28",
   "source_pin_status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN"
 }

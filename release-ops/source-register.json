@@ -6231,7 +6231,7 @@
           "resources/release-identity-v1.json"
         ],
         "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
-        "shared_manifest_file": "release-ops/inputs/c105-shared-staff-ui-manifest-20261228.json",
+        "shared_manifest_file": "release-ops/inputs/c106-shared-staff-ui-manifest-20261229.json",
         "shared_manifest_sha256": "f17700306e654a46c2325eb4040076637c059136a52866f651a2a5fc5a13d6c9",
         "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
         "note": "Only Local Public probe timeout and separate product/build version labels changed; no Public source, shared staff UI, migration or business data changes."

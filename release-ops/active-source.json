@@ -56,7 +56,8 @@
       "source_pin_artifact_sha256": "4742cc504251ceaebbcb27331bc22dab8dd707d76ddf1e4646376f98cffd2352",
       "source_pin_artifact_bytes": 9351498,
       "shared_manifest_sha256": "f17700306e654a46c2325eb4040076637c059136a52866f651a2a5fc5a13d6c9",
-      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
+      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+      "shared_manifest_file": "release-ops/inputs/c106-shared-staff-ui-manifest-20261229.json"
     },
     "public": {
       "file": "SOKNA-PUBLIC-SCM-MIG-R05-SOFTWARE-ONLY.zip",
