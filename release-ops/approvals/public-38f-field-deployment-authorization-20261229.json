@@ -1,0 +1,49 @@
+{
+  "schema": "sokna-public-field-deployment-authorization-v1",
+  "product": "SOKNA CAFE PUBLIC",
+  "component": "public",
+  "release_code": "38F",
+  "version": "3.0.0-g3.6-workspace.38f",
+  "approval_date": "2026-12-29",
+  "approval_basis": {
+    "owner_message": "اره تاییده",
+    "preceding_scope": "آغاز پذیرش میدانی Public واقعی شامل پیش‌بررسی، تهیه بکاپ، بررسی امکان بازیابی و نصب به‌روزرسانی فقط در صورت عبور موفق از کنترل‌های ایمنی",
+    "authorization_type": "CONDITIONAL_FIELD_ACCEPTANCE_AND_INSTALLATION"
+  },
+  "source": {
+    "repository": "mobaraki20/SoknaHouseV3.1",
+    "branch": "migration/public-n06-qa-20261209",
+    "commit": "dbb3403f970eb408c6103db991a2d26bb3df5e6b"
+  },
+  "artifacts": {
+    "distribution_bundle_sha256": "f69852591455b9995a7e8ece27522bec548566380080fffbc8a1e0d6b2291e77",
+    "update_package_sha256": "6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674",
+    "first_hop_launcher_sha256": "2b65ae923b0548473c94a102c4ce3ce1ca552e71d1b7c52eba2d553f5f09d398"
+  },
+  "authorized_operations": [
+    "Execute the exact 38F first-hop launcher from the published release bundle on the existing Public application root.",
+    "Run its authenticated origin, installation, host-runtime, package, and lifecycle preflight checks.",
+    "Create the product-managed backup and verify the recovery proof required by the existing updater.",
+    "Stage and apply this exact 38F update only if every mandatory preflight, origin, backup, and recovery gate passes.",
+    "Complete the installed-owner handoff/commit and verify the resulting version and health state."
+  ],
+  "stop_conditions": [
+    "Any failed, unknown, mismatched, or unsupported mandatory gate.",
+    "Unexpected installed baseline, origin inventory, active lifecycle, backup, restore, or host-runtime state.",
+    "Any interruption whose transaction state cannot be reconciled by the existing updater."
+  ],
+  "exclusions": [
+    "No Clean Install or reinstall.",
+    "No manual product-file, database, configuration, permission, or host-setting edits.",
+    "No bypass or removal of security, origin, backup, recovery, or lifecycle controls.",
+    "No unrelated release, version, or product changes."
+  ],
+  "execution_state_at_authorization": {
+    "live_host_mutation": false,
+    "field_preflight": "NOT_RUN",
+    "backup_restore": "NOT_RUN",
+    "installation": "NOT_RUN"
+  },
+  "credential_handling": "The owner enters the existing emergency password only in the HTTPS first-hop page. It must not be sent in chat or shared with the assistant.",
+  "note": "This record supplements the immutable 2026-12-29 distribution-only authorization. It does not alter the published ZIP or its embedded QA receipt. Installation is authorized only for this exact 38F artifact and only after all mandatory gates pass."
+}
