@@ -8,6 +8,7 @@ on:
       - 'apps/public/src/Update/RoutinePublicUpdateService.php'
       - 'apps/public/src/Http/EmergencyLocalHttpAdapter.php'
       - 'release-ops/tests/test_public_update_status_budget.py'
+      - 'release-ops/tests/test_exact_38g_ordinary_update.py'
       - 'apps/public/src/UI/ProductShell.php'
       - 'apps/public/resources/shared-staff-ui/hall-workspace.php'
       - 'apps/public/resources/shared-staff-ui/reports-workspace.php'
@@ -838,7 +839,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   public-first-hop-target-admission:
-    if: ${{ !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA exact deployed 38G:') && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:retry-exact-cache-gate-only') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA public guest UI:') }}
     name: Public JX qualified ${{ matrix.runtime }} - cleanup and functional successor - QA only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -1402,7 +1403,7 @@ jobs:
       producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
-    if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
+    if: ${{ !startsWith(github.event.head_commit.message, 'QA exact deployed 38G:') && always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
     needs: [registered-candidate-gate]
     name: One final factory receipt - original producer vs validated same ZIP; operator BLOCKED
     runs-on: ubuntu-24.04
@@ -1784,3 +1785,62 @@ jobs:
           php -l release-ops/tests/test_guest_featured_cross_menu.php
           php release-ops/tests/test_guest_featured_cross_menu.php
           python release-ops/tests/public_guest_ui_parity.py
+
+  exact-deployed-38g-ordinary:
+    name: Exact 38G to 38H ordinary Local transaction (disposable)
+    if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA exact deployed 38G:') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      SOKNA_QA_DISPOSABLE: 'YES'
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: scm-fixture-root-only
+          MARIADB_DATABASE: scm_first_hop_qa
+          MARIADB_USER: scm_first_hop_qa
+          MARIADB_PASSWORD: scm-fixture-only-password
+        ports: ['33306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 70352b6f4bf4c6522eb40a8d1183f7fe9a513b15
+          path: exact-local
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaCafeV3
+          run-id: 47892289451
+          name: SOKNA-REGISTERED-SOURCE-PUBLIC-QA-NOT-INSTALL
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/jx-origin
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52464752599
+          name: SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/38g
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52509244741
+          name: SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/38h
+      - name: Install existing native fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-zip php8.3-mysql php8.3-sqlite3 php8.3-mbstring python3-requests
+          sudo update-alternatives --set php /usr/bin/php8.3
+      - name: Execute actual ordinary update without launcher
+        run: |
+          sudo --preserve-env=SOKNA_QA_DISPOSABLE /usr/bin/python3 release-ops/tests/test_exact_38g_ordinary_update.py "$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip" "$RUNNER_TEMP/38g/SOKNA-PUBLIC-38G-F10-UPDATE-CANDIDATE.zip" "$RUNNER_TEMP/38h/SOKNA-PUBLIC-38H-F10-UPDATE-CANDIDATE.zip" "$GITHUB_WORKSPACE/exact-local" "$RUNNER_TEMP/ordinary-receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXACT-38G-TO-38H-ORDINARY-RECEIPT
+          path: ${{ runner.temp }}/ordinary-receipt.json
+          if-no-files-found: error
