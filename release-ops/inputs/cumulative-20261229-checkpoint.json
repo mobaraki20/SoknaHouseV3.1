@@ -1,0 +1,137 @@
+{
+  "schema": "sokna.cumulative-owner-scope.v1",
+  "date": "2026-12-29",
+  "scope": "Local and Public, cumulative owner requests 27–29 December; no partial distribution",
+  "repository": "mobaraki20/SoknaHouseV3.1",
+  "source": {
+    "local": {
+      "branch": "migration/scm-mig-20261209",
+      "product_and_tests": "e551b749ed37b2c49871db99fee34dc5936d292c",
+      "product": "4bf5f3f19dfcbdc8aad21cea4e208208cca2640d"
+    },
+    "public": {
+      "branch": "migration/public-n06-qa-20261209",
+      "product": "733e1d020d679f5e5d24fec2399299dfe2f7818a"
+    }
+  },
+  "last_distributed": {
+    "local": "3.1.8 / C106",
+    "public": "3.1.0 / 38H"
+  },
+  "release": {
+    "ready": false,
+    "distributed": false,
+    "operational_install_authorized": false,
+    "reason": "The requested cumulative scope includes actual phone Web Push and normal operational Public update; these must not be inferred from isolated source or browser-fixture passes. No new release or partial distribution in this checkpoint."
+  },
+  "items": [
+    {
+      "scope": "Local/Public pending guest review",
+      "status": "SOURCE_AND_FOCUSED_REGRESSION_PASS",
+      "source": [
+        "8cbf2ab9df11b1f622bf6b3b82cdcfcd83d19d58",
+        "27a357eae7011ffcb652c91afa4c538231fa1472",
+        "86b2b5bc0ebe97d33f3aa1b17529b001eaacc969",
+        "e28e180d63b7adc7ff258cff778242baa01404ad",
+        "e496c8dc2d773f477e6df2ab8c6814d015b3383d"
+      ],
+      "verified": [
+        "Pending-only section and fallback for incomplete attention projection",
+        "Active accounts retain their location",
+        "Unified account renderer and decision footer",
+        "Actual desktop/mobile browser UI",
+        "Signed quantity edit and approval request/readback using synthetic browser transport",
+        "Actual MariaDB Local domain/relay edit, role check, stale signature, idempotency, audit, financial isolation"
+      ],
+      "remaining": [
+        "Actual Public HTTP-to-Local relay operation and operational installation/acceptance",
+        "Exact final cumulative package factory/native acceptance"
+      ]
+    },
+    {
+      "scope": "Local connections initial loading",
+      "status": "SOURCE_AND_MOCKED_STATE_REGRESSION_PASS",
+      "verified": [
+        "Explicit initial loading message",
+        "Actions fenced until valid snapshot",
+        "Prior snapshot preserved on live probe/failure",
+        "Success clears loading"
+      ],
+      "remaining": [
+        "Measure initial response on operational Local; no measured latency reduction claimed"
+      ]
+    },
+    {
+      "scope": "Public phone notification readiness",
+      "status": "SOURCE_AND_FOCUSED_STATE_REGRESSION_PASS_OPERATIONAL_BLOCKED",
+      "verified": [
+        "Nine readiness cases including absent/malformed VAPID, absent Bridge, stale/missing model, rebind, binding missing, structurally valid encoding and padded encoding",
+        "No new notification engine or bypass"
+      ],
+      "remaining": [
+        "Existing operational report had no VAPID and no configured HTTPS Push Bridge, no active subscriptions",
+        "No approved production bridge endpoint/sender confirmed in historical source/evidence",
+        "Provision/verify existing authorized sender and VAPID via secure operational configuration; actual phone subscription requires user permission",
+        "Real push acceptance on phone; fixture receipt not equivalent"
+      ]
+    },
+    {
+      "scope": "Local staff consumption, reports, catalog and order readback",
+      "status": "PRIOR_SOURCE_AND_QA_EVIDENCE_RETAINED",
+      "verified": [
+        "Previous C102-C106 source changes carried forward, including audit fixes and readback zero-line/concurrent-order guards"
+      ],
+      "remaining": [
+        "Final exact package acceptance and actual field results; no full field acceptance inferred"
+      ]
+    },
+    {
+      "scope": "Public guest homepage and version display",
+      "status": "PRIOR_SOURCE_AND_QA_EVIDENCE_RETAINED",
+      "verified": [
+        "Prior responsive guest/homepage and version-display changes carried forward"
+      ],
+      "remaining": [
+        "Operational acceptance on current deployed versions"
+      ]
+    },
+    {
+      "scope": "Normal Local-to-Public update and Emergency",
+      "status": "PRIOR_EXACT_38H_FACTORY_EVIDENCE_RETAINED",
+      "verified": [
+        "Run 52510882019: exact 38H candidate verified, previously distributed 3.1.0"
+      ],
+      "remaining": [
+        "Actual 38G/38H host baseline and normal update/commit/health confirmation",
+        "Qualify new cumulative bytes after remaining source scope is complete"
+      ]
+    }
+  ],
+  "evidence": {
+    "local_mariadb": {
+      "run": 52515868756,
+      "job": 162472841642,
+      "result": "success",
+      "scope": "Actual migrated disposable MariaDB, signed edit and accounting isolation"
+    },
+    "browser": {
+      "run": 52517508527,
+      "job": 162478334507,
+      "result": "PASS local-1440, local-390, public-1440, public-390",
+      "artifact": 18141583943,
+      "artifact_sha256": "0bd2605bfb19dead76f659c507cfe0ab7419af983523eaf2e2b2388e41ff639f",
+      "scope": "Actual templates, scripts, styles, icons in Chromium; synthetic HTTP transport, not real host"
+    },
+    "targeted_state": {
+      "connections": "4 assertions passed on exact refresh function with mocked request",
+      "notifications": "9 assertions passed on exact pushReadiness function with synthetic settings"
+    },
+    "shared_manifest": "Updated 21 shared paths / 16 explicitly pinned host exceptions; changed Hall runtime JS and Public active CSS hashes verified"
+  },
+  "next": [
+    "Resolve genuine operational sender/VAPID configuration dependency within existing notification contract, without inventing endpoint or credentials",
+    "Complete source and targeted acceptance of outstanding field scope; use prior exact evidence where valid",
+    "Build cumulative Local/Public candidates in existing factories with new identities, verify real package and normal update routes; publish only once the owner-approved cumulative release scope is met"
+  ],
+  "privacy": "No operational credentials, endpoints, customer data or phone subscriptions stored in this record."
+}
