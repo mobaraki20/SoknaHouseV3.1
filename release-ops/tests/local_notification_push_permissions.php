@@ -52,14 +52,18 @@ check(($contract['permission']['remote_subscription_capabilities']??[])===['remo
 
 require $root.'/apps/local/src/Core/Observability.php';
 $observability=new \Sokna\Local\Core\Observability(sys_get_temp_dir());
-foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url','private_pem','vapid_private_pem','push.vapid_private_pem'] as $sensitiveKey){
+foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url','private_pem','vapid_private_pem','push.vapid_private_pem','notifications.vapid_private_pem'] as $sensitiveKey){
     $redacted=$observability->redact([$sensitiveKey=>'private-fixture-value']);
     check(($redacted[$sensitiveKey]??null)==='[REDACTED]','diagnostics redact '.$sensitiveKey);
 }
-$nestedRedacted=$observability->redact(['notifications'=>['push_bridge_url'=>'https://bridge.example.invalid/send','push_bridge_token'=>'private-fixture-value'],'push'=>['vapid_private_pem'=>'private-fixture-pem']]);
-check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$nestedRedacted['notifications']['push_bridge_token']==='[REDACTED]'&&$nestedRedacted['push']['vapid_private_pem']==='[REDACTED]','nested sender configuration and legacy VAPID private key are redacted');
+$nestedRedacted=$observability->redact(['notifications'=>['push_bridge_url'=>'https://bridge.example.invalid/send','push_bridge_token'=>'private-fixture-value','vapid_private_pem'=>'private-fixture-pem'],'push'=>['vapid_private_pem'=>'legacy-private-fixture-pem']]);
+check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$nestedRedacted['notifications']['push_bridge_token']==='[REDACTED]'&&$nestedRedacted['notifications']['vapid_private_pem']==='[REDACTED]'&&$nestedRedacted['push']['vapid_private_pem']==='[REDACTED]','nested legacy and first-party VAPID private keys are redacted');
 $notificationService=$read('apps/local/src/Domain/Notifications/NotificationService.php');
-check(str_contains($notificationService,"'follow_location'=>0,'max_redirects'=>0"),'notification bearer token is not forwarded across HTTP redirects');
+$sender=$read('apps/local/src/Domain/Notifications/WebPushSender.php');
+check(str_contains($notificationService,'WebPushSender::send')&&!str_contains($notificationService,'notifications.push_bridge_url'),'durable Local outbox sends directly without a separately hosted Bridge');
+check(str_contains($notificationService,"'bridge_configured'=>\$credentials!==null"),'legacy Public readiness alias is backed by the first-party Local keypair without a Bridge URL');
+check(str_contains($sender,"'follow_location' => 0")&&str_contains($sender,"'max_redirects' => 0")&&str_contains($sender,'verify_peer_name'),'direct sender verifies TLS and disables redirects');
+check(str_contains($sender,"'Authorization: vapid t='")&&str_contains($sender,'Content-Encoding: aes128gcm'),'direct sender uses VAPID and RFC 8291 payload encryption');
 
 
 require $root.'/apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php';
@@ -90,7 +94,8 @@ check(($legacyAudit['push']['status']??'')==='checked','legacy sender read-only 
 check(($legacy['vapid_pair_complete']??false)===true&&($legacy['vapid_subject_present']??false)===true,'legacy VAPID pair presence is detected without reading values');
 check(($legacy['subscription_table_present']??false)===true&&($legacy['subscription_count']??null)===2&&($legacy['active_subscriptions']??null)===1,'legacy device subscription counts are detected');
 check(($legacy['event_queue_table_present']??false)===true&&($legacy['delivery_table_present']??false)===true,'legacy queue and delivery tables are detected');
-check(($legacyAudit['push']['configuration_present']??true)===false,'legacy VAPID data is not misclassified as current Bridge readiness');
+check(($legacyAudit['push']['configuration_present']??false)===true&&($legacyAudit['push']['sender_keypair_present']??false)===true,'complete legacy VAPID pair is recognized as reusable first-party sender credentials');
+check(($legacyAudit['push']['obsolete_bridge_url_present']??true)===false,'first-party sender readiness does not depend on a Bridge URL');
 $legacyJson=json_encode($legacyAudit,JSON_THROW_ON_ERROR);
 check(!str_contains($legacyJson,'public-fixture-value')&&!str_contains($legacyJson,'private-fixture-value')&&!str_contains($legacyJson,'legacy@example.invalid'),'legacy VAPID values are never exported');
 $legacyDb->exec('DROP TABLE push_subscriptions');

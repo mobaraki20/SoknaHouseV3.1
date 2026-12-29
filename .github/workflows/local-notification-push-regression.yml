@@ -8,6 +8,12 @@ on:
       - 'apps/local/src/Core/Capabilities.php'
       - 'apps/local/src/Core/Observability.php'
       - 'apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php'
+      - 'apps/local/src/Domain/Notifications/WebPushSender.php'
+      - 'apps/local/bootstrap.php'
+      - 'apps/local/public/notifications/api.php'
+      - 'apps/local/public/admin/index.php'
+      - 'apps/local/public/assets/admin-notifications.js'
+      - 'release-ops/tests/local_web_push_sender.php'
       - 'apps/local/src/Domain/Notifications/NotificationService.php'
       - 'apps/local/src/Domain/Admin/AdminControlService.php'
       - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
@@ -18,6 +24,12 @@ on:
     branches:
       - migration/scm-mig-20261209
     paths:
+      - 'apps/local/src/Domain/Notifications/WebPushSender.php'
+      - 'apps/local/bootstrap.php'
+      - 'apps/local/public/notifications/api.php'
+      - 'apps/local/public/admin/index.php'
+      - 'apps/local/public/assets/admin-notifications.js'
+      - 'release-ops/tests/local_web_push_sender.php'
       - '.github/workflows/local-notification-push-regression.yml'
       - 'apps/local/src/Core/Capabilities.php'
       - 'apps/local/src/Core/Observability.php'
@@ -49,7 +61,14 @@ jobs:
           php -l apps/local/src/Core/Observability.php
           php -l apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php
           php -l apps/local/src/Domain/Notifications/NotificationService.php
+          php -l apps/local/src/Domain/Notifications/WebPushSender.php
+          php -l apps/local/bootstrap.php
+          php -l apps/local/public/notifications/api.php
+          php -l apps/local/public/admin/index.php
+          php -l release-ops/tests/local_web_push_sender.php
           php -l apps/local/src/Domain/Admin/AdminControlService.php
           php -l apps/local/src/Relay/NotificationPushRealtimeAdapter.php
           php -l release-ops/tests/local_notification_push_permissions.php
           php release-ops/tests/local_notification_push_permissions.php
+          php release-ops/tests/local_web_push_sender.php
+          node --check apps/local/public/assets/admin-notifications.js
