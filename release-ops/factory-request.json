@@ -29,7 +29,7 @@
     "baseline_artifact_name": "SCM-OPS-LOCAL-232C105QA-OWNER-INSTALLABLE",
     "baseline_artifact_sha256": "a59ac73e8051f83d37c8bd364d169e74fb85d6c5abb28978526dc24a62ce96ba",
     "baseline_file": "SOKNA-LOCAL-UPDATE-3.1.7.zip",
-    "baseline_source_sha256": "305272ebd4b98c94bc811015303a7989e26c04d000ed5d3581f1dd4f2a5fc716",
+    "baseline_source_sha256": "02b39a99f10fc08711bb6aa5f8ba84ada57b9fad0997bd2ad27128a46bf941d0",
     "baseline_package_sha256": "02b39a99f10fc08711bb6aa5f8ba84ada57b9fad0997bd2ad27128a46bf941d0",
     "baseline_web_sha256": "720ae1776bbb52fbeae39e3b613c489852b423aa4860a0b30500de2e621cda4a",
     "baseline_version": "3.1.7-g6.2-workspace.232c105qa-qa",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C106_TARGET_NATIVE_R2_20261229",
+  "request_revision": "C106_TARGET_NATIVE_R3_20261229",
   "source_pin_artifact": {
     "run_id": 52486393616,
     "job_id": 162373482321,
