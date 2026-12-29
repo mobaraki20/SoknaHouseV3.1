@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/sokna-release-factory.yml'
       - 'apps/public/src/Update/RoutinePublicUpdateService.php'
+      - 'apps/public/src/Http/EmergencyLocalHttpAdapter.php'
+      - 'release-ops/tests/test_public_update_status_budget.py'
       - 'apps/public/src/UI/ProductShell.php'
       - 'apps/public/resources/shared-staff-ui/hall-workspace.php'
       - 'apps/public/resources/shared-staff-ui/reports-workspace.php'
@@ -946,6 +948,9 @@ jobs:
       - name: Public Local/Emergency shared update-engine contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: python release-ops/tests/test_public_two_route_shared_engine.py
+      - name: Public update status single-digest reconciliation contract
+        if: ${{ matrix.runtime == 'php82_mod_php' }}
+        run: python release-ops/tests/test_public_update_status_budget.py
       - name: Public database charset preservation contract
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: |

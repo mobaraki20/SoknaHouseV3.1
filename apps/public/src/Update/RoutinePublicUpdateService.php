@@ -122,9 +122,9 @@ final class RoutinePublicUpdateService
     /** Advertised only by Public owners that strictly enforce the multi-baseline contract. */
     public function supportsStrictMultiBaselineV1(): bool { return true; }
 
-    public function snapshot(): array
+    public function snapshot(?string $verifiedManagedTree=null): array
     {
-        return $this->snapshotFromState($this->state());
+        return $this->snapshotFromState($this->state(),$verifiedManagedTree);
     }
 
     /** Existing Emergency console presentation only. The actual committed ledger
@@ -173,9 +173,9 @@ final class RoutinePublicUpdateService
             'strict_multibaseline_v1'=>$strict,'recovery_id'=>$rid];
     }
 
-    private function snapshotFromState(array $s): array
+    private function snapshotFromState(array $s,?string $verifiedManagedTree=null): array
     {
-        $bridge=($s['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY;$managed=$bridge?$this->legacyRecoveryDigest():$this->managedTreeDigest();$expected=trim((string)($s[$bridge?'active_managed_tree_sha256':'active_product_tree_sha256']??''));
+        $bridge=($s['managed_tree_policy']??null)!==self::MANAGED_TREE_POLICY;$verified=is_string($verifiedManagedTree)&&preg_match('/\A[a-f0-9]{64}\z/D',$verifiedManagedTree)===1;$managed=$bridge?$this->legacyRecoveryDigest():($verified?$verifiedManagedTree:$this->managedTreeDigest());$expected=trim((string)($s[$bridge?'active_managed_tree_sha256':'active_product_tree_sha256']??''));
         $diskVersion=$this->currentVersion();
         $emergencyState=$this->readJson(rtrim($this->storageRoot,"\\/").'/emergency/update/state.json');
         $emergencyVersion=trim((string)($emergencyState['active_version']??''));

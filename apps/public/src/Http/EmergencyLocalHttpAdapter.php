@@ -51,10 +51,11 @@ final class EmergencyLocalHttpAdapter
             // legacy update snapshot while H135+ can discover v2 explicitly.
             if($path==='/api/v1/local/update/status'){
                 $reconcile=$routine->reconcileExternalEmergencyActivation($actor);
+                $verifiedTree=is_string($reconcile['managed_tree_sha256']??null)?$reconcile['managed_tree_sha256']:null;
                 return ['status'=>200,'body'=>[
                     'ok'=>true,
                     'update'=>$legacy->snapshot(),
-                    'routine_update'=>$routine->snapshot(),
+                    'routine_update'=>$routine->snapshot($verifiedTree),
                     'routine_reconcile'=>$reconcile,
                     'protocols'=>['public_multi_baseline_exact_v1'=>(method_exists($this->core->routinePublicUpdates(),'supportsStrictMultiBaselineV1') && $this->core->routinePublicUpdates()->supportsStrictMultiBaselineV1()===true),'legacy_full_v1'=>true,'routine_delta_v2'=>true,'transport_exchange_v2'=>true,'projection_model_v2'=>true],
                 ]];
