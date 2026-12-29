@@ -122,7 +122,7 @@ jobs:
             if grep -Fxq 'apps/local/src/Domain/GuestLan/GuestLanPageRenderer.php' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.css' <<< "$changed" || grep -Fxq 'apps/local/public/assets/scds/guest.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/guest-content-workspace.js' <<< "$changed" || grep -Fxq 'release-ops/tests/test_guest_featured_cross_menu.php' <<< "$changed" || grep -Fxq 'release-ops/tests/local_guest_ui_parity.py' <<< "$changed"; then guest_ui=true; fi
             if grep -Fxq 'release-ops/tests/local_ux_audit_regression.cjs' <<< "$changed" || grep -Fxq 'apps/local/public/assets/jalali-fields.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/reports-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/foodcost-pricing.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/staff-consumption-workspace.js' <<< "$changed" || grep -Fxq 'apps/local/public/assets/local-workspace-ux.css' <<< "$changed" || grep -Fxq 'apps/local/resources/shared-staff-ui/reports-workspace.php' <<< "$changed" || grep -Fxq 'apps/local/public/staff-consumption/index.php' <<< "$changed" || grep -Fxq 'apps/local/public/reports/department.php' <<< "$changed" || grep -Fxq 'apps/local/assets/scds/tokens.css' <<< "$changed"; then local_ui=true; fi
             # Preserve the historical behavior for workflow-only changes.
-            if ! $legacy && ! $ux && ! $readback && ! $local_ui && ! $guest_ui; then legacy=true; fi
+            if ! $legacy && ! $ux && ! $readback && ! $local_ui && ! $guest_ui && ! grep -Fxq 'release-ops/tests/hall_guest_review_browser.py' <<< "$changed"; then legacy=true; fi
           fi
           if $legacy; then
             php -l release-ops/tests/local_finance_recovery_mariadb.php
@@ -239,7 +239,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.scope.outputs.run == 'true'
         with:
-          ref: e496c8dc2d773f477e6df2ab8c6814d015b3383d
+          ref: 733e1d020d679f5e5d24fec2399299dfe2f7818a
           path: public-under-test
           persist-credentials: false
       - uses: shivammathur/setup-php@v2

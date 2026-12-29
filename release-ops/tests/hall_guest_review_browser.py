@@ -20,7 +20,7 @@ FIXTURE=r"""
  const order=(id,tableId)=>({id,table_id:tableId,order_number:id,order_source:'guest',status:'pending_approval',edit_signature:'a'.repeat(32),created_at:date,total_amount:200000,item_count:1,quantity_count:2,items:[item(id+1000,2)]});
  const pending=[order(11,1),order(12,2),order(14,4)];
  const confirmed={order_id:21,order_number:21,round_index:1,status:'accounted',order_source:'staff',created_at:date,items:[item(1021,1)]};
- window.fixture={tables,pending,ready:true,stale:false,mutations:[]};
+ window.fixture={tables,pending,confirmedByTable:{2:[confirmed]},ready:true,stale:false,mutations:[]};
  const f=window.fixture;
  const snapshot=()=>({success:true,final_amount_rial:false,default_tender:'cash',tables:f.tables,attention_orders:f.pending.filter(o=>o.table_id!==4),waiter_calls:[],item_totals:[],remote_stale:f.stale,pending_guest_edit_contract:1});
  window.SoknaHallTransport={
@@ -30,11 +30,32 @@ FIXTURE=r"""
       if(action==='snapshot')return structuredClone(snapshot());
       if(action==='account'&&id){
          const t=f.tables.find(t=>t.id===id);
-         return structuredClone({success:true,table:t,order_rounds:id===2?[confirmed]:[],lines:id===2?confirmed.items:[],pending_orders:f.pending.filter(o=>o.table_id===id),price_changes:[],remote_stale:f.stale});
+         return structuredClone({success:true,table:t,order_rounds:f.confirmedByTable[id]||[],lines:(f.confirmedByTable[id]||[]).flatMap(o=>o.items),pending_orders:f.pending.filter(o=>o.table_id===id),price_changes:[],remote_stale:f.stale});
       }
       throw Error('unexpected fixture read '+url);
    },
-   mutate:async payload=>{f.mutations.push(structuredClone(payload));return {success:true,ok:true}},
+   mutate:async payload=>{
+      f.mutations.push(structuredClone(payload));
+      const o=f.pending.find(o=>o.id===payload.order_id);
+      if(!o)throw Error('fixture order missing');
+      const t=f.tables.find(t=>t.id===o.table_id);
+      if(payload.action==='pending_order_edit'){
+        if(payload.expected_signature!==o.edit_signature)throw Error('fixture signature mismatch');
+        o.items=payload.items.map((row,i)=>({...o.items[i],quantity:row.quantity,ordered_quantity:row.quantity,fulfillment_mode:row.fulfillment_mode,total_amount:row.quantity*100000,line_total:row.quantity*100000,note:row.note}));
+        o.edit_signature='b'.repeat(32);
+        o.total_amount=o.items.reduce((n,x)=>n+x.line_total,0);
+        o.quantity_count=o.items.reduce((n,x)=>n+x.quantity,0);t.pending_order_total=o.total_amount;
+      }else if(payload.action==='order_status'){
+        if(payload.status==='accounted'){
+          const row={...o,order_id:o.id,status:'accounted'};
+          f.confirmedByTable[o.table_id]=[...(f.confirmedByTable[o.table_id]||[]),row];
+          t.occupancy_kind='working';t.account_total=(t.account_total||0)+o.total_amount;
+        }else if(payload.status==='cancelled'){t.occupancy_kind='free';t.session_id=0;}
+        else throw Error('fixture status');
+        t.pending_order_count=0;t.pending_order_total=0;f.pending.splice(f.pending.indexOf(o),1);
+      }else throw Error('unexpected fixture mutation '+payload.action);
+      return {success:true,ok:true};
+   },
    onConnectionChange:()=>{}
  };
  window.SoknaUI={toast:()=>{},confirm:async()=>true,busy:async(el,fn)=>fn(),showDialog:(d)=>{if(!d.open)d.showModal();return true;}};
@@ -49,9 +70,18 @@ def exercise(browser,origin,root,mode,width,height):
     page=browser.new_page(viewport={'width':width,'height':height})
     errors=[]
     page.on('pageerror',lambda err:errors.append(str(err)))
+    assets=root/('public/assets' if mode=='local' else 'assets')
+    def asset_route(route):
+        from urllib.parse import urlparse,unquote
+        relative=unquote(urlparse(route.request.url).path).lstrip('/')
+        if relative.startswith('assets/'):
+            asset=(assets/relative[7:]).resolve()
+            if asset.is_relative_to(assets.resolve()) and asset.is_file():
+                return route.fulfill(path=str(asset))
+        return route.abort()
+    page.route('**/assets/**',asset_route)
     page.goto(origin)
     page.set_content('<!doctype html><html lang="fa" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body data-page="operator" data-staff-ui-mode="'+mode+'">'+render(root,mode)+'</body></html>')
-    assets=root/('public/assets' if mode=='local' else 'assets')
     scds=root/'assets/scds'
     for css in (scds/'tokens.css',scds/'components.css',assets/'product-ui.css'):
         page.add_style_tag(path=str(css))
@@ -87,11 +117,30 @@ def exercise(browser,origin,root,mode,width,height):
         page.locator('[data-pending-review-id="11"] [data-account-line-edit]').click()
         expect(page.locator('[data-account-item-edit-dialog]')).to_be_visible()
         page.screenshot(path=str(EVIDENCE/(tag+'-edit.png')))
-        page.locator('[data-account-item-edit-close]').first.click()
+        page.locator('[data-modal-item-delta="-1"]').click()
+        expect(page.locator('[data-account-item-edit-save]')).to_be_enabled()
+        page.locator('[data-account-item-edit-save]').click()
+        page.wait_for_function("fixture.mutations.length===1 && fixture.pending[0].edit_signature==='b'.repeat(32)")
+        expect(page.locator('[data-account-item-edit-dialog]')).to_be_hidden()
+        page.wait_for_function("!document.querySelector('[data-account-pane]').hasAttribute('aria-busy')")
+        saved=page.evaluate("fixture.mutations[0]")
+        assert saved['action']=='pending_order_edit' and saved['order_id']==11 and saved['expected_signature']=='a'*32 and saved['items'][0]['quantity']==1,saved
+        expect(page.locator('[data-pending-review-id="11"]')).to_be_visible()
         if mode=='public':
-            page.evaluate("fixture.ready=false")
+            page.evaluate("fixture.ready=false; fixture.stale=true")
             page.evaluate("SoknaSharedHall.refresh()")
             expect(page.locator('[data-pending-review-id="11"] [data-account-line-edit]')).to_have_count(0,timeout=5000)
+            expect(page.locator('[data-pending-approve="11"]')).to_be_disabled()
+            assert page.evaluate("fixture.mutations.length")==1
+            page.evaluate("fixture.ready=true; fixture.stale=false")
+            page.evaluate("SoknaSharedHall.refresh()")
+        expect(page.locator('[data-pending-approve="11"]')).to_be_enabled()
+        page.locator('[data-pending-approve="11"]').click()
+        page.wait_for_function("fixture.mutations.length===2 && !fixture.pending.some(o=>o.id===11)")
+        expect(page.locator('[data-pending-review-id="11"]')).to_have_count(0,timeout=5000)
+        expect(page.locator('[data-open-tables] [data-table-id="1"]')).to_have_count(1)
+        assert page.evaluate("fixture.mutations[1].action==='order_status' && fixture.mutations[1].status==='accounted'")
+        expect(page.locator('[data-order-view]')).to_be_hidden()
         assert not errors,errors
         print('PASS',tag,flush=True)
     finally:
