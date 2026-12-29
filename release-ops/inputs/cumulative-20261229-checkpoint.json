@@ -5,9 +5,10 @@
   "repository": "mobaraki20/SoknaHouseV3.1",
   "source": {
     "local": {
-      "branch": "migration/scm-mig-20261209",
-      "product_and_tests": "5ed4be59e5cab9ebb5f44180adac1542e1b62e50",
-      "product": "5ed4be59e5cab9ebb5f44180adac1542e1b62e50"
+      "branch": "feature/windows-runtime-webpush-20261230",
+      "product_and_tests": "e24de4581e665ea1370810edcd7403ac13408452",
+      "product": "e24de4581e665ea1370810edcd7403ac13408452",
+      "tree": "6f2bd2aff498e7c283720bc93e2312db1e60cf07"
     },
     "public": {
       "branch": "migration/public-n06-qa-20261209",
@@ -23,7 +24,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "No partial distribution. Current Local notification engine, Public PWA subscription/Service Worker, generation-fenced endpoint ownership and installed SoknaRuntime 1.0.7 scheduler are present; Runtime invokes Local notifications.outbox every 5 seconds. Owner confirmed no external Bridge or third-party Push SaaS is to be used. Current NotificationService::deliverPush still delegates final delivery to an unconfigured notifications.push_bridge_url; this transport is missing. Correct next step is a first-party direct Web Push sender within the existing Local outbox worker, preserving the existing Windows Runtime trigger, endpoint receipts/retries and security controls. Historical native sender quiescence and scheduler evidence remain reusable. No actual provider/device receipt exists; implementation, real-device qualification and cumulative package remain incomplete. No operational installation or public release authorized."
+    "reason": "Windows Runtime 1.0.8 first-party Web Push implemented; native Windows executable crypto and loopback tests PASS, MariaDB outbox and permission tests PASS with synthetic provider receipts. Cumulative Local/Public/Windows packaging and real-device field delivery remain incomplete. No external Bridge, no parallel service, no live installation."
   },
   "items": [
     {
@@ -64,7 +65,7 @@
     },
     {
       "scope": "Public phone notification readiness",
-      "status": "WINDOWS_RUNTIME_SCHEDULER_PRESENT_DIRECT_WEBPUSH_TRANSPORT_MISSING",
+      "status": "WINDOWS_RUNTIME_TRANSPORT_IMPLEMENTED_COMPONENT_QA_PASS_LEGACY_ADOPTION_RETEST_PENDING",
       "verified": [
         "Existing Local NotificationService::deliverPush already POSTs to notifications.push_bridge_url over HTTPS with the existing Bearer-token contract; payload contains notification, subscriptions, idempotency_key, urgency and ttl_seconds. PushBridgeResult parses per-endpoint accepted/gone/transient/fatal results. No replacement worker or new engine is required.",
         "Existing Public Staff PWA uses pushManager.subscribe with the VAPID public key and the existing Service Worker receives Push events.",
@@ -95,11 +96,9 @@
         "Web Push protocol clarification: Chrome/Firefox/other browsers assign a Push endpoint to each subscription; the sender must make outbound HTTPS requests to that browser-vendor endpoint. This is not a separately purchased OneSignal/Firebase/Pushwoosh service, but it does mean pure Web Push cannot work with zero external network/provider endpoint. No third-party Push SaaS account is required."
       ],
       "remaining": [
-        "Run the committed read-only legacy sender audit on the operational Local database via the next complete cumulative update/support bundle. Determine whether the existing database already contains the historical VAPID pair or subscriptions; never export private key values.",
-        "Implement direct Web Push delivery behind the existing NotificationService::deliverPush worker boundary, retaining current outbox claims, endpoint-generation ownership, idempotency, per-endpoint receipts and retry policy. Reuse SoknaRuntime 1.0.7's existing 5-second notifications.outbox trigger; no new service, external Bridge or parallel queue.",
-        "Use an existing persisted VAPID keypair if its provenance and match to the currently served Public VAPID public key can be verified. Otherwise generate a single durable first-party keypair as part of the controlled implementation, protect the private key using the existing Local/Windows secret-protection boundary, and publish only its public key to the existing Staff PWA subscription flow. Do not silently rotate a key already bound to subscriptions.",
-        "Qualify real outbound Web Push to an actual staff-device subscription, with sender HTTP response and device display separately observed. Browser Push vendor endpoint is inherent to Web Push; no third-party SaaS or separately hosted Bridge is to be introduced.",
-        "After real device receipt, complete the cumulative package, Public projection compatibility checks and normal Local update qualification. No operational installation or public release is authorized by this clarification."
+        "Confirm historical key adoption regression on exact final source.",
+        "Build cumulative Local and Windows packages through existing factory; qualify actual installed paired services.",
+        "Qualify actual real phone receipt on authorized operational acceptance, not mocked provider success."
       ]
     },
     {
@@ -383,5 +382,29 @@
     "Complete remaining actual Public-to-Local guest order relay acceptance and qualify cumulative Local/Public candidates in existing factories; preserve exact ordinary update evidence",
     "Operational device Push and normal host update acceptance by owner with separate authorization; publish only coherent cumulative packages, no partial issue-by-issue distribution"
   ],
-  "privacy": "No operational credentials, endpoints, customer data or phone subscriptions stored in this record."
+  "privacy": "No operational credentials, endpoints, customer data or phone subscriptions stored in this record.",
+  "last_updated": "2026-12-30",
+  "runtime_qualification": {
+    "source": "f5ed83b12f19f8aa375b35c52d800b8a4ee10f4f",
+    "run": 52625484770,
+    "job": 162850389282,
+    "artifact": 18187224107,
+    "outer_sha256": "1653551d3a4b31f042ceef7436e96977675d8e33cc60a3c2b5648da8d5272c56",
+    "component_zip_sha256": "dd451a1be194d5a1ccffcb9a617b5d90ff1e436b9a286c78b1eee9fb8fa55348",
+    "executable_sha256": "f3fa647fac88249be3083f7c65582350e1e9cbaf2de980f7ae67f9467b91760b",
+    "installable": false,
+    "mariadb_run": 52626756012,
+    "mariadb_job": 162854705920,
+    "legacy_adoption_retest": "PENDING",
+    "public_ordinary_38g_38h_run": 52524463309,
+    "public_ordinary_38g_38h_job": 162501891746,
+    "real_device_delivery": false
+  },
+  "next_factory_request": {
+    "local": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
+    "version": "3.1.9-g6.2-workspace.232c108qa-qa",
+    "route": "local-c102-source-pin",
+    "public": "3.1.1/38I target from 733e1d020d679f5e5d24fec2399299dfe2f7818a",
+    "windows": "compose 1.1.37 from retained 1.1.36 shell with exact Runtime 1.0.8; preserve other binaries; native acceptance required"
+  }
 }

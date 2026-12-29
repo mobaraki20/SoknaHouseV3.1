@@ -131,7 +131,7 @@ jobs:
           source_tree_sha256=sha(''.join(p+':'+sha(b)+'\n' for p,b in sorted(entries.items())).encode())
           migrations=sum(p.startswith('database/migrations/') and p.endswith('.sql') for p in entries)
           original_version=entries['VERSION.txt'].decode().strip()
-          assert len(entries)==639 and migrations==101 and original_version=='3.0.0-g6.2-workspace.232b'
+          assert tree==req['source_tree'] and len(entries)==req.get('expected_source_file_count',639) and migrations==101 and original_version=='3.0.0-g6.2-workspace.232b'
           buf=io.BytesIO()
           with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
               for p,data in sorted(entries.items()):
