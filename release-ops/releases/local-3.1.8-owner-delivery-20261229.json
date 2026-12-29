@@ -1,0 +1,128 @@
+{
+  "schema": "sokna-local-owner-delivery-release-v1",
+  "product": "SOKNA CAFE LOCAL",
+  "component": "local",
+  "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
+  "product_version": "3.1.8",
+  "internal_version": "3.1.8-g6.2-workspace.232c106qa-qa",
+  "display_version": "3.1.8",
+  "build_id": "232C106QA",
+  "created_at": "2026-12-29T09:21:27.424Z",
+  "distribution_status": "PRIVATE_OWNER_DELIVERY_VERIFIED",
+  "scope": "PRIVATE_OWNER_DELIVERY_ONLY",
+  "changes": [
+    "Increase only the Local-to-Public asynchronous status-probe transport budget from 3 seconds to 15 seconds; all preflight, backup, recovery, identity, migration and activation gates remain unchanged.",
+    "Show the Public product version and workspace build identifier separately in the Local update card (for example: product version 3.0.0 and build 38G).",
+    "No database migration, schema change, Public source-code change or business-data mutation is included in this Local package."
+  ],
+  "source": {
+    "repository": "mobaraki20/SoknaHouseV3.1",
+    "branch": "migration/scm-mig-20261209",
+    "feature_commit": "56998ef115335b5705e5edf9ed81dc6ca5d6cecd",
+    "manifest_alignment_commit": "ca9a548a9a952bf25f1a0fcde4a55e97869f256a",
+    "source_git_tree_sha": "d510fd5c45ae8219e42948dc8e44a1835159911c",
+    "source_tree_sha256": "1b952b69a33f7f93aa0415d3a834979dc6847fe5de523c6eda2f72b1b5161841",
+    "source_archive_sha256": "84760e527cb3faa936761337df4f8f8ae09cd782d62e41bcca078424fa214fbd",
+    "file_count": 639,
+    "migration_count": 101,
+    "source_pin_run_id": 52486393616,
+    "source_pin_artifact_id": 18129084430,
+    "source_pin_artifact_sha256": "4742cc504251ceaebbcb27331bc22dab8dd707d76ddf1e4646376f98cffd2352",
+    "shared_manifest_sha256": "f17700306e654a46c2325eb4040076637c059136a52866f651a2a5fc5a13d6c9",
+    "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
+  },
+  "baseline": {
+    "version": "3.1.7-g6.2-workspace.232c105qa-qa",
+    "package_sha256": "02b39a99f10fc08711bb6aa5f8ba84ada57b9fad0997bd2ad27128a46bf941d0",
+    "managed_migrations": 101
+  },
+  "static_qa": {
+    "status": "PASS_STATIC_QA_NOT_INSTALL",
+    "run_id": 52486813149,
+    "job_id": 162374884543,
+    "candidate_artifact_id": 18130635808,
+    "candidate_artifact_sha256": "babf1826d6c0a6e5208ddda1770db267b4ec8ca11418f984f3e0180609b22485",
+    "candidate_package_sha256": "d321d25e63efd1ffcb8f9db779805349d27fb1e56fea2b93bdab47b8e4c85d5c",
+    "candidate_package_bytes": 9582785,
+    "web_sha256": "880ed3783dfedde643ca74d85285b172367ba7c66776314686f520169ba07022",
+    "migrations_added": 0,
+    "functional_drift_count": 0
+  },
+  "native_qa": {
+    "status": "PASS",
+    "run_id": 52489195953,
+    "job_id": 162382878034,
+    "owner_artifact_id": 18129829697,
+    "owner_artifact_sha256": "ec6a93846a370321d8911a7a3e5f06a9d55a50ea4fba0d70b8203f1bdc6e903e",
+    "owner_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
+    "owner_package_bytes": 9583615,
+    "owner_receipt_sha256": "6656e3f7807843f293d29a803e7956b565b5e0178e56b39ce16e6cef2c8aa610",
+    "baseline_attestation_type": "PASS_EXACT_PREVIOUS_OWNER_INSTALLABLE_BASELINE",
+    "baseline_attestation_sha256": "98b7d126c96bc07598bda2f1d881265cfe7b1f97da05d073f85e00181970a58b",
+    "migration_ledger": {
+      "before": 101,
+      "after": 101,
+      "applied": []
+    },
+    "database_mutation_performed": false,
+    "qualification_evidence_sha256": "b40e1178ceb5070e9c609dc4fffdd8c461e4e9e6a7a01b2a98602010052ca9df",
+    "receipts": {
+      "matrix": "8573a216d3f991181203377f3be05e6e48286359713999f94ac95355b97fa95c",
+      "panel": "0aeda0fdca1bb3645888cd73737f9584cfca647d9eaf1583765068f67fd3f4e8",
+      "activation_core": "65ceb18fbb1d7ab68eb955c693cc3f514f47b5e656971ec7d44e1e17f55dde05",
+      "activation_full": "4108275f9f62ad0f1544c87b77e54747ea3dea645db8907089470a2cdc401578",
+      "clone_migration": "34e7a535f6ae6d4f681957ea0e0c78ad19a4e6cbcbdb57b923aac1e4458c5f75",
+      "quarantine": "afc8a584490ded7d97e343c01d6e17ec0969deddfe87ad0af5c7b1dddf542545",
+      "native_pin": "648dce35f27a5a44a6effe6256d453e51b3f08cbe370bddbe39a317bac650c75"
+    }
+  },
+  "delivery": {
+    "status": "PASS_SINGLE_PACKAGE_EXPORT",
+    "run_id": 52489826903,
+    "job_id": 162384994116,
+    "artifact_id": 18130214459,
+    "artifact_sha256": "a3d45397c02727706a2e5605c80f6ffa23b776e8fbe8186763f9e21dbba09403",
+    "package_file": "SOKNA-LOCAL-UPDATE-3.1.8.zip",
+    "package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
+    "package_bytes": 9583615,
+    "package_crc": "PASS",
+    "downloaded_package_sha256_verified": true,
+    "downloaded_package_size_verified": true
+  },
+  "drive": {
+    "folder": "SOKNA CAFE - RELEASES/Local",
+    "folder_id": "1HGVkKyWg4YGlioi1gzv1Q5b6M2Yxt4xC",
+    "file_id": "18OwraH9m7qtGy5WnliRj4WX2rWnKYpNq",
+    "url": "https://drive.google.com/file/d/18OwraH9m7qtGy5WnliRj4WX2rWnKYpNq/view?usp=drivesdk",
+    "sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
+    "size_bytes": 9583615,
+    "uploaded": true,
+    "readback_sha256_verified": true,
+    "shared": false
+  },
+  "authorization": {
+    "distribution_authorized": true,
+    "installation_authorized": false,
+    "production_authorized": false,
+    "live_cafe_installation": false,
+    "field_install_verified": false
+  },
+  "field_observation": {
+    "screenshot_observed_local_version": "3.1.7",
+    "public_version_label": "3.0.0",
+    "public_status_probe": "TIMEOUT",
+    "owner_reported_emergency_commit": true,
+    "c106_installed": false,
+    "exact_installed_package_sha256_verified": false
+  },
+  "public_followup": {
+    "status": "NOT_INCLUDED_IN_THIS_LOCAL_PACKAGE",
+    "note": "Public 38G status/update endpoint follow-up remains separate. Current Public factory's active accepted-fix candidate still references stale 38F metadata and the full Public gate reported ACCEPTED_FIX_FILE_MISSING_OR_CHANGED and RELEASE_VERSION_IDENTITY_COLLISION. No 38H package or live Public installation is claimed."
+  },
+  "owner_next_action": "Install this package through Local > پشتیبانی و نگهداری > به‌روزرسانی سامانه محلی. Do not select it in the Public update card. After install, verify Local 3.1.8 and Public product/build labels; if the Public status probe still times out, capture a new support bundle.",
+  "notes": [
+    "This is a private owner-installable Local update, not a Clean Install.",
+    "Use the normal Local update interface; no Emergency commit, File Manager replacement, manual service repair or direct host operation is required.",
+    "No live café installation was performed by the development workflow."
+  ]
+}
