@@ -23,7 +23,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "No partial distribution. Existing ordinary 38G→38H Local-to-Public transaction is verified in a disposable native fixture, but cumulative source is not packaged/qualified. The notification engine, scheduler, PWA and HTTPS bridge contract already exist; an actual authorized Push Bridge endpoint and matching operational VAPID pair have not been located, and no real device receipt exists. No new sender setup UI/service/worker was retained. No operational installation or public release authorized."
+    "reason": "No partial distribution. Current Local notification engine, 5-second Windows Runtime trigger, Public PWA subscription/Service Worker and endpoint-generation protections are present. Historical C49 native old-Apache sender quiescence passed in a disposable Windows fixture; C49 natural scheduler passed. V3 Q4 WebPush crypto/MariaDB prototype also passed only with injected transports and is explicitly DO_NOT_PROMOTE, not an operational sender. Current product still requires its existing external HTTPS Bridge/Bearer contract; current support evidence reports VAPID/Bridge unconfigured and zero active subscriptions, and no real provider/device receipt has been found. Cumulative source is not packaged/qualified; no operational installation or public release authorized."
   },
   "items": [
     {
@@ -73,13 +73,21 @@
         "C42 Library addendum (2026-12-15) explicitly searched Library, full current/main Git trees and exact archives; no authorized/ready real Bridge or valid lab subscription was found. C32 is synthetic only. Its temporary browser probe was blocked before page load; fcm.googleapis.com and mtalk.google.com DNS lookups failed; no Push request was sent.",
         "Existing support bundle reviewed 2026-12-28 recorded vapid_key_configured=false, bridge_url_configured=false and configuration_present=false; this supports missing current configuration, not absence of historical provider accounts outside inspected sources.",
         "Premature initial-sender configuration UI and settings write path introduced during this continuation were removed in commit 5ed4be59e5cab9ebb5f44180adac1542e1b62e50. No new sender service, worker, Service Worker, migration or alternate engine was retained.",
-        "Existing bridge contract retained. Security-only hardening: disable HTTP redirects on the bearer-authenticated bridge request; redact bridge URL/token keys in diagnostics. Current focused regression confirms six sender-key redactions, nested redaction and redirect protection."
+        "Existing bridge contract retained. Security-only hardening: disable HTTP redirects on the bearer-authenticated bridge request; redact bridge URL/token keys in diagnostics. Current focused regression confirms six sender-key redactions, nested redaction and redirect protection.",
+        "Expanded historical V3 search across all 12 Q4 push/connectivity branches found a separate Q4 WebPush Core prototype in work/q4-webpush-core-realdb-qualification-20261003 and work/q4-webpush-bridge-realdb-qualification-20261003 (branch head abffbc479d0a5663e1d6627477134d7b32c65117). It includes PushKeyStore and WebPushService with P-256 VAPID, aes128gcm encryption, JWT signing, endpoint allowlisting and 404/410 classification. It is explicitly marked DO_NOT_PROMOTE and is not in V3 main or current HouseV3.1 Public source.",
+        "Historical Q4 workflow run 37077663126/job 111071042674 passed its PHP syntax, WebPush crypto selftest and MariaDB E2E. Scope is not live delivery: the test injects a transport callback for both Local→Public route and external browser Push; it fabricates HTTP 201/410 responses and records encrypted request bytes. The browser endpoint is a synthetic FCM URL and VAPID key files are generated in a disposable temp directory then deleted. No real HTTP request to FCM/other push service, deployed Public route, persistent operational keypair, or phone receipt is proven.",
+        "H322 communication audit (2026-10-14) recommended web-push-php only as a candidate library; it explicitly said the bridge implementation was unavailable and real Push delivery was not tested. H321 reconciliation later marked ownership/navigation and bridge parser/semantics passed, while real provider timing/device delivery remained open.",
+        "R307 code recheck and 2026-12-28 support evidence both report VAPID not configured, Bridge URL not configured and zero active subscriptions. Drive searches for notifications.push_bridge_url, push_bridge_token, notifications.vapid_public_key, web-push-vapid.json and fcm.googleapis.com did not locate an operational config/deployment artifact.",
+        "Legacy Apache sender quiescence was actually qualified in a disposable Windows native fixture: V3 run 49599988153/job 152740312428 passed. Receipt validation required old sender active at stop intent, Apache exited before database-forward, old runtime lock released, and one in-app delivery after cutover. This closes the historical native-fixture quiescence test; it does not establish process state on the cafe's operational PC or real Web Push delivery.",
+        "Initial C49 native 'none' attempt run 49598964093 failed; the follow-up with the MariaDB lock relation witness and bounded diagnostics passed in 49599988153. In the separate natural scheduler run 49603455023/job 152752786551, Runtime 1.0.7 naturally processed two outbox completions and one Inbox event without manual trigger. Its old-sender native job was skipped in that run, but the earlier dedicated native quiescence job above passed.",
+        "Current HouseV3.1 source carries migrations 0096/0097 and generation-fenced endpoint ownership. RuntimeConfigReconciler already schedules notifications.outbox every 5 seconds. Current Local sender still POSTs to notifications.push_bridge_url with Bearer auth and expects per-endpoint PushBridgeResult. Current Public source tree has no PushKeyStore/WebPushService sender route; V3 main also has no Push sender files. The Q4 prototype is a different, unpromoted architecture and is not a recoverable deployed service."
       ],
       "remaining": [
-        "Recover the existing deployed Push Bridge endpoint, its bearer credential and the matching VAPID public/private key pair from the previous provider account, deployment configuration or authorized host. Do not generate or rotate keys.",
-        "Verify that the recovered Bridge is the actual Web Push sender (VAPID signing/encryption and delivery to browser push services) and that its per-endpoint response matches PushBridgeResult. The separate SOKNA Bridge R14 host-evidence agent is not this service.",
-        "Restore the existing notifications.push_bridge_url, notifications.push_bridge_token and notifications.vapid_public_key configuration only after the authoritative source is found; preserve all existing device subscriptions and owner generations.",
-        "Refresh the existing Public notification projection and verify one controlled real staff-device Push with Bridge receipt and device display. Do not call it complete until both are observed."
+        "Find the previously deployed external HTTPS Push Bridge endpoint and its existing Bearer credential plus matching VAPID public/private pair from the actual deployment/hosting/account or another authoritative operational secret store. Searches of the inspected GitHub source branches, Library, Drive and prior conversations have not located these values. Do not generate or rotate keys.",
+        "Verify the Bridge is the actual Web Push sender and its per-endpoint response matches current PushBridgeResult; the Q4 WebPush Core is only an unpromoted test prototype and must not be copied into the current product without a separate owner decision.",
+        "Restore current Local settings notifications.push_bridge_url, notifications.push_bridge_token and notifications.vapid_public_key only from the authoritative existing source; preserve current endpoint registrations, owner generations and subscriptions.",
+        "After the existing Public projection is refreshed through the standard route, verify one controlled real staff-device Push with actual Bridge receipt and device display. No real provider request or phone receipt has yet been observed.",
+        "Operational PC Apache/legacy worker state has not been inspected. The historical Windows native quiescence test is reusable evidence, not proof of current field process state; no live process stop or operational migration was performed."
       ]
     },
     {
@@ -194,6 +202,69 @@
         "branch": "qa/scm-ops-c02-20261212",
         "path": "release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/hm-bridge-c32.py",
         "result": "Disposable localhost HTTPS bridge; synthetic results only; never sends Web Push."
+      },
+      "q4_webpush_prototype": {
+        "branches": [
+          {
+            "repo": "mobaraki20/SoknaCafeV3",
+            "branch": "work/q4-webpush-core-realdb-qualification-20261003",
+            "head": "3a99f8d9944b3d4b57210207beb76777c93b9c7c"
+          },
+          {
+            "repo": "mobaraki20/SoknaCafeV3",
+            "branch": "work/q4-webpush-bridge-realdb-qualification-20261003",
+            "head": "abffbc479d0a5663e1d6627477134d7b32c65117"
+          }
+        ],
+        "run": 37077663126,
+        "job": 111071042674,
+        "result": "PASS_CRYPTO_AND_DISPOSABLE_MARIADB_ONLY",
+        "source_files": [
+          "apps/public/src/Push/PushKeyStore.php",
+          "apps/public/src/Push/WebPushService.php",
+          "qualification/q4-webpush/q4-webpush-bridge-realdb-selftest.php"
+        ],
+        "limitations": [
+          "Both Local→Public and Public→browser transports are injected callbacks; no real outbound HTTP.",
+          "Browser endpoint and HTTP 201/410 results are synthetic; no valid browser subscription or phone receipt.",
+          "VAPID key store is created in temp fixture and removed in finally.",
+          "Branch contains DO_NOT_PROMOTE and no integrated production Public route; absent from V3 main and HouseV3.1 current Public tree."
+        ]
+      },
+      "h322": {
+        "library_document": "SoknaCafeV3-Communication-Audit-H322-2026-10-14.md",
+        "result": "web-push-php suggested as a candidate library only; bridge implementation unavailable, no real device delivery tested."
+      },
+      "h321": {
+        "library_document": "H321_FINAL_RECONCILIATION_FA.md",
+        "result": "Phase 3A ownership/navigation PASS; Phase 3B bridge parser/semantics PASS; real provider timing and device delivery still open."
+      },
+      "r307": {
+        "library_document": "SOKNA-R307-14D-CODE-RECHECK-FA.md",
+        "result": "VAPID unconfigured, Bridge URL unconfigured, active subscriptions zero; operational Push blocked."
+      },
+      "old_sender_quiescence": {
+        "run": 49599988153,
+        "job": 152740312428,
+        "result": "PASS_DISPOSABLE_WINDOWS_NATIVE_FIXTURE",
+        "checks": {
+          "old_sender_active_at_stop_intent": true,
+          "old_apache_exit_before_database_forward": true,
+          "old_runtime_lock_released": true,
+          "one_in_app_delivery_after_cutover": true
+        },
+        "environment": "Windows 2022 runner, Apache and MariaDB disposable fixture; exact HH N08→HN3 native component/quiescence/recovery lane.",
+        "limitations": [
+          "No operational cafe PC/process state inspection.",
+          "No real Web Push; delivery across cutover is in-app only.",
+          "The prior first 'none' attempt 49598964093 failed; the instrumented follow-up passed."
+        ],
+        "related_scheduler": {
+          "run": 49603455023,
+          "job": 152752786551,
+          "result": "Runtime 1.0.7 natural scheduler PASS; outbox=2, inbox=1, manual triggers=0; real_web_push=false."
+        },
+        "source": "release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/c49_native_worker_witness.py"
       }
     },
     "current_notification_security_regression": {
@@ -201,7 +272,9 @@
       "run": 52526507161,
       "job": 162508837611,
       "result": "success",
-      "checks": "Existing permission regression plus six exact sender URL/token redactions, nested redaction, and no bearer forwarding across redirects."
+      "checks": "Existing permission regression plus six exact sender URL/token redactions, nested redaction, and no bearer forwarding across redirects.",
+      "latest_branch_head": "e78c7e7ef13fbadf7b1c0ad8f760d45f56778aa9",
+      "product_code_commit": "5ed4be59e5cab9ebb5f44180adac1542e1b62e50"
     },
     "sender_configuration_experiment": {
       "source": "70352b6f4bf4c6522eb40a8d1183f7fe9a513b15",
