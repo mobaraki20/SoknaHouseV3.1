@@ -3907,39 +3907,3 @@ body[data-page="operations"] [data-operations-workspace] .sc-ops-history-paging 
 .sc-hall-discount-dialog .sc-hall-discount-head{flex-wrap:nowrap!important;align-items:flex-start!important}
 .sc-hall-discount-dialog .sc-hall-discount-head>div{flex:1 1 auto;min-inline-size:0;overflow-wrap:anywhere}
 .sc-hall-discount-dialog .sc-hall-discount-head>button{flex:0 0 auto}
-
-/* Guest orders share the Hall card grid; only the account approval footer needs its own compact shell. */
-body[data-page="operator"] .sc-hall-pending-approval{
-  display:grid;flex:0 0 auto;gap:8px;inline-size:100%;box-sizing:border-box;
-  padding:10px 12px;border:1px solid color-mix(in srgb,var(--sc-warning) 32%,var(--sc-border));
-  border-radius:12px;background:color-mix(in srgb,var(--sc-warning-soft) 48%,var(--sc-surface-raised));
-}
-body[data-page="operator"] .sc-hall-pending-approval__row{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;
-  min-inline-size:0;padding-block-start:7px;border-block-start:1px solid color-mix(in srgb,var(--sc-warning) 24%,var(--sc-border));
-}
-body[data-page="operator"] .sc-hall-pending-approval__copy{display:grid;gap:3px;min-inline-size:0}
-body[data-page="operator"] .sc-hall-pending-approval__copy strong{font-size:.78rem;color:var(--sc-text-strong)}
-body[data-page="operator"] .sc-hall-pending-approval__copy small,
-body[data-page="operator"] .sc-hall-pending-approval__hint{font-size:.7rem;color:var(--sc-muted)}
-body[data-page="operator"] .sc-hall-pending-approval__actions{display:flex;gap:6px;min-inline-size:0}
-body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-block-size:40px;padding-inline:10px;white-space:nowrap}
-@media(max-width:820px){
-  body[data-page="operator"] .sc-hall-pending-approval{padding:9px}
-  body[data-page="operator"] .sc-hall-pending-approval__row{grid-template-columns:minmax(0,1fr);gap:7px}
-  body[data-page="operator"] .sc-hall-pending-approval__actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  body[data-page="operator"] .sc-hall-pending-approval__actions .sc-button{min-width:0;padding-inline:6px}
-}
-
-
-/* R45 — Keep guest approval at the end of the account content, after the
-   normal order timeline and before the financial checkout. The legacy
-   .sc-hall-pending-account alert-area rule must not move this decision bar
-   above the order lines. Mobile keeps the existing DOM/flex order. */
-body[data-page="operator"] .sc-hall-account-card{
-  grid-template-rows:72px auto minmax(0,1fr) auto auto;
-  grid-template-areas:"head" "alert" "body" "decision" "footer";
-}
-body[data-page="operator"] .sc-hall-account-card>.sc-hall-pending-approval{
-  grid-area:decision;
-}
