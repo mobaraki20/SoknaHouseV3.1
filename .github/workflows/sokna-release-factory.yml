@@ -2033,7 +2033,23 @@ jobs:
           $evidence=Join-Path 'exact-target' 'origin-target-evidence.zip'
           $evidenceSha=(Get-FileHash $evidence -Algorithm SHA256).Hash.ToLowerInvariant()
           if($evidenceSha-cne$catalog.entries[0].evidence.sha256){throw 'C102QA_ORIGIN_EVIDENCE_ARCHIVE_SHA_DRIFT'}
-          if(!(Test-Path -LiteralPath 'c102-owner-origin/_temp/r15c-origin-evidence/qualification-evidence.json' -PathType Leaf)){throw 'C102QA_PRECANARY_EVIDENCE_MISSING'}
+          $request=Get-Content 'r15c-test/release-ops/factory-request.json' -Raw|ConvertFrom-Json
+          $receiptMember=[string]$request.rehearsal.baseline_owner_receipt_member
+          $receiptPath=Join-Path 'c102-owner-origin' $receiptMember
+          if(!(Test-Path -LiteralPath $receiptPath -PathType Leaf)){throw 'C102QA_BASELINE_OWNER_RECEIPT_MISSING'}
+          $ownerReceipt=Get-Content $receiptPath -Raw|ConvertFrom-Json
+          $qualCandidates=@(Get-ChildItem -LiteralPath 'c102-owner-origin' -Filter 'qualification-evidence.json' -File -Recurse -ErrorAction SilentlyContinue)
+          if($qualCandidates.Count-ne1){throw ('C102QA_PRECANARY_EVIDENCE_COUNT_INVALID_'+$qualCandidates.Count)}
+          $qualSha=(Get-FileHash $qualCandidates[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($qualSha-cne[string]$ownerReceipt.qualification_evidence_sha256){throw 'C102QA_PRECANARY_EVIDENCE_SHA_DRIFT'}
+          $normalized='c102-owner-origin/_temp/r15c-origin-evidence/qualification-evidence.json'
+          $normalizedFull=[IO.Path]::GetFullPath((Join-Path (Get-Location).Path $normalized))
+          if([IO.Path]::GetFullPath($qualCandidates[0].FullName)-cne$normalizedFull){
+            New-Item -ItemType Directory -Force (Split-Path -Parent $normalizedFull) | Out-Null
+            Copy-Item -LiteralPath $qualCandidates[0].FullName -Destination $normalizedFull -Force
+          }
+          if(!(Test-Path -LiteralPath $normalized -PathType Leaf)){throw 'C102QA_PRECANARY_EVIDENCE_MISSING_AFTER_NORMALIZATION'}
+          Write-Host ('PASS exact prior pre-canary qualification evidence SHA '+$qualSha+' pinned by owner receipt')
           Expand-Archive -LiteralPath $evidence -DestinationPath 'r15c-origin-evidence' -Force
           foreach($name in @('matrix-receipt.json','maintenance-source-receipt.json','owner-delivery-receipt.json','panel-canary-receipt.json','activation-core-receipt.json','activation-full-receipt.json','clone-migration-receipt.json','quarantine-admission-receipt.json','native-matrix-pin.json','origin-release-set.json')){
             if(!(Test-Path -LiteralPath (Join-Path 'r15c-origin-evidence' $name) -PathType Leaf)){throw ('C102QA_ORIGIN_RECEIPT_MISSING_'+$name)}
