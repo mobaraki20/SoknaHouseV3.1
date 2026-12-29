@@ -106,7 +106,7 @@ SSLCertificateKeyFile {key}
 </VirtualHost>
 ''')
     subprocess.run(['apache2','-f',str(conf),'-t'],check=True,capture_output=True)
-    srv=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    srv=subprocess.Popen(['apache2','-f',str(conf),'-DFOREGROUND'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
     try:
         for i in range(60):
             try:
@@ -129,7 +129,7 @@ $s=$p->updateStatus();if(($s['routine_update']['active_version']??'')!==$argv[5]
 $p->stageUpdate($argv[3]);fwrite(STDERR,"PASS actual Local stage\n");
 $a=$p->activateUpdate();fwrite(STDERR,"PASS actual Local activate and Commit\n");
 $end=$p->updateStatus();echo json_encode(['result'=>$a,'final'=>$end],JSON_THROW_ON_ERROR);
-}catch(Throwable $e){fwrite(STDERR,get_class($e).': '.$e->getMessage()."\n");if($e instanceof \Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException)fwrite(STDERR,$e->errorCode()."\n");throw $e;}
+}catch(Throwable $e){fwrite(STDERR,get_class($e).': '.$e->getMessage()."\n");if($e instanceof \Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException)fwrite(STDERR,$e->errorCode."\n");throw $e;}
 '''
         data=t/'local-data';data.mkdir()
         result=json.loads(php(sender,local,url,hzip,data,gm['version'],cert=cert))
