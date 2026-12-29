@@ -140,6 +140,7 @@ final class NotificationService
         // change the binding. RegisterPush may never clear the pending flag.
         if(($binding['rebind_pending']??false)===true)throw new NotificationException('push_origin_rebind_pending','انتقال آدرس Public هنوز کامل نشده است؛ پس از تکمیل، اعلان گوشی را دوباره فعال کنید.',409);
         if(($binding['ready']??false)!==true)throw new NotificationException('push_binding_mismatch','اتصال آدرس Public برای Push تأیید نشده است؛ ابتدا انتقال Public را کامل کنید.',409);
+        if($this->pushSenderCredentials()===null)throw new NotificationException('push_sender_not_configured','فرستنده معتبر اعلان هنوز آماده نشده است.',409);
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
             $this->pdo->prepare('INSERT INTO notification_push_endpoint_owners(endpoint_hash,user_id,endpoint_url,last_seen_at,generation) VALUES(?,?,?,UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),endpoint_url=VALUES(endpoint_url),last_seen_at=UTC_TIMESTAMP(),generation=VALUES(generation)')->execute([$hash,$uid,$endpoint,bin2hex(random_bytes(16))]);
@@ -352,11 +353,11 @@ final class NotificationService
         try{
             $status=$this->pushSenderStatus($actor);
             if(($status['sender_configured']??false)===true)return $status;
-            if(($status['runtime']['push_capable']??false)!==true)throw new NotificationException('windows_runtime_update_required','ابتدا Runtime سازگار را از مسیر عادی به‌روزرسانی کنید.',409);
             if(($status['provisioning_allowed']??false)!==true){
                 $reason=(string)($status['reason']??'push_sender_state_unavailable');
                 throw new NotificationException($reason,'برای حفظ اشتراک‌های قبلی، ساخت کلید جدید در وضعیت فعلی مجاز نیست.',409);
             }
+            if(($status['runtime']['push_capable']??false)!==true)throw new NotificationException('windows_runtime_update_required','ابتدا Runtime سازگار را از مسیر عادی به‌روزرسانی کنید.',409);
             $subject=$this->resolveVapidSubject('');if($subject==='')throw new NotificationException('push_subject_unavailable','آدرس HTTPS معتبر Public لازم است.',409);$pair=VapidKeyPair::generate();
             $this->pdo->beginTransaction();
             try{
@@ -652,6 +653,7 @@ final class NotificationService
         $legacyPrivate=$this->setting('push.vapid_private_pem');
         if($legacyPublic===''||$legacyPrivate==='')return null;
         if(($currentPublic!==''||$currentPrivate!=='')&&($currentPublic===''||!hash_equals($currentPublic,$legacyPublic)))return null;
+        if($currentPublic===''&&(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_endpoint_owners')->fetchColumn()>0)return null;
         if(!VapidKeyPair::validKeyPair($legacyPublic,$legacyPrivate)||$this->resolveVapidSubject($this->setting('push.vapid_subject')?:$currentSubject)==='')return null;
         return ['public_key'=>$legacyPublic,'private_pem'=>$legacyPrivate,
             'subject'=>$this->resolveVapidSubject($this->setting('push.vapid_subject')?:$currentSubject),'source'=>'legacy'];

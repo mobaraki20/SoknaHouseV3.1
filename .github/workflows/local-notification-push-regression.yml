@@ -21,6 +21,7 @@ on:
       - 'apps/local/public/assets/admin-workspace.js'
       - 'apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'
       - 'release-ops/tests/local_notification_push_permissions.php'
+      - 'release-ops/tests/local_notification_runtime_transport_mariadb.php'
   pull_request:
     branches:
       - migration/scm-mig-20261209
@@ -41,6 +42,7 @@ on:
       - 'apps/local/public/assets/admin-workspace.js'
       - 'apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'
       - 'release-ops/tests/local_notification_push_permissions.php'
+      - 'release-ops/tests/local_notification_runtime_transport_mariadb.php'
 permissions:
   contents: read
 jobs:
@@ -73,6 +75,7 @@ jobs:
           php release-ops/tests/local_notification_push_permissions.php
 
   runtime-transport:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[push-integration-only]')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -129,3 +132,30 @@ jobs:
           name: SOKNA-RUNTIME-1.0.8-TRANSPORT-QA-NOT-INSTALL
           path: ${{ runner.temp }}/runtime-component/
           if-no-files-found: error
+
+  runtime-outbox-mariadb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, openssl, mbstring
+          coverage: none
+      - name: Verify sender initialization and actual outbox delivery through loopback
+        env:
+          SOKNA_RUNTIME_PUSH_FIXTURE: 'YES'
+        run: php release-ops/tests/local_notification_runtime_transport_mariadb.php
