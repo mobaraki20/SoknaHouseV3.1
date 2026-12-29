@@ -50,7 +50,9 @@ final class EmergencyLocalHttpAdapter
             // Compatibility status: H134 and older Local clients still see the
             // legacy update snapshot while H135+ can discover v2 explicitly.
             if($path==='/api/v1/local/update/status'){
-                $reconcile=$routine->reconcileExternalEmergencyActivation($actor);
+                $reconcile=$routine->externalEmergencyReconciliationPending()
+                    ?$routine->reconcileExternalEmergencyActivation($actor)
+                    :['reconciled'=>false,'reason'=>'not_required','version'=>$routine->currentVersion(),'migrations'=>[]];
                 $verifiedTree=is_string($reconcile['managed_tree_sha256']??null)?$reconcile['managed_tree_sha256']:null;
                 return ['status'=>200,'body'=>[
                     'ok'=>true,

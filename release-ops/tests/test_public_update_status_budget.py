@@ -10,6 +10,8 @@ assert "public function snapshot(?string $verifiedManagedTree=null): array" in r
 assert "return $this->snapshotFromState($this->state(),$verifiedManagedTree);" in routine
 assert "private function snapshotFromState(array $s,?string $verifiedManagedTree=null): array" in routine
 assert "($verified?$verifiedManagedTree:$this->managedTreeDigest())" in routine
+assert "public function externalEmergencyReconciliationPending(): bool" in routine
+assert "$routine->externalEmergencyReconciliationPending()" in adapter
 assert "$routine->reconcileExternalEmergencyActivation($actor)" in adapter
 assert "$verifiedTree=is_string($reconcile['managed_tree_sha256']??null)?$reconcile['managed_tree_sha256']:null;" in adapter
 assert "'routine_update'=>$routine->snapshot($verifiedTree)" in adapter

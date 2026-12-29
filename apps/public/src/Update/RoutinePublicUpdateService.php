@@ -757,6 +757,24 @@ final class RoutinePublicUpdateService
     }
 
     /**
+     * Cheap read-only test used by the status route to avoid entering the lifecycle lock
+     * on every poll. Full file-tree verification remains in reconciliation/snapshot.
+     */
+    public function externalEmergencyReconciliationPending(): bool
+    {
+        $diskVersion=$this->currentVersion();
+        if($diskVersion===''||$diskVersion==='unknown')return false;
+        $s=$this->state();
+        if($this->hasLabPendingUnlock($s))return false;
+        if(($s['bridge_unlock_pending']??false)===true)return true;
+        $emergency=$this->readJson(rtrim($this->storageRoot,"\\/").'/emergency/update/state.json');
+        $emergencyVersion=trim((string)($emergency['active_version']??''));
+        if($emergencyVersion===''||!hash_equals($diskVersion,$emergencyVersion))return false;
+        return trim((string)($s['active_version']??''))!==$diskVersion
+            ||trim((string)($s['active_product_tree_sha256']??''))==='';
+    }
+
+    /**
      * Reconcile Routine state after a successful stable Emergency full-snapshot activation.
      *
      * Emergency and Routine deliberately have separate lifecycle stores. A stable Emergency
