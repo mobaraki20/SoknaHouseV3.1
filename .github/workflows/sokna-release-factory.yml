@@ -1028,14 +1028,30 @@ jobs:
           (cases/'valid/sokna-first-hop.php').write_bytes(entry)
           (cases/'expectations.json').write_bytes(e)
           PY
+            python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 722acbe5872d2704e6c35b392417b0fce8b9fc4fc971f90334d72b4d585dca9d --version-registry release-ops/version-registry.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
+          elif [ "${{ startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}" = true ]; then
+            # Existing fixture-only builder. Never reserve or reissue 37M.
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
+          else
+            extra_baseline_args=()
+            if [ "$CANDIDATE_CODE" = "38g" ]; then
+              test -d "$RUNNER_TEMP/public-38e-baseline"
+              extra_baseline_args+=(--additional-installed-baseline-dir "$RUNNER_TEMP/public-38e-baseline")
+            fi
+            python3 release-ops/tests/prepare_first_hop_target.py --repo "$source_repo" --origin "$origin" --out "$cases" --source-commit "$SOURCE_COMMIT" --candidate-code "$CANDIDATE_CODE" --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline" "${extra_baseline_args[@]}"
+            sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
+            if [ "$REUSE_38F_SOURCE" = "1" ]; then
+              test "$sha" = 'e64db9c5d237b164999833561caeeab0399a6949ba8b11050aa6c032da1bb41f'
+            fi
             baseline_catalog=release-ops/baselines/public-38f-baseline-origin-catalog.json
             expected_baseline_count=2
             if [ "$CANDIDATE_CODE" = "38g" ]; then
               baseline_catalog=release-ops/baselines/public-38g-baseline-origin-catalog.json
               expected_baseline_count=3
             fi
+            # Verify every package byte against apps/public and pin the owner-accepted Public files.
             python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --baseline-catalog "$baseline_catalog" --version-registry release-ops/version-registry.json --source-dir "$source_repo/apps/public" --accepted-fixes release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
-          python3 - "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json" "$expected_baseline_count" "$CANDIDATE_CODE" <<'PY'
+            python3 - "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json" "$expected_baseline_count" "$CANDIDATE_CODE" <<'PY'
           import json,sys
           r=json.load(open(sys.argv[1],encoding="utf-8"))
           assert r["static"] == "PASS", r
@@ -1044,6 +1060,7 @@ jobs:
           assert "PACKAGE_DIFFERS_FROM_DECLARED_SOURCE" not in r.get("errors",[]), r
           print("PASS exact "+sys.argv[3].upper()+" source snapshot and complete baseline origin catalog")
           PY
+          fi
           php -l "$cases/valid/sokna-first-hop.php"
           runtime_flags=(--runtime-proof)
           if [ "${{ matrix.runtime }}" = php_fpm ]; then runtime_flags+=(--fpm); else runtime_flags+=(--cleanup-cut); fi
@@ -1109,6 +1126,7 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
           REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
+          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           set -euo pipefail
           test "$(git -C local-source rev-parse HEAD)" = "3ca67cc96ac9a05d7d3184463f927121d99d5322"
@@ -1127,7 +1145,7 @@ jobs:
           fi
           route_args+=("$GITHUB_WORKSPACE/local-source" "$public_source" "$route_receipt")
           php release-ops/tests/test_public_local_to_public_38d.php "${route_args[@]}"
-      - name: Register original F10 update candidate with same-run contract      - name: Register original F10 update candidate with same-run contract
+      - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
@@ -1614,7 +1632,6 @@ jobs:
               assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS'
               assert lp['delta_catalog']['deletes']==[] and lp['two_route_same_routine_contract']=='PASS'
               r.update(native=checks,successor_routes=sorted(successor_routes),successor_package_sha256=next(iter(successor_hashes)),local_to_public_38d_qa=lp,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
-          r.update(native=checks,successor_routes=sorted(successor_routes),successor_package_sha256=next(iter(successor_hashes)),local_to_public_38d_qa=lp,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
       - name: Upload final decision only; never install ZIP or mutate host
