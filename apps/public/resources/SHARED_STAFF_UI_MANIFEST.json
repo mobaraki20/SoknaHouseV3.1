@@ -2,7 +2,7 @@
   "artifact_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "artifact_sha256_algorithm": "shared-local-path-sha256-ledger-v2",
   "authority": "local-build-time",
-  "classification_note": "C105 Local Hall layout now matches the approved pending guest-order prototype: guest orders appear once in the dedicated pending section; the generic attention inbox remains for waiter calls; tables with pending orders are excluded from the in-service grid. C104 account decision-bar placement and Add Order gating are retained. Public product code remains unchanged; 21 shared paths and 16 host exceptions remain explicit. This ledger proves source parity, not live visual acceptance.",
+  "classification_note": "Cumulative 2026-12-29 source checkpoint. Pending-only tables appear in the dedicated pending section, active accounts stay in service, incomplete attention data cannot hide a pending-only table. Guest order review uses the shared account-line renderer, with decisions after the timeline; Public editing is gated by fresh Local contract and role. Browser evidence 52515868756 covers actual markup and assets with synthetic transport; no live host acceptance or phone delivery implied. 21 shared paths and 16 explicit host exceptions.",
   "contract": "shared-staff-ui-v2",
   "files": [
     {
@@ -197,10 +197,10 @@
       "local_size_bytes": 763905,
       "owner": "host-specific-style-scope",
       "public_path": "assets/product-ui.css",
-      "public_sha256": "be2626a98530cf0baff018b37bcfe203e8ffb6839ca841eabe920fb02154c89a",
-      "public_size_bytes": 709855,
-      "reason": "Local-only pending guest-order decision-bar placement and account action gating remain host-specific; Public stylesheet is unchanged and hash-pinned.",
-      "reviewed_at": "2026-12-28"
+      "public_sha256": "51ba3167063171bd7d4523151fdc669a9d32e7d7acab183868c4b2d16dad9e23",
+      "public_size_bytes": 712183,
+      "reason": "Both active product stylesheets include the same pending guest decision footer and mobile placement, while other host-specific layout remains intact.",
+      "reviewed_at": "2026-12-29"
     },
     {
       "comparison": "host-adapter-with-shared-visual-contract",
@@ -216,14 +216,14 @@
     },
     {
       "local_path": "public/assets/staff-app/hall-workspace.js",
-      "local_sha256": "63a97e65a94404cbe4310c874879e4b90e7cc9078ca57d468d109c25f4eaad02",
-      "local_size_bytes": 193301,
-      "owner": "local-pending-guest-order-unified-review",
+      "local_sha256": "46afec0096f65833ad31fb59dba5535f65457feaa70e8b5fd3be65f3c2af289f",
+      "local_size_bytes": 193740,
+      "owner": "shared-pending-guest-order-unified-review",
       "public_path": "assets/staff-app/hall-workspace.js",
-      "public_sha256": "b5eba0346b41cf50d9c193c0a78c8faafce55ff54593df7ad458f1ee4e8a6cd9",
-      "public_size_bytes": 155568,
-      "reason": "Local C105 matches the approved pending guest-order Hall prototype: pending orders appear once in their dedicated section, generic attention remains for waiter calls, and pending tables are excluded from the in-service grid. Public Hall remains unchanged.",
-      "reviewed_at": "2026-12-28"
+      "public_sha256": "5bd725e57d8ae3b8b3e038afb91d535f698d7e672f05203032e24d57e2553f7d",
+      "public_size_bytes": 169227,
+      "reason": "Both actual Hall renderers use table cards and normal account line renderer for pending guest orders, preserve active-account placement, keep guest decisions below order lines, and retain host-specific readiness/transport safeguards. Chromium regression 52515868756 passes desktop/mobile on synthetic transport.",
+      "reviewed_at": "2026-12-29"
     },
     {
       "local_path": "public/assets/staff-app/order-draft-workspace.js",
@@ -334,8 +334,8 @@
       "public_path": "resources/shared-staff-ui/hall-workspace.php",
       "public_sha256": "c96424cb8c37d69813522ea239bd2e57a3cf1cc1474a9ff15b56653234963b6d",
       "public_size_bytes": 22450,
-      "reason": "Local retains C102 pending-order/account-pane behavior and Public retains its host-specific order flow; toolbar and section headings now share the compact inline-title contract.",
-      "reviewed_at": "2026-12-28"
+      "reason": "Shared Hall markup is byte-identical; actual runtime Hall implementations are separately pinned and tested on desktop and mobile.",
+      "reviewed_at": "2026-12-29"
     }
   ],
   "local_version": "3.1.7-g6.2-workspace.232c105qa-qa",

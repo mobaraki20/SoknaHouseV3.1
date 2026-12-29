@@ -131,7 +131,7 @@ function pushReadiness(model){
   if(cfg.origin_rebind_pending===true)return {ready:false,reason:'انتقال آدرس وب عمومی هنوز تکمیل نشده است؛ پس از تکمیل، اعلان را بررسی کنید.'};
   const key=String(cfg.vapid_public_key||'').trim();
   let validKey=false;
-  try{const b=vapidBytes(key);validKey=/^[A-Za-z0-9_-]{87}$/.test(key)&&b.length===65&&b[0]===4;}catch{}
+  try{const b=vapidBytes(key);validKey=/^[A-Za-z0-9_+\/-]{87}=?$/.test(key)&&b.length===65&&b[0]===4;}catch{}
   if(cfg.bridge_configured!==true||!validKey)return {ready:false,reason:'زیرساخت ارسال اعلان گوشی در سیستم اصلی کافه تنظیم نشده است؛ فرستنده و کلید ارسال باید آماده باشند.'};
   if(cfg.binding_ready!==true)return {ready:false,reason:'اتصال اعلان به آدرس فعلی وب عمومی هنوز تأیید نشده است.'};
   return {ready:true,reason:''};
