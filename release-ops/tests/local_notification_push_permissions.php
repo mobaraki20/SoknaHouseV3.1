@@ -49,4 +49,16 @@ $transaction=strpos($admin,'$this->pdo->beginTransaction()',$guard===false?0:$gu
 check($guard!==false&&$transaction!==false&&$guard<$transaction,'server rejects notification capability without remote access before mutation');
 check(str_contains($ui,"remote_notifications:'دریافت اعلان روی گوشی'")&&str_contains($ui,"['دسترسی اینترنتی',['remote_access','remote_notifications']]"),'team editor exposes the explicit phone notification permission');
 check(($contract['permission']['remote_subscription_capabilities']??[])===['remote_access','remote_notifications'],'notification contract documents the two required capabilities');
+
+require $root.'/apps/local/src/Core/Observability.php';
+$observability=new \Sokna\Local\Core\Observability(sys_get_temp_dir());
+foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url'] as $sensitiveKey){
+    $redacted=$observability->redact([$sensitiveKey=>'private-fixture-value']);
+    check(($redacted[$sensitiveKey]??null)==='[REDACTED]','diagnostics redact '.$sensitiveKey);
+}
+$nestedRedacted=$observability->redact(['notifications'=>['push_bridge_url'=>'https://bridge.example.invalid/send','push_bridge_token'=>'private-fixture-value']]);
+check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$nestedRedacted['notifications']['push_bridge_token']==='[REDACTED]','nested sender configuration is redacted');
+$notificationService=$read('apps/local/src/Domain/Notifications/NotificationService.php');
+check(str_contains($notificationService,"'follow_location'=>0,'max_redirects'=>0"),'notification bearer token is not forwarded across HTTP redirects');
+
 echo 'PASS all local notification Push permission regressions'.PHP_EOL;

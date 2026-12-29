@@ -34,18 +34,6 @@ ProductShell::start($core,$user,'مدیریت','admin','اعضای تیم، دس
 
   <section class="sc-work-panel sc-data-panel sc-management-form-panel" data-panel="notifications" hidden data-admin-notification-compose data-api="<?=htmlspecialchars(\Sokna\Local\UI\LocalUrl::path('/notifications/api.php'),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>" data-csrf="<?=htmlspecialchars($csrf,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>">
     <div class="sc-section-head"><div><h2>ارسال اعلان مدیریتی</h2><p>فقط پیام‌هایی را بفرست که برای گروهی از کاربران نیاز به توجه یا اقدام دارند؛ اعلان شخصی از این مسیر ارسال نمی‌شود.</p></div></div>
-    <details class="sc-card" data-push-sender-setup><summary class="sc-card__body"><strong>زیرساخت اعلان گوشی</strong></summary><div class="sc-card__body sc-stack">
-      <p class="sc-muted" role="status" aria-live="polite" data-push-sender-status>وضعیت فرستنده هنوز بررسی نشده است.</p>
-      <button class="sc-button sc-button--secondary" type="button" data-push-sender-refresh>بررسی وضعیت فرستنده</button>
-      <form class="sc-form" data-push-sender-form hidden>
-        <p>فقط برای راه‌اندازی اولیه فرستنده HTTPS معتبر موجود. ذخیره تنظیمات به معنی موفقیت ارسال گوشی نیست.</p>
-        <label class="sc-field"><span class="sc-field__label">آدرس فرستنده HTTPS</span><input class="sc-control" type="url" name="bridge_url" maxlength="1024" dir="ltr" required autocomplete="off"></label>
-        <label class="sc-field"><span class="sc-field__label">کلید عمومی VAPID فرستنده</span><input class="sc-control" name="vapid_public_key" maxlength="88" dir="ltr" required autocomplete="off"></label>
-        <label class="sc-field"><span class="sc-field__label">اعتبار دسترسی فرستنده</span><input class="sc-control" type="password" name="bridge_token" maxlength="512" dir="ltr" required autocomplete="new-password"></label>
-        <label class="sc-inline"><input type="checkbox" name="confirm_trusted_sender" required> این فرستنده متعلق به سامانه یا ارائه‌دهنده مورد اعتماد است و اجازه دریافت محتوای اعلان را دارد.</label>
-        <div class="sc-actions"><button class="sc-button" type="submit" disabled>ثبت تنظیم اولیه</button></div>
-      </form>
-    </div></details>
     <form class="sc-card__body sc-form sc-management-notification-form" data-admin-notification-form>
       <label class="sc-field"><span class="sc-field__label">عنوان</span><input class="sc-control" name="title" maxlength="180" required></label>
       <label class="sc-field"><span class="sc-field__label">متن</span><textarea class="sc-control" name="body" maxlength="600" required></textarea></label>
