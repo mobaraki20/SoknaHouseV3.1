@@ -73,6 +73,7 @@ function setting(PDO $pdo,string $key,string $value): void
 }
 
 $vapid=WebPushSender::generateKeyPair();
+$vapid['subject']='https://soknaspace.ir/';
 check(WebPushSender::validKeyPair($vapid['public_key'],$vapid['private_pem']),'P-256 VAPID keypair derives the published public key');
 check(!WebPushSender::validKeyPair($vapid['public_key'],WebPushSender::generateKeyPair()['private_pem']),'mismatched VAPID public/private keys are rejected');
 
