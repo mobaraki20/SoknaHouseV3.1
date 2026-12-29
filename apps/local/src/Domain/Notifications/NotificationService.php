@@ -140,9 +140,15 @@ final class NotificationService
         // change the binding. RegisterPush may never clear the pending flag.
         if(($binding['rebind_pending']??false)===true)throw new NotificationException('push_origin_rebind_pending','انتقال آدرس Public هنوز کامل نشده است؛ پس از تکمیل، اعلان گوشی را دوباره فعال کنید.',409);
         if(($binding['ready']??false)!==true)throw new NotificationException('push_binding_mismatch','اتصال آدرس Public برای Push تأیید نشده است؛ ابتدا انتقال Public را کامل کنید.',409);
-        if($this->pushSenderCredentials()===null)throw new NotificationException('push_sender_not_configured','فرستنده معتبر اعلان هنوز آماده نشده است.',409);
+        $sender=$this->pushSenderCredentials();if($sender===null)throw new NotificationException('push_sender_not_configured','فرستنده معتبر اعلان هنوز آماده نشده است.',409);
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
         try{
+            // Persist the already-validated legacy public identity before creating its first current owner.
+            // Never replace a different published key, including a concurrent registration.
+            if(($sender['source']??'')==='legacy'){
+                $this->pdo->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=IF(setting_value=\'\',VALUES(setting_value),setting_value)')->execute(['notifications.vapid_public_key',$sender['public_key']]);
+                if(!hash_equals(rtrim($this->setting('notifications.vapid_public_key'),'='),$sender['public_key']))throw new NotificationException('push_sender_identity_changed','هویت فرستنده اعلان تغییر کرده است.',409);
+            }
             $this->pdo->prepare('INSERT INTO notification_push_endpoint_owners(endpoint_hash,user_id,endpoint_url,last_seen_at,generation) VALUES(?,?,?,UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),endpoint_url=VALUES(endpoint_url),last_seen_at=UTC_TIMESTAMP(),generation=VALUES(generation)')->execute([$hash,$uid,$endpoint,bin2hex(random_bytes(16))]);
             $this->pdo->prepare('UPDATE notification_push_subscriptions SET active=0 WHERE endpoint_hash=? AND user_id<>? AND active=1')->execute([$hash,$uid]);
             $q=$this->pdo->prepare('INSERT INTO notification_push_subscriptions(user_id,endpoint_hash,endpoint_url,p256dh_key,auth_secret,active,last_seen_at) VALUES(?,?,?,?,?,1,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE endpoint_url=VALUES(endpoint_url),p256dh_key=VALUES(p256dh_key),auth_secret=VALUES(auth_secret),active=1,last_seen_at=UTC_TIMESTAMP()');$q->execute([$uid,$hash,$endpoint,$p,$a]);

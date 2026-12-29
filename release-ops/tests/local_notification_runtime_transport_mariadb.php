@@ -102,5 +102,15 @@ ROUTER;
     $svc->processPending(10,(int)(microtime(true)*1000)+8000);
     ck(count(file($tmp.'/requests.jsonl',FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES))===2,'opt-out prevents retry transmission');
     ck((string)scalar($pdo,'SELECT state FROM notification_outbox WHERE id=?',[$id])==='skipped','opt-out terminates pending intent');
+    // Switch the disposable database to a historical-only keypair with no current owners.
+    $pdo->exec('DELETE FROM notification_push_endpoint_owners');
+    $pdo->exec("DELETE FROM settings WHERE setting_key IN ('notifications.vapid_public_key','notifications.vapid_private_pem','notifications.vapid_subject')");
+    $q=$pdo->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?)');
+    $q->execute(['push.vapid_public_key',$key]);$q->execute(['push.vapid_private_pem',$private]);$q->execute(['push.vapid_subject','https://cafe.example.invalid']);
+    $svc->savePreferences(['push_enabled'=>1],$admin);
+    ck(($svc->pushSenderStatus($admin)['legacy_credentials_reused']??false)===true,'valid historical sender recoverable without generating key');
+    $svc->registerPush($sub('legacy-adoption'),$admin);
+    ck(hash_equals($key,(string)scalar($pdo,"SELECT setting_value FROM settings WHERE setting_key='notifications.vapid_public_key'")),'first current owner binds the same historical public key');
+    ck(($svc->pushSenderStatus($admin)['legacy_credentials_reused']??false)===true,'historical sender remains available after registration');
     echo 'PASS actual migrated MariaDB worker + authenticated loopback synthetic provider receipts; REAL_DEVICE_NOT_TESTED'.PHP_EOL;
 }finally{if(is_resource($proc)){proc_terminate($proc);proc_close($proc);}if($created)$adminDb->exec('DROP DATABASE '.$db);rmTree($tmp);}
