@@ -23,7 +23,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "No partial distribution. Current Local notification engine, 5-second Windows Runtime trigger, Public PWA subscription/Service Worker and endpoint-generation protections are present. Historical C49 native old-Apache sender quiescence passed in a disposable Windows fixture; C49 natural scheduler passed. V3 Q4 WebPush crypto/MariaDB prototype passed only with injected transports and is explicitly DO_NOT_PROMOTE. An earlier separate SoknaCafe repository contains a complete direct VAPID/WebPush source implementation, but it is marked Pre-Operational/UAT required and no production keypair or phone receipt was found. Current HouseV3.1 uses its HTTPS Bridge/Bearer contract; read-only legacy-key/table diagnostics are now committed and regression-tested but not yet run on the operational database. No real sender/device receipt exists; cumulative source is not packaged/qualified; no operational installation or public release authorized."
+    "reason": "No partial distribution. Current Local notification engine, 5-second Windows Runtime trigger, Public PWA subscription/Service Worker and endpoint-generation protections are present. Historical C49 native old-Apache sender quiescence passed in a disposable Windows fixture; C49 natural scheduler passed. V3 Q4 WebPush crypto/MariaDB prototype passed only with injected transports and is explicitly DO_NOT_PROMOTE. An earlier separate SoknaCafe repository contains a complete direct VAPID/WebPush source implementation, but it is marked Pre-Operational/UAT required and no production keypair or phone receipt was found. SOKNA-Bridge is a Windows QA/workspace agent, not a Push sender. Current HouseV3.1 uses its HTTPS Bridge/Bearer contract; read-only legacy-key/table diagnostics are committed and regression-tested but not yet run on the operational database. No external Bridge deployment, real provider request or phone receipt has been found; cumulative source is not packaged/qualified; no operational installation or public release authorized."
   },
   "items": [
     {
@@ -84,7 +84,10 @@
         "Additional historical repository review found mobaraki20/SoknaCafe main HEAD 3cf14e109f45c6dda2d9dbedadcd6ec5ff487437 (README version 1.36.4-dev.31), an earlier separate Sokna application. Its includes/push.php contains a direct Web Push sender: VAPID P-256 keypair stored in settings as push.vapid_public_key / push.vapid_private_pem / push.vapid_subject; VAPID JWT + aes128gcm payload encryption; HTTPS POST directly to each browser subscription endpoint with certificate verification and redirects disabled. tools/push-worker.php is CLI-only and documented as optional; signed kick and authenticated request drain paths also process the durable outbox.",
         "The older SoknaCafe repo is explicitly Pre-Operational / UAT required in README_FA.md. docs/PUSH_WORKER_FA.md describes the architecture and PASS criteria, while its committed tests are source/contract/browser-route checks with mocked kick/drain; no verified real phone receipt, deployed VAPID values or production database backup was found. It is historical experience only; no source or version was copied into HouseV3.1.",
         "Current HouseV3.1 CatalogPushReadOnlyAudit previously checked only notifications.vapid_public_key and notifications.push_bridge_url. It now also checks presence of legacy push.vapid_public_key, push.vapid_private_pem and push.vapid_subject, plus existence/counts of legacy push_subscriptions, push_event_queue and push_event_deliveries. It exports only booleans/counts, never key values; legacy presence is not counted as current Bridge readiness.",
-        "Observability now redacts private_pem, vapid_private_pem and push.vapid_private_pem. Focused SQLite regression verifies legacy key-pair detection, old subscription/queue table detection, missing-table tolerance, no secret export and separation from current Bridge readiness. Run 52530086746/job 162520992229 passed; follow-up after PEM redaction Run 52530302555/job 162521719855 passed. Windows environment check Run 52530302502/job 162521720269 passed and backup regression Run 52530302471/job 162521720079 passed."
+        "Observability now redacts private_pem, vapid_private_pem and push.vapid_private_pem. Focused SQLite regression verifies legacy key-pair detection, old subscription/queue table detection, missing-table tolerance, no secret export and separation from current Bridge readiness. Run 52530086746/job 162520992229 passed; follow-up after PEM redaction Run 52530302555/job 162521719855 passed. Windows environment check Run 52530302502/job 162521720269 passed and backup regression Run 52530302471/job 162521720079 passed.",
+        "All accessible owner GitHub repositories were checked for Push/WebPush sender files. The only separate sender source found was the older mobaraki20/SoknaCafe direct sender described above. mobaraki20/SOKNA-Bridge is explicitly a Windows local development/automation/QA/workspace agent and its inspected tree contains no Push/notification/VAPID sender files; it is not the Push Bridge.",
+        "Searches of connected Gmail, Google Drive and Library did not locate an external Push provider account, deployed Bridge hostname, VAPID credential store or production database backup. An inspected Library database.sql artifact had no matches for legacy push.vapid_* keys or push_subscriptions/push_event_queue tables; its provenance is not sufficient to infer the operational Local database is absent of them.",
+        "Current cumulative checkpoint now records the historical Q4 WebPush prototype, the older direct SoknaCafe source, the successful C49 native Apache-worker quiescence fixture, and the new read-only legacy database audit. Latest Windows environment/actionlint check Run 52530627750/job 162522851313 passed."
       ],
       "remaining": [
         "Obtain the new read-only legacy sender evidence from the installed Local database. The audit code is committed and tested but has not yet been executed against the cafe's live database; its output will be included in the next complete cumulative update/support bundle, not sent as a diagnostic-only partial package.",
@@ -329,6 +332,29 @@
         "private_pem/vapid_private_pem/push.vapid_private_pem redaction"
       ],
       "field_status": "NOT_YET_RUN_ON_OPERATIONAL_LOCAL_DATABASE"
+    },
+    "search_scope": {
+      "github_repositories_checked": [
+        "mobaraki20/SoknaCafe",
+        "mobaraki20/SoknaCafeV3",
+        "mobaraki20/SoknaHouseV3.1",
+        "mobaraki20/SOKNA-Bridge",
+        "mobaraki20/SoknaHouseV2",
+        "mobaraki20/edgetunnel",
+        "mobaraki20/Pagent",
+        "mobaraki20/SoknaEvents",
+        "mobaraki20/SoknaEvents-Private-QA",
+        "mobaraki20/sokna-workshop-lab"
+      ],
+      "result": "Only older SoknaCafe direct WebPush sender source found; no dedicated deployed Push Bridge repository. SOKNA-Bridge is the Windows QA/workspace agent, not Push.",
+      "connected_sources": {
+        "gmail": "No provider, hostname, deployment or delivery confirmation found.",
+        "drive_library": "No operational Bridge endpoint, VAPID private key store or production DB backup found in targeted searches."
+      },
+      "limits": [
+        "No access to the operational Windows Local database or external hosting control panel in this session.",
+        "GitHub repository secrets are not readable through the connected GitHub integration; no workflow/source reference to an operational Push sender secret was found."
+      ]
     }
   },
   "next": [
