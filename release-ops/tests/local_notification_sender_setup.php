@@ -36,3 +36,9 @@ check((int)$pdo->query('SELECT COUNT(*) FROM settings')->fetchColumn()===3,'exac
 check((int)$pdo->query('SELECT COUNT(*) FROM audit_log')->fetchColumn()===1&&(int)$pdo->query('SELECT COUNT(*) FROM public_projection_outbox')->fetchColumn()===1,'audit and notification projection invalidation atomic');
 check(rejected(fn()=>$s->initializePushSender($input,$admin)),'reconfiguration fails closed');
 check((int)$pdo->query('SELECT COUNT(*) FROM audit_log')->fetchColumn()===1,'no duplicate audit');
+
+require dirname(__DIR__,2).'/apps/local/src/Core/Observability.php';
+$obs=new \Sokna\Local\Core\Observability(sys_get_temp_dir());
+foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url'] as $name){
+    check($obs->redact([$name=>'private-fixture-value'])[$name]==='[REDACTED]','sender diagnostic field redacted: '.$name);
+}
