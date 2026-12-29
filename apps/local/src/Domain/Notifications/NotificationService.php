@@ -99,8 +99,8 @@ final class NotificationService
         // A GET must not materialize defaults or enqueue Public invalidation.
         $uid=$this->uid($user);$q=$this->pdo->prepare('SELECT in_app_enabled,push_enabled,push_operations_enabled,push_management_enabled,updated_at FROM notification_preferences WHERE user_id=?');$q->execute([$uid]);$pref=$q->fetch(PDO::FETCH_ASSOC)?:['in_app_enabled'=>1,'push_enabled'=>0,'push_operations_enabled'=>1,'push_management_enabled'=>0,'updated_at'=>null];
         $q=$this->pdo->prepare('SELECT i.id,i.title,i.body,i.target_url,i.read_at,i.created_at,o.event_key FROM notification_inbox i LEFT JOIN notification_outbox o ON o.id=i.outbox_id WHERE i.user_id=? ORDER BY i.id DESC LIMIT 100');$q->execute([$uid]);$items=$q->fetchAll(PDO::FETCH_ASSOC)?:[];foreach($items as &$item){$item['target_url']=self::historicalTargetUrl((string)($item['event_key']??''),(string)($item['target_url']??''));$item['history_target_url']=self::historicalOrderUrl((string)($item['event_key']??''));unset($item['event_key']);}unset($item);
-        $credentials=$this->pushSenderCredentials();$binding=$this->pushBindingState();$subscriptions=0;if(($binding['ready']??false)===true){$q=$this->pdo->prepare('SELECT COUNT(*) FROM notification_push_endpoint_owners WHERE user_id=?');$q->execute([$uid]);$subscriptions=(int)$q->fetchColumn();}
-        return ['preferences'=>$pref,'items'=>$items,'unread'=>count(array_filter($items,fn($r)=>empty($r['read_at']))),'push'=>['subscriptions'=>$subscriptions,'vapid_public_key'=>(string)($credentials['public_key']??''),'sender_configured'=>$credentials!==null,'bridge_configured'=>$credentials!==null,'binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false)]];
+        $binding=$this->pushBindingState();$subscriptions=0;if(($binding['ready']??false)===true){$q=$this->pdo->prepare('SELECT COUNT(*) FROM notification_push_endpoint_owners WHERE user_id=?');$q->execute([$uid]);$subscriptions=(int)$q->fetchColumn();}
+        return ['preferences'=>$pref,'items'=>$items,'unread'=>count(array_filter($items,fn($r)=>empty($r['read_at']))),'push'=>['subscriptions'=>$subscriptions,'vapid_public_key'=>$this->setting('notifications.vapid_public_key'),'bridge_configured'=>$this->setting('notifications.push_bridge_url')!=='','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false)]];
     }
     public function savePreferences(array $input,array $user): array
     {
@@ -294,164 +294,7 @@ final class NotificationService
         return ['processed'=>$done+$failed+$skipped,'selected'=>count($rows),'delivered'=>$done,'skipped'=>$skipped,'failed'=>$failed,'claimed_elsewhere'=>$claimedElsewhere,'deadline_exhausted'=>$budgetExhausted,'events'=>$events];
     }
     public function remoteRows(): array{$rows=$this->pdo->query("SELECT CONCAT('user:',i.user_id) projection_id,i.id,i.title,i.body,i.target_url,i.read_at,i.created_at FROM notification_inbox i WHERE i.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY i.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC)?:[];foreach($rows as &$row)$row['target_url']=self::normalizeTargetUrl((string)($row['target_url']??''));unset($row);return $rows;}
-    public function remotePushConfig(): array
-    {
-        $binding=$this->pushBindingState();
-        $rows=[];
-        if(($binding['ready']??false)===true)$rows=$this->pdo->query("SELECT CONCAT('user:',user_id) projection_id,endpoint_hash,last_seen_at FROM notification_push_endpoint_owners ORDER BY endpoint_hash")->fetchAll(PDO::FETCH_ASSOC)?:[];
-        $prefs=$this->pdo->query("SELECT CONCAT('user:',u.id) projection_id,COALESCE(p.in_app_enabled,1) in_app_enabled,COALESCE(p.push_enabled,0) push_enabled,COALESCE(p.push_operations_enabled,1) push_operations_enabled,COALESCE(p.push_management_enabled,0) push_management_enabled,p.updated_at FROM users u LEFT JOIN notification_preferences p ON p.user_id=u.id WHERE u.active=1 ORDER BY u.id")->fetchAll(PDO::FETCH_ASSOC)?:[];
-        $credentials=$this->pushSenderCredentials();
-        return ['vapid_public_key'=>(string)($credentials['public_key']??''),'sender_configured'=>$credentials!==null,'bridge_configured'=>$credentials!==null,
-            'binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false),
-            'binding_fingerprint'=>(string)($binding['current']??''),
-            'subscriptions'=>\Sokna\Shared\IranTime::transport($rows,'UTC'),'preferences'=>$prefs];
-    }
-
-    private function pushSenderCredentials(): ?array
-    {
-        $currentPublic=rtrim($this->setting('notifications.vapid_public_key'),'=');
-        $currentPrivate=$this->setting('notifications.vapid_private_pem');
-        $currentSubject=$this->setting('notifications.vapid_subject');
-        if($currentPublic!==''&&$currentPrivate!==''){
-            if(!WebPushSender::validKeyPair($currentPublic,$currentPrivate))return null;
-            return ['public_key'=>$currentPublic,'private_pem'=>$currentPrivate,'subject'=>$this->resolveVapidSubject($currentSubject),'source'=>'current'];
-        }
-
-        $legacyPublic=rtrim($this->setting('push.vapid_public_key'),'=');
-        $legacyPrivate=$this->setting('push.vapid_private_pem');
-        if($legacyPublic===''||$legacyPrivate==='')return null;
-        // A public key already published by the current application is an
-        // immutable subscription contract. Reuse a legacy private key only
-        // when it derives the exact same public key.
-        if(($currentPublic!==''||$currentPrivate!=='')
-            &&($currentPublic===''||!hash_equals($currentPublic,$legacyPublic)))return null;
-        if(!WebPushSender::validKeyPair($legacyPublic,$legacyPrivate))return null;
-        return ['public_key'=>$legacyPublic,'private_pem'=>$legacyPrivate,
-            'subject'=>$this->resolveVapidSubject($this->setting('push.vapid_subject')?:$currentSubject),'source'=>'legacy'];
-    }
-
-    private function resolveVapidSubject(string $candidate): string
-    {
-        if(WebPushSender::validSubject($candidate)&&preg_match('/@example\.com$/i',$candidate)!==1)return trim($candidate);
-        try{$base=$this->config?->string('public.base_url','https://soknaspace.ir')??'';}catch(Throwable){$base='';}
-        if(WebPushSender::validSubject($base))return $base;
-        return 'https://soknaspace.ir/';
-    }
-
-    private function assertPushSenderAdmin(array $actor): void
-    {
-        if((string)($actor['role']??'')!=='admin'||(int)($actor['id']??0)<1)
-            throw new NotificationException('forbidden','راه‌اندازی فرستنده اعلان فقط برای مدیر مجاز است.',403);
-    }
-
-    private function legacyPushSubscriptionState(): array
-    {
-        try{
-            $driver=(string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            if($driver==='sqlite'){
-                $q=$this->pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?");
-                $q->execute(['push_subscriptions']);
-            }elseif($driver==='mysql'){
-                $q=$this->pdo->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?');
-                $q->execute(['push_subscriptions']);
-            }else return ['available'=>false,'present'=>false,'count'=>null];
-            $present=(int)$q->fetchColumn()>0;
-            if(!$present)return ['available'=>true,'present'=>false,'count'=>0];
-            $count=(int)$this->pdo->query('SELECT COUNT(*) FROM push_subscriptions')->fetchColumn();
-            return ['available'=>true,'present'=>true,'count'=>$count];
-        }catch(Throwable){return ['available'=>false,'present'=>false,'count'=>null];}
-    }
-
-    /** Read-only admin status. A configured keypair is not proof of provider or phone delivery. */
-    public function pushSenderStatus(array $actor): array
-    {
-        $this->assertPushSenderAdmin($actor);
-        $credentials=$this->pushSenderCredentials();
-        $binding=$this->pushBindingState(false);
-        $owners=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_endpoint_owners')->fetchColumn();
-        $subscriptions=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_subscriptions')->fetchColumn();
-        $legacy=$this->legacyPushSubscriptionState();
-        $keyMaterialPresent=$this->setting('notifications.vapid_public_key')!==''||$this->setting('notifications.vapid_private_pem')!==''
-            ||$this->setting('push.vapid_public_key')!==''||$this->setting('push.vapid_private_pem')!=='';
-        $provisioningAllowed=$credentials===null&&!$keyMaterialPresent&&($binding['ready']??false)===true
-            &&$owners===0&&$subscriptions===0&&($legacy['available']??false)===true
-            &&(int)($legacy['count']??-1)===0;
-        $reason=$credentials!==null
-            ? (($credentials['source']??'')==='legacy'?'legacy_keypair_reused':'ready')
-            : (!(($binding['ready']??false)===true)?'public_binding_unavailable'
-                : (!(($legacy['available']??false)===true)?'legacy_subscription_audit_unavailable'
-                    : (($owners>0||$subscriptions>0||(int)($legacy['count']??0)>0)?'existing_subscriptions_require_keypair_recovery'
-                        : ($keyMaterialPresent?'incomplete_key_material_requires_review':'not_configured'))));
-        return ['sender_configured'=>$credentials!==null,'legacy_credentials_reused'=>$credentials!==null&&($credentials['source']??'')==='legacy',
-            'legacy_credentials_present'=>$this->setting('push.vapid_public_key')!==''||$this->setting('push.vapid_private_pem')!=='',
-            'key_material_incomplete'=>$credentials===null&&$keyMaterialPresent,'registered_devices'=>$owners,'subscription_rows'=>$subscriptions,
-            'legacy_subscription_table_present'=>(bool)($legacy['present']??false),'legacy_subscription_rows'=>$legacy['count'],'legacy_subscriptions_need_migration'=>(int)($legacy['count']??0)>0,
-            'binding_ready'=>(bool)($binding['ready']??false),'provisioning_allowed'=>$provisioningAllowed,
-            'delivery_verified'=>false,'reason'=>$reason];
-    }
-
-    /** Explicit one-time key generation; never rotates a pair or invalidates existing subscriptions. */
-    public function initializePushSender(array $actor): array
-    {
-        $this->assertPushSenderAdmin($actor);
-        if($this->pdo->inTransaction())throw new NotificationException('push_sender_transaction_busy','راه‌اندازی فرستنده در حال حاضر ممکن نیست.',409);
-        $driver=(string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $lockAcquired=false;
-        if($driver==='mysql'){
-            $lock=$this->pdo->prepare("SELECT GET_LOCK('sokna_vapid_sender_init',5)");
-            $lock->execute();
-            if((int)$lock->fetchColumn()!==1)throw new NotificationException('push_sender_lock_busy','راه‌اندازی فرستنده در حال حاضر مشغول است.',409);
-            $lockAcquired=true;
-        }
-        try{
-            $status=$this->pushSenderStatus($actor);
-            if(($status['sender_configured']??false)===true)return $status;
-            if(($status['provisioning_allowed']??false)!==true){
-                $reason=(string)($status['reason']??'push_sender_state_unavailable');
-                throw new NotificationException($reason,'برای حفظ اشتراک‌های قبلی، ساخت کلید جدید در وضعیت فعلی مجاز نیست.',409);
-            }
-            $pair=WebPushSender::generateKeyPair();
-            $subject=$this->resolveVapidSubject('');
-            $this->pdo->beginTransaction();
-            try{
-                $binding=$this->pushBindingState(false);
-                if(($binding['ready']??false)!==true)throw new NotificationException('public_binding_unavailable','اتصال امن Public تغییر کرده است؛ کلید جدید ساخته نشد.',409);
-                if($this->pushSenderCredentials()!==null){
-                    $this->pdo->commit();
-                    return $this->pushSenderStatus($actor);
-                }
-                $owners=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_endpoint_owners')->fetchColumn();
-                $subscriptions=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_subscriptions')->fetchColumn();
-                $legacy=$this->legacyPushSubscriptionState();
-                $keyMaterialPresent=$this->setting('notifications.vapid_public_key')!==''||$this->setting('notifications.vapid_private_pem')!==''
-                    ||$this->setting('push.vapid_public_key')!==''||$this->setting('push.vapid_private_pem')!=='';
-                if($owners!==0||$subscriptions!==0||($legacy['available']??false)!==true||(int)($legacy['count']??-1)!==0||$keyMaterialPresent){
-                    throw new NotificationException('push_sender_existing_state','کلید یا اشتراک قبلی پیدا شد؛ کلید جدید ساخته نشد.',409);
-                }
-                $this->setSetting('notifications.vapid_public_key',$pair['public_key']);
-                $this->setSetting('notifications.vapid_private_pem',$pair['private_pem']);
-                $this->setSetting('notifications.vapid_subject',$subject);
-                $audit=$this->pdo->prepare('INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)');
-                $audit->execute([(int)$actor['id'],'notification.push_sender_initialized','setting','notifications.vapid_sender','{"first_party":true,"key_rotated":false,"delivery_verified":false}']);
-                $projection=$this->pdo->prepare('INSERT INTO public_projection_outbox(event_type,aggregate_type,aggregate_id,model_keys) VALUES(?,?,?,?)');
-                $projection->execute(['notification.push_sender_initialized','projection','*','notifications']);
-                // Only events previously stopped by the absent sender are eligible
-                // for retry; TTL and normal outbox guards remain authoritative.
-                $requeue=$this->pdo->prepare("UPDATE notification_outbox SET state='pending',next_attempt_at=?,last_error=NULL WHERE channel='web_push' AND state='failed' AND last_error='push_sender_not_configured' AND (ttl_expires_at IS NULL OR ttl_expires_at>?)");
-                $now=gmdate('Y-m-d H:i:s');$requeue->execute([$now,$now]);
-                $this->pdo->commit();
-            }catch(Throwable $e){
-                if($this->pdo->inTransaction())$this->pdo->rollBack();
-                throw $e;
-            }
-            return $this->pushSenderStatus($actor);
-        }finally{
-            if($lockAcquired){
-                try{$this->pdo->query("SELECT RELEASE_LOCK('sokna_vapid_sender_init')")->fetchColumn();}catch(Throwable){}
-            }
-        }
-    }
-
+    public function remotePushConfig(): array{$binding=$this->pushBindingState();$rows=[];if(($binding['ready']??false)===true)$rows=$this->pdo->query("SELECT CONCAT('user:',user_id) projection_id,endpoint_hash,last_seen_at FROM notification_push_endpoint_owners ORDER BY endpoint_hash")->fetchAll(PDO::FETCH_ASSOC)?:[];$prefs=$this->pdo->query("SELECT CONCAT('user:',u.id) projection_id,COALESCE(p.in_app_enabled,1) in_app_enabled,COALESCE(p.push_enabled,0) push_enabled,COALESCE(p.push_operations_enabled,1) push_operations_enabled,COALESCE(p.push_management_enabled,0) push_management_enabled,p.updated_at FROM users u LEFT JOIN notification_preferences p ON p.user_id=u.id WHERE u.active=1 ORDER BY u.id")->fetchAll(PDO::FETCH_ASSOC)?:[];return ['vapid_public_key'=>$this->setting('notifications.vapid_public_key'),'bridge_configured'=>$this->setting('notifications.push_bridge_url')!=='','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false),'binding_fingerprint'=>(string)($binding['current']??''),'subscriptions'=>\Sokna\Shared\IranTime::transport($rows,'UTC'),'preferences'=>$prefs];}
     /** Delivery-time check: a queued notification never overrides a later opt-out. */
     private function channelStillEnabled(array $row): bool
     {
@@ -479,7 +322,7 @@ final class NotificationService
         $q=$this->pdo->prepare("SELECT id FROM notification_outbox WHERE id=? AND state='processing' AND processing_token=? AND lease_expires_at>UTC_TIMESTAMP() AND (ttl_expires_at IS NULL OR ttl_expires_at>UTC_TIMESTAMP()) FOR UPDATE");
         $q->execute([$id,$token]);if($q->fetchColumn()===false)$this->throwClaimLost();
     }
-    /** Short transaction only. Never hold the claim or endpoint locks across Push provider I/O. */
+    /** Short transaction only. Never hold the claim or endpoint locks across bridge I/O. */
     private function withActiveClaim(int $id,string $token,callable $work,bool $recheck=true): mixed
     {
         if($this->pdo->inTransaction())throw new NotificationException('notification_worker_transaction_active','Notification delivery requires its own transaction.',409);
@@ -506,50 +349,12 @@ final class NotificationService
     }
     private function deliverPush(array $r,int $deadlineEpochMs,string $claimToken): array
     {
-        $credentials=$this->pushSenderCredentials();
-        if($credentials===null)return ['state'=>'failed','reason'=>'push_sender_not_configured','device_display'=>'unknown'];
-        $outboxId=(int)$r['id'];$uid=(int)$r['user_id'];
-        $subs=$this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid){
-            $this->ensurePushDeliverySet($outboxId,$uid);
-            $this->markInactivePushDeliveriesGone($outboxId,$uid);
-            return $this->pendingPushSubscriptions($outboxId,$uid);
-        });
-        if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);
-        if(!$this->channelStillEnabled($r))return ['state'=>'skipped','reason'=>'user_inactive_or_notification_preference_off','device_display'=>'unknown'];
-        $ttl=$this->ttlRemainingSeconds($r);
-        if($ttl<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];
-        $notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];
-        $urgency=(int)($r['priority']??50)>=80?'high':'normal';
-        $generations=[];
-        $results=[];
-        foreach($subs as $sub){
-            $hash=(string)($sub['endpoint_hash']??'');
-            if($hash==='')$hash=hash('sha256',trim((string)($sub['endpoint_url']??'')));
-            if($hash==='')continue;
-            $generations[$hash]=(string)($sub['owner_generation']??'');
-        }
-        if($generations===[])return ['state'=>'skipped','reason'=>'no_live_subscription','device_display'=>'unknown'];
-        // Verify ownership immediately before outbound I/O; no database lock is
-        // held while contacting the browser vendor's HTTPS Push endpoint.
-        $this->withActiveClaim($outboxId,$claimToken,static fn()=>null);
-        foreach($subs as $sub){
-            $hash=(string)($sub['endpoint_hash']??'');
-            if($hash==='')$hash=hash('sha256',trim((string)($sub['endpoint_url']??'')));
-            if($hash===''||!isset($generations[$hash]))continue;
-            $remaining=$this->remainingMs($deadlineEpochMs);
-            if($remaining<350){
-                $results[$hash]=['state'=>'transient','status_code'=>0,'error_code'=>'push_budget_exhausted'];
-                continue;
-            }
-            $timeout=max(250,min(1500,$remaining-150));
-            $results[$hash]=WebPushSender::send($sub,$notification,$credentials,(string)$r['idempotency_key'],$ttl,$urgency,$timeout);
-        }
-        $summary=$this->persistPushDeliveryResult($outboxId,$claimToken,$uid,$generations,$results);
-        if(($summary['retryable_endpoint_hashes']??[])!==[])
-            throw new NotificationException('push_delivery_partial_failure','تحویل اعلان به همه دستگاه‌ها کامل نشد؛ تلاش مجدد زمان‌بندی می‌شود.',503);
-        return $summary;
+        $bridge=$this->setting('notifications.push_bridge_url');if($bridge===''||!str_starts_with(strtolower($bridge),'https://'))return ['state'=>'skipped','reason'=>'push_not_configured'];$outboxId=(int)$r['id'];$uid=(int)$r['user_id'];$subs=$this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid){$this->ensurePushDeliverySet($outboxId,$uid);$this->markInactivePushDeliveriesGone($outboxId,$uid);return $this->pendingPushSubscriptions($outboxId,$uid);});if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);$generations=[];foreach($subs as &$sub){$generations[(string)$sub['endpoint_hash']]=(string)($sub['owner_generation']??'');unset($sub['owner_generation']);}unset($sub);if(!$this->channelStillEnabled($r))return ['state'=>'skipped','reason'=>'user_inactive_or_notification_preference_off','device_display'=>'unknown'];
+        $remaining=$this->remainingMs($deadlineEpochMs);if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before bridge call.',503);$token=$this->setting('notifications.push_bridge_token');$notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];$payload=['notification'=>$notification,'subscriptions'=>$subs,'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal','ttl_seconds'=>$this->ttlRemainingSeconds($r)];if($payload['ttl_seconds']<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];$headers="Content-Type: application/json\r\n".($token!==''?'Authorization: Bearer '.$token."\r\n":'');$timeout=max(0.25,min(3.0,($remaining-150)/1000));$ctx=stream_context_create(['http'=>['method'=>'POST','header'=>$headers,'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),'timeout'=>$timeout,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0]]);$this->withActiveClaim($outboxId,$claimToken,static fn()=>null);$body=@file_get_contents($bridge,false,$ctx);$status=0;foreach($http_response_header??[] as $h)if(preg_match('/^HTTP\/\S+\s+(\d{3})/',$h,$m))$status=(int)$m[1];
+        if($body===false||$status<200||$status>=300){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,$body===false?'bridge_transport_failure':'bridge_http_'.$status);throw new NotificationException('push_bridge_failed','Push bridge delivery failed.',503);}
+        try{$parsed=PushBridgeResult::parse($body,$subs);}catch(Throwable $e){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,'bridge_response_unusable');throw $e;}$summary=$this->persistPushDeliveryResult($outboxId,$claimToken,$uid,$generations,$parsed,$status);if(($summary['retryable_endpoint_hashes']??[])!==[])throw new NotificationException('push_bridge_partial_failure','Push bridge has retryable endpoint deliveries pending.',503);return $summary;
     }
-        private function ensurePushDeliverySet(int $outboxId,int $uid): void
+    private function ensurePushDeliverySet(int $outboxId,int $uid): void
     {
         if(($this->pushBindingState()['ready']??false)!==true)return;
         $q=$this->pdo->prepare('SELECT COUNT(*) FROM notification_push_deliveries WHERE outbox_id=?');$q->execute([$outboxId]);if((int)$q->fetchColumn()>0)return;$q=$this->pdo->prepare("INSERT IGNORE INTO notification_push_deliveries(outbox_id,endpoint_hash,state) SELECT ?,s.endpoint_hash,'pending' FROM notification_push_subscriptions s JOIN notification_push_endpoint_owners o ON o.endpoint_hash=s.endpoint_hash AND o.user_id=s.user_id WHERE s.user_id=? AND s.active=1");$q->execute([$outboxId,$uid]);
@@ -564,58 +369,39 @@ final class NotificationService
         if(($this->pushBindingState()['ready']??false)!==true)return [];
         $q=$this->pdo->prepare("SELECT s.endpoint_hash,s.endpoint_url,s.p256dh_key,s.auth_secret,o.generation AS owner_generation FROM notification_push_deliveries d JOIN notification_push_subscriptions s ON s.endpoint_hash=d.endpoint_hash AND s.user_id=? AND s.active=1 JOIN notification_push_endpoint_owners o ON o.endpoint_hash=s.endpoint_hash AND o.user_id=s.user_id WHERE d.outbox_id=? AND d.state IN ('pending','transient') ORDER BY s.id");$q->execute([$uid,$outboxId]);return $q->fetchAll(PDO::FETCH_ASSOC)?:[];
     }
-    private function persistPushDeliveryResult(int $outboxId,string $claimToken,int $uid,array $generations,array $results): array
+    private function persistPushDeliveryResult(int $outboxId,string $claimToken,int $uid,array $generations,array $parsed,int $status): array
     {
-        return $this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid,$generations,$results){
+        return $this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid,$generations,$parsed,$status){
             // Lock in stable endpoint order; ownership transfer and cleanup serialize.
-            $states=[];
-            foreach($generations as $hash=>$generation){
-                $result=is_array($results[$hash]??null)?$results[$hash]:[];
-                $state=strtolower(trim((string)($result['state']??'transient')));
-                if(!in_array($state,['accepted','gone','transient','fatal'],true))$state='transient';
-                $states[(string)$hash]=$state;
-            }
+            $states=[];foreach(['accepted','gone','transient','fatal'] as $state)foreach((array)($parsed[$state]??[]) as $hash)$states[(string)$hash]=$state;
             ksort($states,SORT_STRING);
             foreach($states as $hash=>$state){
                 $generation=$generations[$hash]??'';
                 if(!$this->ownsPushGeneration($hash,$uid,$generation))continue;
-                $result=is_array($results[$hash]??null)?$results[$hash]:[];
-                $status=max(0,min(599,(int)($result['status_code']??0)));
-                $error=(string)($result['error_code']??'');
-                if(preg_match('/^[a-z0-9_]{1,80}$/D',$error)!==1)$error='';
-                if($state==='transient'&&$error==='')$error='push_transient_failure';
-                if($state==='fatal'&&$error==='')$error='push_terminal_failure';
                 $accepted=$state==='accepted'?'UTC_TIMESTAMP()':'accepted_at';
-                $lastError=in_array($state,['transient','fatal'],true)?$error:null;
                 $sql="UPDATE notification_push_deliveries SET state=?,attempts=attempts+1,last_http_status=?,last_error=?,last_attempt_at=UTC_TIMESTAMP(),accepted_at={$accepted} WHERE outbox_id=? AND endpoint_hash=? AND state NOT IN ('accepted','gone','fatal')";
-                $q=$this->pdo->prepare($sql);$q->execute([$state,$status,$lastError,$outboxId,$hash]);
+                $q=$this->pdo->prepare($sql);$q->execute([$state,$status,$state==='transient'?'retryable_push_result':($state==='fatal'?'terminal_push_result':null),$outboxId,$hash]);
                 if($state==='gone'&&$q->rowCount()===1)$this->deactivateGoneEndpoint($hash,$uid,$generation);
             }
-            return $this->pushDeliveryTerminalResult($outboxId);
+            return $this->pushDeliveryTerminalResult($outboxId,$status);
         });
     }
-    private function pushDeliveryTerminalResult(int $outboxId): array
+    private function markPushAttemptTransient(int $outboxId,string $claimToken,int $uid,array $generations,array $subs,int $status,string $error): void
     {
-        $q=$this->pdo->prepare('SELECT endpoint_hash,state,last_http_status FROM notification_push_deliveries WHERE outbox_id=? ORDER BY endpoint_hash');
-        $q->execute([$outboxId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC)?:[];
-        $by=['accepted'=>[],'gone'=>[],'fatal'=>[],'retryable'=>[]];$statuses=[];
-        foreach($rows as $row){
-            $state=(string)$row['state'];$hash=(string)$row['endpoint_hash'];
-            if($state==='accepted')$by['accepted'][]=$hash;
-            elseif($state==='gone')$by['gone'][]=$hash;
-            elseif($state==='fatal')$by['fatal'][]=$hash;
-            else $by['retryable'][]=$hash;
-            $status=(int)($row['last_http_status']??0);if($status>0)$statuses[]=$status;
-        }
-        $state=$by['accepted']!==[]?'server_accepted':($by['retryable']!==[]?'pending':($by['fatal']!==[]?'failed':'skipped'));
-        $reason=$state==='server_accepted'?($by['fatal']!==[]?'partial_terminal_failure':''):($state==='failed'?'all_live_endpoints_failed':($state==='skipped'?'no_live_subscription':''));
-        return ['state'=>$state,'reason'=>$reason,'accepted_endpoint_hashes'=>$by['accepted'],'gone_endpoint_hashes'=>$by['gone'],
-            'fatal_endpoint_hashes'=>$by['fatal'],'retryable_endpoint_hashes'=>$by['retryable'],
-            'sender_http_statuses'=>array_values(array_unique($statuses)),'device_display'=>'unknown'];
+        $this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid,$generations,$subs,$status,$error){
+            $q=$this->pdo->prepare("UPDATE notification_push_deliveries SET state='transient',attempts=attempts+1,last_http_status=?,last_error=?,last_attempt_at=UTC_TIMESTAMP() WHERE outbox_id=? AND endpoint_hash=? AND state IN ('pending','transient')");
+            $hashes=[];foreach($subs as $sub){$hash=trim((string)($sub['endpoint_hash']??''));if($hash==='')$hash=hash('sha256',trim((string)($sub['endpoint_url']??'')));if($hash!=='')$hashes[]=$hash;}
+            sort($hashes,SORT_STRING);
+            foreach($hashes as $hash)if($this->ownsPushGeneration($hash,$uid,$generations[$hash]??''))$q->execute([$status,$error,$outboxId,$hash]);
+        });
     }
-        private function deactivateGoneEndpoint(string $hash,int $uid,string $generation): void
+    private function pushDeliveryTerminalResult(int $outboxId,int $status=0): array
     {
-        // A late 410 belongs to the exact owner generation sent to the Push provider.
+        $q=$this->pdo->prepare('SELECT endpoint_hash,state FROM notification_push_deliveries WHERE outbox_id=? ORDER BY endpoint_hash');$q->execute([$outboxId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC)?:[];$by=['accepted'=>[],'gone'=>[],'fatal'=>[],'retryable'=>[]];foreach($rows as $row){$state=(string)$row['state'];$hash=(string)$row['endpoint_hash'];if($state==='accepted')$by['accepted'][]=$hash;elseif($state==='gone')$by['gone'][]=$hash;elseif($state==='fatal')$by['fatal'][]=$hash;else $by['retryable'][]=$hash;}$state=$by['accepted']!==[]?'server_accepted':($by['retryable']!==[]?'pending':($by['fatal']!==[]?'failed':'skipped'));$reason=$state==='server_accepted'?($by['fatal']!==[]?'partial_terminal_failure':''):($state==='failed'?'all_live_endpoints_failed':($state==='skipped'?'no_live_subscription':''));return ['state'=>$state,'reason'=>$reason,'accepted_endpoint_hashes'=>$by['accepted'],'gone_endpoint_hashes'=>$by['gone'],'fatal_endpoint_hashes'=>$by['fatal'],'retryable_endpoint_hashes'=>$by['retryable'],'bridge_http_status'=>$status,'device_display'=>'unknown'];
+    }
+    private function deactivateGoneEndpoint(string $hash,int $uid,string $generation): void
+    {
+        // A late 410 belongs to the exact owner generation sent to the bridge.
         // Legacy null generations are never sufficient authority to deactivate.
         if($uid<1||!preg_match('/^[0-9a-f]{32}$/D',$generation))return;
         $ownsTransaction=!$this->pdo->inTransaction();if($ownsTransaction)$this->pdo->beginTransaction();
@@ -733,19 +519,11 @@ final class NotificationService
     {
         $base=trim($baseUrl);if($base==='')return '';$p=parse_url($base);if(!is_array($p)||!in_array(strtolower((string)($p['scheme']??'')),['https','http'],true)||empty($p['host']))return '';$scheme=strtolower((string)$p['scheme']);$host=strtolower(trim((string)$p['host'],'[]'));$authority=str_contains($host,':')?'['.$host.']':$host;$port=isset($p['port'])?(int)$p['port']:null;if($port!==null&&!(($scheme==='https'&&$port===443)||($scheme==='http'&&$port===80)))$authority.=':'.$port;$path='/'.trim((string)($p['path']??''),'/');if($path==='/')$path='';$canonical=$scheme.'://'.$authority.$path;return hash('sha256',"sokna-push-binding-v1\n".$canonical);
     }
-    private function pushBindingState(bool $initializeMissing=true): array
+    private function pushBindingState(): array
     {
-        $current=$this->currentPublicBindingFingerprint();if($current==='')return ['ready'=>false,'current'=>'','stored'=>'','pending'=>'','rebind_pending'=>false];$stored=$this->setting(self::PUSH_BINDING_KEY);$pending=$this->setting(self::PUSH_REBIND_PENDING_KEY);if($stored===''&&$initializeMissing){$this->setSetting(self::PUSH_BINDING_KEY,$current);$stored=$current;}$pendingFlag=$pending!=='';return ['ready'=>$stored!==''&&!$pendingFlag&&hash_equals($stored,$current),'current'=>$current,'stored'=>$stored,'pending'=>$pending,'rebind_pending'=>$pendingFlag,'initialization_required'=>$stored===''];
+        $current=$this->currentPublicBindingFingerprint();if($current==='')return ['ready'=>false,'current'=>'','stored'=>'','pending'=>'','rebind_pending'=>false];$stored=$this->setting(self::PUSH_BINDING_KEY);$pending=$this->setting(self::PUSH_REBIND_PENDING_KEY);if($stored===''){$this->setSetting(self::PUSH_BINDING_KEY,$current);$stored=$current;}$pendingFlag=$pending!=='';return ['ready'=>!$pendingFlag&&hash_equals($stored,$current),'current'=>$current,'stored'=>$stored,'pending'=>$pending,'rebind_pending'=>$pendingFlag];
     }
-    private function setSetting(string $k,string $v): void
-    {
-        if((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'){
-            $q=$this->pdo->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value');
-        }else{
-            $q=$this->pdo->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
-        }
-        $q->execute([$k,$v]);
-    }
+    private function setSetting(string $k,string $v): void{$q=$this->pdo->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');$q->execute([$k,$v]);}
     private function setting(string $k): string{$q=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');$q->execute([$k]);$v=$q->fetchColumn();return $v===false?'':trim((string)$v);}
     private function preparedColumn(string $sql,array $p): array{$q=$this->pdo->prepare($sql);$q->execute($p);return array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN)?:[]);}
 }

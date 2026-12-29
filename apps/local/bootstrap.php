@@ -166,7 +166,6 @@ require_once __DIR__ . '/src/Domain/Reporting/PublicInvoiceHistorySnapshot.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicOperationalActivityProjector.php';
 require_once __DIR__ . '/src/Domain/Reporting/ReportingService.php';
 require_once __DIR__ . '/src/Domain/Notifications/NotificationException.php';
-require_once __DIR__ . '/src/Domain/Notifications/WebPushSender.php';
 require_once __DIR__ . '/src/Domain/Notifications/PushBridgeResult.php';
 require_once __DIR__ . '/src/Domain/Notifications/NotificationService.php';
 require_once __DIR__ . '/src/Domain/PublicEdge/PublicEdgeSyncException.php';

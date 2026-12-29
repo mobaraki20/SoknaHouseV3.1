@@ -18,8 +18,7 @@
     "do not register a second Local-origin device Push subscription from account settings",
     "do not make notification action availability required for business workflow",
     "do not send destructive business mutations from OS notification buttons",
-    "do not bypass Public-origin push ownership during rebind",
-    "do not reintroduce a separately hosted Push Bridge or require a Bridge URL/token"
+    "do not bypass Public-origin push ownership during rebind"
   ],
   "categories": {
     "management": [
@@ -39,8 +38,7 @@
     "origin_rebind_fenced": true,
     "per_endpoint_receipts": true,
     "retryable_failures": true,
-    "ttl_fenced": true,
-    "first_party_web_push": true
+    "ttl_fenced": true
   },
   "device_vs_account": "Unsubscribing one device does not change account category preferences; account preferences apply to all registered devices.",
   "ownership": {
@@ -51,16 +49,6 @@
   "permission": {
     "direct_user_gesture_required": true,
     "ios_requires_home_screen_app": true,
-    "remote_subscription_capabilities": [
-      "remote_access",
-      "remote_notifications"
-    ]
-  },
-  "transport": {
-    "sender": "Local NotificationService performs first-party RFC 8291/8292 Web Push delivery directly to the browser subscription endpoint.",
-    "scheduler": "The existing SoknaRuntime notifications.outbox trigger invokes the Local worker; no new Windows service or scheduler is introduced.",
-    "bridge": "No separately hosted Push Bridge, Bridge URL or Bridge token is required.",
-    "key_material": "VAPID private key remains in Local settings and is excluded from support exports; public key is projected to Public Staff PWA.",
-    "acceptance": "Provider HTTP acceptance is recorded per endpoint; actual OS notification display remains a separate field acceptance."
+    "remote_subscription_capabilities": ["remote_access", "remote_notifications"]
   }
 }

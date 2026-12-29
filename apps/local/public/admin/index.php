@@ -34,17 +34,6 @@ ProductShell::start($core,$user,'مدیریت','admin','اعضای تیم، دس
 
   <section class="sc-work-panel sc-data-panel sc-management-form-panel" data-panel="notifications" hidden data-admin-notification-compose data-api="<?=htmlspecialchars(\Sokna\Local\UI\LocalUrl::path('/notifications/api.php'),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>" data-csrf="<?=htmlspecialchars($csrf,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>">
     <div class="sc-section-head"><div><h2>ارسال اعلان مدیریتی</h2><p>فقط پیام‌هایی را بفرست که برای گروهی از کاربران نیاز به توجه یا اقدام دارند؛ اعلان شخصی از این مسیر ارسال نمی‌شود.</p></div></div>
-    <section class="sc-card sc-stack" data-push-sender-setup>
-      <div class="sc-card__body sc-stack">
-        <strong>ارسال مستقیم اعلان گوشی</strong>
-        <p class="sc-muted">فرستنده داخل Local اجرا می‌شود و از زمان‌بندی Windows Runtime موجود استفاده می‌کند. هیچ آدرس Bridge، توکن سرویس خارجی یا اشتراک جداگانه‌ای لازم نیست.</p>
-        <p class="sc-muted" data-push-sender-status role="status" aria-live="polite">در حال بررسی وضعیت کلید و اشتراک‌های قبلی…</p>
-        <div class="sc-actions">
-          <button class="sc-button" type="button" data-push-sender-initialize hidden>راه‌اندازی امن فرستنده</button>
-          <button class="sc-button sc-button--secondary" type="button" data-push-sender-refresh>بازخوانی وضعیت</button>
-        </div>
-      </div>
-    </section>
     <form class="sc-card__body sc-form sc-management-notification-form" data-admin-notification-form>
       <label class="sc-field"><span class="sc-field__label">عنوان</span><input class="sc-control" name="title" maxlength="180" required></label>
       <label class="sc-field"><span class="sc-field__label">متن</span><textarea class="sc-control" name="body" maxlength="600" required></textarea></label>
