@@ -125,6 +125,17 @@ async function reconcileBinding(){
 }
 async function sw(){if(!('serviceWorker'in navigator))throw new Error('امکان استفاده از اعلان‌ها و امکانات آفلاین در این مرورگر وجود ندارد.');if(!swReady)swReady=(async()=>{await reconcileBinding();return navigator.serviceWorker.register(u('/staff/sw.js'),{scope:u('/staff/')})})().catch(e=>{swReady=null;throw e});return swReady}
 function vapidBytes(s){const pad='='.repeat((4-s.length%4)%4),raw=atob((s+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
+function pushReadiness(model){
+  const cfg=model?.payload?.push;
+  if(!cfg||model?.stale===true)return {ready:false,reason:'وضعیت زیرساخت اعلان هنوز از سیستم اصلی تأیید نشده است؛ اتصال را تازه بررسی کنید.'};
+  if(cfg.origin_rebind_pending===true)return {ready:false,reason:'انتقال آدرس وب عمومی هنوز تکمیل نشده است؛ پس از تکمیل، اعلان را بررسی کنید.'};
+  const key=String(cfg.vapid_public_key||'').trim();
+  let validKey=false;
+  try{const b=vapidBytes(key);validKey=/^[A-Za-z0-9_-]{87}$/.test(key)&&b.length===65&&b[0]===4;}catch{}
+  if(cfg.bridge_configured!==true||!validKey)return {ready:false,reason:'زیرساخت ارسال اعلان گوشی در سیستم اصلی کافه تنظیم نشده است؛ فرستنده و کلید ارسال باید آماده باشند.'};
+  if(cfg.binding_ready!==true)return {ready:false,reason:'اتصال اعلان به آدرس فعلی وب عمومی هنوز تأیید نشده است.'};
+  return {ready:true,reason:''};
+}
 const isStandalone=()=>installedThisSession||window.matchMedia?.('(display-mode: standalone)').matches||window.navigator.standalone===true;
 const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const sprite=u('/assets/ui-sprite.svg');
@@ -353,16 +364,15 @@ async function status(){
   const push=m?.payload?.push||{};
   const rows=Array.isArray(push.subscriptions)?push.subscriptions:[];
   const bindingReady=push.binding_ready===true;
-  const ready=bindingReady&&push.bridge_configured===true&&!!String(push.vapid_public_key||'').trim();
+  const readiness=pushReadiness(m),ready=readiness.ready;
   const permission=Notification.permission==='granted';
   const prefEnabled=appUx.notificationPrefs?.push_enabled===true;
   const categoryEnabled=!!(appUx.notificationPrefs?.push_operations_enabled||appUx.notificationPrefs?.push_management_enabled);
   appUx.pushPermissionReady=!appUx.pushPending&&ready&&prefEnabled&&categoryEnabled&&Notification.permission==='default';
-  const base={active:false,sub,reg,model:m,ready,bindingReady,permission,prefEnabled,categoryEnabled,pending,rows};
+  const base={active:false,sub,reg,model:m,ready,bindingReady,readinessReason:readiness.reason,permission,prefEnabled,categoryEnabled,pending,rows};
   if(!sub){
     const reason=Notification.permission==='denied'?'مجوز اعلان در تنظیمات مرورگر یا سیستم مسدود است.':
-      !bindingReady?'دامنه سامانه تغییر کرده؛ ابتدا اتصال همین آدرس را بررسی کن.':
-      !ready?'زیرساخت اعلان در سیستم اصلی کافه آماده نیست.':
+      !ready?readiness.reason:
       !prefEnabled?'اعلان گوشی برای حساب خاموش است؛ ابتدا تنظیمات حساب را فعال کن.':
       !categoryEnabled?'نوع اعلان انتخاب نشده؛ عملیات یا مدیریت را فعال کن.':
       appUx.pushPermissionReady?'ابتدا اجازه اعلان گوشی را بده؛ سپس ثبت این دستگاه را انجام بده.':'اعلان روی این دستگاه ثبت نشده است؛ برای فعال‌سازی انتخاب کن.';
@@ -374,8 +384,7 @@ async function status(){
   const active=owned&&ready&&permission&&prefEnabled&&categoryEnabled&&!pending;
   ui(pending?pushPendingMessage(pending):active?msg.active:
     !permission?(appUx.pushPermissionReady?'ابتدا اجازه اعلان گوشی را بده؛ سپس ثبت دستگاه را بررسی کن.':'مجوز اعلان مرورگر فعال نیست.'):
-    !bindingReady?'دامنه سامانه تغییر کرده؛ اعلان باید روی همین آدرس دوباره فعال شود.':
-    !ready?'زیرساخت اعلان در سیستم اصلی کافه آماده نیست.':
+    !ready?readiness.reason:
     !prefEnabled?'ارسال Push برای این حساب خاموش است؛ از «اعلان‌های حساب» روشنش کن.':
     !categoryEnabled?'هیچ نوع اعلانی انتخاب نشده؛ اعلان‌های عملیات یا مدیریت را فعال کن.':
     msg.notOwned,active);
@@ -437,7 +446,7 @@ async function toggle(){
       appUx.dialog?.querySelector('[data-pwa-pref-details]')?.setAttribute('open','');return;
     }
     if(!st.ready){
-      const message=!st.bindingReady?'آدرس دستگاه هنوز به سیستم اصلی متصل نشده است.':'زیرساخت ارسال اعلان گوشی در سیستم اصلی کافه تنظیم نشده است.';
+      const message=st.readinessReason||'وضعیت زیرساخت ارسال اعلان هنوز تأیید نشده است.';
       ui(message);pwaInlineError('push',message);return;
     }
     if(Notification.permission!=='granted'){const message=Notification.permission==='denied'?'مجوز اعلان دستگاه مسدود است؛ آن را در تنظیمات مرورگر یا سیستم‌عامل فعال کنید.':appUx.pushPermissionReady?'برای ادامه دکمه «اجازه اعلان گوشی» را بزن.':'مجوز اعلان روی این گوشی فعال نشده است.';ui(message);if(Notification.permission==='denied')pwaInlineError('push',message);return;}
