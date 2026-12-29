@@ -1,7 +1,7 @@
-param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$F10CoreSnapshot,[switch]$F10Compose)
-$Version=if($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
-$ExpectedExe=if($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
-$ExpectedCore=if($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
+param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$F10CoreSnapshot,[switch]$F10Compose,[switch]$RuntimePushCompose)
+$Version=if($RuntimePushCompose){'1.1.36'}elseif($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
+$ExpectedExe=if($RuntimePushCompose){'23abd21c9923f55113f05807d87b13f9e39df1af8efffb238fcf2efa0d3eb7e6'}elseif($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
+$ExpectedCore=if($RuntimePushCompose){'65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711'}elseif($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
 $ExactDir=(Resolve-Path exact1132).Path
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
 $ExactIndex=Join-Path $ExactDir 'INSTALLER_BUILD.json'
@@ -84,6 +84,69 @@ CheckServicesAbsent
 [ordered]@{status=('EXACT_'+$Version.Replace('.','')+'_ELEVATED_CORE_ACQUIRED');installer_sha256=(Get-ExactSha $ExactExe);core_sha256=(Get-ExactSha $corePath);functions=$functions;native_production_services_mutated=$false;synthetic_services_created=$true;production_authorized=$false}|ConvertTo-Json -Depth 4|Set-Content "$out/audit-receipt.json" -Encoding utf8
 
 
+
+if($RuntimePushCompose){
+  Need ($env:GITHUB_REF-ceq'refs/heads/fix/windows-dual-root-admission-20261224' -and !$UniversalAdmission -and !$F10Compose) 'PUSH_COMPOSE_SCOPE'
+  Need ($idx.source_git_sha-ceq'524d70a63905a58522b40b2aedeca8568096755c' -and (Get-ExactSha $mp)-ceq'e4dfc1644a474b38b28399ceb84ae66f5742df46d77b5c26270d403a77f21a98' -and (Get-ExactSha $core)-ceq'b71f69a694a979e285d41a42e004a8e601c3c7c3b71d5f172873c92e913c8879') 'PUSH_F10_SOURCE_PIN'
+  $nextVersion='1.1.37'
+  Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'PUSH_TARGET_VERSION'
+  $shell=Join-Path $lab 'runtime-push-shell';New-Item $shell -ItemType Directory|Out-Null
+  $before=@{}
+  foreach($row in $m.files){
+    $rel=[string]$row.path
+    Need ($rel-notmatch '(^/|\\|(^|/)\.\.(/|$)|:)'-and-not$before.ContainsKey($rel)) 'PUSH_PATH_UNSAFE'
+    $src=Join-Path $original $rel
+    Need ((Get-ExactSha $src)-ceq$row.sha256-and(Get-Item $src).Length-eq[long]$row.size-and((Get-Item $src -Force).Attributes-band[IO.FileAttributes]::ReparsePoint)-eq0) 'PUSH_BASE_DRIFT'
+    $dst=Join-Path $shell $rel;New-Item -ItemType Directory -Force (Split-Path $dst -Parent)|Out-Null
+    Copy-Item $src $dst;$before[$rel]=$row.sha256
+  }
+  Need ($m.files.Count-eq36-and@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'PUSH_PAYLOAD_COUNT'
+  $runtimeRel='_payload/runtime/SoknaRuntimeService.exe'
+  Need ($before[$runtimeRel]-ceq'514772f637aaee832c4f1e03ce3ecbf5dabad7c0e041863ed4d5da9f95ad28ca') 'PUSH_OLD_RUNTIME_PIN'
+  $archive=Join-Path (Resolve-Path 'runtime-push-exact').Path 'SoknaRuntime-1.0.8-win-x64.zip'
+  Need ((Get-ExactSha $archive)-ceq'dd451a1be194d5a1ccffcb9a617b5d90ff1e436b9a286c78b1eee9fb8fa55348') 'PUSH_RUNTIME_ARCHIVE_PIN'
+  $expanded=Join-Path $lab 'runtime-expanded';Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+  $runtime=Join-Path $expanded 'SoknaRuntimeService.exe'
+  Need (@(Get-ChildItem $expanded -File -Recurse).Count-eq1-and (Get-ExactSha $runtime)-ceq'f3fa647fac88249be3083f7c65582350e1e9cbaf2de980f7ae67f9467b91760b') 'PUSH_RUNTIME_EXE_PIN'
+  Need (([Diagnostics.FileVersionInfo]::GetVersionInfo($runtime).FileVersion)-ceq'1.0.8.0') 'PUSH_RUNTIME_PE_VERSION'
+  Copy-Item -LiteralPath $runtime -Destination (Join-Path $shell $runtimeRel) -Force
+  $r=@($m.components|Where-Object component_id -eq 'runtime');$d=@($c.components|Where-Object component_id -eq 'runtime')
+  Need ($r.Count-eq1-and$d.Count-eq1-and$r[0].version-ceq'1.0.7'-and$d[0].version-ceq'1.0.7') 'PUSH_RUNTIME_MANIFEST'
+  $r[0].version='1.0.8';$r[0].primary_sha256=Get-ExactSha $runtime
+  $d[0].version='1.0.8';$d[0].accepted_installed_sha256=@($d[0].accepted_installed_sha256)+@($before[$runtimeRel])
+  $c.package_version=$nextVersion
+  $c|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'windows-services-component-manifest-v2.json') -Encoding utf8
+  Set-Content (Join-Path $shell 'WINDOWS_SERVICES_VERSION.txt') $nextVersion -Encoding utf8
+  & ./packaging/windows/scripts/build-setup-ui.ps1 -RepoRoot $PWD.Path -OutputPath (Join-Path $shell 'SoknaSetupUi.exe')
+  & ./packaging/windows/scripts/build-setup-host.ps1 -RepoRoot $PWD.Path -OutputPath (Join-Path $shell 'SoknaSetupHost.exe')
+  foreach($n in @('SoknaSetupUi.exe','SoknaSetupHost.exe')){
+    Need (([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $shell $n)).FileVersion)-ceq($nextVersion+'.0')) 'PUSH_UI_HOST_PE_VERSION'
+  }
+  foreach($argument in @('--host-self-test','--admission-self-test')){
+    $hostTest=Start-Process (Join-Path $shell 'SoknaSetupHost.exe') -ArgumentList $argument -Wait -PassThru
+    Need ($hostTest.ExitCode-eq0) 'PUSH_HOST_SELFTEST'
+  }
+  $changed=@()
+  foreach($row in $m.files){
+    $p=Join-Path $shell $row.path;$h=Get-ExactSha $p
+    if($h-cne$before[$row.path]){$changed+=@([string]$row.path)}
+    $row.sha256=$h;$row.size=(Get-Item $p).Length
+  }
+  $allowed=@($runtimeRel,'SoknaSetupUi.exe','SoknaSetupHost.exe','WINDOWS_SERVICES_VERSION.txt','windows-services-component-manifest-v2.json')
+  Need ($changed.Count-eq$allowed.Count-and@($changed|Where-Object{$_-notin$allowed}).Count-eq0) 'PUSH_UNRELATED_DELTA'
+  Need (@(Get-ChildItem $shell -File -Recurse).Count-eq36) 'PUSH_UNEXPECTED_FILE'
+  $m.package_version=$nextVersion;$m.source_git_sha=$env:GITHUB_SHA
+  $m|ConvertTo-Json -Depth 20|Set-Content (Join-Path $shell 'payload-manifest.json') -Encoding utf8
+  CheckServicesAbsent
+  & ./packaging/windows/scripts/build-installer-v4.ps1 -ShellPayloadRoot $shell -RepoRoot $PWD.Path
+  $out=Join-Path $PWD 'packaging/windows/installer/out-v4'
+  $exe=Join-Path $out "SOKNA-Windows-Services-Setup-$nextVersion.exe"
+  Need (Test-Path $exe -PathType Leaf) 'PUSH_NEW_INSTALLER_MISSING'
+  $delivery=Join-Path $env:RUNNER_TEMP 'f10-1137-runtime-push';New-Item $delivery -ItemType Directory|Out-Null
+  Copy-Item $exe,(Join-Path $out 'INSTALLER_BUILD.json'),(Join-Path $shell 'payload-manifest.json'),(Join-Path $shell 'windows-services-component-manifest-v2.json') $delivery
+  [ordered]@{status='QA_CANDIDATE_NOT_INSTALL';version=$nextVersion;source=$env:GITHUB_SHA;installer_sha256=(Get-ExactSha $exe);old_installer_sha256=(Get-ExactSha $ExactExe);changed_files=$changed;runtime_source_run=52625484770;runtime_artifact_id=18187224107;runtime_sha256=(Get-ExactSha $runtime);other_component_binaries_exact=$true;core_unchanged=$true;core_sha256=(Get-ExactSha $corePath);paired_upgrade='NOT_RUN';fresh_windows_restore='NOT_RUN';production_authorized=$false;distribution_authorized=$false}|ConvertTo-Json -Depth 8|Set-Content "$delivery/COMPOSITION-QA.json" -Encoding utf8
+  return
+}
 
 if($UniversalAdmission){
   Need ($idx.source_git_sha-ceq'0ec2187df9f69772d5029898afac9df3d4e1e3e4' -and (Get-ExactSha $mp)-ceq'4b44c6962e058f28bdeb6d62f252620fa34a1c4b1e2b1ce0734bc4cb1bf8af98') 'F09_R6_SOURCE_PIN'
