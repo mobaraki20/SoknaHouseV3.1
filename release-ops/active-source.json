@@ -24,7 +24,8 @@
           "Display the Public product version and its internal workspace build identifier separately in the Local update card; do not invent or silently bump the Public product semver.",
           "Preserve the Local product version sequence and display version 3.1.8 for this Local correction.",
           "Use the existing Local update factory and exact 3.1.7 owner-installable package as the baseline; preserve all 101 database migrations without schema or data changes.",
-          "Create one private owner-controlled Local update after existing static and native package gates pass."
+          "Create one private owner-controlled Local update after existing static and native package gates pass.",
+          "owner-deliverable Local-only update artifact for private owner delivery after static and native package gates pass."
         ],
         "explicit_exclusions": [
           "No live café installation or activation.",
@@ -32,7 +33,8 @@
           "No Public source-code changes in this Local package.",
           "No Clean Install package or parallel factory/engine.",
           "No SQL migration, schema change, security-control bypass or relaxation of recovery and maintenance guards.",
-          "No production authorization."
+          "No production authorization.",
+          "No installation or activation on the live cafe system."
         ],
         "baseline_version": "3.1.7-g6.2-workspace.232c105qa-qa",
         "baseline_package_sha256": "02b39a99f10fc08711bb6aa5f8ba84ada57b9fad0997bd2ad27128a46bf941d0",
