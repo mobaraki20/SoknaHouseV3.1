@@ -320,10 +320,10 @@
       "local_size_bytes": 29240,
       "owner": "host-specific-shell-adapter",
       "public_path": "src/UI/ProductShell.php",
-      "public_sha256": "37ba0b5233606b60be407836db7a49c95ff30da59b0aee899b4fdbfe51d20480",
-      "public_size_bytes": 28565,
-      "reason": "Host-specific navigation and capabilities remain intact; both shells now use the same inline page-title/subtitle contract.",
-      "reviewed_at": "2026-12-28"
+      "public_sha256": "c8617343cd24701fcd70e13d7e91cbadddf335733961bd98e0be5651ed6e3ced",
+      "public_size_bytes": 28556,
+      "reason": "Public shell keeps the three-part product version visible and displays the workspace build identifier separately without changing host-specific navigation.",
+      "reviewed_at": "2026-12-29"
     },
     {
       "comparison": "host-adapter-with-shared-visual-contract",
