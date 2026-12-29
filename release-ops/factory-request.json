@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C106_TARGET_NATIVE_20261229",
+  "request_revision": "C106_TARGET_NATIVE_R2_20261229",
   "source_pin_artifact": {
     "run_id": 52486393616,
     "job_id": 162373482321,
