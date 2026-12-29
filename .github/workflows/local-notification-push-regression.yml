@@ -7,6 +7,7 @@ on:
       - '.github/workflows/local-notification-push-regression.yml'
       - 'apps/local/src/Core/Capabilities.php'
       - 'apps/local/src/Core/Observability.php'
+      - 'apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php'
       - 'apps/local/src/Domain/Notifications/NotificationService.php'
       - 'apps/local/src/Domain/Admin/AdminControlService.php'
       - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
@@ -20,6 +21,7 @@ on:
       - '.github/workflows/local-notification-push-regression.yml'
       - 'apps/local/src/Core/Capabilities.php'
       - 'apps/local/src/Core/Observability.php'
+      - 'apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php'
       - 'apps/local/src/Domain/Notifications/NotificationService.php'
       - 'apps/local/src/Domain/Admin/AdminControlService.php'
       - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
@@ -39,11 +41,13 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
+          extensions: pdo_sqlite
           coverage: none
       - name: Run targeted capability and notification access regression
         run: |
           php -l apps/local/src/Core/Capabilities.php
           php -l apps/local/src/Core/Observability.php
+          php -l apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php
           php -l apps/local/src/Domain/Notifications/NotificationService.php
           php -l apps/local/src/Domain/Admin/AdminControlService.php
           php -l apps/local/src/Relay/NotificationPushRealtimeAdapter.php

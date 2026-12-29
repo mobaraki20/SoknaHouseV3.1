@@ -61,4 +61,40 @@ check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$neste
 $notificationService=$read('apps/local/src/Domain/Notifications/NotificationService.php');
 check(str_contains($notificationService,"'follow_location'=>0,'max_redirects'=>0"),'notification bearer token is not forwarded across HTTP redirects');
 
+
+require $root.'/apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php';
+check(in_array('sqlite',PDO::getAvailableDrivers(),true),'SQLite PDO is available for read-only legacy sender audit');
+$legacyDb=new PDO('sqlite::memory:');
+$legacyDb->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
+foreach([
+    'CREATE TABLE settings(setting_key TEXT PRIMARY KEY,setting_value TEXT)',
+    'CREATE TABLE item_variant_families(id INTEGER,family_key TEXT,active INTEGER,category_id INTEGER)',
+    'CREATE TABLE categories(id INTEGER,category_key TEXT)',
+    'CREATE TABLE item_variant_members(family_id INTEGER,item_id INTEGER,label TEXT,sort_order INTEGER)',
+    'CREATE TABLE items(id INTEGER,item_code TEXT,lifecycle_status TEXT,available INTEGER,guest_visible INTEGER,price INTEGER,category_id INTEGER)',
+    'CREATE TABLE menu_items(item_id INTEGER,menu_id INTEGER)',
+    'CREATE TABLE notification_push_subscriptions(active INTEGER)',
+    'CREATE TABLE notification_preferences(push_enabled INTEGER)',
+    'CREATE TABLE push_subscriptions(active INTEGER)',
+    'CREATE TABLE push_event_queue(id INTEGER)',
+    'CREATE TABLE push_event_deliveries(id INTEGER)'
+] as $sql)$legacyDb->exec($sql);
+$legacyDb->exec("INSERT INTO settings(setting_key,setting_value) VALUES
+    ('push.vapid_public_key','public-fixture-value'),
+    ('push.vapid_private_pem','private-fixture-value'),
+    ('push.vapid_subject','mailto:legacy@example.invalid')");
+$legacyDb->exec('INSERT INTO push_subscriptions(active) VALUES(1),(0)');
+$legacyAudit=(new \Sokna\Local\Domain\System\CatalogPushReadOnlyAudit($legacyDb))->inspect();
+$legacy=$legacyAudit['push']['legacy_direct_sender']??[];
+check(($legacyAudit['push']['status']??'')==='checked','legacy sender read-only audit completes');
+check(($legacy['vapid_pair_complete']??false)===true&&($legacy['vapid_subject_present']??false)===true,'legacy VAPID pair presence is detected without reading values');
+check(($legacy['subscription_table_present']??false)===true&&($legacy['subscription_count']??null)===2&&($legacy['active_subscriptions']??null)===1,'legacy device subscription counts are detected');
+check(($legacy['event_queue_table_present']??false)===true&&($legacy['delivery_table_present']??false)===true,'legacy queue and delivery tables are detected');
+check(($legacyAudit['push']['configuration_present']??true)===false,'legacy VAPID data is not misclassified as current Bridge readiness');
+$legacyJson=json_encode($legacyAudit,JSON_THROW_ON_ERROR);
+check(!str_contains($legacyJson,'public-fixture-value')&&!str_contains($legacyJson,'private-fixture-value')&&!str_contains($legacyJson,'legacy@example.invalid'),'legacy VAPID values are never exported');
+$legacyDb->exec('DROP TABLE push_subscriptions');
+$missingTableAudit=(new \Sokna\Local\Domain\System\CatalogPushReadOnlyAudit($legacyDb))->inspect();
+check(($missingTableAudit['push']['status']??'')==='checked'&&($missingTableAudit['push']['legacy_direct_sender']['subscription_table_present']??true)===false,'missing legacy table is reported without failing support audit');
+
 echo 'PASS all local notification Push permission regressions'.PHP_EOL;
