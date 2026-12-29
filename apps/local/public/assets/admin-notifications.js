@@ -18,3 +18,21 @@ form.elements.role.addEventListener('change',refreshRecipientCount);
 form.addEventListener('reset',()=>{requestId='';queueMicrotask(()=>{renderPreview();refreshRecipientCount()})});
 new MutationObserver(()=>refreshRecipientCount()).observe(root,{attributes:true,attributeFilter:['hidden']});
 renderPreview();refreshRecipientCount();form.addEventListener('submit',async e=>{e.preventDefault();await SoknaUI.busy(form,async()=>{const d=Object.fromEntries(new FormData(form));d.action='compose';try{d.request_id=requestId||(requestId=nextId());const j=await post(d);form.reset();toast(`${j.result.recipients} دریافت‌کننده؛ ${j.result.queued} درخواست در صف ثبت شد. تحویل به گوشی هنوز تأیید نشده است.`,'info','اعلان در صف')}catch(err){toast(err.message||'ارسال اعلان انجام نشد.','danger','عملیات انجام نشد')}})})})();
+
+;(()=>{'use strict';
+const root=document.querySelector('[data-admin-notification-compose]'),box=root?.querySelector('[data-push-sender-setup]');if(!box)return;
+const form=box.querySelector('[data-push-sender-form]'),status=box.querySelector('[data-push-sender-status]'),refresh=box.querySelector('[data-push-sender-refresh]'),save=form.querySelector('button[type=submit]');
+let busy=false,eligible=false;
+function gate(){save.disabled=busy||!eligible;refresh.disabled=busy;}
+async function req(input=null){
+ const url=new URL(root.dataset.api,document.baseURI);if(input===null)url.searchParams.set('action','push_sender_status');
+ const res=await fetch(url,{method:input===null?'GET':'POST',cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json'},...(input===null?{}:{body:JSON.stringify({...input,csrf_token:root.dataset.csrf})})});
+ const j=await res.json();if(!res.ok||j.success!==true||typeof j.result?.initial_setup_allowed!=='boolean'||typeof j.result?.configuration_present!=='boolean')throw Error(j.message||'وضعیت فرستنده قابل تأیید نیست.');
+ return j.result;
+}
+function render(s){eligible=s.initial_setup_allowed===true;form.hidden=!eligible;status.textContent=s.configuration_present?'تنظیم فرستنده موجود است؛ تحویل واقعی روی گوشی باید جداگانه تأیید شود.':eligible?'فرستنده هنوز تنظیم نشده است.': 'تنظیم قبلی یا اشتراک دستگاه وجود دارد؛ تغییر خودکار برای حفظ اشتراک‌ها مجاز نیست.';gate();}
+async function read(){if(busy)return;busy=true;eligible=false;gate();status.textContent='در حال بررسی وضعیت فرستنده…';try{render(await req());}catch(e){form.hidden=true;status.textContent=e.message||'وضعیت فرستنده دریافت نشد.';}finally{busy=false;gate();}}
+refresh.addEventListener('click',read);box.addEventListener('toggle',()=>{if(box.open)void read();});
+form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!eligible)return;busy=true;eligible=false;gate();const input={action:'initialize_push_sender',bridge_url:form.elements.bridge_url.value.trim(),vapid_public_key:form.elements.vapid_public_key.value.trim(),bridge_token:form.elements.bridge_token.value.trim(),confirm_trusted_sender:form.elements.confirm_trusted_sender.checked};try{render(await req(input));form.reset();}catch(e){status.textContent=e.message||'ثبت تنظیمات تأیید نشد؛ وضعیت را بازخوانی کنید.';}finally{form.elements.bridge_token.value='';busy=false;gate();}});
+gate();
+})();

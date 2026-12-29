@@ -102,6 +102,76 @@ final class NotificationService
         $binding=$this->pushBindingState();$subscriptions=0;if(($binding['ready']??false)===true){$q=$this->pdo->prepare('SELECT COUNT(*) FROM notification_push_endpoint_owners WHERE user_id=?');$q->execute([$uid]);$subscriptions=(int)$q->fetchColumn();}
         return ['preferences'=>$pref,'items'=>$items,'unread'=>count(array_filter($items,fn($r)=>empty($r['read_at']))),'push'=>['subscriptions'=>$subscriptions,'vapid_public_key'=>$this->setting('notifications.vapid_public_key'),'bridge_configured'=>$this->setting('notifications.push_bridge_url')!=='','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false)]];
     }
+
+    /** Administrative status is deliberately redacted; a stored configuration is not delivery proof. */
+    public function pushSenderStatus(array $actor): array
+    {
+        $this->assertPushSenderAdmin($actor);
+        $url=$this->setting('notifications.push_bridge_url');
+        $key=$this->setting('notifications.vapid_public_key');
+        $token=$this->setting('notifications.push_bridge_token');
+        $owners=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_endpoint_owners')->fetchColumn();
+        $valid=self::validPushSenderUrl($url)&&self::validVapidPublicKey($key)&&self::validPushSenderToken($token);
+        return ['configuration_present'=>$valid,'bridge_saved'=>$url!=='','vapid_saved'=>$key!=='','token_saved'=>$token!=='','registered_devices'=>$owners,
+            'initial_setup_allowed'=>$owners===0&&$url===''&&$key===''&&$token==='',
+            'delivery_verified'=>false];
+    }
+
+    private function assertPushSenderAdmin(array $actor): void
+    {
+        if(($actor['role']??'')!=='admin'||(int)($actor['id']??0)<1)
+            throw new NotificationException('forbidden','تنظیم فرستنده اعلان فقط برای مدیر مجاز است.',403);
+    }
+
+    public static function validPushSenderUrl(string $url): bool
+    {
+        if(strlen($url)>1024||preg_match('/[\x00-\x20\x7f\\\\]/',$url)||!filter_var($url,FILTER_VALIDATE_URL))return false;
+        $p=parse_url($url);if(!is_array($p)||strtolower((string)($p['scheme']??''))!=='https'||isset($p['user'])||isset($p['pass'])||isset($p['query'])||isset($p['fragment'])||isset($p['port'])&&(int)$p['port']!==443)return false;
+        $host=strtolower((string)($p['host']??''));
+        return str_contains($host,'.')&&!filter_var($host,FILTER_VALIDATE_IP)&&!preg_match('/(?:^|\.)(?:localhost|local|internal|test|invalid)$/D',$host)&&preg_match('/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/D',$host)===1;
+    }
+
+    public static function validVapidPublicKey(string $key): bool
+    {
+        if(!preg_match('/^[A-Za-z0-9_-]{87}=?$/D',$key))return false;
+        $raw=base64_decode(strtr(rtrim($key,'='),'-_','+/').'=',true);
+        if(!is_string($raw)||strlen($raw)!==65||$raw[0]!=="\x04"||!function_exists('openssl_pkey_get_public'))return false;
+        $der=hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200').$raw;
+        $pem="-----BEGIN PUBLIC KEY-----\n".chunk_split(base64_encode($der),64,"\n")."-----END PUBLIC KEY-----\n";
+        return @openssl_pkey_get_public($pem)!==false;
+    }
+
+    private static function validPushSenderToken(string $token): bool
+    {
+        return strlen($token)>=24&&strlen($token)<=512&&preg_match('/^[A-Za-z0-9._~+\/=-]+$/D',$token)===1;
+    }
+
+    /** Initial provisioning only, using the existing HTTPS bridge contract. No silent key rotation. */
+    public function initializePushSender(array $input,array $actor): array
+    {
+        $this->assertPushSenderAdmin($actor);
+        $url=trim((string)($input['bridge_url']??''));$key=rtrim(trim((string)($input['vapid_public_key']??'')),'=');$token=trim((string)($input['bridge_token']??''));
+        if(($input['confirm_trusted_sender']??false)!==true||!self::validPushSenderUrl($url)||!self::validVapidPublicKey($key)||!self::validPushSenderToken($token))
+            throw new NotificationException('invalid_push_sender','آدرس HTTPS، کلید عمومی معتبر و اعتبار فرستنده مورد اعتماد را بررسی کنید.',422);
+        if($this->pdo->inTransaction())throw new NotificationException('push_sender_transaction_busy','تنظیم فرستنده در حال حاضر ممکن نیست.',409);
+        $this->pdo->beginTransaction();
+        try{
+            $values=['notifications.push_bridge_token'=>$token,'notifications.push_bridge_url'=>$url,'notifications.vapid_public_key'=>$key];
+            $insert=$this->pdo->prepare("INSERT IGNORE INTO settings(setting_key,setting_value) VALUES(?,'')");
+            $lock=$this->pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=? FOR UPDATE');
+            foreach($values as $name=>$value){$insert->execute([$name]);$lock->execute([$name]);if(trim((string)$lock->fetchColumn())!=='')throw new NotificationException('push_sender_already_configured','تنظیم قبلی محفوظ است؛ تغییر فرستنده نیازمند مسیر مستقل انتقال است.',409);}
+            if($this->pdo->query('SELECT endpoint_hash FROM notification_push_endpoint_owners LIMIT 1 FOR UPDATE')->fetchColumn()!==false)
+                throw new NotificationException('push_sender_existing_devices','اشتراک‌های قبلی محفوظ‌اند؛ تنظیم اولیه مجاز نیست.',409);
+            foreach($values as $name=>$value)$this->setSetting($name,$value);
+            $audit=$this->pdo->prepare('INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)');
+            $audit->execute([(int)$actor['id'],'notification.push_sender_initialized','setting','notifications.push_sender','{"initial_setup":true,"delivery_verified":false}']);
+            $outbox=$this->pdo->prepare('INSERT INTO public_projection_outbox(event_type,aggregate_type,aggregate_id,model_keys) VALUES(?,?,?,?)');
+            $outbox->execute(['notification.push_sender_initialized','projection','*','notifications']);
+            $this->pdo->commit();
+        }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+        return $this->pushSenderStatus($actor);
+    }
+
     public function savePreferences(array $input,array $user): array
     {
         $uid=$this->uid($user);
@@ -350,7 +420,7 @@ final class NotificationService
     private function deliverPush(array $r,int $deadlineEpochMs,string $claimToken): array
     {
         $bridge=$this->setting('notifications.push_bridge_url');if($bridge===''||!str_starts_with(strtolower($bridge),'https://'))return ['state'=>'skipped','reason'=>'push_not_configured'];$outboxId=(int)$r['id'];$uid=(int)$r['user_id'];$subs=$this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid){$this->ensurePushDeliverySet($outboxId,$uid);$this->markInactivePushDeliveriesGone($outboxId,$uid);return $this->pendingPushSubscriptions($outboxId,$uid);});if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);$generations=[];foreach($subs as &$sub){$generations[(string)$sub['endpoint_hash']]=(string)($sub['owner_generation']??'');unset($sub['owner_generation']);}unset($sub);if(!$this->channelStillEnabled($r))return ['state'=>'skipped','reason'=>'user_inactive_or_notification_preference_off','device_display'=>'unknown'];
-        $remaining=$this->remainingMs($deadlineEpochMs);if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before bridge call.',503);$token=$this->setting('notifications.push_bridge_token');$notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];$payload=['notification'=>$notification,'subscriptions'=>$subs,'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal','ttl_seconds'=>$this->ttlRemainingSeconds($r)];if($payload['ttl_seconds']<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];$headers="Content-Type: application/json\r\n".($token!==''?'Authorization: Bearer '.$token."\r\n":'');$timeout=max(0.25,min(3.0,($remaining-150)/1000));$ctx=stream_context_create(['http'=>['method'=>'POST','header'=>$headers,'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),'timeout'=>$timeout,'ignore_errors'=>true]]);$this->withActiveClaim($outboxId,$claimToken,static fn()=>null);$body=@file_get_contents($bridge,false,$ctx);$status=0;foreach($http_response_header??[] as $h)if(preg_match('/^HTTP\/\S+\s+(\d{3})/',$h,$m))$status=(int)$m[1];
+        $remaining=$this->remainingMs($deadlineEpochMs);if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before bridge call.',503);$token=$this->setting('notifications.push_bridge_token');$notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];$payload=['notification'=>$notification,'subscriptions'=>$subs,'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal','ttl_seconds'=>$this->ttlRemainingSeconds($r)];if($payload['ttl_seconds']<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];$headers="Content-Type: application/json\r\n".($token!==''?'Authorization: Bearer '.$token."\r\n":'');$timeout=max(0.25,min(3.0,($remaining-150)/1000));$ctx=stream_context_create(['http'=>['method'=>'POST','header'=>$headers,'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),'timeout'=>$timeout,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0]]);$this->withActiveClaim($outboxId,$claimToken,static fn()=>null);$body=@file_get_contents($bridge,false,$ctx);$status=0;foreach($http_response_header??[] as $h)if(preg_match('/^HTTP\/\S+\s+(\d{3})/',$h,$m))$status=(int)$m[1];
         if($body===false||$status<200||$status>=300){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,$body===false?'bridge_transport_failure':'bridge_http_'.$status);throw new NotificationException('push_bridge_failed','Push bridge delivery failed.',503);}
         try{$parsed=PushBridgeResult::parse($body,$subs);}catch(Throwable $e){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,'bridge_response_unusable');throw $e;}$summary=$this->persistPushDeliveryResult($outboxId,$claimToken,$uid,$generations,$parsed,$status);if(($summary['retryable_endpoint_hashes']??[])!==[])throw new NotificationException('push_bridge_partial_failure','Push bridge has retryable endpoint deliveries pending.',503);return $summary;
     }

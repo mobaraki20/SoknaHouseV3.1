@@ -11,6 +11,11 @@ on:
       - 'apps/local/public/assets/admin-workspace.js'
       - 'apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'
       - 'release-ops/tests/local_notification_push_permissions.php'
+      - 'release-ops/tests/local_notification_sender_setup.php'
+      - 'apps/local/src/Domain/Notifications/NotificationService.php'
+      - 'apps/local/public/notifications/api.php'
+      - 'apps/local/public/admin/index.php'
+      - 'apps/local/public/assets/admin-notifications.js'
   pull_request:
     branches:
       - migration/scm-mig-20261209
@@ -22,12 +27,29 @@ on:
       - 'apps/local/public/assets/admin-workspace.js'
       - 'apps/local/resources/NOTIFICATION_EXPERIENCE_V1.json'
       - 'release-ops/tests/local_notification_push_permissions.php'
+      - 'release-ops/tests/local_notification_sender_setup.php'
+      - 'apps/local/src/Domain/Notifications/NotificationService.php'
+      - 'apps/local/public/notifications/api.php'
+      - 'apps/local/public/admin/index.php'
+      - 'apps/local/public/assets/admin-notifications.js'
 permissions:
   contents: read
 jobs:
   permission-regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
+    services:
+      mariadb:
+        image: mariadb:11.4.12
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-db-only
+          MARIADB_ROOT_HOST: '%'
+          MARIADB_DATABASE: sender_fixture
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=3s --health-retries=18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +57,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
+          extensions: pdo_mysql,openssl
           coverage: none
       - name: Run targeted capability and notification access regression
         run: |
@@ -43,3 +66,8 @@ jobs:
           php -l apps/local/src/Relay/NotificationPushRealtimeAdapter.php
           php -l release-ops/tests/local_notification_push_permissions.php
           php release-ops/tests/local_notification_push_permissions.php
+          php -l apps/local/src/Domain/Notifications/NotificationService.php
+          php -l apps/local/public/notifications/api.php
+          php -l apps/local/public/admin/index.php
+          node --check apps/local/public/assets/admin-notifications.js
+          SOKNA_SENDER_FIXTURE=YES php release-ops/tests/local_notification_sender_setup.php
