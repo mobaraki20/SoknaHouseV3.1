@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-static-update",
+  "route": "local-c102-target-native",
   "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
   "source_pin_only": false,
   "source_tree": "d510fd5c45ae8219e42948dc8e44a1835159911c",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C106_STATIC_UPDATE_R3_20261229",
+  "request_revision": "C106_TARGET_NATIVE_20261229",
   "source_pin_artifact": {
     "run_id": 52486393616,
     "job_id": 162373482321,
@@ -59,9 +59,9 @@
     "reason": "LOCAL_SHARED_FILE_DRIFT",
     "candidate_created": false
   },
-  "artifact_name": "SCM-OPS-LOCAL-232C105QA-OWNER-INSTALLABLE",
+  "artifact_name": "SCM-OPS-LOCAL-232C106QA-UPDATE-QA-NOT-INSTALL",
   "owner_web_sha256": "720ae1776bbb52fbeae39e3b613c489852b423aa4860a0b30500de2e621cda4a",
-  "native_acceptance": "NOT_RUN",
+  "native_acceptance": "PENDING",
   "owner_installable": false,
   "distribution_authorized": false,
   "live_cafe_installation": false,
@@ -96,7 +96,7 @@
   "delivery_package_bytes": 9583503,
   "delivery_file": "SOKNA-LOCAL-UPDATE-3.1.7.zip",
   "producer_job_id": 161873127274,
-  "candidate_artifact_bytes": 38118657,
+  "candidate_artifact_bytes": 38119632,
   "candidate_package_bytes": 9582569,
   "candidate_sha256": "3261aea7895034d4c70f45ee470b9ef6945b9d0b84a159e94a4508b6ac6082a9",
   "owner_artifact_bytes": 18959328,
@@ -113,5 +113,12 @@
   "drive_visibility_status": "permission_metadata_available",
   "shared_manifest_file": "release-ops/inputs/c106-shared-staff-ui-manifest-20261229.json",
   "updated_at": "2026-12-28",
-  "source_pin_status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN"
+  "source_pin_status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+  "producer_run_id": 52486813149,
+  "candidate_run_id": 52486813149,
+  "candidate_job_id": 162374884543,
+  "candidate_artifact_id": 18130635808,
+  "candidate_artifact_sha256": "babf1826d6c0a6e5208ddda1770db267b4ec8ca11418f984f3e0180609b22485",
+  "candidate_package_sha256": "d321d25e63efd1ffcb8f9db779805349d27fb1e56fea2b93bdab47b8e4c85d5c",
+  "candidate_status": "PASS_STATIC_QA_NOT_INSTALL"
 }
