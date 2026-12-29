@@ -9,7 +9,8 @@ js = (ROOT / "apps/local/public/assets/system-diagnostics.js").read_text()
 
 assert "$core->publicEdgePublisher()->updateStatus(15)" in api
 assert "function publicBuildCode(v)" in js
-assert "productVersion+' · ساخت '+build" in js
-assert "node.title=build?String(raw||'')+' · شناسه ساخت '+build" in js
+assert "node.textContent=shortVersion(raw)" in js
+assert "build.textContent=code?'ساخت '+code:''" in js
+assert "build.hidden=!code" in js
 assert "function shortVersion(v)" in js
 print("PASS: Public probe has a 15-second async budget and shows product/build identity separately.")
