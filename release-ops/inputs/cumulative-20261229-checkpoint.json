@@ -6,8 +6,8 @@
   "source": {
     "local": {
       "branch": "migration/scm-mig-20261209",
-      "product_and_tests": "2ec22a0e9df8c9dcc56a882959f870be68392fa7",
-      "product": "2ec22a0e9df8c9dcc56a882959f870be68392fa7"
+      "product_and_tests": "5ed4be59e5cab9ebb5f44180adac1542e1b62e50",
+      "product": "5ed4be59e5cab9ebb5f44180adac1542e1b62e50"
     },
     "public": {
       "branch": "migration/public-n06-qa-20261209",
@@ -23,7 +23,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "No new partial distribution. Existing ordinary 38G→38H path is now verified in native disposable test; the latest cumulative source is not packaged/qualified. Operational notification sender still unavailable and device receipt unverified. Actual deployment not authorized."
+    "reason": "No partial distribution. Existing ordinary 38G→38H Local-to-Public transaction is verified in a disposable native fixture, but cumulative source is not packaged/qualified. The notification engine, scheduler, PWA and HTTPS bridge contract already exist; an actual authorized Push Bridge endpoint and matching operational VAPID pair have not been located, and no real device receipt exists. No new sender setup UI/service/worker was retained. No operational installation or public release authorized."
   },
   "items": [
     {
@@ -64,18 +64,22 @@
     },
     {
       "scope": "Public phone notification readiness",
-      "status": "INITIAL_SENDER_CONFIGURATION_IMPLEMENTED_AND_REGRESSION_PASS_REAL_SENDER_BLOCKED",
+      "status": "EXISTING_PUSH_PIPELINE_PRESENT_REAL_PROVIDER_UNRESOLVED",
       "verified": [
-        "Nine readiness cases including absent/malformed VAPID, absent Bridge, stale/missing model, rebind, binding missing, structurally valid encoding and padded encoding",
-        "No new notification engine or bypass",
-        "Initial setup via Local management using existing HTTPS bridge contract; admin authorization, valid P-256 key, HTTPS endpoint restrictions, bearer token, explicit trusted sender confirmation; no silent rotation or existing-device overwrite",
-        "Atomic settings, audit and projection invalidation; no delivery or live sync claim",
-        "Sender endpoint and token redaction in diagnostic fields; backup regression passes"
+        "Existing Local NotificationService::deliverPush already POSTs to notifications.push_bridge_url over HTTPS with the existing Bearer-token contract; payload contains notification, subscriptions, idempotency_key, urgency and ttl_seconds. PushBridgeResult parses per-endpoint accepted/gone/transient/fatal results. No replacement worker or new engine is required.",
+        "Existing Public Staff PWA uses pushManager.subscribe with the VAPID public key and the existing Service Worker receives Push events.",
+        "C44 (run 49603455023; 37/37 controls) proves exact Local/Public signed pairing, endpoint registration/ownership, two-channel outbox, projection and one HTTPS request to the C32 synthetic bridge. Its endpoint is endpoint.invalid, subscription keys are fixtures, and receipt says real_push=false/device_display_unknown.",
+        "C49 (run 49603455023; job 152752786551) proves Windows SCM Runtime 1.0.7 natural scheduling: service Running, 2 outbox completions, 1 Inbox event, zero manual triggers. The same receipt explicitly says public_paired=false, paired_projection_transmission_verified=false, real_web_push=false.",
+        "C42 Library addendum (2026-12-15) explicitly searched Library, full current/main Git trees and exact archives; no authorized/ready real Bridge or valid lab subscription was found. C32 is synthetic only. Its temporary browser probe was blocked before page load; fcm.googleapis.com and mtalk.google.com DNS lookups failed; no Push request was sent.",
+        "Existing support bundle reviewed 2026-12-28 recorded vapid_key_configured=false, bridge_url_configured=false and configuration_present=false; this supports missing current configuration, not absence of historical provider accounts outside inspected sources.",
+        "Premature initial-sender configuration UI and settings write path introduced during this continuation were removed in commit 5ed4be59e5cab9ebb5f44180adac1542e1b62e50. No new sender service, worker, Service Worker, migration or alternate engine was retained.",
+        "Existing bridge contract retained. Security-only hardening: disable HTTP redirects on the bearer-authenticated bridge request; redact bridge URL/token keys in diagnostics. Current focused regression confirms six sender-key redactions, nested redaction and redirect protection."
       ],
       "remaining": [
-        "No authorized operational HTTPS sender or VAPID provisioning confirmed; historical synthetic bridge is not delivery proof",
-        "Resolve genuine sender availability using existing architecture; implementation of a new sender/deployment or material architecture change requires separate owner decision",
-        "Verify real Public projection refresh and device registration, then real phone Push and receipt in operational environment"
+        "Recover the existing deployed Push Bridge endpoint, its bearer credential and the matching VAPID public/private key pair from the previous provider account, deployment configuration or authorized host. Do not generate or rotate keys.",
+        "Verify that the recovered Bridge is the actual Web Push sender (VAPID signing/encryption and delivery to browser push services) and that its per-endpoint response matches PushBridgeResult. The separate SOKNA Bridge R14 host-evidence agent is not this service.",
+        "Restore the existing notifications.push_bridge_url, notifications.push_bridge_token and notifications.vapid_public_key configuration only after the authoritative source is found; preserve all existing device subscriptions and owner generations.",
+        "Refresh the existing Public notification projection and verify one controlled real staff-device Push with Bridge receipt and device display. Do not call it complete until both are observed."
       ]
     },
     {
@@ -167,6 +171,42 @@
         "job": 162500442049,
         "result": "all product checks passed, cleanup runner shutdown exit 143; no uploaded receipt"
       }
+    },
+    "historical_notification": {
+      "c42": {
+        "library_file_id": "libfile_8db50d45bdc08191aea7ab51a4de2de3",
+        "date": "2026-12-15",
+        "result": "No real authorized/ready Bridge or valid lab subscription identified after targeted Library, full Git tree and exact archive review; no push sent."
+      },
+      "c44": {
+        "library_file_id": "libfile_68affe027ad0819194f83804167473e8",
+        "run": 49603455023,
+        "result": "37/37; exact signed Local/Public relay and one synthetic TLS Bridge request; endpoint.invalid; real_push=false; actual_browser=false; device_display_unknown."
+      },
+      "c49": {
+        "library_file_id": "libfile_e8e89e7d872c81919bc616b5c04997c1",
+        "run": 49603455023,
+        "job": 152752786551,
+        "result": "Natural Windows Runtime scheduler PASS; outbox=2, inbox=1, manual triggers=0; public_paired=false; real_web_push=false."
+      },
+      "c32": {
+        "repository": "mobaraki20/SoknaCafeV3",
+        "branch": "qa/scm-ops-c02-20261212",
+        "path": "release-ops/qa-local-public-field-ux-20261202/scm-ops-c02/next-c21/hm-bridge-c32.py",
+        "result": "Disposable localhost HTTPS bridge; synthetic results only; never sends Web Push."
+      }
+    },
+    "current_notification_security_regression": {
+      "source": "5ed4be59e5cab9ebb5f44180adac1542e1b62e50",
+      "run": 52526507161,
+      "job": 162508837611,
+      "result": "success",
+      "checks": "Existing permission regression plus six exact sender URL/token redactions, nested redaction, and no bearer forwarding across redirects."
+    },
+    "sender_configuration_experiment": {
+      "source": "70352b6f4bf4c6522eb40a8d1183f7fe9a513b15",
+      "run": 52522205730,
+      "result": "Historical experimental setup UI/transaction tests only; UI, API and settings write path were removed in 5ed4be59e5cab9ebb5f44180adac1542e1b62e50; not part of product."
     }
   },
   "next": [
