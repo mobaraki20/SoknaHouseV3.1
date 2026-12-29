@@ -6201,7 +6201,114 @@
           }
         }
       ]
+    },
+    "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229": {
+      "status": "SOURCE_ONLY_NOT_INSTALLABLE",
+      "authority": "Owner-directed Local-only correction for the Public update probe timeout and Public product/build version display. Exact Local source may proceed through the existing static/native update factory and private owner-controlled delivery; no live installation or production activation.",
+      "source_approved": false,
+      "owner_approval_for_release": false,
+      "development_only": true,
+      "provenance": {
+        "parent_checkpoint": "SCM-OPS-LOCAL-C105-PENDING-GUEST-ORDER-HALL-PROTOTYPE-PARITY-20261228",
+        "base_commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322",
+        "feature_commit": "7a762236ed46668c03da8e4e5ea4129e66b730f8",
+        "registration_commit": "c280c34698c7070c052d7ee09ed7211c53c328d9",
+        "base_local_tree": "7cadec84df4d339725e039209516c46cdc3d3cc8",
+        "local_source_tree": "eaf5be4a7f0c3b3ba271e9e889dbae9208d9e6f7",
+        "changed_files": [
+          "public/system/api.php",
+          "public/assets/system-diagnostics.js"
+        ],
+        "unchanged_files": 637,
+        "migrations_unchanged": 101,
+        "migrations_added": 0,
+        "migrations_removed": 0,
+        "migration_changes": [],
+        "private_resource_excluded": "resources/H297_MENU_PRODUCT_MODEL_V2.json",
+        "generated_metadata_excluded": [
+          "resources/build-provenance.json",
+          "resources/release-identity-v1.json"
+        ],
+        "export_format": "sorted ZIP_STORED, DOS 1980-01-01, Unix 100644",
+        "shared_manifest_file": "release-ops/inputs/c105-shared-staff-ui-manifest-20261228.json",
+        "shared_manifest_sha256": "aacea8d8deb5defb56568fa99b56b747ea092568a935a4996f2ccb739c22fcc3",
+        "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
+        "note": "Only the Local update-probe timeout and Public version/build label changed. No shared staff UI asset, Public code, migration, business data or operational behavior changed."
+      },
+      "sources": {
+        "local": {
+          "file": "SOKNA-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229-SOFTWARE-ONLY.zip",
+          "file_count": 639,
+          "files": 639,
+          "migrations": 101,
+          "migration_count": 101,
+          "original_version": "3.0.0-g6.2-workspace.232b",
+          "git_tree_sha": "eaf5be4a7f0c3b3ba271e9e889dbae9208d9e6f7",
+          "source_tree_sha256": "02e9f25c065307d8a0c8c6a515c739d3c1bed6ac52e52c38edc32a47e13340de",
+          "zip_sha256": "c064a2a35385446e0e2698cf3d90bfa8f55c38294f9fb8b0c5f7088295db383c",
+          "sha256": "c064a2a35385446e0e2698cf3d90bfa8f55c38294f9fb8b0c5f7088295db383c",
+          "source_archive_sha256": "c064a2a35385446e0e2698cf3d90bfa8f55c38294f9fb8b0c5f7088295db383c",
+          "archive_bytes": 16634479,
+          "source_approved_for_release_preparation": true,
+          "owner_approval": {
+            "schema": "sokna-local-source-approval-v1",
+            "status": "APPROVED_FOR_RELEASE_PREPARATION",
+            "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
+            "component": "local",
+            "approved_on": "2026-12-29",
+            "approval_basis": "Owner reported repeated failure of the normal Local-to-Public update flow and incorrect Public version display, and explicitly requested resolution. This authorizes exact Local-only correction, source registration, static/native QA and private owner-controlled delivery only; it does not authorize live installation or production activation.",
+            "approved_scope": [
+              "Increase only the asynchronous Local Public status-probe transport budget from 3 to 15 seconds; preserve every existing preflight, backup, recovery, identity, migration and activation gate.",
+              "Display the Public product version and its internal workspace build identifier separately in the Local update card; do not invent or silently bump the Public product semver.",
+              "Preserve the Local product version sequence and display version 3.1.8 for this Local correction.",
+              "Use the existing Local update factory and exact 3.1.7 owner-installable package as the baseline; preserve all 101 database migrations without schema or data changes.",
+              "Create one private owner-controlled Local update after existing static and native package gates pass."
+            ],
+            "explicit_exclusions": [
+              "No live café installation or activation.",
+              "No mutation of real business, finance, customer, order or operational data.",
+              "No Public source-code changes in this Local package.",
+              "No Clean Install package or parallel factory/engine.",
+              "No SQL migration, schema change, security-control bypass or relaxation of recovery and maintenance guards.",
+              "No production authorization."
+            ],
+            "baseline_version": "3.1.7-g6.2-workspace.232c105qa-qa",
+            "baseline_package_sha256": "02b39a99f10fc08711bb6aa5f8ba84ada57b9fad0997bd2ad27128a46bf941d0",
+            "production_authorized": false,
+            "installation_authorized": false,
+            "distribution_authorized": true,
+            "source_git_tree_sha": "eaf5be4a7f0c3b3ba271e9e889dbae9208d9e6f7",
+            "source_archive_sha256": "c064a2a35385446e0e2698cf3d90bfa8f55c38294f9fb8b0c5f7088295db383c"
+          }
+        }
+      },
+      "source_pin": {
+        "status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+        "git_tree_sha": "eaf5be4a7f0c3b3ba271e9e889dbae9208d9e6f7",
+        "source_tree_sha256": "02e9f25c065307d8a0c8c6a515c739d3c1bed6ac52e52c38edc32a47e13340de",
+        "source_archive_sha256": "c064a2a35385446e0e2698cf3d90bfa8f55c38294f9fb8b0c5f7088295db383c",
+        "file_count": 639,
+        "migration_count": 101,
+        "original_version": "3.0.0-g6.2-workspace.232b",
+        "archive_bytes": 16634479,
+        "run_id": 52484676370,
+        "job_id": 162367671055,
+        "artifact_id": 18128758903,
+        "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+        "artifact_sha256": "a9d3737558bd0c18a90b00092ad7b105b8e72640943c28e0b139a803510a070d",
+        "artifact_bytes": 9351406
+      },
+      "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
+      "production_installable": false,
+      "created_at": "2026-12-29",
+      "updated_at": "2026-12-29",
+      "source_pin_history": [],
+      "source_pin_only": true,
+      "production_authorized": false,
+      "installation_authorized": false,
+      "source_pin_status": "PASS_EXACT_C106_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+      "note": "C106 is a Local-only update-probe/version-display correction. No database migration or Public source change."
     }
   },
-  "updated_at": "2026-12-28"
+  "updated_at": "2026-12-29"
 }
