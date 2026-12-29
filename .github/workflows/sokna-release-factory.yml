@@ -4270,6 +4270,10 @@ jobs:
           persist-credentials: false
       - name: Run isolated BCL-only discovery method tests
         run: python3 release-ops/tests/test_local_health_discovery.py
+      - name: Verify Local Public update probe budget and version label
+        run: |
+          node --check apps/local/public/assets/system-diagnostics.js
+          python3 release-ops/tests/test_local_public_update_probe_version.py
 
   local-c81-native-source:
     name: Registered Local C81 software-only browser and MariaDB QA (not private Clean)
