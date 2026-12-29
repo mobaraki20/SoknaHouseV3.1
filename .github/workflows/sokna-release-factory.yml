@@ -899,7 +899,7 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/public-38d-baseline
       - name: Recover exact field-accepted 38E baseline artifact for 38G Local-to-Public route
-        if: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') }}
+        if: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') }}
         uses: actions/download-artifact@v4
         with:
           repository: mobaraki20/SoknaHouseV3.1
@@ -907,6 +907,15 @@ jobs:
           name: SOKNA-PUBLIC-38E-F10-CANDIDATE-EXACT-INPUT
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/public-38e-baseline
+      - name: Recover exact installed 38G baseline artifact for 38H
+        if: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') }}
+        uses: actions/download-artifact@v4
+        with:
+          repository: mobaraki20/SoknaHouseV3.1
+          run-id: 52464752599
+          name: SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-38g-baseline
       - name: Native PHP 8.2 dependencies for targeted receipt-only proof
         if: ${{ matrix.runtime == 'php82_mod_php' }}
         run: |
@@ -993,7 +1002,7 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
           REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
-          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
+          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           set -euo pipefail
           origin="$RUNNER_TEMP/jx-origin/PUBLIC-35JX-CLEAN-QA-NOT-INSTALL.zip"
@@ -1039,9 +1048,13 @@ jobs:
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$GITHUB_WORKSPACE" --origin "$origin" --out "$cases"
           else
             extra_baseline_args=()
-            if [ "$CANDIDATE_CODE" = "38g" ]; then
+            if [ "$CANDIDATE_CODE" = "38g" ] || [ "$CANDIDATE_CODE" = "38h" ]; then
               test -d "$RUNNER_TEMP/public-38e-baseline"
               extra_baseline_args+=(--additional-installed-baseline-dir "$RUNNER_TEMP/public-38e-baseline")
+            fi
+            if [ "$CANDIDATE_CODE" = "38h" ]; then
+              test -d "$RUNNER_TEMP/public-38g-baseline"
+              extra_baseline_args+=(--current-installed-baseline-dir "$RUNNER_TEMP/public-38g-baseline")
             fi
             python3 release-ops/tests/prepare_first_hop_target.py --repo "$source_repo" --origin "$origin" --out "$cases" --source-commit "$SOURCE_COMMIT" --candidate-code "$CANDIDATE_CODE" --installed-baseline-dir "$RUNNER_TEMP/public-38d-baseline" "${extra_baseline_args[@]}"
             sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cases"]["valid"]["sha256"])' "$cases/expectations.json")
@@ -1050,9 +1063,13 @@ jobs:
             fi
             baseline_catalog=release-ops/baselines/public-38f-baseline-origin-catalog.json
             expected_baseline_count=2
-            if [ "$CANDIDATE_CODE" = "38g" ]; then
+            if [ "$CANDIDATE_CODE" = "38g" ] || [ "$CANDIDATE_CODE" = "38h" ]; then
               baseline_catalog=release-ops/baselines/public-38g-baseline-origin-catalog.json
               expected_baseline_count=3
+            fi
+            if [ "$CANDIDATE_CODE" = "38h" ]; then
+              baseline_catalog=release-ops/baselines/public-38h-baseline-origin-catalog.json
+              expected_baseline_count=4
             fi
             # Verify every package byte against apps/public and pin the owner-accepted Public files.
             python3 release-ops/audit.py "$cases/valid/qa-target.zip" --kind public-update --expected-sha256 "$sha" --baseline-catalog "$baseline_catalog" --version-registry release-ops/version-registry.json --source-dir "$source_repo/apps/public" --accepted-fixes release-ops/public-accepted-fixes.json --report "$RUNNER_TEMP/first-hop-target-proof/static-receipt.json"
@@ -1113,7 +1130,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         uses: actions/checkout@v4
         with:
-          ref: 3ca67cc96ac9a05d7d3184463f927121d99d5322
+          ref: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}
           path: local-source
           persist-credentials: false
       - name: Verify 21 shared UI files and 16 host exceptions against Local
@@ -1131,10 +1148,10 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || github.sha }}
           REUSE_38F_SOURCE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '1' || '0' }}
-          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
+          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           set -euo pipefail
-          test "$(git -C local-source rev-parse HEAD)" = "3ca67cc96ac9a05d7d3184463f927121d99d5322"
+          test "$(git -C local-source rev-parse HEAD)" = "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}"
           public_source="$GITHUB_WORKSPACE"
           if [ "$REUSE_38F_SOURCE" = "1" ]; then public_source="$RUNNER_TEMP/public-source-38f"; fi
           test "$(git -C "$public_source" rev-parse HEAD)" = "$SOURCE_COMMIT"
@@ -1144,17 +1161,23 @@ jobs:
           php -l release-ops/tests/test_public_local_to_public_38d.php
           route_args=("$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" "$RUNNER_TEMP/public-38d-baseline")
           route_receipt="$RUNNER_TEMP/first-hop-target-proof/local-to-public-38d-receipt.json"
-          if [ "$CANDIDATE_CODE" = "38g" ]; then
+          if [ "$CANDIDATE_CODE" = "38g" ] || [ "$CANDIDATE_CODE" = "38h" ]; then
             route_args+=("$RUNNER_TEMP/public-38e-baseline")
             route_receipt="$RUNNER_TEMP/first-hop-target-proof/local-to-public-38g-receipt.json"
           fi
           route_args+=("$GITHUB_WORKSPACE/local-source" "$public_source" "$route_receipt")
+          if [ "$CANDIDATE_CODE" = "38h" ]; then
+            route_args[-1]="$RUNNER_TEMP/first-hop-target-proof/local-to-public-38d-receipt.json"
+          fi
           php release-ops/tests/test_public_local_to_public_38d.php "${route_args[@]}"
+          if [ "$CANDIDATE_CODE" = "38h" ]; then
+            SOKNA_QA_CURRENT_BASELINE=38g php release-ops/tests/test_public_local_to_public_38d.php "$RUNNER_TEMP/first-hop-target-cases/valid/qa-target.zip" "$RUNNER_TEMP/public-38d-baseline" "$RUNNER_TEMP/public-38g-baseline" "$GITHUB_WORKSPACE/local-source" "$public_source" "$RUNNER_TEMP/first-hop-target-proof/local-to-public-38h-current-receipt.json"
+          fi
       - name: Register original F10 update candidate with same-run contract
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' }}
+          name: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' }}
           path: ${{ runner.temp }}/f10-candidate/
           if-no-files-found: error
           retention-days: 30
@@ -1162,7 +1185,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
+          name: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
           path: ${{ runner.temp }}/f10-handoff/
           if-no-files-found: error
           retention-days: 30
@@ -1365,7 +1388,7 @@ jobs:
     with:
       contract_path: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'release-ops/public-37q-exact-candidate-contract.json' || github.event_name == 'push' && 'artifact:candidate-contract.json' || inputs.candidate_contract_path }}
       producer_run_id: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+      producer_artifact: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
 
   candidate-final-decision:
     if: ${{ always() && !startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F receipt correction:') && !startsWith(github.event.head_commit.message, 'QA public schedule:') && !startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && !startsWith(github.event.head_commit.message, 'QA public 37Z registry-only:') && !startsWith(github.event.head_commit.message, 'QA continuity 37Q:') && !startsWith(github.event.head_commit.message, 'QA continuity 37U:') && ((github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'QA LSAPI capability:') && !startsWith(github.event.head_commit.message, 'QA single-click 37M:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:')) || (github.event_name != 'push' && inputs.track == 'registered-candidate')) }}
@@ -1407,7 +1430,7 @@ jobs:
         env:
           TRACK: ${{ github.event_name == 'push' && 'registered-candidate' || inputs.track }}
           EXPECTED_PRODUCER: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && '51269615310' || github.event_name == 'push' && github.run_id || inputs.candidate_run_id }}
-          EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
+          EXPECTED_ARTIFACT: ${{ (startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) && 'SOKNA-PUBLIC-37Q-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT' || github.event_name == 'push' && 'SOKNA-PUBLIC-38F-F10-CANDIDATE-EXACT-INPUT' || inputs.candidate_artifact }}
           EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
         run: |
           set -euo pipefail
@@ -1542,6 +1565,12 @@ jobs:
           run-id: 51269615310
           github-token: ${{ github.token }}
           path: f10-wrapper
+      - name: Retrieve exact same-run 38H update ZIP for route receipt correlation
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && needs.registered-candidate-gate.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT
+          path: f10-candidate
       - name: Retrieve exact same-run 38G update ZIP for route receipt correlation
         if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && needs.registered-candidate-gate.result == 'success' }}
         uses: actions/download-artifact@v4
@@ -1552,14 +1581,14 @@ jobs:
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' && !(startsWith(github.event.head_commit.message, 'QA exact 37Q:') || startsWith(github.event.head_commit.message, 'QA gate 37Q:')) }}
         uses: actions/download-artifact@v4
         with:
-          name: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
+          name: ${{ startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && 'SOKNA-PUBLIC-37Y-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'SOKNA-PUBLIC-38H-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && 'SOKNA-PUBLIC-38G-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' || 'SOKNA-PUBLIC-38F-F10-FIRST-HOP-CANDIDATE-NOT-AUTHORIZED' }}
           path: f10-wrapper
       - name: Correlate native receipts, Local-to-Public route, gate and wrapper
         if: ${{ github.event_name == 'push' && needs.registered-candidate-gate.result == 'success' }}
         shell: bash
         env:
           EXPECTED_SOURCE_COMMIT: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38F route gate:') && '065fa33f249e6c361770cdadc72e044b4ce706e9' || startsWith(github.event.head_commit.message, 'QA public 37Y packaging:') && '4efc410d52bacf79601c7f4bbc170e85137085c6' || github.sha }}
-          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
+          CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           python3 - <<'PY'
           import hashlib,json,pathlib,zipfile,os
@@ -1640,6 +1669,30 @@ jobs:
               assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS'
               assert lp['delta_catalog']['deletes']==[] and lp['two_route_same_routine_contract']=='PASS'
               r.update(native=checks,successor_routes=sorted(successor_routes),successor_package_sha256=next(iter(successor_hashes)),local_to_public_38d_qa=lp,factory_gate_run_id=os.environ['GITHUB_RUN_ID'],factory_validated_same_zip=True,built_inside_factory=True,source_approved=False,field_host_accepted=False,production_authorized=False,release_ready=False)
+          if os.environ['CANDIDATE_CODE']=='38h':
+              assert r['version']=='3.1.0-g3.6-workspace.38h'
+              package=pathlib.Path('f10-candidate')/r['package']
+              assert H(package.read_bytes())==r['package_sha256']
+              with zipfile.ZipFile(package) as z:
+                  assert z.testzip() is None
+                  m=json.loads(z.read('manifest.json'))
+                  assert m['version']==r['version']
+                  cat=json.loads(pathlib.Path('release-ops/baselines/public-38h-baseline-origin-catalog.json').read_bytes())
+                  assert [(b['version'],b['managed_tree_sha256']) for b in m['compatibility']['supported_baselines']]==[(x['identity']['public']['version'],x['identity']['public']['managed_tree_sha256']) for x in cat['entries']]
+              route_receipts={}
+              for code,receipt in [('38e','local-to-public-38d-receipt.json'),('38g','local-to-public-38h-current-receipt.json')]:
+                  paths=list(pathlib.Path('native-proof').glob('*/'+receipt));assert len(paths)==1
+                  lp=json.loads(paths[0].read_bytes());e=lp['additional_installed_baseline']
+                  assert lp['candidate_package_sha256']==r['package_sha256'] and lp['candidate_version']==r['version'] and lp['candidate_code']=='38h'
+                  assert e['version']=='3.0.0-g3.6-workspace.'+code
+                  expected=next(x['evidence'] for x in cat['entries'] if x['identity']['public']['version']==e['version'])
+                  assert e['live_host_tree_sha256']==expected['live_managed_tree_sha256'] and e['live_handler_profile']=='cpanel-ea-php82-with-description'
+                  assert all(e['profiles'][profile]['local_preflight']=='PASS' and e['profiles'][profile]['public_receiver']['status']=='PASS' for profile in ('exact','cpanel_ea_php82_live'))
+                  assert lp['negative_missing_38d_baseline']=='REJECTED' and lp['negative_missing_'+code+'_baseline']=='REJECTED'
+                  assert lp['canonical_source_byte_equivalence']['status']=='PASS' and lp['accepted_fix_preservation']['status']=='PASS' and lp['two_route_same_routine_contract']=='PASS'
+                  assert e['delta_catalog']['deletes']==[] and lp['delta_catalog']['deletes']==[] and lp['stage_or_activation_performed'] is False
+                  route_receipts[code]=lp
+              r.update(local_to_public_38h_qa=route_receipts,installed_baseline_versions=['3.0.0-g3.6-workspace.38d','3.0.0-g3.6-workspace.38e','3.0.0-g3.6-workspace.38g'])
           pathlib.Path('final-proof/f10-exact-candidate-receipt.json').write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
           PY
       - name: Upload final decision only; never install ZIP or mutate host

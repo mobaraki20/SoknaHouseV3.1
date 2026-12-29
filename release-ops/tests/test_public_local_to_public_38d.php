@@ -227,9 +227,13 @@ $candidateCode=match($candidateVersion){
     '3.0.0-g3.6-workspace.38e'=>'38e',
     '3.0.0-g3.6-workspace.38f'=>'38f',
     '3.0.0-g3.6-workspace.38g'=>'38g',
+    '3.1.0-g3.6-workspace.38h'=>'38h',
     default=>''
 };
 need($candidateCode!=='','candidate is not an allowed Local-to-Public successor: '.$candidateVersion);
+$extended=in_array($candidateCode,['38g','38h'],true);
+$currentBaseline=$candidateCode==='38h'&&getenv('SOKNA_QA_CURRENT_BASELINE')==='38g';
+$secondaryCode=$currentBaseline?'38g':'38e';
 $targetMap=[];
 foreach($candidateManifest['files'] as $entry)$targetMap[(string)$entry['path']]=(string)$entry['sha256'];
 need(treeDigest($targetMap)===($candidateManifest['target_managed_tree_sha256']??null),'candidate target tree mismatch');
@@ -245,19 +249,19 @@ $identity=json_decode($identityRaw,true,512,JSON_THROW_ON_ERROR);
 need(in_array($baseVersion,(array)($identity['baseline']['source_versions']??[]),true),'candidate release identity omits installed 38D source version');
 
 $baselineEZip=null;$baselineEManifest=null;$baseEVersion=null;$baseEHtaccess=null;$specE=null;$live38eSuffix='';
-if($candidateCode==='38g'){
+if($extended){
     need($baselineEdir!==''&&is_dir($baselineEdir),'38G requires the exact field-accepted 38E baseline artifact directory');
-    $catalog=jsonFile($publicRoot.'/release-ops/baselines/public-38g-baseline-origin-catalog.json');
+    $catalog=jsonFile($publicRoot.'/release-ops/baselines/public-'.($currentBaseline?'38h':'38g').'-baseline-origin-catalog.json');
     $catalogRow=null;
     foreach(($catalog['entries']??[]) as $row){
-        if(($row['identity']['public']['version']??null)==='3.0.0-g3.6-workspace.38e'){$catalogRow=$row;break;}
+        if(($row['identity']['public']['version']??null)===('3.0.0-g3.6-workspace.'.$secondaryCode)){$catalogRow=$row;break;}
     }
     need(is_array($catalogRow)&&($catalogRow['origin']??null)==='delta','38G catalog lacks the exact 38E delta origin');
     $specE=$catalogRow['evidence']??null;
-    need(is_array($specE)&&($specE['field_acceptance_status']??null)==='accepted_live_38e','38E live field-acceptance evidence missing');
+    need(is_array($specE)&&($specE['field_acceptance_status']??null)===($currentBaseline?'live_activation_and_inventory_verified_full_field_acceptance_pending':'accepted_live_38e'),'38E live field-acceptance evidence missing');
     need(($catalogRow['source_archive_sha256']??null)===($specE['package_sha256']??null),'38E package hash evidence mismatch');
-    need(($specE['field_acceptance_checkpoint']??null)==='sokna-public-support-1798447600050.json','38E support checkpoint pin mismatch');
-    need(($specE['live_version']??null)==='3.0.0-g3.6-workspace.38e','38E live version pin mismatch');
+    need(($specE['field_acceptance_checkpoint']??null)===($currentBaseline?'sokna-public-support-1798536944945.json':'sokna-public-support-1798447600050.json'),'38E support checkpoint pin mismatch');
+    need(($specE['live_version']??null)===('3.0.0-g3.6-workspace.'.$secondaryCode),'38E live version pin mismatch');
     $baselineEReceipt=jsonFile($baselineEdir.'/factory-build-receipt.json');
     foreach(['package','version','source_commit','package_sha256','target_tree_sha256','origin_sha256'] as $key){
         $expected=$key==='package'?$catalogRow['source_archive']:($key==='package_sha256'?$catalogRow['source_archive_sha256']:($key==='version'?$catalogRow['identity']['public']['version']:($key==='target_tree_sha256'?$catalogRow['identity']['public']['managed_tree_sha256']:($key==='source_commit'?$specE['source_commit']:$specE['origin_sha256']))));
@@ -280,7 +284,7 @@ if($candidateCode==='38g'){
     $baselineEMap=[];
     foreach($baselineEManifest['files'] as $entry)$baselineEMap[(string)$entry['path']]=(string)$entry['sha256'];
     need(treeDigest($baselineEMap)===$catalogRow['identity']['public']['managed_tree_sha256'],'38E baseline file list does not reproduce its accepted product tree');
-    need(count($candidateManifest['compatibility']['supported_baselines']??[])===3,'38G must declare exactly three accepted baseline identities');
+    need(count($candidateManifest['compatibility']['supported_baselines']??[])===($candidateCode==='38h'?4:3),'38G must declare exactly three accepted baseline identities');
     $matchedE=null;
     foreach($candidateManifest['compatibility']['supported_baselines']??[] as $row)if(($row['version']??null)===$baseEVersion)$matchedE=$row;
     need(is_array($matchedE),'38G package does not declare the installed 38E baseline');
@@ -391,7 +395,7 @@ try{
 
 
     $profileReceipts38e=[];$deltaCatalog38e=null;
-    if($candidateCode==='38g'){
+    if($extended){
         $profiles38e=[
             ['id'=>'exact','suffix'=>''],
             ['id'=>'cpanel_ea_php82_live','suffix'=>$live38eSuffix]
@@ -445,7 +449,7 @@ try{
     }
 
     $receipt=[
-        'schema'=>$candidateCode==='38g'?'sokna-public-local-to-public-38g-qa-v1':'sokna-public-local-to-public-38d-qa-v1',
+        'schema'=>$extended?'sokna-public-local-to-public-'.$candidateCode.'-qa-v1':'sokna-public-local-to-public-38d-qa-v1',
         'candidate_version'=>$candidateVersion,
         'candidate_code'=>$candidateCode,
         'candidate_package_sha256'=>hash_file('sha256',$candidatePath),
@@ -458,7 +462,7 @@ try{
         'local_transport'=>'/api/v1/local/update/v3',
         'public_transport'=>'v3 routes mapped to the shared RoutinePublicUpdateService',
         'profiles'=>$profileReceipts,
-        'additional_installed_baseline'=>$candidateCode==='38g'?[
+        'additional_installed_baseline'=>$extended?[
             'version'=>$baseEVersion,
             'package_sha256'=>$catalogRow['source_archive_sha256'],
             'target_tree_sha256'=>$catalogRow['identity']['public']['managed_tree_sha256'],
@@ -466,7 +470,7 @@ try{
             'live_handler_profile'=>$specE['live_handler_profile'],
             'profiles'=>$profileReceipts38e,
             'delta_catalog'=>$deltaCatalog38e,
-            'negative_missing_38e_baseline'=>'REJECTED'
+            ('negative_missing_'.$secondaryCode.'_baseline')=>'REJECTED'
         ]:null,
         'canonical_source_byte_equivalence'=>[
             'status'=>'PASS',
@@ -482,7 +486,7 @@ try{
         'two_route_same_routine_contract'=>'PASS',
         'emergency_route'=>'IndependentEmergencyRoutineBridge -> RoutinePublicUpdateService::stageUploadedDeltaZip',
         'negative_missing_38d_baseline'=>'REJECTED',
-        'negative_missing_38e_baseline'=>$candidateCode==='38g'?'REJECTED':null,
+        ('negative_missing_'.$secondaryCode.'_baseline')=>$extended?'REJECTED':null,
         'stage_or_activation_performed'=>false,
         'live_host_mutation'=>false,
         'field_acceptance_of_candidate'=>false,
@@ -491,8 +495,8 @@ try{
     ];
     if(!is_dir(dirname($receiptPath))&&!mkdir(dirname($receiptPath),0775,true)&&!is_dir(dirname($receiptPath)))throw new RuntimeException('cannot create receipt directory');
     file_put_contents($receiptPath,json_encode($receipt,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
-    if($candidateCode==='38g'){
-        echo "PASS Local-to-Public 38D/38E-to-38G universal-full preflight; Public Routine receiver admission; exact 38E cPanel EA-PHP82 live-host profile reproduced; both missing-baseline cases rejected; no stage/activation/host mutation\n";
+    if($extended){
+        echo "PASS Local-to-Public 38D/{$secondaryCode}-to-{$candidateCode} universal-full preflight; Public Routine receiver admission; exact cPanel EA-PHP82 live-host profile reproduced; both missing-baseline cases rejected; no stage/activation/host mutation\n";
     }else{
         echo "PASS Local-to-Public 38D-to-{$candidateCode} universal-full preflight; Public Routine receiver admission; exact and cPanel EA-PHP83 handler preservation; missing baseline rejected; no stage/activation/host mutation\n";
     }

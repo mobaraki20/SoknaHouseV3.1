@@ -19,7 +19,7 @@
     {
       "id": "public-local-update-shared-engine-entry",
       "path": "src/Http/EmergencyLocalHttpAdapter.php",
-      "sha256": "35ecfcc32b1f4f59d21a4eb18ed5a1b2b2aa9313fcdd386c6f5c09a4a02f2e28"
+      "sha256": "dd0ecafcc07235817d971a121b6c331de6f579736e869ddd3233e79c9e4884ac"
     },
     {
       "id": "public-shared-updater-singleton",
@@ -34,7 +34,7 @@
     {
       "id": "public-routine-transaction-engine",
       "path": "src/Update/RoutinePublicUpdateService.php",
-      "sha256": "2849c0136b40c8cd7634308a3c698c971241383075991402944598a5ea4bf29f"
+      "sha256": "e5de7c2c98d92d16e22dc6fbd61444ba1c0544d3f93771b354df4503dc993a36"
     },
     {
       "id": "public-host-handler-classification",

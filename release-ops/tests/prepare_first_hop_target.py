@@ -47,7 +47,7 @@ def load_installed_baseline(repo,baseline_dir,candidate_code):
     root=repo if (repo/'release-ops/public-accepted-fixes.json').is_file() else repo.parent.parent
     accepted=json.loads((root/'release-ops/public-accepted-fixes.json').read_text(encoding='utf-8'))
     code=str(candidate_code).lower()
-    accepted_qa_code='38f' if code=='38g' else code
+    accepted_qa_code='38f' if code in ('38g','38h') else code
     qa_key='reviewed_staff_ui_parity' if accepted_qa_code=='38f' else 'reviewed_guest_home_parity'
     qa=accepted.get(qa_key,{}).get('candidate_qa',{})
     if str(qa.get('candidate_code','')).lower()!=accepted_qa_code:
@@ -55,7 +55,7 @@ def load_installed_baseline(repo,baseline_dir,candidate_code):
     spec=qa.get('installed_baseline_artifact')
     if not isinstance(spec,dict) or spec.get('field_acceptance_status')!='accepted_live_38d':
         raise ValueError('field-accepted 38D baseline provenance is missing')
-    if code not in ('38e','38f','38g') or spec.get('version')!='3.0.0-g3.6-workspace.38d':
+    if code not in ('38e','38f','38g','38h') or spec.get('version')!='3.0.0-g3.6-workspace.38d':
         raise ValueError('the pinned installed baseline is not the expected field-accepted 38D identity')
     receipt_path=baseline_dir/'factory-build-receipt.json'
     if not receipt_path.is_file(): raise ValueError('field-accepted baseline factory receipt is missing')
@@ -175,6 +175,91 @@ def load_field_accepted_38e_baseline(repo,baseline_dir):
     }
     return baseline,provenance
 
+def load_field_accepted_38g_baseline(repo,baseline_dir):
+    if baseline_dir is None: raise ValueError('field-accepted installed 38G baseline artifact is required for 38H')
+    baseline_dir=P(baseline_dir).resolve()
+    root=repo if (repo/'release-ops/public-accepted-fixes.json').is_file() else repo.parent.parent
+    catalog_path=root/'release-ops/baselines/public-38h-baseline-origin-catalog.json'
+    if not catalog_path.is_file(): raise ValueError('38H baseline-origin catalog is missing')
+    catalog=json.loads(catalog_path.read_text(encoding='utf-8'))
+    row=next((x for x in catalog.get('entries',[]) if x.get('identity',{}).get('public',{}).get('version')=='3.0.0-g3.6-workspace.38g'),None)
+    if not isinstance(row,dict) or row.get('origin')!='delta':
+        raise ValueError('exact field-accepted 38G delta origin is missing from the 38H catalog')
+    identity=row.get('identity',{}).get('public',{})
+    evidence=row.get('evidence',{})
+    required_evidence={
+        'repository':'mobaraki20/SoknaHouseV3.1',
+        'run_id':52464752599,
+        'artifact_id':18120997715,
+        'artifact_name':'SOKNA-PUBLIC-38G-F10-CANDIDATE-EXACT-INPUT',
+        'field_acceptance_status':'live_activation_and_inventory_verified_full_field_acceptance_pending',
+        'field_acceptance_checkpoint':'sokna-public-support-1798536944945.json',
+        'field_acceptance_date':'2026-12-29',
+        'live_version':'3.0.0-g3.6-workspace.38g',
+        'live_managed_tree_sha256':'987166462aee2a6e05092a01860be50bfea47c123c779ce0e4389f85f55588ec',
+        'live_expected_managed_tree_sha256':'987166462aee2a6e05092a01860be50bfea47c123c779ce0e4389f85f55588ec',
+        'live_htaccess_size_bytes':2862,
+        'live_htaccess_sha256':'319c995e0d1a7c5e31ef9896c77a1ffe5a3f7de311b06aba9eb9272d4c27fbb1',
+        'live_handler_profile':'cpanel-ea-php82-with-description'
+    }
+    if any(evidence.get(k)!=v for k,v in required_evidence.items()):
+        raise ValueError('38G live field-acceptance evidence does not match the pinned checkpoint')
+    receipt_path=baseline_dir/'factory-build-receipt.json'
+    if not receipt_path.is_file(): raise ValueError('field-accepted 38G baseline factory receipt is missing')
+    receipt=json.loads(receipt_path.read_text(encoding='utf-8'))
+    expected={
+        'package':row.get('source_archive'),
+        'version':identity.get('version'),
+        'source_commit':evidence.get('source_commit'),
+        'package_sha256':row.get('source_archive_sha256'),
+        'target_tree_sha256':identity.get('managed_tree_sha256'),
+        'origin_sha256':ORIGIN_SHA
+    }
+    if evidence.get('package_sha256')!=expected['package_sha256'] or evidence.get('target_tree_sha256')!=expected['target_tree_sha256']:
+        raise ValueError('38G baseline catalog package/tree pins disagree')
+    if evidence.get('origin_sha256')!=ORIGIN_SHA:
+        raise ValueError('38G baseline origin digest does not match the exact 35JX source')
+    if evidence.get('product_htaccess_sha256')!='2a283af54e39b66743d9ee00583c7eb72ff779f3f64ce3a072770c55bc58882b':
+        raise ValueError('38G baseline product .htaccess pin is missing')
+    for key,value in expected.items():
+        if receipt.get(key)!=value: raise ValueError('field-accepted 38G baseline receipt mismatch: '+key)
+    if receipt.get('production_authorized') is not False or receipt.get('installation_authorized') is not False or receipt.get('release_ready') is not False:
+        raise ValueError('38G baseline source receipt is not a QA-only factory artifact')
+    package_name=receipt.get('package')
+    if not isinstance(package_name,str) or not package_name or P(package_name).name!=package_name:
+        raise ValueError('38G baseline package filename is invalid')
+    package_bytes=(baseline_dir/package_name).read_bytes()
+    if H(package_bytes)!=expected['package_sha256']: raise ValueError('field-accepted 38G package SHA-256 mismatch')
+    with zipfile.ZipFile(io.BytesIO(package_bytes)) as z:
+        if z.testzip() is not None: raise ValueError('field-accepted 38G package ZIP integrity failed')
+        manifest=json.loads(z.read('manifest.json'))
+        if manifest.get('version')!=expected['version'] or manifest.get('target_managed_tree_sha256')!=expected['target_tree_sha256']:
+            raise ValueError('field-accepted 38G package manifest identity mismatch')
+        if manifest.get('compatibility',{}).get('host_handler_policy')!='sokna-public-host-handler-v1':
+            raise ValueError('field-accepted 38G package has no recognized host-handler contract')
+        if tree_from_rows(manifest.get('files',[]))!=expected['target_tree_sha256']:
+            raise ValueError('field-accepted 38G package inventory does not match its target tree')
+        ht=z.read('payload/.htaccess')
+        ht_sha=H(ht)
+        if ht_sha!=evidence.get('product_htaccess_sha256'): raise ValueError('field-accepted 38G product .htaccess hash mismatch')
+        ht_entry=next((x for x in manifest.get('files',[]) if x.get('path')=='.htaccess'),None)
+        if not isinstance(ht_entry,dict) or ht_entry.get('sha256')!=ht_sha or ht_entry.get('size')!=len(ht):
+            raise ValueError('field-accepted 38G .htaccess inventory row mismatch')
+    baseline={'version':expected['version'],'managed_tree_sha256':expected['target_tree_sha256'],'product_htaccess_base64':base64.b64encode(ht).decode('ascii')}
+    provenance={
+        'run_id':evidence['run_id'],'artifact_id':evidence['artifact_id'],'artifact_name':evidence['artifact_name'],
+        'package':expected['package'],'version':expected['version'],'source_commit':expected['source_commit'],
+        'package_sha256':expected['package_sha256'],'target_tree_sha256':expected['target_tree_sha256'],
+        'origin_sha256':expected['origin_sha256'],'product_htaccess_sha256':ht_sha,
+        'field_acceptance_status':evidence['field_acceptance_status'],
+        'field_acceptance_checkpoint':evidence['field_acceptance_checkpoint'],
+        'field_acceptance_date':evidence['field_acceptance_date'],
+        'live_managed_tree_sha256':evidence['live_managed_tree_sha256'],
+        'live_htaccess_sha256':evidence['live_htaccess_sha256'],
+        'live_handler_profile':evidence['live_handler_profile']
+    }
+    return baseline,provenance
+
 def canon(d, ex):
     return H(b''.join(n.encode()+b'\0'+str(len(v)).encode()+b'\0'+H(v).encode()+b'\n' for n,v in sorted(d.items()) if n not in ex))
 
@@ -190,17 +275,20 @@ def pack(p, d):
     return H(p.read_bytes())
 
 
-def prepare(repo, origin, out, source_commit=None, candidate_code='37q', installed_baseline_dir=None, additional_installed_baseline_dir=None):
+def prepare(repo, origin, out, source_commit=None, candidate_code='37q', installed_baseline_dir=None, additional_installed_baseline_dir=None, current_installed_baseline_dir=None):
     # Candidate mode builds fresh release-intent bytes, never relabels a QA ZIP.
-    assert candidate_code in ('37q','37u','37y','37z','38c','38d','38e','38f','38g')
-    V = '3.0.0-g3.6-workspace.'+candidate_code if source_commit is not None else globals()['V']
+    assert candidate_code in ('37q','37u','37y','37z','38c','38d','38e','38f','38g','38h')
+    V = ('3.1.0-g3.6-workspace.38h' if candidate_code=='38h' else '3.0.0-g3.6-workspace.'+candidate_code) if source_commit is not None else globals()['V']
     additional_baselines=[];additional_baseline_provenance=[]
     if source_commit is not None:
         baseline38d,provenance38d=load_installed_baseline(repo,installed_baseline_dir,candidate_code)
         additional_baselines.append(baseline38d);additional_baseline_provenance.append(provenance38d)
-        if candidate_code=='38g':
+        if candidate_code in ('38g','38h'):
             baseline38e,provenance38e=load_field_accepted_38e_baseline(repo,additional_installed_baseline_dir)
             additional_baselines.append(baseline38e);additional_baseline_provenance.append(provenance38e)
+            if candidate_code=='38h':
+                baseline38g,provenance38g=load_field_accepted_38g_baseline(repo,current_installed_baseline_dir)
+                additional_baselines.append(baseline38g);additional_baseline_provenance.append(provenance38g)
         elif additional_installed_baseline_dir is not None:
             raise ValueError('additional installed baseline is only valid for 38G')
         if any(b['version']>=V for b in additional_baselines): raise ValueError('installed baseline must be older than the candidate')
@@ -250,7 +338,7 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q', install
     case('valid',managed)
     # The next ordinary update is a separate exact test snapshot, not an
     # owner package. It preserves all protected paths and the Recovery entry.
-    successor_versions={'3.0.0-g3.6-workspace.38g':'3.0.0-g3.6-workspace.38h-successor-qa','3.0.0-g3.6-workspace.38f':'3.0.0-g3.6-workspace.38g-successor-qa','3.0.0-g3.6-workspace.38e':'3.0.0-g3.6-workspace.38f-successor-qa','3.0.0-g3.6-workspace.38d':'3.0.0-g3.6-workspace.38e-successor-qa','3.0.0-g3.6-workspace.38c':'3.0.0-g3.6-workspace.38d-successor-qa','3.0.0-g3.6-workspace.37z':'3.0.0-g3.6-workspace.38c-successor-qa','3.0.0-g3.6-workspace.37y':'3.0.0-g3.6-workspace.38a-successor-qa','3.0.0-g3.6-workspace.37u':'3.0.0-g3.6-workspace.37v-successor-qa'}
+    successor_versions={'3.1.0-g3.6-workspace.38h':'3.1.1-g3.6-workspace.38i-successor-qa','3.0.0-g3.6-workspace.38g':'3.0.0-g3.6-workspace.38h-successor-qa','3.0.0-g3.6-workspace.38f':'3.0.0-g3.6-workspace.38g-successor-qa','3.0.0-g3.6-workspace.38e':'3.0.0-g3.6-workspace.38f-successor-qa','3.0.0-g3.6-workspace.38d':'3.0.0-g3.6-workspace.38e-successor-qa','3.0.0-g3.6-workspace.38c':'3.0.0-g3.6-workspace.38d-successor-qa','3.0.0-g3.6-workspace.37z':'3.0.0-g3.6-workspace.38c-successor-qa','3.0.0-g3.6-workspace.37y':'3.0.0-g3.6-workspace.38a-successor-qa','3.0.0-g3.6-workspace.37u':'3.0.0-g3.6-workspace.37v-successor-qa'}
     successor_version=(successor_versions.get(V,'3.0.0-g3.6-workspace.37r-successor-qa') if source_commit is not None else '3.0.0-g3.6-workspace.36p-successor-qa')
     successor=managed.copy();successor['VERSION.txt']=(successor_version+'\n').encode()
     # Deliberately change executable managed owners, not just version metadata.
@@ -293,4 +381,4 @@ def prepare(repo, origin, out, source_commit=None, candidate_code='37q', install
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e','38f','38g'],default='37q');p.add_argument('--installed-baseline-dir',type=P);p.add_argument('--additional-installed-baseline-dir',type=P);a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code,a.installed_baseline_dir,a.additional_installed_baseline_dir)
+    p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=P);p.add_argument('--origin',required=True,type=P);p.add_argument('--out',required=True,type=P);p.add_argument('--source-commit',help='Build a new F10 release-intent candidate from exact checkout; NOT release approval');p.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e','38f','38g','38h'],default='37q');p.add_argument('--installed-baseline-dir',type=P);p.add_argument('--additional-installed-baseline-dir',type=P);p.add_argument('--current-installed-baseline-dir',type=P);a=p.parse_args();prepare(a.repo,a.origin,a.out,a.source_commit,a.candidate_code,a.installed_baseline_dir,a.additional_installed_baseline_dir,a.current_installed_baseline_dir)
