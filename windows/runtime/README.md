@@ -10,6 +10,15 @@ Expected flow:
 
 `Runtime -> versioned Local worker/API -> business logic -> Local DB`
 
+## First-party phone notifications
+
+- `notifications.outbox` remains a Local business worker scheduled by this existing Runtime service.
+- Local sends the bounded, already-authorized delivery batch to `POST /v1/push/send` on this service's loopback listener. The same machine-bound Runtime health token and contract header are required.
+- Runtime performs RFC 8291 payload encryption and RFC 8292 VAPID signing, then sends HTTPS requests directly to allowlisted browser Push provider endpoints. No separately hosted Push Bridge, bridge URL, bridge token, or additional Windows service is used.
+- Subscription ownership, user preferences, durable outbox leases, TTL, per-endpoint receipts, retry decisions, and database writes remain in Local. Runtime does not access Local business tables.
+- The private VAPID key is supplied only over the authenticated loopback request and is not persisted or logged by Runtime. The public key remains projected to Public for browser subscription.
+- Provider acceptance is not proof that the operating system displayed a notification; phone-level field acceptance remains separate.
+
 Runtime contracts are loopback/machine-bound by default. No Public/Internet endpoint may directly control Windows services.
 
 ## Scheduler policy

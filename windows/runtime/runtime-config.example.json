@@ -20,6 +20,14 @@
     {
       "key": "public.projection_sync",
       "intervalSeconds": 30
+    },
+    {
+      "key": "notifications.outbox",
+      "intervalSeconds": 5
+    },
+    {
+      "key": "maintenance.health",
+      "intervalSeconds": 60
     }
   ]
 }

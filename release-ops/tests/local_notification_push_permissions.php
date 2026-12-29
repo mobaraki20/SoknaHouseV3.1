@@ -52,14 +52,19 @@ check(($contract['permission']['remote_subscription_capabilities']??[])===['remo
 
 require $root.'/apps/local/src/Core/Observability.php';
 $observability=new \Sokna\Local\Core\Observability(sys_get_temp_dir());
-foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url','private_pem','vapid_private_pem','push.vapid_private_pem'] as $sensitiveKey){
+foreach(['bridge_token','push_bridge_token','notifications.push_bridge_token','bridge_url','push_bridge_url','notifications.push_bridge_url','private_pem','vapid_private_pem','push.vapid_private_pem','notifications.vapid_private_pem'] as $sensitiveKey){
     $redacted=$observability->redact([$sensitiveKey=>'private-fixture-value']);
     check(($redacted[$sensitiveKey]??null)==='[REDACTED]','diagnostics redact '.$sensitiveKey);
 }
 $nestedRedacted=$observability->redact(['notifications'=>['push_bridge_url'=>'https://bridge.example.invalid/send','push_bridge_token'=>'private-fixture-value'],'push'=>['vapid_private_pem'=>'private-fixture-pem']]);
 check($nestedRedacted['notifications']['push_bridge_url']==='[REDACTED]'&&$nestedRedacted['notifications']['push_bridge_token']==='[REDACTED]'&&$nestedRedacted['push']['vapid_private_pem']==='[REDACTED]','nested sender configuration and legacy VAPID private key are redacted');
 $notificationService=$read('apps/local/src/Domain/Notifications/NotificationService.php');
-check(str_contains($notificationService,"'follow_location'=>0,'max_redirects'=>0"),'notification bearer token is not forwarded across HTTP redirects');
+$runtimeClient=$read('apps/local/src/Runtime/RuntimePushClient.php');
+check(str_contains($runtimeClient,"'follow_location' => 0")&&str_contains($runtimeClient,"'max_redirects' => 0"),'notification bearer token is not forwarded across HTTP redirects');
+check(!str_contains($notificationService,"setting('notifications.push_bridge_url')"),'notification delivery no longer depends on a hosted Bridge');
+require $root.'/apps/local/src/Domain/Notifications/VapidKeyPair.php';
+require $root.'/apps/local/src/Domain/Notifications/NotificationException.php';
+require $root.'/apps/local/src/Runtime/RuntimePushClient.php';
 
 
 require $root.'/apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php';
@@ -87,14 +92,42 @@ $legacyDb->exec('INSERT INTO push_subscriptions(active) VALUES(1),(0)');
 $legacyAudit=(new \Sokna\Local\Domain\System\CatalogPushReadOnlyAudit($legacyDb))->inspect();
 $legacy=$legacyAudit['push']['legacy_direct_sender']??[];
 check(($legacyAudit['push']['status']??'')==='checked','legacy sender read-only audit completes');
-check(($legacy['vapid_pair_complete']??false)===true&&($legacy['vapid_subject_present']??false)===true,'legacy VAPID pair presence is detected without reading values');
+check(($legacy['vapid_pair_complete']??false)===true&&($legacy['vapid_subject_present']??false)===true,'legacy VAPID pair presence is detected without exporting values');
 check(($legacy['subscription_table_present']??false)===true&&($legacy['subscription_count']??null)===2&&($legacy['active_subscriptions']??null)===1,'legacy device subscription counts are detected');
 check(($legacy['event_queue_table_present']??false)===true&&($legacy['delivery_table_present']??false)===true,'legacy queue and delivery tables are detected');
-check(($legacyAudit['push']['configuration_present']??true)===false,'legacy VAPID data is not misclassified as current Bridge readiness');
+check(($legacyAudit['push']['configuration_present']??true)===false,'invalid legacy VAPID data is not misclassified as sender readiness');
 $legacyJson=json_encode($legacyAudit,JSON_THROW_ON_ERROR);
 check(!str_contains($legacyJson,'public-fixture-value')&&!str_contains($legacyJson,'private-fixture-value')&&!str_contains($legacyJson,'legacy@example.invalid'),'legacy VAPID values are never exported');
 $legacyDb->exec('DROP TABLE push_subscriptions');
 $missingTableAudit=(new \Sokna\Local\Domain\System\CatalogPushReadOnlyAudit($legacyDb))->inspect();
 check(($missingTableAudit['push']['status']??'')==='checked'&&($missingTableAudit['push']['legacy_direct_sender']['subscription_table_present']??true)===false,'missing legacy table is reported without failing support audit');
 
+$pair=\Sokna\Local\Domain\Notifications\VapidKeyPair::generate();
+check(\Sokna\Local\Domain\Notifications\VapidKeyPair::validKeyPair($pair['public_key'],$pair['private_pem']),'valid P-256 VAPID credentials');
+$other=\Sokna\Local\Domain\Notifications\VapidKeyPair::generate();
+check(!\Sokna\Local\Domain\Notifications\VapidKeyPair::validKeyPair($pair['public_key'],$other['private_pem']),'mismatched key pair rejected');
+$set=$legacyDb->prepare('UPDATE settings SET setting_value=? WHERE setting_key=?');
+$set->execute([$pair['public_key'],'push.vapid_public_key']);$set->execute([$pair['private_pem'],'push.vapid_private_pem']);
+$validAudit=(new \Sokna\Local\Domain\System\CatalogPushReadOnlyAudit($legacyDb))->inspect();
+check(($validAudit['push']['configuration_present']??false)===true,'valid legacy key pair may be reused without external Bridge');
+check(!str_contains(json_encode($validAudit,JSON_THROW_ON_ERROR),'BEGIN PRIVATE KEY'),'valid private key never exported');
+$temp=sys_get_temp_dir().DIRECTORY_SEPARATOR.'sokna-push-'.bin2hex(random_bytes(6));
+mkdir($temp.'/runtime',0700,true);mkdir($temp.'/secrets',0700,true);
+try{
+  file_put_contents($temp.'/runtime/runtime-config.json','{"contractVersion":1,"healthPort":17621}');
+  $token=bin2hex(random_bytes(32));file_put_contents($temp.'/secrets/runtime-health.token',$token);
+  $called=false;
+  $client=new \Sokna\Local\Runtime\RuntimePushClient($temp,function($url,$headers,$body,$timeout)use(&$called,$token){
+    $called=true;check($url==='http://127.0.0.1:17621/v1/push/send','fixed loopback endpoint');
+    check(($headers['Authorization']??'')==='Bearer '.$token&&($headers['X-Sokna-Runtime-Contract']??'')==='1','existing machine-bound auth');
+    check($timeout<=3000&&json_decode($body,true)['budget_ms']===1500,'bounded JSON batch');
+    return ['status'=>200,'body'=>'{"results":[]}'];
+  });
+  check($client->send(['budget_ms'=>1500],2000)==='{"results":[]}'&&$called,'Runtime client returns receipt unchanged');
+  foreach([302,401,404,503] as $http){
+    $failure=new \Sokna\Local\Runtime\RuntimePushClient($temp,fn()=>['status'=>$http,'body'=>'{}']);
+    try{$failure->send(['budget_ms'=>1500]);throw new RuntimeException('unexpected HTTP success');}
+    catch(\Sokna\Local\Domain\Notifications\NotificationException){check(true,'reject Runtime HTTP '.$http);}
+  }
+}finally{@unlink($temp.'/runtime/runtime-config.json');@unlink($temp.'/secrets/runtime-health.token');@rmdir($temp.'/runtime');@rmdir($temp.'/secrets');@rmdir($temp);}
 echo 'PASS all local notification Push permission regressions'.PHP_EOL;

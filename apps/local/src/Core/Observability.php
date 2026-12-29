@@ -146,7 +146,7 @@ final class Observability
             'secret', 'client_secret', 'token', 'access_token', 'refresh_token', 'bearer', 'token_hash', 'secret_key',
             'db_pass', 'database_password', 'recovery_passphrase', 'passphrase', 'token_hint',
             'bridge_token', 'push_bridge_token', 'notifications.push_bridge_token',
-            'private_pem', 'vapid_private_pem', 'push.vapid_private_pem',
+            'private_pem', 'vapid_private_pem', 'push.vapid_private_pem', 'notifications.vapid_private_pem',
             'bridge_url', 'push_bridge_url', 'notifications.push_bridge_url',
         ];
         if (in_array($key, $exact, true)) return true;

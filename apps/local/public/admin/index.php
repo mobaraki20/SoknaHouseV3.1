@@ -34,6 +34,11 @@ ProductShell::start($core,$user,'مدیریت','admin','اعضای تیم، دس
 
   <section class="sc-work-panel sc-data-panel sc-management-form-panel" data-panel="notifications" hidden data-admin-notification-compose data-api="<?=htmlspecialchars(\Sokna\Local\UI\LocalUrl::path('/notifications/api.php'),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>" data-csrf="<?=htmlspecialchars($csrf,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>">
     <div class="sc-section-head"><div><h2>ارسال اعلان مدیریتی</h2><p>فقط پیام‌هایی را بفرست که برای گروهی از کاربران نیاز به توجه یا اقدام دارند؛ اعلان شخصی از این مسیر ارسال نمی‌شود.</p></div></div>
+    <section class="sc-card sc-card__body sc-stack" data-push-sender-setup>
+      <div class="sc-section-head"><div><h3>اعلان گوشی کارکنان</h3><p>ارسال از طریق Runtime ویندوز همین سامانه انجام می‌شود.</p></div></div>
+      <div role="status" aria-live="polite" data-push-sender-status>وضعیت هنوز بررسی نشده است.</div>
+      <div class="sc-actions"><button class="sc-button sc-button--secondary" type="button" data-push-sender-refresh>بررسی وضعیت</button><button class="sc-button" type="button" data-push-sender-init hidden>فعال‌سازی فرستنده اعلان</button></div>
+    </section>
     <form class="sc-card__body sc-form sc-management-notification-form" data-admin-notification-form>
       <label class="sc-field"><span class="sc-field__label">عنوان</span><input class="sc-control" name="title" maxlength="180" required></label>
       <label class="sc-field"><span class="sc-field__label">متن</span><textarea class="sc-control" name="body" maxlength="600" required></textarea></label>

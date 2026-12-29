@@ -3,12 +3,19 @@ on:
   push:
     branches:
       - migration/scm-mig-20261209
+      - feature/windows-runtime-webpush-20261230
     paths:
       - '.github/workflows/local-notification-push-regression.yml'
       - 'apps/local/src/Core/Capabilities.php'
       - 'apps/local/src/Core/Observability.php'
       - 'apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php'
-      - 'apps/local/src/Domain/Notifications/NotificationService.php'
+      - 'apps/local/src/Domain/Notifications/**'
+      - 'apps/local/src/Runtime/RuntimePushClient.php'
+      - 'apps/local/bootstrap.php'
+      - 'apps/local/public/notifications/api.php'
+      - 'apps/local/public/admin/index.php'
+      - 'apps/local/public/assets/admin-notifications.js'
+      - 'windows/runtime/**'
       - 'apps/local/src/Domain/Admin/AdminControlService.php'
       - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
       - 'apps/local/public/assets/admin-workspace.js'
@@ -22,7 +29,13 @@ on:
       - 'apps/local/src/Core/Capabilities.php'
       - 'apps/local/src/Core/Observability.php'
       - 'apps/local/src/Domain/System/CatalogPushReadOnlyAudit.php'
-      - 'apps/local/src/Domain/Notifications/NotificationService.php'
+      - 'apps/local/src/Domain/Notifications/**'
+      - 'apps/local/src/Runtime/RuntimePushClient.php'
+      - 'apps/local/bootstrap.php'
+      - 'apps/local/public/notifications/api.php'
+      - 'apps/local/public/admin/index.php'
+      - 'apps/local/public/assets/admin-notifications.js'
+      - 'windows/runtime/**'
       - 'apps/local/src/Domain/Admin/AdminControlService.php'
       - 'apps/local/src/Relay/NotificationPushRealtimeAdapter.php'
       - 'apps/local/public/assets/admin-workspace.js'
@@ -41,7 +54,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_sqlite
+          extensions: pdo_sqlite, openssl
           coverage: none
       - name: Run targeted capability and notification access regression
         run: |
@@ -52,4 +65,67 @@ jobs:
           php -l apps/local/src/Domain/Admin/AdminControlService.php
           php -l apps/local/src/Relay/NotificationPushRealtimeAdapter.php
           php -l release-ops/tests/local_notification_push_permissions.php
+          php -l apps/local/src/Domain/Notifications/VapidKeyPair.php
+          php -l apps/local/src/Runtime/RuntimePushClient.php
+          php -l apps/local/public/notifications/api.php
+          php -l apps/local/public/admin/index.php
+          node --check apps/local/public/assets/admin-notifications.js
           php release-ops/tests/local_notification_push_permissions.php
+
+  runtime-transport:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build existing Runtime component and verify crypto plus scheduler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & ./windows/runtime/build-component-package.ps1 -RepoRoot $PWD.Path -OutputDir "$env:RUNNER_TEMP/runtime-component"
+          if($LASTEXITCODE -ne 0){throw 'Runtime build failed'}
+          Expand-Archive "$env:RUNNER_TEMP/runtime-component/SoknaRuntime-1.0.8-win-x64.zip" "$env:RUNNER_TEMP/runtime-test"
+          $exe="$env:RUNNER_TEMP/runtime-test/SoknaRuntimeService.exe"
+          foreach($arg in @('--health-self-test','--scheduler-self-test','--push-self-test')){
+            & $exe $arg
+            if($LASTEXITCODE -ne 0){throw ('Runtime self-test failed: '+$arg)}
+          }
+      - name: Test real loopback HTTP authorization and safe rejection
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP 'runtime-loopback-test'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $token=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
+          $local=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
+          Set-Content "$dir/health.token" $token
+          Set-Content "$dir/local.token" $local
+          $port=17622
+          $config=@{contractVersion=1;instanceId='runtime-qa-push';dataRoot="$dir/state";healthPort=$port;runtimeTokenFile="$dir/health.token";localTokenFile="$dir/local.token";localBaseUrl='http://127.0.0.1:17623/';supervisePrintAgent=$false;triggers=@()}
+          $config | ConvertTo-Json -Depth 6 | Set-Content "$dir/config.json"
+          netsh http add urlacl url="http://127.0.0.1:$port/" user="$env:USERNAME"
+          $proc=Start-Process "$env:RUNNER_TEMP/runtime-test/SoknaRuntimeService.exe" -ArgumentList @('--console','--config',"$dir/config.json") -PassThru -RedirectStandardOutput "$dir/stdout.txt" -RedirectStandardError "$dir/stderr.txt"
+          try{
+            $headers=@{Authorization="Bearer $token";'X-Sokna-Runtime-Contract'='1'}
+            $health=$null
+            for($i=0;$i -lt 30;$i++){try{$health=Invoke-RestMethod "http://127.0.0.1:$port/v1/health" -Headers $headers -TimeoutSec 2;break}catch{Start-Sleep -Milliseconds 250}}
+            if($null -eq $health -or $health.capabilities -notcontains 'web_push_transport_v1'){throw 'Runtime capability missing'}
+            $url="http://127.0.0.1:$port/v1/push/send"
+            $unauth=Invoke-WebRequest $url -Method POST -ContentType 'application/json' -Body '{}' -Headers @{'X-Sokna-Runtime-Contract'='1'} -SkipHttpErrorCheck
+            if($unauth.StatusCode -ne 401){throw 'Unauthorized request not rejected'}
+            $bad=Invoke-WebRequest $url -Method POST -ContentType 'application/json' -Body '{}' -Headers $headers -SkipHttpErrorCheck
+            if($bad.StatusCode -ne 422){throw 'Malformed request not rejected'}
+            $method=Invoke-WebRequest $url -Method GET -Headers $headers -SkipHttpErrorCheck
+            if($method.StatusCode -ne 405){throw 'Invalid method not rejected'}
+            Write-Host 'PASS actual Runtime loopback authorization and malformed request refusal'
+          }finally{if(!$proc.HasExited){Stop-Process -Id $proc.Id -Force};netsh http delete urlacl url="http://127.0.0.1:$port/"}
+      - name: Preserve qualified Runtime component for the existing installer factory
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOKNA-RUNTIME-1.0.8-TRANSPORT-QA-NOT-INSTALL
+          path: ${{ runner.temp }}/runtime-component/
+          if-no-files-found: error

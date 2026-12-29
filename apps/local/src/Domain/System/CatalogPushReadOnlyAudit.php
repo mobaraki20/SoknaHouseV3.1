@@ -157,20 +157,22 @@ final class CatalogPushReadOnlyAudit
     private function push(): array
     {
         try{
-            // The current product uses an HTTPS Bridge. Older Sokna direct-Push
-            // installations stored VAPID credentials and subscriptions under
-            // the legacy keys/table below. Inspect presence only; never export values.
-            $keys=['notifications.vapid_public_key','notifications.push_bridge_url',
-                   'notifications.push_public_binding_sha256','notifications.push_public_rebind_pending_sha256',
+            // The product transport is the paired Windows Runtime service. Keep
+            // bridge settings visible for diagnosis, but they are not required.
+            $keys=['notifications.vapid_public_key','notifications.vapid_private_pem','notifications.vapid_subject',
+                   'notifications.push_bridge_url','notifications.push_public_binding_sha256','notifications.push_public_rebind_pending_sha256',
                    'push.vapid_public_key','push.vapid_private_pem','push.vapid_subject'];
             $ph=implode(',',array_fill(0,count($keys),'?'));
-            $st=$this->pdo->prepare("SELECT setting_key, CASE WHEN setting_value IS NOT NULL AND TRIM(setting_value)<>'' THEN 1 ELSE 0 END AS present FROM settings WHERE setting_key IN ($ph)");
-            $st->execute($keys);$flags=array_fill_keys($keys,false);
-            foreach($st->fetchAll(PDO::FETCH_ASSOC)?:[] as $r){$key=(string)($r['setting_key']??'');if(array_key_exists($key,$flags))$flags[$key]=(int)($r['present']??0)===1;}
+            $st=$this->pdo->prepare("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ($ph)");
+            $st->execute($keys);$values=array_fill_keys($keys,'');
+            foreach($st->fetchAll(PDO::FETCH_ASSOC)?:[] as $r){$key=(string)($r['setting_key']??'');if(array_key_exists($key,$values))$values[$key]=trim((string)($r['setting_value']??''));}
+            $flags=[];foreach($values as $key=>$value)$flags[$key]=$value!=='';
+            $currentPair=$flags['notifications.vapid_public_key']&&$flags['notifications.vapid_private_pem']
+                &&\Sokna\Local\Domain\Notifications\VapidKeyPair::validKeyPair($values['notifications.vapid_public_key'],$values['notifications.vapid_private_pem']);
+            $legacyPair=$flags['push.vapid_public_key']&&$flags['push.vapid_private_pem']
+                &&\Sokna\Local\Domain\Notifications\VapidKeyPair::validKeyPair($values['push.vapid_public_key'],$values['push.vapid_private_pem']);
             $counts=$this->pdo->query('SELECT COUNT(*) total,COALESCE(SUM(active=1),0) active FROM notification_push_subscriptions')->fetch(PDO::FETCH_ASSOC)?:[];
             $prefs=$this->pdo->query('SELECT COUNT(*) total,COALESCE(SUM(push_enabled=1),0) enabled FROM notification_preferences')->fetch(PDO::FETCH_ASSOC)?:[];
-            $ready=$flags['notifications.vapid_public_key']&&$flags['notifications.push_bridge_url'];
-
             $legacyTables=[];
             foreach(['push_subscriptions','push_event_queue','push_event_deliveries'] as $table){
                 try{$legacyTables[$table]=$this->pdo->query("SELECT 1 FROM {$table} LIMIT 1")!==false;}
@@ -181,31 +183,35 @@ final class CatalogPushReadOnlyAudit
                 try{$legacyCounts=$this->pdo->query('SELECT COUNT(*) total,COALESCE(SUM(active=1),0) active FROM push_subscriptions')->fetch(PDO::FETCH_ASSOC)?:$legacyCounts;}
                 catch(Throwable){$legacyTables['push_subscriptions']=false;}
             }
-            $legacyPublic=$flags['push.vapid_public_key'];
-            $legacyPrivate=$flags['push.vapid_private_pem'];
-            return ['status'=>'checked','vapid_key_configured'=>$flags['notifications.vapid_public_key'],
+            return ['status'=>'checked','transport'=>'windows_runtime',
+              'vapid_key_configured'=>$flags['notifications.vapid_public_key'],
+              'vapid_private_key_configured'=>$flags['notifications.vapid_private_pem'],
+              'vapid_pair_valid'=>$currentPair,'vapid_subject_configured'=>$flags['notifications.vapid_subject'],
+              'legacy_vapid_pair_valid'=>$legacyPair,
               'bridge_url_configured'=>$flags['notifications.push_bridge_url'],
+              'bridge_required'=>false,
               'saved_binding_present'=>$flags['notifications.push_public_binding_sha256'],
               'origin_rebind_pending'=>$flags['notifications.push_public_rebind_pending_sha256'],
-              'configuration_present'=>$ready,
+              'configuration_present'=>$currentPair||($legacyPair&&(!$flags['notifications.vapid_public_key']||hash_equals(rtrim($values['notifications.vapid_public_key'],'='),rtrim($values['push.vapid_public_key'],'=')))&&!$flags['notifications.vapid_private_pem']),
               'active_subscriptions'=>(int)($counts['active']??0),'subscription_count'=>(int)($counts['total']??0),
               'preferences_with_push_enabled'=>(int)($prefs['enabled']??0),'preference_count'=>(int)($prefs['total']??0),
               'legacy_direct_sender'=>[
-                'vapid_public_key_present'=>$legacyPublic,
-                'vapid_private_key_present'=>$legacyPrivate,
-                'vapid_pair_complete'=>$legacyPublic&&$legacyPrivate,
+                'vapid_public_key_present'=>$flags['push.vapid_public_key'],
+                'vapid_private_key_present'=>$flags['push.vapid_private_pem'],
+                'vapid_pair_complete'=>$flags['push.vapid_public_key']&&$flags['push.vapid_private_pem'],
+                'vapid_pair_valid'=>$legacyPair,
                 'vapid_subject_present'=>$flags['push.vapid_subject'],
                 'subscription_table_present'=>$legacyTables['push_subscriptions'],
                 'subscription_count'=>$legacyCounts['total']===null?null:(int)$legacyCounts['total'],
                 'active_subscriptions'=>$legacyCounts['active']===null?null:(int)$legacyCounts['active'],
                 'event_queue_table_present'=>$legacyTables['push_event_queue'],
                 'delivery_table_present'=>$legacyTables['push_event_deliveries'],
-                'interpretation'=>'Presence only. Legacy direct-sender data does not configure the current HTTPS Bridge.',
+                'interpretation'=>'Legacy VAPID credentials may be reused by the Windows Runtime transport; no key rotation is performed.',
               ],
               'browser_permission'=>'not_observable_from_local_support',
               'service_worker'=>'not_observable_from_local_support',
-              'public_bridge_delivery'=>'not_proven_by_configuration',
-              'note'=>'No push secrets, endpoint URLs or staff names are included; legacy VAPID values are never exported.'];
+              'windows_runtime_delivery'=>'not_proven_by_configuration',
+              'note'=>'No push secrets, endpoint URLs or staff names are included.'];
         }catch(Throwable){return ['status'=>'unavailable','reason'=>'push_readonly_query_failed'];}
     }
 

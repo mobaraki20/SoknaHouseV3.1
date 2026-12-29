@@ -49,6 +49,15 @@
   "permission": {
     "direct_user_gesture_required": true,
     "ios_requires_home_screen_app": true,
-    "remote_subscription_capabilities": ["remote_access", "remote_notifications"]
+    "remote_subscription_capabilities": [
+      "remote_access",
+      "remote_notifications"
+    ]
+  },
+  "transport": {
+    "owner": "SoknaRuntime",
+    "protocol": "authenticated loopback v1",
+    "external_bridge_required": false,
+    "provider_acceptance_is_device_display": false
   }
 }

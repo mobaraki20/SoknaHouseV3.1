@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace Sokna\Local\Domain\Notifications;
 use Sokna\Local\Core\Config;
+use Sokna\Local\Runtime\RuntimeHealthClient;
+use Sokna\Local\Runtime\RuntimePushClient;
 use PDO;use Throwable;
 use Sokna\Local\UI\MoneyDisplay;
 final class NotificationService
@@ -100,7 +102,7 @@ final class NotificationService
         $uid=$this->uid($user);$q=$this->pdo->prepare('SELECT in_app_enabled,push_enabled,push_operations_enabled,push_management_enabled,updated_at FROM notification_preferences WHERE user_id=?');$q->execute([$uid]);$pref=$q->fetch(PDO::FETCH_ASSOC)?:['in_app_enabled'=>1,'push_enabled'=>0,'push_operations_enabled'=>1,'push_management_enabled'=>0,'updated_at'=>null];
         $q=$this->pdo->prepare('SELECT i.id,i.title,i.body,i.target_url,i.read_at,i.created_at,o.event_key FROM notification_inbox i LEFT JOIN notification_outbox o ON o.id=i.outbox_id WHERE i.user_id=? ORDER BY i.id DESC LIMIT 100');$q->execute([$uid]);$items=$q->fetchAll(PDO::FETCH_ASSOC)?:[];foreach($items as &$item){$item['target_url']=self::historicalTargetUrl((string)($item['event_key']??''),(string)($item['target_url']??''));$item['history_target_url']=self::historicalOrderUrl((string)($item['event_key']??''));unset($item['event_key']);}unset($item);
         $binding=$this->pushBindingState();$subscriptions=0;if(($binding['ready']??false)===true){$q=$this->pdo->prepare('SELECT COUNT(*) FROM notification_push_endpoint_owners WHERE user_id=?');$q->execute([$uid]);$subscriptions=(int)$q->fetchColumn();}
-        return ['preferences'=>$pref,'items'=>$items,'unread'=>count(array_filter($items,fn($r)=>empty($r['read_at']))),'push'=>['subscriptions'=>$subscriptions,'vapid_public_key'=>$this->setting('notifications.vapid_public_key'),'bridge_configured'=>$this->setting('notifications.push_bridge_url')!=='','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false)]];
+        $sender=$this->pushSenderCredentials();return ['preferences'=>$pref,'items'=>$items,'unread'=>count(array_filter($items,fn($r)=>empty($r['read_at']))),'push'=>['subscriptions'=>$subscriptions,'vapid_public_key'=>(string)($sender['public_key']??''),'sender_configured'=>$sender!==null,'bridge_configured'=>$sender!==null,'transport'=>'windows_runtime','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false)]];
     }
     public function savePreferences(array $input,array $user): array
     {
@@ -294,7 +296,99 @@ final class NotificationService
         return ['processed'=>$done+$failed+$skipped,'selected'=>count($rows),'delivered'=>$done,'skipped'=>$skipped,'failed'=>$failed,'claimed_elsewhere'=>$claimedElsewhere,'deadline_exhausted'=>$budgetExhausted,'events'=>$events];
     }
     public function remoteRows(): array{$rows=$this->pdo->query("SELECT CONCAT('user:',i.user_id) projection_id,i.id,i.title,i.body,i.target_url,i.read_at,i.created_at FROM notification_inbox i WHERE i.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY i.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC)?:[];foreach($rows as &$row)$row['target_url']=self::normalizeTargetUrl((string)($row['target_url']??''));unset($row);return $rows;}
-    public function remotePushConfig(): array{$binding=$this->pushBindingState();$rows=[];if(($binding['ready']??false)===true)$rows=$this->pdo->query("SELECT CONCAT('user:',user_id) projection_id,endpoint_hash,last_seen_at FROM notification_push_endpoint_owners ORDER BY endpoint_hash")->fetchAll(PDO::FETCH_ASSOC)?:[];$prefs=$this->pdo->query("SELECT CONCAT('user:',u.id) projection_id,COALESCE(p.in_app_enabled,1) in_app_enabled,COALESCE(p.push_enabled,0) push_enabled,COALESCE(p.push_operations_enabled,1) push_operations_enabled,COALESCE(p.push_management_enabled,0) push_management_enabled,p.updated_at FROM users u LEFT JOIN notification_preferences p ON p.user_id=u.id WHERE u.active=1 ORDER BY u.id")->fetchAll(PDO::FETCH_ASSOC)?:[];return ['vapid_public_key'=>$this->setting('notifications.vapid_public_key'),'bridge_configured'=>$this->setting('notifications.push_bridge_url')!=='','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false),'binding_fingerprint'=>(string)($binding['current']??''),'subscriptions'=>\Sokna\Shared\IranTime::transport($rows,'UTC'),'preferences'=>$prefs];}
+    public function remotePushConfig(): array
+    {
+        $binding=$this->pushBindingState();$rows=[];
+        if(($binding['ready']??false)===true)$rows=$this->pdo->query("SELECT CONCAT('user:',user_id) projection_id,endpoint_hash,last_seen_at FROM notification_push_endpoint_owners ORDER BY endpoint_hash")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $prefs=$this->pdo->query("SELECT CONCAT('user:',u.id) projection_id,COALESCE(p.in_app_enabled,1) in_app_enabled,COALESCE(p.push_enabled,0) push_enabled,COALESCE(p.push_operations_enabled,1) push_operations_enabled,COALESCE(p.push_management_enabled,0) push_management_enabled,p.updated_at FROM users u LEFT JOIN notification_preferences p ON p.user_id=u.id WHERE u.active=1 ORDER BY u.id")->fetchAll(PDO::FETCH_ASSOC)?:[];
+        $sender=$this->pushSenderCredentials();
+        return ['vapid_public_key'=>(string)($sender['public_key']??''),'sender_configured'=>$sender!==null,'bridge_configured'=>$sender!==null,
+            'transport'=>'windows_runtime','binding_ready'=>(bool)($binding['ready']??false),'origin_rebind_pending'=>(bool)($binding['rebind_pending']??false),
+            'binding_fingerprint'=>(string)($binding['current']??''),'subscriptions'=>\Sokna\Shared\IranTime::transport($rows,'UTC'),'preferences'=>$prefs];
+    }
+    /** Read-only admin status. A configured keypair is not proof of phone delivery. */
+    public function pushSenderStatus(array $actor): array
+    {
+        $this->assertPushSenderAdmin($actor);
+        $credentials=$this->pushSenderCredentials();
+        $binding=$this->pushBindingStateReadOnly();
+        $owners=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_endpoint_owners')->fetchColumn();
+        $subscriptions=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_subscriptions')->fetchColumn();
+        $legacy=$this->legacyPushSubscriptionState();
+        $keyMaterialPresent=$this->setting('notifications.vapid_public_key')!==''||$this->setting('notifications.vapid_private_pem')!==''||$this->setting('notifications.vapid_subject')!==''
+            ||$this->setting('push.vapid_public_key')!==''||$this->setting('push.vapid_private_pem')!==''||$this->setting('push.vapid_subject')!=='';
+        $provisioningAllowed=$credentials===null&&!$keyMaterialPresent&&($binding['ready']??false)===true
+            &&$owners===0&&$subscriptions===0&&($legacy['available']??false)===true&&(int)($legacy['count']??-1)===0;
+        $runtime=['status'=>'not_configured','http_status'=>0,'error_code'=>'runtime_health_not_configured'];
+        try{
+            $dataRoot=$this->config?->string('app.data_dir','')??'';
+            if($dataRoot!==''){$probe=(new RuntimeHealthClient($dataRoot))->probe();$runtime=['status'=>(string)($probe['status']??'unavailable'),'http_status'=>(int)($probe['http_status']??0),'error_code'=>(string)($probe['error_code']??''),'push_capable'=>in_array('web_push_transport_v1',(array)($probe['health']['capabilities']??[]),true)];}
+        }catch(Throwable){$runtime=['status'=>'unavailable','http_status'=>0,'error_code'=>'runtime_health_probe_failed'];}
+        $reason=$credentials!==null
+            ? ((($binding['ready']??false)!==true)?'public_binding_unavailable':((($runtime['status']??'')!=='ok'||($runtime['push_capable']??false)!==true)?'windows_runtime_update_required':'ready'))
+            : (!(($binding['ready']??false)===true)?'public_binding_unavailable'
+                : (!(($legacy['available']??false)===true)?'legacy_subscription_audit_unavailable'
+                    : (($owners>0||$subscriptions>0||(int)($legacy['count']??0)>0)?'existing_subscriptions_require_keypair_recovery'
+                        : ($keyMaterialPresent?'incomplete_key_material_requires_review':'not_configured'))));
+        return ['sender_configured'=>$credentials!==null,'legacy_credentials_reused'=>$credentials!==null&&($credentials['source']??'')==='legacy',
+            'key_material_incomplete'=>$credentials===null&&$keyMaterialPresent,'registered_devices'=>$owners,'subscription_rows'=>$subscriptions,
+            'legacy_subscription_table_present'=>(bool)($legacy['present']??false),'legacy_subscription_rows'=>$legacy['count'],
+            'binding_ready'=>(bool)($binding['ready']??false),'binding_initialization_required'=>(bool)($binding['initialization_required']??false),
+            'provisioning_allowed'=>$provisioningAllowed,'runtime'=>$runtime,'delivery_ready'=>$credentials!==null&&($binding['ready']??false)===true&&($runtime['status']??'')==='ok'&&($runtime['push_capable']??false)===true,
+            'delivery_verified'=>false,'transport'=>'windows_runtime','reason'=>$reason];
+    }
+
+    /** Explicit one-time key generation; never rotates a pair or invalidates existing subscriptions. */
+    public function initializePushSender(array $actor): array
+    {
+        $this->assertPushSenderAdmin($actor);
+        if($this->pdo->inTransaction())throw new NotificationException('push_sender_transaction_busy','راه‌اندازی فرستنده در حال حاضر ممکن نیست.',409);
+        $driver=(string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);$lockAcquired=false;
+        if($driver==='mysql'){
+            $lock=$this->pdo->prepare("SELECT GET_LOCK('sokna_vapid_sender_init',5)");$lock->execute();
+            if((int)$lock->fetchColumn()!==1)throw new NotificationException('push_sender_lock_busy','راه‌اندازی فرستنده در حال حاضر مشغول است.',409);
+            $lockAcquired=true;
+        }
+        try{
+            $status=$this->pushSenderStatus($actor);
+            if(($status['sender_configured']??false)===true)return $status;
+            if(($status['runtime']['push_capable']??false)!==true)throw new NotificationException('windows_runtime_update_required','ابتدا Runtime سازگار را از مسیر عادی به‌روزرسانی کنید.',409);
+            if(($status['provisioning_allowed']??false)!==true){
+                $reason=(string)($status['reason']??'push_sender_state_unavailable');
+                throw new NotificationException($reason,'برای حفظ اشتراک‌های قبلی، ساخت کلید جدید در وضعیت فعلی مجاز نیست.',409);
+            }
+            $subject=$this->resolveVapidSubject('');if($subject==='')throw new NotificationException('push_subject_unavailable','آدرس HTTPS معتبر Public لازم است.',409);$pair=VapidKeyPair::generate();
+            $this->pdo->beginTransaction();
+            try{
+                $binding=$this->pushBindingStateReadOnly();
+                if(($binding['ready']??false)!==true)throw new NotificationException('public_binding_unavailable','اتصال امن Local و Public تغییر کرده است؛ کلید جدید ساخته نشد.',409);
+                if($this->pushSenderCredentials()!==null){$this->pdo->commit();return $this->pushSenderStatus($actor);}
+                $owners=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_endpoint_owners')->fetchColumn();
+                $subscriptions=(int)$this->pdo->query('SELECT COUNT(*) FROM notification_push_subscriptions')->fetchColumn();
+                $legacy=$this->legacyPushSubscriptionState();
+                $keyMaterialPresent=$this->setting('notifications.vapid_public_key')!==''||$this->setting('notifications.vapid_private_pem')!==''||$this->setting('notifications.vapid_subject')!==''
+                    ||$this->setting('push.vapid_public_key')!==''||$this->setting('push.vapid_private_pem')!==''||$this->setting('push.vapid_subject')!=='';
+                if($owners!==0||$subscriptions!==0||($legacy['available']??false)!==true||(int)($legacy['count']??-1)!==0||$keyMaterialPresent)
+                    throw new NotificationException('push_sender_existing_state','کلید یا اشتراک قبلی پیدا شد؛ کلید جدید ساخته نشد.',409);
+                if(($binding['initialization_required']??false)===true)$this->setSetting(self::PUSH_BINDING_KEY,(string)$binding['current']);
+                $this->setSetting('notifications.vapid_public_key',$pair['public_key']);
+                $this->setSetting('notifications.vapid_private_pem',$pair['private_pem']);
+                $this->setSetting('notifications.vapid_subject',$subject);
+                $audit=$this->pdo->prepare('INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)');
+                $audit->execute([(int)$actor['id'],'notification.push_sender_initialized','setting','notifications.vapid_sender','{"transport":"windows_runtime","first_party":true,"key_rotated":false,"delivery_verified":false}']);
+                $projection=$this->pdo->prepare('INSERT INTO public_projection_outbox(event_type,aggregate_type,aggregate_id,model_keys) VALUES(?,?,?,?)');
+                $projection->execute(['notification.push_sender_initialized','projection','*','notifications']);
+                $now=gmdate('Y-m-d H:i:s');
+                $requeue=$this->pdo->prepare("UPDATE notification_outbox SET state='pending',next_attempt_at=?,last_error=NULL WHERE channel='web_push' AND state IN ('failed','skipped') AND last_error IN ('push_not_configured','push_sender_not_configured') AND (ttl_expires_at IS NULL OR ttl_expires_at>?)");
+                $requeue->execute([$now,$now]);
+                $this->pdo->commit();
+            }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;}
+            return $this->pushSenderStatus($actor);
+        }finally{
+            if($lockAcquired){try{$this->pdo->query("SELECT RELEASE_LOCK('sokna_vapid_sender_init')")->fetchColumn();}catch(Throwable){}}
+        }
+    }
+
     /** Delivery-time check: a queued notification never overrides a later opt-out. */
     private function channelStillEnabled(array $row): bool
     {
@@ -349,10 +443,41 @@ final class NotificationService
     }
     private function deliverPush(array $r,int $deadlineEpochMs,string $claimToken): array
     {
-        $bridge=$this->setting('notifications.push_bridge_url');if($bridge===''||!str_starts_with(strtolower($bridge),'https://'))return ['state'=>'skipped','reason'=>'push_not_configured'];$outboxId=(int)$r['id'];$uid=(int)$r['user_id'];$subs=$this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid){$this->ensurePushDeliverySet($outboxId,$uid);$this->markInactivePushDeliveriesGone($outboxId,$uid);return $this->pendingPushSubscriptions($outboxId,$uid);});if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);$generations=[];foreach($subs as &$sub){$generations[(string)$sub['endpoint_hash']]=(string)($sub['owner_generation']??'');unset($sub['owner_generation']);}unset($sub);if(!$this->channelStillEnabled($r))return ['state'=>'skipped','reason'=>'user_inactive_or_notification_preference_off','device_display'=>'unknown'];
-        $remaining=$this->remainingMs($deadlineEpochMs);if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before bridge call.',503);$token=$this->setting('notifications.push_bridge_token');$notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']??'/'),'actions'=>$this->safePushActions($r)];$payload=['notification'=>$notification,'subscriptions'=>$subs,'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal','ttl_seconds'=>$this->ttlRemainingSeconds($r)];if($payload['ttl_seconds']<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];$headers="Content-Type: application/json\r\n".($token!==''?'Authorization: Bearer '.$token."\r\n":'');$timeout=max(0.25,min(3.0,($remaining-150)/1000));$ctx=stream_context_create(['http'=>['method'=>'POST','header'=>$headers,'content'=>json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),'timeout'=>$timeout,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0]]);$this->withActiveClaim($outboxId,$claimToken,static fn()=>null);$body=@file_get_contents($bridge,false,$ctx);$status=0;foreach($http_response_header??[] as $h)if(preg_match('/^HTTP\/\S+\s+(\d{3})/',$h,$m))$status=(int)$m[1];
-        if($body===false||$status<200||$status>=300){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,$body===false?'bridge_transport_failure':'bridge_http_'.$status);throw new NotificationException('push_bridge_failed','Push bridge delivery failed.',503);}
-        try{$parsed=PushBridgeResult::parse($body,$subs);}catch(Throwable $e){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,$status,'bridge_response_unusable');throw $e;}$summary=$this->persistPushDeliveryResult($outboxId,$claimToken,$uid,$generations,$parsed,$status);if(($summary['retryable_endpoint_hashes']??[])!==[])throw new NotificationException('push_bridge_partial_failure','Push bridge has retryable endpoint deliveries pending.',503);return $summary;
+        $credentials=$this->pushSenderCredentials();
+        if($credentials===null)return ['state'=>'skipped','reason'=>'push_sender_not_configured'];
+        $binding=$this->pushBindingState();
+        if(($binding['ready']??false)!==true)return ['state'=>'skipped','reason'=>'push_origin_binding_not_ready'];
+        $outboxId=(int)$r['id'];$uid=(int)$r['user_id'];
+        $subs=$this->withActiveClaim($outboxId,$claimToken,function()use($outboxId,$uid){
+            $this->ensurePushDeliverySet($outboxId,$uid);$this->markInactivePushDeliveriesGone($outboxId,$uid);
+            return $this->pendingPushSubscriptions($outboxId,$uid);
+        });
+        if($subs===[])return $this->pushDeliveryTerminalResult($outboxId);
+        $generations=[];foreach($subs as &$sub){$generations[(string)$sub['endpoint_hash']]=(string)($sub['owner_generation']??'');unset($sub['owner_generation']);}unset($sub);
+        if(!$this->channelStillEnabled($r))return ['state'=>'skipped','reason'=>'user_inactive_or_notification_preference_off','device_display'=>'unknown'];
+
+        // Keep each loopback batch within the existing Runtime trigger budget.
+        // Accepted/gone endpoints leave the pending set; remaining endpoints are
+        // picked up by the next durable outbox retry without losing their receipts.
+        $subs=array_slice($subs,0,20);
+        $remaining=$this->remainingMs($deadlineEpochMs);
+        if($remaining<350)throw new NotificationException('push_budget_exhausted','Notification worker budget exhausted before Windows Runtime call.',503);
+        $notification=['title'=>(string)$r['title'],'body'=>(string)$r['body'],'url'=>(string)($r['target_url']?:'/'),'actions'=>$this->safePushActions($r)];
+        $payload=['vapid_public_key'=>(string)$credentials['public_key'],'vapid_private_pem'=>(string)$credentials['private_pem'],
+            'vapid_subject'=>(string)$credentials['subject'],'notification'=>$notification,'subscriptions'=>$subs,
+            'idempotency_key'=>(string)$r['idempotency_key'],'urgency'=>(int)($r['priority']??50)>=80?'high':'normal',
+            'ttl_seconds'=>$this->ttlRemainingSeconds($r)];
+        if($payload['ttl_seconds']<=0)return ['state'=>'skipped','reason'=>'ttl_expired_or_invalid','device_display'=>'unknown'];
+        $dataRoot=$this->config?->string('app.data_dir','')??'';
+        $timeout=max(250,min(2800,$remaining-150));
+        $payload['budget_ms']=max(150,$timeout-100);
+        try{$body=(new RuntimePushClient($dataRoot))->send($payload,$timeout);}catch(Throwable $e){$this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,0,'runtime_push_transport_failed');throw $e;}
+        try{$parsed=PushBridgeResult::parse($body,$subs);}catch(Throwable $e){
+            $this->markPushAttemptTransient($outboxId,$claimToken,$uid,$generations,$subs,0,'runtime_push_response_unusable');throw $e;
+        }
+        $summary=$this->persistPushDeliveryResult($outboxId,$claimToken,$uid,$generations,$parsed,200);
+        if(($summary['retryable_endpoint_hashes']??[])!==[])throw new NotificationException('runtime_push_partial_failure','Windows Runtime هنوز بخشی از دستگاه‌ها را تحویل نگرفته است.',503);
+        return $summary;
     }
     private function ensurePushDeliverySet(int $outboxId,int $uid): void
     {
@@ -514,6 +639,66 @@ final class NotificationService
     private function ensurePreference(int $uid): void{$this->pdo->prepare('INSERT IGNORE INTO notification_preferences(user_id,in_app_enabled,push_enabled,push_operations_enabled,push_management_enabled) VALUES(?,1,0,1,0)')->execute([$uid]);}
     private function uid(array $u): int{$id=(int)($u['id']??0);if($id<1)throw new NotificationException('unauthenticated','کاربر معتبر نیست.',401);return $id;}
     private function text(mixed $v,int $max): string{$v=trim((string)$v);if($v===''||strlen($v)>$max*4||($length=preg_match_all('/./us',$v))===false||$length>$max)throw new NotificationException('invalid_text','متن اعلان معتبر نیست.',422);return $v;}
+    private function pushSenderCredentials(): ?array
+    {
+        $currentPublic=rtrim($this->setting('notifications.vapid_public_key'),'=');
+        $currentPrivate=$this->setting('notifications.vapid_private_pem');
+        $currentSubject=$this->setting('notifications.vapid_subject');
+        if($currentPublic!==''&&$currentPrivate!==''){
+            if(!VapidKeyPair::validKeyPair($currentPublic,$currentPrivate)||$this->resolveVapidSubject($currentSubject)==='')return null;
+            return ['public_key'=>$currentPublic,'private_pem'=>$currentPrivate,'subject'=>$this->resolveVapidSubject($currentSubject),'source'=>'current'];
+        }
+        $legacyPublic=rtrim($this->setting('push.vapid_public_key'),'=');
+        $legacyPrivate=$this->setting('push.vapid_private_pem');
+        if($legacyPublic===''||$legacyPrivate==='')return null;
+        if(($currentPublic!==''||$currentPrivate!=='')&&($currentPublic===''||!hash_equals($currentPublic,$legacyPublic)))return null;
+        if(!VapidKeyPair::validKeyPair($legacyPublic,$legacyPrivate)||$this->resolveVapidSubject($this->setting('push.vapid_subject')?:$currentSubject)==='')return null;
+        return ['public_key'=>$legacyPublic,'private_pem'=>$legacyPrivate,
+            'subject'=>$this->resolveVapidSubject($this->setting('push.vapid_subject')?:$currentSubject),'source'=>'legacy'];
+    }
+
+    private function resolveVapidSubject(string $candidate): string
+    {
+        if(VapidKeyPair::validSubject($candidate)&&preg_match('/@example\\.com$/i',$candidate)!==1)return trim($candidate);
+        try{$base=$this->config?->string('public.base_url','')??'';}catch(Throwable){$base='';}
+        if(VapidKeyPair::validSubject($base))return $base;
+        return '';
+    }
+
+    private function assertPushSenderAdmin(array $actor): void
+    {
+        if((string)($actor['role']??'')!=='admin'||(int)($actor['id']??0)<1)
+            throw new NotificationException('forbidden','راه‌اندازی فرستنده اعلان فقط برای مدیر مجاز است.',403);
+    }
+
+    private function legacyPushSubscriptionState(): array
+    {
+        try{
+            $driver=(string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            if($driver==='sqlite'){
+                $q=$this->pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?");$q->execute(['push_subscriptions']);
+            }elseif($driver==='mysql'){
+                $q=$this->pdo->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?');$q->execute(['push_subscriptions']);
+            }else return ['available'=>false,'present'=>false,'count'=>null];
+            $present=(int)$q->fetchColumn()>0;
+            if(!$present)return ['available'=>true,'present'=>false,'count'=>0];
+            $count=(int)$this->pdo->query('SELECT COUNT(*) FROM push_subscriptions')->fetchColumn();
+            return ['available'=>true,'present'=>true,'count'=>$count];
+        }catch(Throwable){return ['available'=>false,'present'=>false,'count'=>null];}
+    }
+
+    /** Read-only binding inspection; unlike pushBindingState(), this never seals a new origin during GET. */
+    private function pushBindingStateReadOnly(): array
+    {
+        $current=$this->currentPublicBindingFingerprint();
+        if($current==='')return ['ready'=>false,'current'=>'','stored'=>'','pending'=>'','rebind_pending'=>false,'initialization_required'=>false];
+        $stored=$this->setting(self::PUSH_BINDING_KEY);$pending=$this->setting(self::PUSH_REBIND_PENDING_KEY);
+        $pendingFlag=$pending!=='';
+        $matches=$stored===''||hash_equals($stored,$current);
+        return ['ready'=>!$pendingFlag&&$matches,'current'=>$current,'stored'=>$stored,'pending'=>$pending,
+            'rebind_pending'=>$pendingFlag,'initialization_required'=>$stored===''];
+    }
+
     private function currentPublicBindingFingerprint(): string{return $this->bindingFingerprint($this->config?->string('public.base_url','')??'');}
     private function bindingFingerprint(string $baseUrl): string
     {

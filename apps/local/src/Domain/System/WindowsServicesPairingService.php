@@ -163,7 +163,7 @@ final class WindowsServicesPairingService
         $healthPath=$this->secretsDir().DIRECTORY_SEPARATOR.'runtime-health.token';$runtimeToken=is_file($healthPath)?trim((string)@file_get_contents($healthPath)):'';
         if(strlen($runtimeToken)<32)throw new WindowsServicesPairingException('runtime_health_token_missing','توکن سلامت Runtime آماده نیست.',500);
         [$base,$origin]=$this->canonicalLoopback($this->config->string('runtime.local_base_url',''));
-        return ['format'=>self::BUNDLE_FORMAT,'schema_version'=>1,'local_base_url'=>$base,'local_bridge_allowed_origin'=>$origin,'runtime_token'=>$runtimeToken,'local_token'=>$localToken,'print_agent_token'=>$printToken,'runtime_triggers'=>[['key'=>'inventory.order_events','intervalSeconds'=>15],['key'=>'public.relay_sync','intervalSeconds'=>5],['key'=>'public.live_projection_sync','intervalSeconds'=>1],['key'=>'public.projection_sync','intervalSeconds'=>30],['key'=>'notifications.outbox','intervalSeconds'=>15],['key'=>'maintenance.health','intervalSeconds'=>60]]];
+        return ['format'=>self::BUNDLE_FORMAT,'schema_version'=>1,'local_base_url'=>$base,'local_bridge_allowed_origin'=>$origin,'runtime_token'=>$runtimeToken,'local_token'=>$localToken,'print_agent_token'=>$printToken,'runtime_triggers'=>[['key'=>'inventory.order_events','intervalSeconds'=>15],['key'=>'public.relay_sync','intervalSeconds'=>5],['key'=>'public.live_projection_sync','intervalSeconds'=>1],['key'=>'public.projection_sync','intervalSeconds'=>30],['key'=>'notifications.outbox','intervalSeconds'=>5],['key'=>'maintenance.health','intervalSeconds'=>60]]];
     }
 
     private function ticketForCode(string $code,bool $requireBundle): array
