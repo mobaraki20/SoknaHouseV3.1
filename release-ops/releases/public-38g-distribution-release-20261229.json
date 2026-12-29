@@ -1,0 +1,118 @@
+{
+  "schema": "sokna-public-distribution-release-v1",
+  "product": "SOKNA CAFE PUBLIC",
+  "component": "public",
+  "short_code": "38g",
+  "version": "3.0.0-g3.6-workspace.38g",
+  "published_at": "2026-12-29T06:39:26.757Z",
+  "owner_approval": {
+    "date": "2026-12-29",
+    "request": "بله انجام بده",
+    "preceding_scope": "انتشار بسته 38G به‌صورت توزیع عادی، فقط شامل ZIP به‌روزرسانی، در پوشه Public گوگل‌درایو برای نصب از مسیر استاندارد Local",
+    "scope": "DISTRIBUTION_ONLY",
+    "distribution_authorized": true,
+    "installation_authorized": false,
+    "production_authorized": false
+  },
+  "source": {
+    "repository": "mobaraki20/SoknaHouseV3.1",
+    "branch": "migration/public-n06-qa-20261209",
+    "commit": "6a663277ede1c52a19bb4af19e37529a8e4bd7f5",
+    "tree_sha256": "7bfcdde8649365f61ebdf3ded528b4d45df5259aae73dbe5e9c6295ee128e390",
+    "target_managed_tree_sha256": "c5cc2c6fc4aee17f1d80c6e4e4e2abb7cc08f387bcc6a2f1d2b920e23179d4bf"
+  },
+  "baseline": {
+    "field_qa_installed_versions": [
+      "3.0.0-g3.6-workspace.38d",
+      "3.0.0-g3.6-workspace.38e"
+    ],
+    "historical_origin_catalog_entries": 3,
+    "package_38e_sha256": "18c7be60bb06fd053d02f7728ac2b1cd3e65fd85a9263170fb9923b641d49eb2"
+  },
+  "packages": {
+    "update_zip": {
+      "file": "SOKNA-PUBLIC-38G-F10-UPDATE.zip",
+      "sha256": "33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f",
+      "size_bytes": 1611044
+    }
+  },
+  "published_file": {
+    "provider": "Google Drive",
+    "folder": "SOKNA CAFE - RELEASES/Public",
+    "file_id": "1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz",
+    "url": "https://drive.google.com/file/d/1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz/view?usp=drivesdk",
+    "mime_type": "application/zip",
+    "size_bytes": 1611044,
+    "sha256": "33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f",
+    "shared": false
+  },
+  "qa_evidence": {
+    "producer_run_id": 52464752599,
+    "factory_run_url": "https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/52464752599",
+    "factory_exact_zip_validation": "PASS",
+    "factory_validated_same_zip": true,
+    "local_to_public_38g": {
+      "status": "PASS",
+      "local_branch": "migration/scm-mig-20261209",
+      "local_commit": "3ca67cc96ac9a05d7d3184463f927121d99d5322",
+      "canonical_source_byte_equivalence_verified": 263,
+      "accepted_fix_hashes_verified": 17,
+      "installed_baselines": [
+        "3.0.0-g3.6-workspace.38d",
+        "3.0.0-g3.6-workspace.38e"
+      ],
+      "delta_from_38d": {
+        "files": 16,
+        "deletions": 0
+      },
+      "delta_from_38e": {
+        "files": 11,
+        "deletions": 0
+      },
+      "cpanel_ea_php82_live_profile": {
+        "local_preflight": "PASS",
+        "public_receiver": "PASS",
+        "state_unchanged": true
+      },
+      "two_route_same_routine_contract": "PASS",
+      "negative_missing_38d_baseline": "REJECTED",
+      "negative_missing_38e_baseline": "REJECTED"
+    },
+    "native_runtime": {
+      "profile": "apache-mod_php",
+      "status": "PASS",
+      "checks": 64
+    },
+    "database_comparison": {
+      "compared_against": "3.0.0-g3.6-workspace.38e",
+      "sql_migration_files": 13,
+      "changed_migrations": 0,
+      "added_migrations": 0,
+      "removed_migrations": 0,
+      "database_related_files": 17,
+      "changed_database_related_files": 0,
+      "live_database_upgrade_backup_restore": "NOT_RUN"
+    },
+    "candidate_admission_receipt_at_build": {
+      "status": "QA_EXACT_BYTES_PASS_FIELD_AND_SOURCE_APPROVAL_BLOCKED",
+      "source_approved_for_release_at_build_time": false,
+      "production_authorized": false,
+      "note": "This pre-approval receipt is retained unchanged. The owner's subsequent approval authorizes distribution only; it does not authorize installation or production activation."
+    }
+  },
+  "field_host": {
+    "accepted": false,
+    "activation": "NOT_RUN",
+    "backup_restore": "NOT_RUN",
+    "live_host_mutation": false
+  },
+  "distribution_status": "PUBLISHED",
+  "installation_authorized": false,
+  "production_authorized": false,
+  "notes": [
+    "Only the exact update ZIP is distributed. The outer GitHub candidate artifact, first-hop launcher, wrapper, Clean Install and any direct host operation are not included.",
+    "Use the normal Local-to-Public update interface. The package's mandatory preflight, installed-origin, backup, recovery and lifecycle gates must pass; any failed or unknown gate means stop.",
+    "Field QA exercised the 38D and 38E baseline routes. The package contains no changed SQL migration compared with 38E, but a live database upgrade and backup/restore test were not run.",
+    "The uploaded Drive file was read back; its SHA-256 and size match the exact factory-produced update ZIP."
+  ]
+}
