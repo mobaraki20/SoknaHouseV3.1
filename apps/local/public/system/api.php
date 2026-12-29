@@ -24,7 +24,8 @@ try{
         if($section==='updates_public_probe'){
             $started=microtime(true);
             try{
-                $status=$core->publicEdgePublisher()->updateStatus(3);
+                // This probe runs asynchronously; the signed Public status may reconcile Emergency and verify the full managed tree.
+                $status=$core->publicEdgePublisher()->updateStatus(15);
                 WebAction::json(['success'=>true,'public_update_refresh'=>[
                     'status'=>'fresh','captured_at'=>gmdate('c'),
                     'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),
