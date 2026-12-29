@@ -1,9 +1,9 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-static-update",
+  "route": "local-c102-source-pin",
   "checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
-  "source_pin_only": false,
+  "source_pin_only": true,
   "source_tree": "eaf5be4a7f0c3b3ba271e9e889dbae9208d9e6f7",
   "source_tree_sha256": "02e9f25c065307d8a0c8c6a515c739d3c1bed6ac52e52c38edc32a47e13340de",
   "source_archive_sha256": "c064a2a35385446e0e2698cf3d90bfa8f55c38294f9fb8b0c5f7088295db383c",
@@ -44,7 +44,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C106_STATIC_UPDATE_20261229",
+  "request_revision": "C106_SOURCE_PIN_R2_20261229",
   "source_pin_artifact": {
     "run_id": 52484676370,
     "job_id": 162367671055,
