@@ -1,0 +1,29 @@
+{
+  "component": "public",
+  "packages": [
+    {
+      "component": "public",
+      "file": "SOKNA-PUBLIC-38H-F10-UPDATE-CANDIDATE.zip",
+      "kind": "public-update",
+      "sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3",
+      "version": "3.1.0-g3.6-workspace.38h"
+    }
+  ],
+  "producer": {
+    "artifact": "SOKNA-PUBLIC-38H-F10-CANDIDATE-EXACT-INPUT",
+    "run_id": 52509244741
+  },
+  "production_authorized": false,
+  "schema": "sokna-candidate-contract-v1",
+  "source_authority": {
+    "approved_checkpoint": "F10-38H-source-approval-pending",
+    "source_approved_for_release": false,
+    "source_sha256": "ed9344837f9c5e2bef45121c880ed5f3c2eac1d051d9561c8a65f0a2953d1251"
+  },
+  "supporting_files": [
+    {
+      "file": "factory-build-receipt.json",
+      "sha256": "bcd688cb9bc0e2817c14ebd920a7e02e694cf25f7195051ac9174a41fe1364d1"
+    }
+  ]
+}
