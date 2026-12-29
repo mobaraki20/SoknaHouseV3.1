@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-29T11:29:46.781Z",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -53,6 +53,30 @@
         "drive_url": "https://drive.google.com/file/d/1mKCQQWXCiPlq0p3lr-90gzDVc4cVh6Uz/view?usp=drivesdk",
         "size_bytes": 1611044,
         "sha256": "33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f"
+      }
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "38h",
+      "version": "3.1.0-g3.6-workspace.38h",
+      "sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3",
+      "status": "PUBLISHED_DISTRIBUTION_ONLY_FIELD_HOST_ACCEPTANCE_PENDING",
+      "published_at": "2026-12-29T11:29:46.781Z",
+      "source_commit": "b5c9c5d543a187eee9bc14a92faee927043c5e64",
+      "release_bundle_sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3",
+      "distribution_file_id": "1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo",
+      "distribution_url": "https://drive.google.com/file/d/1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo/view?usp=drivesdk",
+      "field_host_accepted": false,
+      "installation_authorized": false,
+      "production_authorized": false,
+      "evidence": "Owner-authorized exact package distribution; release-ops/releases/public-38h-distribution-release-20261229.json; factory final run 52510882019; original native receipts and corrected exact cache receipt correlated; verified Drive metadata checksum.",
+      "standalone_update_zip": {
+        "file": "SOKNA-PUBLIC-38H-F10-UPDATE.zip",
+        "drive_file_id": "1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo",
+        "drive_url": "https://drive.google.com/file/d/1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo/view?usp=drivesdk",
+        "size_bytes": 1611524,
+        "sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3"
       }
     }
   ],
@@ -343,7 +367,7 @@
       }
     }
   ],
-  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. 38F hash 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674 is published for distribution only on 2026-12-29 in the authoritative Drive release folder; it is not installed. Field-host acceptance and production authorization remain false.",
+  "note": "Incomplete historical registry. 'observed' includes exact externally verified GitHub archive SHAs and separately labeled QA-only report fingerprints; observed != released/installed. Never infer production from this ledger. Do not reuse an observed version identity for different bytes. R262/R263 QA fingerprints are observed/rejected only; release_authorized remains false. NEVER use R262 incomplete Clean or treat Local CI for_install/production_pass flags as operator approval. R265/35if and R266/35ig exact external producer fingerprints are OBSERVED QA-only, not unified-factory or host acceptance; never reuse short_code for different bytes. 38F hash 6f81e1797ff05e7307f982bedae1eebc6c6756da276c39afefae9cf21575d674 is published for distribution only on 2026-12-29 in the authoritative Drive release folder; it is not installed. Field-host acceptance and production authorization remain false. 38H (product version 3.1.0) is published for private owner distribution only; final exact-package factory gate PASS, operational installation/acceptance not performed.",
   "rejected": [
     {
       "component": "public",

@@ -1,0 +1,159 @@
+{
+  "schema": "sokna-public-distribution-release-v1",
+  "product": "SOKNA CAFE PUBLIC",
+  "component": "public",
+  "short_code": "38h",
+  "version": "3.1.0-g3.6-workspace.38h",
+  "published_at": "2026-12-29T11:29:46.781Z",
+  "owner_approval": {
+    "date": "2026-12-29",
+    "request": "حالا با توجه به مواردی که میدونی کارها رو انجام بده و بسته ی به روزرسانی رو منتشر کن",
+    "continuation": "ادامه بده و انجام بده تا جایی که از لحاظ فنی امکان ادامه وجود داره",
+    "scope": "DISTRIBUTION_ONLY",
+    "distribution_authorized": true,
+    "installation_authorized": false,
+    "production_authorized": false
+  },
+  "source": {
+    "repository": "mobaraki20/SoknaHouseV3.1",
+    "branch": "migration/public-n06-qa-20261209",
+    "commit": "b5c9c5d543a187eee9bc14a92faee927043c5e64",
+    "tree_sha256": "ed9344837f9c5e2bef45121c880ed5f3c2eac1d051d9561c8a65f0a2953d1251",
+    "target_managed_tree_sha256": "5eedeb782b08434c40ac607f0614dccfc2d3c1658376400586d1e3becf609bac",
+    "release_gate_harness_commit": "a010747a1f894b2dfcb5b70c338bc88afb7d2c40"
+  },
+  "baseline": {
+    "observed_live_version": "3.0.0-g3.6-workspace.38g",
+    "exact_installed_origin_verified": true,
+    "origin_record": "release-ops/baselines/public-38h-baseline-origin-catalog.json",
+    "field_qa_preflight_receiver_versions": [
+      "3.0.0-g3.6-workspace.38d",
+      "3.0.0-g3.6-workspace.38e",
+      "3.0.0-g3.6-workspace.38g"
+    ]
+  },
+  "packages": {
+    "update_zip": {
+      "file": "SOKNA-PUBLIC-38H-F10-UPDATE.zip",
+      "sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3",
+      "size_bytes": 1611524
+    }
+  },
+  "published_file": {
+    "provider": "Google Drive",
+    "folder": "SOKNA CAFE - RELEASES/Public",
+    "folder_id": "1aY6viI56kSHV47CWGgVoTaqjyhH2jmM1",
+    "file_id": "1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo",
+    "url": "https://drive.google.com/file/d/1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo/view?usp=drivesdk",
+    "mime_type": "application/zip",
+    "size_bytes": 1611524,
+    "sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3",
+    "shared": false,
+    "provider_metadata_readback_verified": true
+  },
+  "qa_evidence": {
+    "producer_run_id": 52509244741,
+    "original_candidate_artifact_id": 18137709775,
+    "original_candidate_artifact_sha256": "06b6630fddb17425d66ac48d49ca6ff5702cd055d555e9cef837b4dea4457d7c",
+    "cache_retest_run_id": 52510333637,
+    "final_factory_run_id": 52510882019,
+    "final_factory_url": "https://github.com/mobaraki20/SoknaHouseV3.1/actions/runs/52510882019",
+    "final_receipt_artifact_id": 18140351441,
+    "final_receipt_artifact_sha256": "32a62f37da5cbeef103817a70bd255688974f692030fa081e0efa5c28d8360e5",
+    "shared_receipt_artifact_id": 18139443253,
+    "factory_validated_same_zip": true,
+    "native_runtime": [
+      {
+        "runtime": "litespeed",
+        "passed": 34,
+        "receipt_sha256": "2a1814167438b15a888a118a9397c0ddf95f3df0235dc595ee276594f25cdf7a",
+        "run_id": 52509244741
+      },
+      {
+        "runtime": "litespeed_browser",
+        "passed": 11,
+        "receipt_sha256": "f8b2829a96323c53a95fac5b0f33d4c023e326b21d94ffdbabade84c615d595d",
+        "run_id": 52509244741
+      },
+      {
+        "runtime": "mod_php",
+        "passed": 64,
+        "receipt_sha256": "492ab960ec11d1c1087b273a274740382bb0063fcee0f90a62af6a97186655ba",
+        "run_id": 52509244741
+      },
+      {
+        "runtime": "mod_php_active_cache",
+        "passed": 86,
+        "receipt_sha256": "0eece7e4af071873153de738c90dc7912b8715195f992cb66663a24d5a8f8e48",
+        "run_id": 52510333637
+      },
+      {
+        "runtime": "php82_mod_php",
+        "passed": 71,
+        "receipt_sha256": "8c358116bc3b50533a29e1711ca4724a319bd70bff85ec769c51325c37721383",
+        "run_id": 52509244741
+      },
+      {
+        "runtime": "php_fpm",
+        "passed": 56,
+        "receipt_sha256": "0ce2e7e9a1e6ad9b7bb15c63736e4c7a63e4e01935836221d0f481d2261e4440",
+        "run_id": 52509244741
+      }
+    ],
+    "native_checks_total": 322,
+    "native_actual_product_transactions": "PASS",
+    "functional_successor_routes": [
+      "local",
+      "emergency"
+    ],
+    "functional_successor_package_sha256": "65a27273b153e808a7868c59031efeae45e2335d762f483c0010c8ec6f3a9a1c",
+    "local_to_public_38g": {
+      "status": "PASS_EXACT_BASELINE_PREFLIGHT_AND_RECEIVER_ADMISSION",
+      "actual_38g_to_38h_field_commit": false,
+      "local_commit": "a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4",
+      "cpanel_ea_php82_handler_preserved": true,
+      "missing_baseline_rejected": true,
+      "source_byte_equivalence": "PASS",
+      "accepted_fix_preservation": "PASS"
+    },
+    "package_comparison": {
+      "baseline": "38g",
+      "files": 267,
+      "changed_files": 8,
+      "added_files": 0,
+      "deleted_files": 0,
+      "migration_files": 13,
+      "changed_migrations": 0
+    },
+    "workspace_disposable_status_component_regression": {
+      "scope": "PHP CLI using exact 38G/38H payloads; stubbed authentication boundary and legacy snapshot; not a native database/authentication/host acceptance test",
+      "old_probe_with_held_lifecycle_lock": "REJECTED_SHARED_UPDATE_BUSY",
+      "new_idle_probe_with_lock_held": "PASS",
+      "new_pending_activation_probe_with_lock_held": "PASS",
+      "external_emergency_reconcile_with_lock_held": "REJECTED_SHARED_UPDATE_BUSY",
+      "ledger_unchanged": true
+    },
+    "reused_evidence": "Five native receipts from original exact package run; corrected cache fixture retested once without modifying package bytes. Final factory admission retried only after declaring the generated candidate-contract.json as an immutable supporting artifact file. All six receipts correlated to original package and launcher."
+  },
+  "field_host": {
+    "accepted": false,
+    "activation": "NOT_RUN",
+    "backup_restore": "NOT_RUN",
+    "live_host_mutation": false,
+    "normal_local_to_public_38g_to_38h_commit_verified": false
+  },
+  "distribution_status": "PUBLISHED",
+  "installation_authorized": false,
+  "production_authorized": false,
+  "version_display": {
+    "product_version": "3.1.0",
+    "internal_build_identifier": "38H",
+    "rule": "Use three-part product semver; internal build identity is separate."
+  },
+  "notes": [
+    "Distribution only, authorized by owner request. The identical QA-qualified candidate ZIP is published to the private owner release folder; original candidate receipts retain their source/field/production qualification flags. No public sharing or live deployment.",
+    "Normal path is Local-to-Public update interface; the 38G-to-38H receiver/preflight gate passed. No claim is made that the exact field upgrade/commit has already run.",
+    "Local 3.1.8 separately released and contains the asynchronous status-probe timeout change; Public 38H contains the read-only status/reconciliation change and actual 3.1.0 package identity. No new Local package was produced here.",
+    "Only original update ZIP is distributed. No Clean Install, first-hop launcher, or manual file placement is requested."
+  ]
+}
