@@ -65,12 +65,23 @@ class LocalSnapshotIsolationTests(unittest.TestCase):
         ]:
             js = (ROOT / rel).read_text()
             start = js.index(anchor)
-            end = js.find("\\n", start)
-            if end < 0:
-                end = len(js)
-            body = js[start:end]
-            self.assertIn("return m?m[1]:'—'", body)
+            # Match the actual small formatter, not a local variable name or
+            # the entire remainder of the asset. Keep the semantic guard.
+            import re
+            import subprocess
+            match = re.match(r"(?:function shortVersion\(v\)|const shortVersion=v=>)\{[^{}\n]*\}", js[start:])
+            self.assertIsNotNone(match, rel)
+            body = match.group(0)
             self.assertNotIn("workspace.", body)
+            cases = [("3.1.10", "3.1.10"), ("3.1.10-g6.2-workspace.232c110qa-qa", "3.1.10"),
+                     (" v3.1.1+build ", "3.1.1"), ("3.0.0-legacy", "3.0.0"),
+                     ("workspace.232b", "—"), ("3.1", "—"), ("3.1.10junk", "—"), ("", "—")]
+            import json
+            script = body + ";\nconst cases=" + json.dumps(cases) + ";\n" + (
+                "for(const [input,expected] of cases){"
+                "if(shortVersion(input)!==expected){throw new Error(JSON.stringify([input,expected,shortVersion(input)]));}}"
+            )
+            subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
         connections = (ROOT / "apps/local/public/assets/connections-workspace.js").read_text()
         self.assertIn("version.title=err?'نسخه زنده تأیید نشده است.':shortVersion(p.version)", connections)
 
