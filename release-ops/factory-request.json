@@ -43,7 +43,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C110_FINAL_NATIVE_EXACT_318_TO_3110_20261230",
+  "request_revision": "C110_NATIVE_EXACT_CUMULATIVE_VERSION_STEP_20261230",
   "display_version": "3.1.10",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
   "shared_manifest_sha256": "f9f4c3335c8135713574450cdda5476cb0593a331927b5bc5423a8cc612dba87",
