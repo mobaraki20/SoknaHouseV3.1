@@ -495,7 +495,8 @@
         "apps/local/public/assets/system-diagnostics.js",
         "apps/local/public/system/index.php"
       ],
-      "version": "3.1.10"
+      "version": "3.1.10",
+      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
     },
     "public": {
       "target": "3.1.1 / 38I",

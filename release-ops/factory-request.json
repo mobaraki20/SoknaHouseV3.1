@@ -47,7 +47,7 @@
   "display_version": "3.1.9",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
   "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
-  "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f215e5e6ae",
+  "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
   "owner_installable": false,
   "distribution_authorized": false,
   "delivery_complete": false,

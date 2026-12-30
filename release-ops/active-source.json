@@ -52,7 +52,7 @@
       "source_pin_artifact_sha256": "945f16be716eb01785190a8d16eefc93992a42efd3323c8cbf92b306674cd760",
       "source_pin_artifact_bytes": 9357922,
       "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
-      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f215e5e6ae",
+      "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
       "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json"
     },
     "public": {
