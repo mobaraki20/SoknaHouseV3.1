@@ -1,6 +1,6 @@
 {
   "format": "sokna-release-version-ledger-v1",
-  "updated_at": "2026-12-29T11:29:46.781Z",
+  "updated_at": "2026-12-30T10:21:11.772Z",
   "historical_complete": false,
   "scope": "publication-only; never infer installed version from this register",
   "quarantined_short_versions": [
@@ -77,6 +77,30 @@
         "drive_url": "https://drive.google.com/file/d/1Bq1r5LwWZcKYiPleIqnB9K7D6gphViXo/view?usp=drivesdk",
         "size_bytes": 1611524,
         "sha256": "69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3"
+      }
+    },
+    {
+      "component": "public",
+      "kind": "public-update",
+      "short_code": "38i",
+      "version": "3.1.1-g3.6-workspace.38i",
+      "sha256": "6a5885b5811b452d92b31d93479f60bea9e2f596d96fc62c9b092281c5fc30ec",
+      "status": "PUBLISHED_DISTRIBUTION_ONLY_FIELD_HOST_ACCEPTANCE_PENDING",
+      "published_at": "2026-12-30T10:21:11.772Z",
+      "source_commit": "c5ba1037fbd3daaf542367b7b1621b9d33dd03b9",
+      "release_bundle_sha256": "6a5885b5811b452d92b31d93479f60bea9e2f596d96fc62c9b092281c5fc30ec",
+      "distribution_file_id": "1l_nA1ohr1U7s0qBWH7gr3PzW9mPwvjQJ",
+      "distribution_url": "https://drive.google.com/file/d/1l_nA1ohr1U7s0qBWH7gr3PzW9mPwvjQJ/view?usp=drivesdk",
+      "field_host_accepted": false,
+      "installation_authorized": false,
+      "production_authorized": false,
+      "evidence": "Owner-authorized private distribution; release-ops/releases/public-38i-distribution-release-20261230.json; exact 38G/38H ordinary transactions and six native profiles PASS; factory 52728370507; Drive SHA readback verified.",
+      "standalone_update_zip": {
+        "file": "SOKNA-PUBLIC-38I-F10-UPDATE.zip",
+        "drive_file_id": "1l_nA1ohr1U7s0qBWH7gr3PzW9mPwvjQJ",
+        "drive_url": "https://drive.google.com/file/d/1l_nA1ohr1U7s0qBWH7gr3PzW9mPwvjQJ/view?usp=drivesdk",
+        "size_bytes": 1615732,
+        "sha256": "6a5885b5811b452d92b31d93479f60bea9e2f596d96fc62c9b092281c5fc30ec"
       }
     }
   ],
