@@ -7,8 +7,8 @@
     "local": {
       "branch": "migration/scm-mig-20261209",
       "product_and_tests": "e24de4581e665ea1370810edcd7403ac13408452",
-      "product": "e24de4581e665ea1370810edcd7403ac13408452",
-      "tree": "6f2bd2aff498e7c283720bc93e2312db1e60cf07"
+      "product": "91c81b1838ef4c3d697c80ccfb3234a6037fdf7d",
+      "tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa"
     },
     "public": {
       "branch": "migration/public-n06-qa-20261209",
@@ -412,19 +412,19 @@
     "windows": "compose 1.1.37 from retained 1.1.36 shell with exact Runtime 1.0.8; preserve other binaries; native acceptance required",
     "local_source_pin": {
       "status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-      "git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
-      "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
-      "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
+      "git_tree_sha": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa",
+      "source_tree_sha256": "a5717fd4c1039ef9cc203461db6e686c0e70df97d7273ef74cb6d53647b370a3",
+      "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
       "file_count": 641,
       "migration_count": 101,
       "original_version": "3.0.0-g6.2-workspace.232b",
-      "archive_bytes": 16665599,
-      "run_id": 52627914490,
-      "job_id": 162858741723,
-      "artifact_id": 18187934349,
+      "archive_bytes": 16665689,
+      "run_id": 52676188576,
+      "job_id": 163019077713,
+      "artifact_id": 18209523608,
       "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-      "artifact_sha256": "c5d82c7129385f50e56f4f60d0feec678c10c87075808fe651236d8bf8cf23cd",
-      "artifact_bytes": 9358200
+      "artifact_sha256": "703b891de2f7003b774286ecfaec80e46b7f24e7ef4cbcc4b2113a046e126cf4",
+      "artifact_bytes": 9358223
     }
   }
 }
