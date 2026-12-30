@@ -2273,15 +2273,15 @@ jobs:
           github-token: ${{ github.token }}
           path: vc-input
       - uses: actions/download-artifact@v4
-        if: ${{ !contains(github.event.head_commit.message, '[f09-r32-direct-1127]') }}
+        if: ${{ contains(github.event.head_commit.message, '[runtime-push-paired]') || !contains(github.event.head_commit.message, '[f09-r32-direct-1127]') }}
         with:
-          repository: mobaraki20/SoknaCafeV3
-          name: SOKNA-WINDOWS-SERVICES-1129-INITIAL-HASH-COMPAT-QA-NOT-INSTALL
-          run-id: 47321358113
+          repository: ${{ contains(github.event.head_commit.message, '[runtime-push-paired]') && github.repository || 'mobaraki20/SoknaCafeV3' }}
+          name: ${{ contains(github.event.head_commit.message, '[runtime-push-paired]') && 'SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL' || 'SOKNA-WINDOWS-SERVICES-1129-INITIAL-HASH-COMPAT-QA-NOT-INSTALL' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[runtime-push-paired]') && '51720741158' || '47321358113' }}
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/services
+          path: ${{ runner.temp }}/${{ contains(github.event.head_commit.message, '[runtime-push-paired]') && 'services-1136-delivered' || 'services' }}
       - name: Download exact historical 1.1.27 UAT origin for read-only qualification
-        if: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') }}
+        if: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') && !contains(github.event.head_commit.message, '[runtime-push-paired]') }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -2310,30 +2310,13 @@ jobs:
           name: SOKNA-RECOVERY-CONSOLE-017-QA-NOT-INSTALL
           path: ${{ runner.temp }}/recovery-017
       - uses: actions/download-artifact@v4
-        if: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') }}
+        if: ${{ contains(github.event.head_commit.message, '[f09-r32-direct-1127]') && !contains(github.event.head_commit.message, '[runtime-push-paired]') }}
         with:
           repository: mobaraki20/SoknaCafeV3
           run-id: 42688606509
           github-token: ${{ github.token }}
           name: exact-recovery-011-643841631
           path: ${{ runner.temp }}/recovery-011
-      - name: Require exact delivered 1.1.36 source artifact
-        if: contains(github.event.head_commit.message, '[runtime-push-paired]')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/51720741158' | ConvertFrom-Json
-          if($LASTEXITCODE-ne0-or$r.head_sha-ne'524d70a63905a58522b40b2aedeca8568096755c'-or$r.conclusion-ne'success'){throw '1136_DELIVERED_SOURCE_RUN_MISMATCH'}
-          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17823333108' | ConvertFrom-Json
-          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51720741158-or$a.digest-ne'sha256:0b3448bc850f53993deddb659a8a3c74e5a09f535c54b1e333f4c38d160f4a3b'){throw '1136_DELIVERED_SOURCE_ARTIFACT_MISMATCH'}
-      - uses: actions/download-artifact@v4
-        if: contains(github.event.head_commit.message, '[runtime-push-paired]')
-        with:
-          run-id: 51720741158
-          github-token: ${{ github.token }}
-          name: SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL
-          path: ${{ runner.temp }}/services-1136-delivered
       - name: Require completed exact F10 composition before paired qualification
         if: contains(github.event.head_commit.message, '[f10-paired]')
         shell: pwsh
@@ -2341,6 +2324,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if($env:SOKNA_F10_RUNTIME_PUSH -eq 'YES'){
+            $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/51720741158' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0-or$r.head_sha-ne'524d70a63905a58522b40b2aedeca8568096755c'-or$r.conclusion-ne'success'){throw '1136_DELIVERED_SOURCE_RUN_MISMATCH'}
+            $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17823333108' | ConvertFrom-Json
+            if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51720741158-or$a.digest-ne'sha256:0b3448bc850f53993deddb659a8a3c74e5a09f535c54b1e333f4c38d160f4a3b'){throw '1136_DELIVERED_SOURCE_ARTIFACT_MISMATCH'}
             $r=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/runs/52729591010' | ConvertFrom-Json
             if($LASTEXITCODE-ne0-or$r.head_sha-ne$env:SOKNA_C83_BUILD_SHA-or$r.conclusion-ne'success'){throw 'F10_PUSH_COMPOSITION_IDENTITY_MISMATCH'}
             $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/18232551144' | ConvertFrom-Json
