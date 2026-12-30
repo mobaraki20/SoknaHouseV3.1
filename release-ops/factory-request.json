@@ -43,7 +43,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C108_TARGET_NATIVE_20261230",
+  "request_revision": "C108_TARGET_NATIVE_SCOPE_WORDING_RETRY_20261230",
   "native_acceptance": "PENDING",
   "owner_installable": false,
   "distribution_authorized": false,
