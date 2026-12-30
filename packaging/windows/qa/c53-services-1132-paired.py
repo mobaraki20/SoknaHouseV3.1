@@ -1377,6 +1377,7 @@ if f09:
     print('PASS_R28_REAL_NONEMPTY_PRINT_QUEUE_CUT_AND_RETRY',flush=True)
    (evidence/'r27-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',actual_local_public=True,actions=actions,prior_state_and_exact_commit_verified=True,print_registration_preserved=True,queue_pairing_keys_media_preserved=True,runtime_process_preserved=True,fresh_transaction_and_prior_evidence_verified=True,production_authorized=False),indent=2))
    print('PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',flush=True)
+  # Positive Runtime 1.0.8 paired upgrade uses registration-fence proof, not the legacy print-recovery event.
   elif f10_push:
    assert Path(after_state['print_data_root']).resolve()==print_data.resolve(),'F10_PUSH_STATE_PRINT_ROOT'
    assert read_print_root()==reg_before and not default_print.exists(),'F10_PUSH_PRINT_BINDING_OR_DEFAULT_ROOT_DRIFT'
