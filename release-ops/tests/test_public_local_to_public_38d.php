@@ -5,6 +5,21 @@ use Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException;
 use Sokna\Local\Domain\PublicEdge\PublicUpdatePackagePreflight;
 use Sokna\PublicEdge\Update\RoutinePublicUpdateService;
 
+ini_set('display_errors','1');
+ini_set('log_errors','1');
+ini_set('error_log','php://stderr');
+error_reporting(E_ALL);
+fwrite(STDERR,"PUBLIC_LOCAL_TO_PUBLIC_DIAGNOSTIC_START\\n");
+set_exception_handler(static function(Throwable $e):void{
+    fwrite(STDERR,"PUBLIC_LOCAL_TO_PUBLIC_UNCAUGHT ".get_class($e)." ".$e->getMessage()." at ".$e->getFile().":".$e->getLine()."\\n");
+});
+register_shutdown_function(static function():void{
+    $e=error_get_last();
+    if(is_array($e)&&in_array($e['type'],[E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR],true)){
+        fwrite(STDERR,"PUBLIC_LOCAL_TO_PUBLIC_FATAL ".json_encode($e,JSON_UNESCAPED_SLASHES)."\\n");
+    }
+});
+
 function need(bool $ok,string $why): void
 {
     if(!$ok){fwrite(STDERR,"FAIL ".$why."\n");exit(1);}
@@ -178,6 +193,7 @@ function verifyPublicReceiver(
 if($argc!==6&&$argc!==7)throw new RuntimeException('usage: test_public_local_to_public_38d.php candidate.zip baseline-38d-dir [baseline-38e-dir] local-source public-source receipt.json');
 $publicRoot=dirname(__DIR__,2);
 $candidatePath=$argv[1];$baselineDir=$argv[2];$baselineEdir=$argc===7?$argv[3]:'';$localRoot=$argc===7?$argv[4]:$argv[3];$publicSourceRoot=$argc===7?$argv[5]:$argv[4];$receiptPath=$argc===7?$argv[6]:$argv[5];
+fwrite(STDERR,'PUBLIC_LOCAL_TO_PUBLIC_INPUT_CHECK\\n');
 need(is_file($candidatePath),'candidate ZIP is missing');
 need(is_dir($baselineDir)&&is_dir($localRoot)&&is_dir($publicSourceRoot),'38D baseline artifact or pinned Local/Public checkout is missing');
 $localCommitLines=[];$localCommitExit=0;
@@ -223,6 +239,7 @@ $candidateManifest=json_decode($candidateRaw,true,512,JSON_THROW_ON_ERROR);
 $candidateHtaccess=$candidateZipProbe->getFromName('payload/.htaccess');
 need(is_string($candidateHtaccess),'38E candidate .htaccess missing');
 $candidateVersion=(string)($candidateManifest['version']??'');
+fwrite(STDERR,'PUBLIC_LOCAL_TO_PUBLIC_BASELINES_LOADED '.json_encode(['base'=>$baseVersion,'candidate'=>$candidateVersion])."\\n");
 $candidateCode=match($candidateVersion){
     '3.0.0-g3.6-workspace.38e'=>'38e',
     '3.0.0-g3.6-workspace.38f'=>'38f',
@@ -348,6 +365,7 @@ $profileReceipts=[];
 $tempRoot=sys_get_temp_dir().'/sokna-local-public-38d-'.bin2hex(random_bytes(6));
 if(!mkdir($tempRoot,0775,true))throw new RuntimeException('cannot create temporary Local-to-Public fixture root');
 try{
+    fwrite(STDERR,'PUBLIC_LOCAL_TO_PUBLIC_38D_ROUTE_BEGIN\\n');
     foreach($profiles as $profile){
         [$inventoryFiles,$inventoryMap,$rawTree]=baselineInventory($baselineManifest,$baseHtaccess,$profile['suffix']);
         [$status,$diagnostics]=localStatus($baseVersion,$inventoryFiles,$rawTree);
@@ -397,6 +415,7 @@ try{
 
     $profileReceipts38e=[];$deltaCatalog38e=null;
     if($extended){
+        fwrite(STDERR,'PUBLIC_LOCAL_TO_PUBLIC_SECOND_BASELINE_BEGIN '.json_encode(['code'=>$candidateCode,'secondary'=>$secondaryCode,'current'=>$currentBaseline])."\\n");
         $profiles38e=[
             ['id'=>'exact','suffix'=>''],
             ['id'=>'cpanel_ea_php82_live','suffix'=>$live38eSuffix]
@@ -449,6 +468,7 @@ try{
         need($rejectedE,'Local preflight accepted a candidate after its exact 38E baseline was removed');
     }
 
+    fwrite(STDERR,'PUBLIC_LOCAL_TO_PUBLIC_RECEIPT_BUILD\\n');
     $receipt=[
         'schema'=>$extended?'sokna-public-local-to-public-'.$candidateCode.'-qa-v1':'sokna-public-local-to-public-38d-qa-v1',
         'candidate_version'=>$candidateVersion,
