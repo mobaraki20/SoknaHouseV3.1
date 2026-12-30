@@ -1158,7 +1158,7 @@ jobs:
         if: ${{ matrix.runtime == 'mod_php' && !startsWith(github.event.head_commit.message, 'QA exact 37Q:') && !startsWith(github.event.head_commit.message, 'QA gate 37Q:') && !startsWith(github.event.head_commit.message, 'QA PHP 8.2:') }}
         uses: actions/checkout@v4
         with:
-          ref: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '6f55d6daca7bade85936634fc4dcf5e0af112e84' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}
+          ref: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '7aba96f19be8c04e2cfefe9af0164336fadaea94' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}
           path: local-source
           persist-credentials: false
       - name: Verify 21 shared UI files and 16 host exceptions against Local
@@ -1261,7 +1261,7 @@ jobs:
       - name: Checkout exact Local C105 sender
         uses: actions/checkout@v4
         with:
-          ref: 3ca67cc96ac9a05d7d3184463f927121d99d5322
+          ref: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '7aba96f19be8c04e2cfefe9af0164336fadaea94' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}
           path: local-source
           persist-credentials: false
       - name: Checkout exact Public source used by candidate
