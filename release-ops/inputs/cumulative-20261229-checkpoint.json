@@ -24,9 +24,10 @@
   },
   "release": {
     "ready": false,
-    "distributed": false,
+    "distributed": true,
     "operational_install_authorized": false,
-    "reason": "Local 3.1.9 static QA passes on repinned 641-file source and synchronized shared manifest; exact native target canary now queued. Public 38I version display test corrected; five runtime lanes pass, mod_php route diagnostic pending. Windows 1.1.37 paired native QA PASS with receipt only. No live install or Public deployment."
+    "reason": "Local 3.1.9 owner-installable package is exported and native Stage/Activate, clone migration (101-to-101), independent restore and business-data preservation passed; field installation remains unverified. Public 38I six-lane rerun pending after correcting stale Local source pin in the mod_php route. Windows 1.1.37 paired QA PASS with receipt only; no owner-installable package yet and Local adoption is deferred. No live install or Public deployment.",
+    "field_acceptance_pending": true
   },
   "items": [
     {
@@ -458,7 +459,7 @@
       "actual_field_origin": "Latest owner screenshot 2026-12-29 09:37 UTC showed Local 3.1.8. Exact installed managed-tree identity was not read from the live host; the package supports exact 3.1.8 release baseline tree e70017d5dfb7cc6e9d768bc4cff546556d07c6d98fb3abd485b72aeec5bafe74, and standard panel preflight must confirm it before activation.",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Export the exact native-accepted owner package as the single SOKNA-LOCAL-UPDATE-3.1.9.zip artifact; then update cumulative checkpoint and verify Public/Windows gates.",
+      "next": "Owner can install only through the standard Local Update interface after fresh backup and preflight; stop if exact 3.1.8 baseline or Maintenance minimum 0.3.31 is rejected. No manual extraction/copy.",
       "native_pass_run": 52679051899,
       "native_pass_job": 163028503039,
       "owner_artifact": 18217688148,
@@ -466,8 +467,8 @@
       "owner_package_sha256": "06bac430ef6c2a4ce3f85fc2b4c077e18c4a6f91362c41501712dd87c96ee28b",
       "owner_package_bytes": 9591819,
       "owner_receipt_sha256": "ea40e673ddfaacaa83be375964db1567c8a74e3ec2e63589007f313ee5b5f870",
-      "delivery_export_run": 52679713755,
-      "status": "NATIVE_ACCEPTANCE_PASS_OWNER_PACKAGE_EXPORT_PENDING",
+      "delivery_export_run": 52697573008,
+      "status": "OWNER_INSTALLABLE_PACKAGE_EXPORTED_NATIVE_PASS_FIELD_ACCEPTANCE_PENDING",
       "owner_delivery_artifact": 18211611007,
       "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
       "previous_owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0",
@@ -478,16 +479,24 @@
       "static_artifact": 18216711857,
       "static_candidate_sha256": "3613842ef313067525ee26a173f4cb2ac8defa19562d5fe41453f7880b818352",
       "native_run": 52696962121,
-      "native_job": 163087032545
+      "native_job": 163087032545,
+      "delivery_artifact": 18218945959,
+      "delivery_artifact_sha256": "54572a076392a0fb1f0be38efc5f977c32b3e5a43cfc91d1abf4b73312112952",
+      "delivery_package_path": "SOKNA-LOCAL-UPDATE-3.1.9.zip",
+      "delivery_package_sha256": "06bac430ef6c2a4ce3f85fc2b4c077e18c4a6f91362c41501712dd87c96ee28b",
+      "delivery_package_bytes": 9591819,
+      "field_install_verified": false,
+      "installation_authorized": false,
+      "production_authorized": false
     },
     "public": {
       "target": "3.1.1 / 38I",
       "source": "5b6b7ed21298dd9e651551990881eb14e0601054",
       "run": 52677842711,
       "final_job": 163027002868,
-      "status": "NATIVE_MATRIX_RERUN_PENDING_AFTER_THREE_PART_VERSION_DISPLAY_FIX",
+      "status": "NATIVE_MATRIX_RERUN_PENDING_AFTER_LOCAL_SOURCE_PIN_ALIGNMENT",
       "actual_observed": "38G; 38H distributed but not verified live",
-      "next": "Wait for six lanes and final correlation; prior 38I candidate is superseded and must not be used.",
+      "next": "Wait for all six runtime lanes and final exact ZIP correlation; no field deployment until the final gate passes.",
       "artifact": 18211135442,
       "artifact_sha256": "1cae75b18fe2ff1b740535ea29d3d1682343c08dbd6993fc8f5289cefaf4a3c5",
       "final_receipt_artifact": 18209614590,
@@ -499,8 +508,10 @@
       "version_display_fix_commit": "2a33e582da3f502a12926ffab93e104557e144fd",
       "previous_candidate_status": "NATIVE_RERUN_FAILED_ONE_PARITY_HASH_EXPECTATION",
       "previous_candidate_sha256": "b4a8e92c96264857e40090392309ce6b5026d84065c2c057a8dc43528ec2ce43",
-      "new_run": 52690870645,
-      "native_failure": "Public staff parity failed only because ProductShell host-exception SHA/size in the shared manifest was stale after the required three-part display fix; synchronize both manifests and repin Local source, then rerun."
+      "new_run": 52698140213,
+      "native_failure": "Public staff parity failed only because ProductShell host-exception SHA/size in the shared manifest was stale after the required three-part display fix; synchronize both manifests and repin Local source, then rerun.",
+      "source_commit": "36b7610285fcc615d9097559662743b2e6b9cc56",
+      "previous_failure": "The mod_php lane's route step still asserted stale Local commit 6f55d while the exact Local source checkout was 7aba96; both pins have now been aligned to 7aba96. The three-part visible version and shared manifest parity checks pass."
     },
     "windows": {
       "target": "1.1.37 including Runtime 1.0.8",
@@ -510,13 +521,20 @@
       "exe_sha256": "1e00562a13542c871acb43a681b67dfa8f7076858470aa3b770d97e7408372f0",
       "exe_bytes": 280682915,
       "baseline": "Exact F10 1.1.36 composition input, not established live origin. Historical 1.1.27 UAT origin; verify field.",
-      "status": "NATIVE_RERUN_PENDING_AFTER_QA_ASSERTION_CORRECTION",
-      "next": "Wait for 1.1.37 paired native rerun and inspect full exact receipt. Do not mark installable until PASS.",
-      "paired_qa_commit": "46b2fe79923ffbbd1b77a84aa1f8abf17b2a50d2",
-      "paired_run": 52690439365,
-      "paired_job": 163065666807,
+      "status": "NATIVE_PAIRED_QA_PASS_RECEIPT_ONLY",
+      "next": "Paired QA PASS confirms Runtime 1.0.8, Print Agent 6.2.12 and Maintenance 0.3.31 updates in split-root fixture with print registration and data preserved. Still QA-only; no owner installer export and Local adoption remains deferred. Resolve only through existing Maintenance/Windows Services contract, not Local observe-only panel.",
+      "paired_qa_commit": "a5e94dca0e0b378ecee80b84a544c7d8b6b236b3",
+      "paired_run": 52691303757,
+      "paired_job": 163068467999,
       "update_center_finding": "ComponentUpdateCenterService.php currently returns observe_only for windows-runtime and print-agent. Existing Local/Public stage/activate routes do not by themselves admit a Windows Services EXE. Check established Maintenance/Windows Services update contract; do not falsely claim Cafe panel can import EXE or weaken privilege/rollback safeguards.",
-      "previous_failure": "F10_PRINT_REGISTRATION_PROOF was an obsolete event-name assertion; actual installer transaction completed with exit_code=0, runtime action UPDATE, print/maintenance actions UPDATE, and exact lifecycle completion. New test verifies print_stop_restart_fenced Service registration plus preserved SCM configuration."
+      "previous_failure": "F10_PRINT_REGISTRATION_PROOF was an obsolete event-name assertion; actual installer transaction completed with exit_code=0, runtime action UPDATE, print/maintenance actions UPDATE, and exact lifecycle completion. New test verifies print_stop_restart_fenced Service registration plus preserved SCM configuration.",
+      "paired_receipt_artifact": 18216741698,
+      "paired_receipt_sha256": "47fe8c29482aa007a2064584a9fb233552a471e4952d8ca6ed0acf879b44ba62",
+      "package_artifact": 18210446300,
+      "package_artifact_name": "SOKNA-WINDOWS-1137-RUNTIME-PUSH-QA-NOT-INSTALL",
+      "package_artifact_sha256": "5d9f4915e737120d889379a87c19443a97e48a3a5faee33ac0468000d23aa542",
+      "package_owner_installable": false,
+      "local_adoption_status": "DEFERRED_LOCAL_BASELINE_NOT_ALLOWLISTED"
     },
     "notifications": {
       "current": "First-party Windows Runtime 1.0.8 authenticated loopback sender through Local durable outbox. Older Bridge descriptions are historical, superseded. No separate hosted Bridge or parallel service.",

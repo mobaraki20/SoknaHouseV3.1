@@ -63,7 +63,7 @@
     }
   },
   "web_qa_status": "SOURCE_PIN_PASS_CUMULATIVE_STATIC_PENDING",
-  "update_qa_status": "SOURCE_REPIN_PASS_STATIC_REBUILD_PENDING",
+  "update_qa_status": "OWNER_INSTALLABLE_LOCAL_3_1_9_EXPORTED_NATIVE_PASS_FIELD_ACCEPTANCE_PENDING",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "run_id": 52676710748,
@@ -654,10 +654,13 @@
   },
   "last_owner_delivery": {
     "status": "PASS_EXACT_INNER_PACKAGE_EXPORTED",
-    "run_id": 52679713755,
-    "artifact_id": 18211611007,
-    "artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
-    "package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0"
+    "run_id": 52697573008,
+    "artifact_id": 18218945959,
+    "artifact_sha256": "54572a076392a0fb1f0be38efc5f977c32b3e5a43cfc91d1abf4b73312112952",
+    "package_sha256": "06bac430ef6c2a4ce3f85fc2b4c077e18c4a6f91362c41501712dd87c96ee28b",
+    "package_bytes": 9591819,
+    "native_run_id": 52696962121,
+    "native_status": "PASS"
   },
   "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
