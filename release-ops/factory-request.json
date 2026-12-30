@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-static-update",
+  "route": "local-c102-target-native",
   "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
   "source_pin_only": false,
   "source_tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa",
@@ -43,8 +43,8 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C108_MANAGED_REPIN_STATIC_20261230",
-  "native_acceptance": "NOT_RUN",
+  "request_revision": "C108_TARGET_NATIVE_20261230",
+  "native_acceptance": "PENDING",
   "owner_installable": false,
   "distribution_authorized": false,
   "delivery_complete": false,
@@ -78,5 +78,21 @@
     "artifact_sha256": "703b891de2f7003b774286ecfaec80e46b7f24e7ef4cbcc4b2113a046e126cf4",
     "artifact_bytes": 9358223
   },
-  "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN"
+  "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+  "producer_run_id": 52676710748,
+  "artifact_name": "SCM-OPS-LOCAL-232C108QA-UPDATE-QA-NOT-INSTALL",
+  "static_receipt": {
+    "status": "PASS_STATIC_QA_NOT_INSTALL",
+    "run_id": 52676710748,
+    "job_id": 163020770034,
+    "artifact_id": 18209473235,
+    "artifact_name": "SCM-OPS-LOCAL-232C108QA-UPDATE-QA-NOT-INSTALL",
+    "artifact_sha256": "2ea3f9920dcf1adaa0c2baa74c398407148dda00ff90bb0c26448cb5ca159db1",
+    "artifact_bytes": 38134770,
+    "candidate_sha256": "0e892ce30b2e4725f49118485f08d04340278d2e1be57a08359f4e2b4d0864e1",
+    "web_sha256": "493532f10f8d300ee565b13369656a2a52dbbd33807e4adb551334f04d38c1b0",
+    "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
+    "origin_version": "3.1.8-g6.2-workspace.232c106qa-qa",
+    "origin_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd"
+  }
 }
