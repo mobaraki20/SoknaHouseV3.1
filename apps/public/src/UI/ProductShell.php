@@ -262,11 +262,8 @@ final class ProductShell
     {
         $version=trim($version);
         $product=preg_match('/^v?(\d+\.\d+\.\d+)(?:$|[-+])/',$version,$semver)===1?(string)$semver[1]:'';
-        $build=preg_match('/(?:^|[-+])workspace\.([0-9]+[a-z][0-9a-z]*)(?:[-+.]|$)/i',$version,$short)===1?strtoupper($short[1]):'';
-        if($product!==''&&$build!=='')return $product.' · ساخت '.$build;
-        if($product!=='')return $product;
-        if($build!=='')return $build;
-        return $version!==''?$version:'—';
+        // The visible product version is strictly semantic three-part; build identity stays in hidden diagnostics metadata.
+        return $product!==''?$product:'—';
     }
 
     private static function roleLabel(string $role): string
