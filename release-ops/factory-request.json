@@ -43,8 +43,8 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C110_VERSION_DISPLAY_STATIC_REBUILD_20261230",
-  "display_version": "3.1.9",
+  "request_revision": "C110_STRICT_VERSION_LABELS_AND_TOOLTIPS_20261230",
+  "display_version": "3.1.10",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
   "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
   "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",

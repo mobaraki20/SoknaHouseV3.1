@@ -56,16 +56,21 @@ class LocalSnapshotIsolationTests(unittest.TestCase):
         start = shell.index("private static function displayVersion")
         end = shell.index("private static function roleLabel", start)
         body = shell[start:end]
-        self.assertLess(body.index("/^v?"), body.index("workspace\\."))
-        for rel, anchor, before, after in [
-            ("apps/local/public/assets/system-diagnostics.js","function shortVersion","raw.match(/^v?","raw.match(/(?:^|[-+])workspace"),
-            ("apps/local/public/assets/connections-workspace.js","const shortVersion=","raw.match(/^v?","raw.match(/(?:^|[-+])workspace")
+        self.assertIn("return preg_match('/^v?(\\d+\\.\\d+\\.\\d+)(?:$|[-+])/',$version,$semver)===1?(string)$semver[1]:'—';", body)
+        self.assertNotIn("workspace.", body)
+        self.assertIn("data-shell-version title=\"'.$displayVersion.'\"", shell)
+        for rel, anchor in [
+            ("apps/local/public/assets/system-diagnostics.js","function shortVersion"),
+            ("apps/local/public/assets/connections-workspace.js","const shortVersion=")
         ]:
             js = (ROOT / rel).read_text()
             start = js.index(anchor)
             end = js.index(";", start) + 1
             body = js[start:end]
-            self.assertLess(body.index(before), body.index(after))
+            self.assertIn("return m?m[1]:'—'", body)
+            self.assertNotIn("workspace.", body)
+        connections = (ROOT / "apps/local/public/assets/connections-workspace.js").read_text()
+        self.assertIn("version.title=err?'نسخه زنده تأیید نشده است.':shortVersion(p.version)", connections)
 
     def test_history_optional_eligibility_is_separate_and_fail_closed(self):
         service = (ROOT / "apps/local/src/Domain/StaffConsumption/StaffConsumptionWorkspaceService.php").read_text()
