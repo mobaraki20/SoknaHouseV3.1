@@ -543,8 +543,17 @@ def local_owner_delivery(repo, out, checkpoint, candidate, baseline, qualificati
     base_outer=zmap(baseline.read_bytes())
     need(set(base_outer)=={'release-set.json','artifacts/local/web.zip'},'OWNER_DELIVERY_BASELINE_LAYOUT')
     base_manifest=parse_json(base_outer['release-set.json'],'baseline.release-set.json')
-    need(local_product_version_step_valid(base_manifest['targets']['local']['version'], version),
-         'OWNER_DELIVERY_PRODUCT_VERSION_STEP')
+    # C110 cumulative delivery skips the undistributed C108/3.1.9 candidate.
+    # This exception is limited to the exact previously delivered C106 package
+    # and the exact C110 QA bytes; all remaining baseline and native gates apply.
+    exact_c110_cumulative = (
+        base_manifest['targets']['local']['version'] == '3.1.8-g6.2-workspace.232c106qa-qa'
+        and version == '3.1.10-g6.2-workspace.232c110qa-qa'
+        and sha(baseline.read_bytes()) == '0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd'
+        and sha(candidate.read_bytes()) == '9f59fad9a6f39cfbce0a16b51e6941f27ca92e578afe74df1fa9bf74ac5f09cf'
+    )
+    need(local_product_version_step_valid(base_manifest['targets']['local']['version'], version)
+         or exact_c110_cumulative, 'OWNER_DELIVERY_PRODUCT_VERSION_STEP')
     need(manifest['supported_baselines']==[{'local':base_manifest['targets']['local']}]
          and baseline_receipt['normalized_identity']==base_manifest['targets']['local']
          and baseline_receipt['web_sha256']==sha(base_outer['artifacts/local/web.zip']),
