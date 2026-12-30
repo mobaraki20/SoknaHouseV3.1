@@ -26,7 +26,7 @@
     "ready": false,
     "distributed": true,
     "operational_install_authorized": false,
-    "reason": "Local 3.1.9 owner-installable package is exported and native Stage/Activate, clone migration (101-to-101), independent restore and business-data preservation passed; field installation remains unverified. Public 38I six-lane rerun pending after correcting stale Local source pin in the mod_php route. Windows 1.1.37 paired QA PASS with receipt only; no owner-installable package yet and Local adoption is deferred. No live install or Public deployment.",
+    "reason": "Local 3.1.9 passed native acceptance and was exported, but a final UI review found a visible internal Public build label and raw build tooltip in Local shell. The owner policy requires only three-part versions. 3.1.9 is superseded and not to be installed; source is corrected and 3.1.10 repin/build/native/export is underway. Public 38I six runtime lanes now pass after Local source pin alignment; two disposable Local transaction jobs still running. Windows 1.1.37 paired QA PASS receipt only.",
     "field_acceptance_pending": true
   },
   "items": [
@@ -459,7 +459,7 @@
       "actual_field_origin": "Latest owner screenshot 2026-12-29 09:37 UTC showed Local 3.1.8. Exact installed managed-tree identity was not read from the live host; the package supports exact 3.1.8 release baseline tree e70017d5dfb7cc6e9d768bc4cff546556d07c6d98fb3abd485b72aeec5bafe74, and standard panel preflight must confirm it before activation.",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Owner can install only through the standard Local Update interface after fresh backup and preflight; stop if exact 3.1.8 baseline or Maintenance minimum 0.3.31 is rejected. No manual extraction/copy.",
+      "next": "Re-pin exact source after strict three-part version display and removal of visible Public build label; rebuild as 3.1.10, repeat static and native acceptance, then export one final owner package. Do not install 3.1.9.",
       "native_pass_run": 52679051899,
       "native_pass_job": 163028503039,
       "owner_artifact": 18217688148,
@@ -468,10 +468,10 @@
       "owner_package_bytes": 9591819,
       "owner_receipt_sha256": "ea40e673ddfaacaa83be375964db1567c8a74e3ec2e63589007f313ee5b5f870",
       "delivery_export_run": 52697573008,
-      "status": "OWNER_INSTALLABLE_PACKAGE_EXPORTED_NATIVE_PASS_FIELD_ACCEPTANCE_PENDING",
+      "status": "3_1_10_SOURCE_REPIN_PENDING_VERSION_DISPLAY_POLICY_FIX",
       "owner_delivery_artifact": 18211611007,
       "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
-      "previous_owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0",
+      "previous_owner_package_sha256": "06bac430ef6c2a4ce3f85fc2b4c077e18c4a6f91362c41501712dd87c96ee28b",
       "source_tree_sha256": "b4bd3ac7237ef1e1097b738eb91ab1793350be75c19bcabb928f7d46da55ea26",
       "source_pin_artifact": 18215413483,
       "source_pin_artifact_sha256": "23e8c2372796defb3ffb17d23ce7c1afebb49a81161eee1d3e16e5b5fb6e2ae8",
@@ -487,7 +487,14 @@
       "delivery_package_bytes": 9591819,
       "field_install_verified": false,
       "installation_authorized": false,
-      "production_authorized": false
+      "production_authorized": false,
+      "previous_owner_package_version": "3.1.9",
+      "previous_owner_package_status": "SUPERSEDED_NOT_INSTALLED",
+      "version_display_fix_files": [
+        "apps/local/src/UI/ProductShell.php",
+        "apps/local/public/assets/system-diagnostics.js",
+        "apps/local/public/system/index.php"
+      ]
     },
     "public": {
       "target": "3.1.1 / 38I",
