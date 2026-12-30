@@ -316,13 +316,13 @@
     },
     {
       "local_path": "src/UI/ProductShell.php",
-      "local_sha256": "612200fe7025f73d2c8b761a908b5277786224658198cba04c81dcc1e79eb78a",
-      "local_size_bytes": 29240,
+      "local_sha256": "e9fd225c7ddb8e4fe7d92407d24e5904882f83de440ae2d6fef2cc47863fc214",
+      "local_size_bytes": 29067,
       "owner": "host-specific-shell-adapter",
       "public_path": "src/UI/ProductShell.php",
       "public_sha256": "6e7fddd5d66f40d761427610125a28d60e5705d4a3e6ab2e82b50ec0572ae1a7",
       "public_size_bytes": 28390,
-      "reason": "Public shell keeps only the three-part product version visible; full workspace build identity remains in hidden diagnostics metadata without changing host-specific navigation.",
+      "reason": "Both Local and Public shells display only the three-part product version. Internal build identity remains in non-visible diagnostics metadata; Local navigation and host-specific behavior remain unchanged.",
       "reviewed_at": "2026-12-30"
     },
     {
