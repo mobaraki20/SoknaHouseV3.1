@@ -26,7 +26,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "Local 3.1.9 exact owner-controlled package exported and verified (native Stage/Activate, 101->101 clone migration, preserved business state, independent restore); source baseline 3.1.8 matches latest owner screenshot, exact field tree still must pass panel preflight. Public 38I candidate was rebuilt after correcting display to simple three-part version; six native lanes rerunning. Windows 1.1.37 paired runtime push rerunning after correcting a test assertion; previous installer transaction completed but final assertion failed. No live install or public deployment."
+    "reason": "Public version-display source fix is correct but its shared host-exception hash must be synchronized in Local/Public manifests. Local 3.1.9 package passed native acceptance and export, but will be superseded because manifest metadata changes the exact managed tree. Windows 1.1.37 paired native rerun is still pending. No live install."
   },
   "items": [
     {
@@ -458,7 +458,7 @@
       "actual_field_origin": "Latest owner screenshot 2026-12-29 09:37 UTC showed Local 3.1.8. Exact installed managed-tree identity was not read from the live host; the package supports exact 3.1.8 release baseline tree e70017d5dfb7cc6e9d768bc4cff546556d07c6d98fb3abd485b72aeec5bafe74, and standard panel preflight must confirm it before activation.",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Owner can use the standard Local Update panel with a fresh verified backup; stop if preflight rejects exact 3.1.8 baseline or Maintenance/Update Engine minimum 0.3.31.",
+      "next": "Re-pin exact C108 source after shared UI manifest's Public ProductShell hash update; rebuild and rerun exact native canary, then replace previous uninstalled owner package. Previous package must not be used.",
       "native_pass_run": 52679051899,
       "native_pass_job": 163028503039,
       "owner_artifact": 18211730261,
@@ -467,9 +467,10 @@
       "owner_package_bytes": 9591809,
       "owner_receipt_sha256": "ea40e673ddfaacaa83be375964db1567c8a74e3ec2e63589007f313ee5b5f870",
       "delivery_export_run": 52679713755,
-      "status": "OWNER_INSTALLABLE_PACKAGE_EXPORTED_FIELD_ACCEPTANCE_PENDING",
+      "status": "OWNER_PACKAGE_SUPERSEDED_PENDING_REPIN_AFTER_SHARED_MANIFEST_PARITY_FIX",
       "owner_delivery_artifact": 18211611007,
-      "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5"
+      "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
+      "previous_owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0"
     },
     "public": {
       "target": "3.1.1 / 38I",
@@ -488,9 +489,10 @@
       "target_tree_sha256": "203c85efd54167b36698fbbcd5b9ab140d5b82c080cb69299e42398716ae7066",
       "native_assertions_passed": 322,
       "version_display_fix_commit": "2a33e582da3f502a12926ffab93e104557e144fd",
-      "previous_candidate_status": "SUPERSEDED_BY_VERSION_DISPLAY_FIX",
+      "previous_candidate_status": "NATIVE_RERUN_FAILED_ONE_PARITY_HASH_EXPECTATION",
       "previous_candidate_sha256": "b4a8e92c96264857e40090392309ce6b5026d84065c2c057a8dc43528ec2ce43",
-      "new_run": 52690870645
+      "new_run": 52690870645,
+      "native_failure": "Public staff parity failed only because ProductShell host-exception SHA/size in the shared manifest was stale after the required three-part display fix; synchronize both manifests and repin Local source, then rerun."
     },
     "windows": {
       "target": "1.1.37 including Runtime 1.0.8",
