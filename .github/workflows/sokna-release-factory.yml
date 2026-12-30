@@ -3820,9 +3820,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verify exact final distributed 1.1.36 source for Runtime composition
+        if: contains(github.event.head_commit.message, '[runtime-push-compose]')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $a=gh api 'repos/mobaraki20/SoknaHouseV3.1/actions/artifacts/17823333108' | ConvertFrom-Json
+          if($LASTEXITCODE-ne0-or$a.expired-or$a.workflow_run.id-ne51720741158-or$a.name-ne'SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL'-or$a.digest-ne'sha256:0b3448bc850f53993deddb659a8a3c74e5a09f535c54b1e333f4c38d160f4a3b'){throw 'PUSH_FINAL_1136_ARTIFACT_UNVERIFIED'}
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ contains(github.event.head_commit.message, '[runtime-push-compose]') && '51676501119' || '50761845732' }}
+          run-id: ${{ contains(github.event.head_commit.message, '[runtime-push-compose]') && '51720741158' || '50761845732' }}
           name: ${{ contains(github.event.head_commit.message, '[runtime-push-compose]') && 'SOKNA-WINDOWS-1136-F10-QA-NOT-INSTALL' || 'SOKNA-C81-WINDOWS-1133-QA-NOT-INSTALL' }}
           path: exact1132
           github-token: ${{ secrets.GITHUB_TOKEN }}
