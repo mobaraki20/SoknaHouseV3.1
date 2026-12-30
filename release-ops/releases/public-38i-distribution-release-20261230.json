@@ -1,0 +1,100 @@
+{
+  "schema": "sokna-public-distribution-release-v1",
+  "product": "SOKNA CAFE PUBLIC",
+  "component": "public",
+  "short_code": "38i",
+  "version": "3.1.1-g3.6-workspace.38i",
+  "published_at": "2026-12-30T10:21:11.772Z",
+  "owner_approval": {
+    "date": "2026-12-30",
+    "request": "کار را بدون توقف‌های غیرضروری تا تکمیل بسته‌ها و انتشار خصوصی در Google Drive، مجموعه SOKNA CAFE - RELEASES، ادامه بده.",
+    "scope": "DISTRIBUTION_ONLY",
+    "distribution_authorized": true,
+    "installation_authorized": false,
+    "production_authorized": false
+  },
+  "source": {
+    "repository": "mobaraki20/SoknaHouseV3.1",
+    "branch": "migration/public-n06-qa-20261209",
+    "commit": "c5ba1037fbd3daaf542367b7b1621b9d33dd03b9",
+    "tree_sha256": "bb928d3d44d5d42dff3bcaf068178920e65eb97872e24ccb782dce6471a4545a",
+    "target_managed_tree_sha256": "2d551ea3c88049aab0dcd72093b606397890669c983526d063176c667f44305c",
+    "local_sender_commit": "c363d4f5d824f9289e235256278108aa7129e937"
+  },
+  "baseline": {
+    "observed_live_version": "3.0.0-g3.6-workspace.38g",
+    "exact_installed_origin_verified_in_disposable_fixture": true,
+    "origin_record": "release-ops/baselines/public-38i-baseline-origin-catalog.json",
+    "ordinary_exact_baselines": [
+      "38g",
+      "38h"
+    ],
+    "field_host_accepted": false
+  },
+  "packages": {
+    "update_zip": {
+      "file": "SOKNA-PUBLIC-38I-F10-UPDATE.zip",
+      "sha256": "6a5885b5811b452d92b31d93479f60bea9e2f596d96fc62c9b092281c5fc30ec",
+      "size_bytes": 1615732
+    }
+  },
+  "published_file": {
+    "provider": "Google Drive",
+    "folder": "SOKNA CAFE - RELEASES/Public",
+    "folder_id": "1aY6viI56kSHV47CWGgVoTaqjyhH2jmM1",
+    "file_id": "1l_nA1ohr1U7s0qBWH7gr3PzW9mPwvjQJ",
+    "url": "https://drive.google.com/file/d/1l_nA1ohr1U7s0qBWH7gr3PzW9mPwvjQJ/view?usp=drivesdk",
+    "mime_type": "application/zip",
+    "size_bytes": 1615732,
+    "sha256": "6a5885b5811b452d92b31d93479f60bea9e2f596d96fc62c9b092281c5fc30ec",
+    "shared": false,
+    "provider_metadata_readback_verified": true
+  },
+  "qa_evidence": {
+    "producer_run_id": 52728370507,
+    "original_candidate_artifact_id": 18231890988,
+    "original_candidate_artifact_sha256": "bd7d427d86b03ec893410d01cf55cf5ae017522cad14dfc41e80beb83c1005d6",
+    "final_factory_run_id": 52728370507,
+    "final_receipt_artifact_id": 18232510146,
+    "final_receipt_artifact_sha256": "191ef9b870c8df29e191bea15a25478756ea8e479834dcad1c9a8623ed5f1884",
+    "shared_receipt_artifact_id": 18231297174,
+    "factory_validated_same_zip": true,
+    "native_checks_total": 322,
+    "native_profiles": [
+      "litespeed",
+      "litespeed_browser",
+      "mod_php",
+      "mod_php_active_cache",
+      "php82_mod_php",
+      "php_fpm"
+    ],
+    "ordinary_exact_receipts": {
+      "38g": 18230639444,
+      "38h": 18230399164
+    },
+    "ordinary_stage_activate_commit": "PASS",
+    "migration_count": 13,
+    "pairing_preserved": true,
+    "protected_preserved": true,
+    "maintenance_clear": true,
+    "workspace_zip_crc": "PASS",
+    "workspace_sha256": "PASS"
+  },
+  "field_host": {
+    "accepted": false,
+    "activation": "NOT_RUN",
+    "backup_restore": "NOT_RUN",
+    "live_host_mutation": false
+  },
+  "distribution_status": "PUBLISHED",
+  "installation_authorized": false,
+  "production_authorized": false,
+  "version_display": {
+    "product_version": "3.1.1",
+    "internal_build_identifier": "38I"
+  },
+  "notes": [
+    "Distribution only, same exact qualified ZIP per existing 38H precedent. Original receipts remain QA and operator blocked; no field installation or public sharing.",
+    "Normal path Local-to-Public. No Clean Install or first-hop file distribution."
+  ]
+}
