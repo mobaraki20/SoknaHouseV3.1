@@ -1377,6 +1377,22 @@ if f09:
     print('PASS_R28_REAL_NONEMPTY_PRINT_QUEUE_CUT_AND_RETRY',flush=True)
    (evidence/'r27-print-cut-and-retry.json').write_text(json.dumps(dict(status='PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',actual_local_public=True,actions=actions,prior_state_and_exact_commit_verified=True,print_registration_preserved=True,queue_pairing_keys_media_preserved=True,runtime_process_preserved=True,fresh_transaction_and_prior_evidence_verified=True,production_authorized=False),indent=2))
    print('PASS_R27_ACTUAL_PRINT_CUT_AND_STANDARD_RETRY',flush=True)
+  elif f10_push:
+   assert Path(after_state['print_data_root']).resolve()==print_data.resolve(),'F10_PUSH_STATE_PRINT_ROOT'
+   assert read_print_root()==reg_before and not default_print.exists(),'F10_PUSH_PRINT_BINDING_OR_DEFAULT_ROOT_DRIFT'
+   assert sha(legacy_state)==legacy_hash and core['legacy_print_state_sha256']==legacy_hash,'F10_PUSH_LEGACY_STATE_DRIFT'
+   assert all(Path(x['print_data_root']).resolve()==print_data.resolve() for x in (core,commit)),'F10_PUSH_TRANSACTION_ROOT_DRIFT'
+   assert print_scm()==old_print_scm,'F10_PUSH_PRINT_REGISTRATION_DRIFT'
+   assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['component']=='print-agent' and e['phase']=='Service registration' for e in safe_events),'F10_PUSH_PRINT_REGISTRATION_PROOF'
+   deadline=time.monotonic()+60
+   while time.monotonic()<deadline:
+    if health_path.is_file() and health_path.stat().st_mtime_ns>target_health_start_ns:break
+    time.sleep(1)
+   else:raise RuntimeError('F10_PUSH_TARGET_PRINT_HEALTH_NOT_AT_CUSTOM_ROOT')
+   adoption=[e for e in safe_events if e.get('event_name')=='local_adoption_queue_recorded']
+   adoption_status='DEFERRED_LOCAL_BASELINE_NOT_ALLOWLISTED' if adoption else 'NO_ADOPTION_REQUEST_REQUIRED'
+   (evidence/'f10-runtime-push-paired-upgrade.json').write_text(json.dumps(dict(status='PASS_F10_RUNTIME_108_PAIRED_1127_TO_1137_SPLIT_ROOT',source_shell_sha256=sha(shell),target_shell_sha256=sha(shell1130),core_sha256=composition['core_sha256'],source_component_hashes=source_component_hashes,actions=actions,actual_packed_ui=True,actual_scm=True,actual_local_public=True,distinct_volumes=True,runtime_108_exact_upgrade=True,runtime_pid_changed=True,legacy_state_preserved=True,actual_print_root_preserved=True,print_service_registration_preserved=True,pairing_keys_queue_media_preserved=True,prior_state_and_exact_commit_verified=True,db_marker_preserved=True,local_adoption_status=adoption_status,full_field_binary_match_not_claimed=True,production_authorized=False),indent=2))
+   print('PASS_F10_RUNTIME_108_PAIRED_1127_TO_1137_SPLIT_ROOT',flush=True)
   elif f10:
    assert Path(after_state['print_data_root']).resolve()==print_data.resolve(),'F10_STATE_PRINT_ROOT'
    assert read_print_root()==reg_before and not default_print.exists(),'F10_PRINT_BINDING_OR_DEFAULT_ROOT_DRIFT'
