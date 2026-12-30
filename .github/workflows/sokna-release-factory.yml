@@ -3786,7 +3786,10 @@ jobs:
           php -l apps/local/src/Domain/System/SystemDiagnosticsService.php
           php -l apps/local/src/Domain/Update/ComponentUpdateCenterService.php
           php -l apps/local/resources/shared-staff-ui/hall-workspace.php
+          php -l apps/local/src/UI/ProductShell.php
+          php -l apps/local/public/system/index.php
           node --check apps/local/public/assets/system-diagnostics.js
+          node --check apps/local/public/assets/connections-workspace.js
           node --check apps/local/public/assets/staff-app/data-panels.js
           sha256sum release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json
           python3 release-ops/tests/public_staff_ui_parity.py --local-root "$GITHUB_WORKSPACE" --public-root "$GITHUB_WORKSPACE/public-source"
