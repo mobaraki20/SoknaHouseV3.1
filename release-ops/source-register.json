@@ -6355,9 +6355,9 @@
         "parent_checkpoint": "SCM-OPS-LOCAL-C106-PUBLIC-UPDATE-PROBE-VERSION-FIX-20261229",
         "base_commit": "52a69f5d6a13cac9fa4fd923e1938617b405250e",
         "feature_commit": "e24de4581e665ea1370810edcd7403ac13408452",
-        "registration_commit": "a1a59902fb6cd7f7f29b4557bddc700fc03a4c7d",
+        "registration_commit": "643b2fff2229cffca2d1489690bfa82f8456d03e",
         "base_local_tree": "d510fd5c45ae8219e42948dc8e44a1835159911c",
-        "local_source_tree": "6cc2e38bd3424147485c34b379443259dcf3cef3",
+        "local_source_tree": "6715ef268388f545439a2f648a6d6019ad2b65ee",
         "changed_files": [
           "bootstrap.php",
           "public/admin/index.php",
@@ -6404,8 +6404,8 @@
           "reason": "Two legitimate new managed notification files were absent; inventory now exactly equals all 641 source paths plus 2 generated release metadata paths.",
           "failed_static_run": 52628407803
         },
-        "source_tree_sha256": "b1fa41a23fe96cd2c041793046282b86a7532b5bd5e0a708e38ffd7783afa924",
-        "source_archive_sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0",
+        "source_tree_sha256": "c4f2a2afeb53e1dcb88a634a8ebde68f550dca29a509870ae3420e8addb8c315",
+        "source_archive_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
         "version_display_policy": "Only semantic three-part product versions may appear in visible labels, tooltips, or UI status text; internal build IDs remain non-visible diagnostics metadata."
       },
       "sources": {
@@ -6416,12 +6416,12 @@
           "migrations": 101,
           "migration_count": 101,
           "original_version": "3.0.0-g6.2-workspace.232b",
-          "git_tree_sha": "6cc2e38bd3424147485c34b379443259dcf3cef3",
-          "source_tree_sha256": "b1fa41a23fe96cd2c041793046282b86a7532b5bd5e0a708e38ffd7783afa924",
-          "zip_sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0",
-          "sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0",
-          "source_archive_sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0",
-          "archive_bytes": 16664841,
+          "git_tree_sha": "6715ef268388f545439a2f648a6d6019ad2b65ee",
+          "source_tree_sha256": "c4f2a2afeb53e1dcb88a634a8ebde68f550dca29a509870ae3420e8addb8c315",
+          "zip_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
+          "sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
+          "source_archive_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
+          "archive_bytes": 16664870,
           "source_approved_for_release_preparation": true,
           "owner_approval": {
             "schema": "sokna-local-source-approval-v1",
@@ -6445,25 +6445,25 @@
             "production_authorized": false,
             "installation_authorized": false,
             "distribution_authorized": true,
-            "source_git_tree_sha": "6cc2e38bd3424147485c34b379443259dcf3cef3",
-            "source_archive_sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0"
+            "source_git_tree_sha": "6715ef268388f545439a2f648a6d6019ad2b65ee",
+            "source_archive_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e"
           }
         }
       },
       "source_pin": {
-        "status": "PASS_EXACT_C110_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-        "git_tree_sha": "6cc2e38bd3424147485c34b379443259dcf3cef3",
-        "source_tree_sha256": "b1fa41a23fe96cd2c041793046282b86a7532b5bd5e0a708e38ffd7783afa924",
-        "source_archive_sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0",
+        "status": "PASS_EXACT_C110_INTERNAL_MANIFEST_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+        "git_tree_sha": "6715ef268388f545439a2f648a6d6019ad2b65ee",
+        "source_tree_sha256": "c4f2a2afeb53e1dcb88a634a8ebde68f550dca29a509870ae3420e8addb8c315",
+        "source_archive_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
         "file_count": 641,
         "migration_count": 101,
         "original_version": "3.0.0-g6.2-workspace.232b",
-        "archive_bytes": 16664841,
-        "run_id": 52709894364,
-        "job_id": 163129364738,
-        "artifact_id": 18224335528,
+        "archive_bytes": 16664870,
+        "run_id": 52711279057,
+        "job_id": 163133955380,
+        "artifact_id": 18223518157,
         "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-        "artifact_sha256": "af4ba77576bf00f98412812b924d005049e300ad23a8e21e231bab7e7cc7a83b",
+        "artifact_sha256": "80245e4f56940c4265d17303adab9e580f86a1fa8b64e74ae11c7d9c66f88d14",
         "artifact_bytes": 9357836
       },
       "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",

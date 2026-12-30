@@ -1,9 +1,9 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-source-pin",
+  "route": "local-c102-static-update",
   "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
-  "source_pin_only": true,
+  "source_pin_only": false,
   "source_tree": "6715ef268388f545439a2f648a6d6019ad2b65ee",
   "expected_source_file_count": 641,
   "qa_revision": "local-c110-cumulative-runtime-push-version-display-20261230",
@@ -43,7 +43,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C110_INTERNAL_MANIFEST_SOURCE_REPIN_20261230",
+  "request_revision": "C110_FINAL_STATIC_REBUILD_20261230",
   "display_version": "3.1.10",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
   "shared_manifest_sha256": "f9f4c3335c8135713574450cdda5476cb0593a331927b5bc5423a8cc612dba87",
@@ -51,5 +51,32 @@
   "owner_installable": false,
   "distribution_authorized": false,
   "delivery_complete": false,
-  "native_acceptance": "PENDING"
+  "native_acceptance": "PENDING",
+  "source_tree_sha256": "c4f2a2afeb53e1dcb88a634a8ebde68f550dca29a509870ae3420e8addb8c315",
+  "source_archive_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
+  "source_pin": {
+    "status": "PASS_EXACT_C110_INTERNAL_MANIFEST_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
+    "git_tree_sha": "6715ef268388f545439a2f648a6d6019ad2b65ee",
+    "source_tree_sha256": "c4f2a2afeb53e1dcb88a634a8ebde68f550dca29a509870ae3420e8addb8c315",
+    "source_archive_sha256": "630bf07fe5a81d04f9add9fbe9abfeea2215a1b7bffc313d78795e09d8d9b37e",
+    "file_count": 641,
+    "migration_count": 101,
+    "original_version": "3.0.0-g6.2-workspace.232b",
+    "archive_bytes": 16664870,
+    "run_id": 52711279057,
+    "job_id": 163133955380,
+    "artifact_id": 18223518157,
+    "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+    "artifact_sha256": "80245e4f56940c4265d17303adab9e580f86a1fa8b64e74ae11c7d9c66f88d14",
+    "artifact_bytes": 9357836
+  },
+  "source_pin_artifact": {
+    "run_id": 52711279057,
+    "job_id": 163133955380,
+    "artifact_id": 18223518157,
+    "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
+    "artifact_sha256": "80245e4f56940c4265d17303adab9e580f86a1fa8b64e74ae11c7d9c66f88d14",
+    "artifact_bytes": 9357836
+  },
+  "source_pin_status": "PASS_EXACT_C110_INTERNAL_MANIFEST_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN"
 }
