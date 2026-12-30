@@ -65,7 +65,9 @@ class LocalSnapshotIsolationTests(unittest.TestCase):
         ]:
             js = (ROOT / rel).read_text()
             start = js.index(anchor)
-            end = js.index(";", start) + 1
+            end = js.find("\\n", start)
+            if end < 0:
+                end = len(js)
             body = js[start:end]
             self.assertIn("return m?m[1]:'—'", body)
             self.assertNotIn("workspace.", body)
