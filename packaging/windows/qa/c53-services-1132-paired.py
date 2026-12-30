@@ -747,6 +747,16 @@ conn.close()
 if r28queue:assert before_queue_count==2
 old_identity=json.loads(identity.read_text(encoding='utf-8-sig')) if identity.exists() else None
 runtime=binary('SoknaRuntime');printing=binary('SoknaPrintWorker')
+if f10_push:
+ import winreg
+ def f10_print_scm():
+  with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SYSTEM\\CurrentControlSet\\Services\\SoknaPrintWorker') as key:
+   values={}
+   for field in ('ImagePath','Start','ObjectName','DelayedAutoStart'):
+    try:values[field]=winreg.QueryValueEx(key,field)
+    except FileNotFoundError:values[field]=None
+   return values
+ print_scm_before=f10_print_scm()
 kept={str(p):sha(p) for p in ((recovery,) if f10_push else (runtime,recovery))}
 runtime_pid_before=ps("(Get-CimInstance Win32_Service -Filter \"Name='SoknaRuntime'\").ProcessId")
 assert int(runtime_pid_before)>0
@@ -1383,7 +1393,7 @@ if f09:
    assert read_print_root()==reg_before and not default_print.exists(),'F10_PUSH_PRINT_BINDING_OR_DEFAULT_ROOT_DRIFT'
    assert sha(legacy_state)==legacy_hash and core['legacy_print_state_sha256']==legacy_hash,'F10_PUSH_LEGACY_STATE_DRIFT'
    assert all(Path(x['print_data_root']).resolve()==print_data.resolve() for x in (core,commit)),'F10_PUSH_TRANSACTION_ROOT_DRIFT'
-   assert print_scm()==old_print_scm,'F10_PUSH_PRINT_REGISTRATION_DRIFT'
+   assert f10_print_scm()==print_scm_before,'F10_PUSH_PRINT_REGISTRATION_DRIFT'
    assert any(e['event_name']=='print_stop_restart_fenced' and e['result']=='completed' and e['component']=='print-agent' and e['phase']=='Service registration' for e in safe_events),'F10_PUSH_PRINT_REGISTRATION_PROOF'
    deadline=time.monotonic()+60
    while time.monotonic()<deadline:
