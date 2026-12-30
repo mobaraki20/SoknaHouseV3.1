@@ -13,7 +13,11 @@
     "public": {
       "branch": "migration/public-n06-qa-20261209",
       "product": "733e1d020d679f5e5d24fec2399299dfe2f7818a",
-      "qa": "45af9a8c2ac21fa7a90750d378d661d74ea29e5f"
+      "qa": "5b6b7ed21298dd9e651551990881eb14e0601054"
+    },
+    "windows": {
+      "branch": "fix/windows-dual-root-admission-20261224",
+      "composition": "7d7bf026aefdb2fb7ee9658b36ccb8f49bc1f824"
     }
   },
   "last_distributed": {
@@ -24,7 +28,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "Windows Runtime 1.0.8 first-party Web Push implemented; native Windows executable crypto and loopback tests PASS, MariaDB outbox and permission tests PASS with synthetic provider receipts. Cumulative Local/Public/Windows packaging and real-device field delivery remain incomplete. No external Bridge, no parallel service, no live installation."
+    "reason": "Exact Public 38I six native lanes, shared gate, ordinary transactions from 38G and 38H, and final correlation PASS; Local static PASS, native run stopped at approval wording before canary; Windows 1.1.37 composed successfully but actual paired upgrade not yet qualified. Coordinated private delivery pending. No live install."
   },
   "items": [
     {
@@ -440,5 +444,55 @@
       "origin_version": "3.1.8-g6.2-workspace.232c106qa-qa",
       "origin_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd"
     }
+  },
+  "current_execution_20261230": {
+    "owner_requirement": "Cumulative updates must use the existing Cafe standard update interfaces and match the actual installed source version/tree; no manual file replacement, no clean install as routine, no public release or live installation. Retain prior valid tests.",
+    "local": {
+      "target": "3.1.9 / C108",
+      "source_tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa",
+      "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
+      "source_pin_run": 52676188576,
+      "static_run": 52676710748,
+      "artifact": 18209473235,
+      "candidate_sha256": "0e892ce30b2e4725f49118485f08d04340278d2e1be57a08359f4e2b4d0864e1",
+      "baseline": "3.1.8-g6.2-workspace.232c106qa-qa",
+      "baseline_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
+      "actual_field_origin": "3.1.8 remotely reported, exact live identity not verified; qualify actual origin if different",
+      "native_failed_run": 52676996007,
+      "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
+      "next": "Inspect new native run, verify receipts, then owner delivery export only from same accepted bytes."
+    },
+    "public": {
+      "target": "3.1.1 / 38I",
+      "source": "5b6b7ed21298dd9e651551990881eb14e0601054",
+      "run": 52677842711,
+      "final_job": 163027002868,
+      "status": "PASS six native lanes plus shared gate and two exact ordinary Local-to-Public stage/activate/commit transactions (disposable), final correlation PASS",
+      "actual_observed": "38G; 38H distributed but not verified live",
+      "next": "Read exact final receipt and artifact digest, retain ordinary route acceptance; coordinate private distribution."
+    },
+    "windows": {
+      "target": "1.1.37 including Runtime 1.0.8",
+      "composition_run": 52676494084,
+      "artifact": 18210446300,
+      "artifact_sha256": "5d9f4915e737120d889379a87c19443a97e48a3a5faee33ac0468000d23aa542",
+      "exe_sha256": "1e00562a13542c871acb43a681b67dfa8f7076858470aa3b770d97e7408372f0",
+      "exe_bytes": 280682915,
+      "baseline": "Exact F10 1.1.36 composition input, not established live origin. Historical 1.1.27 UAT origin; verify field.",
+      "status": "COMPOSITION_PASS_NOT_INSTALLABLE",
+      "next": "Qualify actual paired upgrade in existing harness and establish standard Windows component-update route from Cafe (do not assume standalone EXE is accepted by internal update center). Preserve pairing, data, print, split roots, Maintenance and Recovery."
+    },
+    "notifications": {
+      "current": "First-party Windows Runtime 1.0.8 authenticated loopback sender through Local durable outbox. Older Bridge descriptions are historical, superseded. No separate hosted Bridge or parallel service.",
+      "runtime_tests_run": 52625484770,
+      "runtime_artifact": 18187224107,
+      "runtime_exe_sha256": "f3fa647fac88249be3083f7c65582350e1e9cbaf2de980f7ae67f9467b91760b",
+      "mariadb_run": 52626756012,
+      "legacy_adoption_run": 52627663409,
+      "final_regression_run": 52627914538,
+      "device_delivery": "NOT_RUN; no actual browser provider/device receipt",
+      "next": "After authorized operational deployment, use existing admin readiness and actual device validation; no automatic key rotation."
+    },
+    "distribution": "No new cumulative package delivered. Private distribution only after coordinated gate acceptance; do not relabel QA or publish public assets."
   }
 }

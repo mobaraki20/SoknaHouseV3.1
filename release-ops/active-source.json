@@ -22,10 +22,12 @@
         "approved_scope": [
           "Cumulative retained pending guest-review, connections and staff UI changes; first-party Web Push through existing SoknaRuntime 1.0.8; preserve all 101 migrations and Local business state.",
           "Use existing factory and exact 3.1.8 owner-installable baseline.",
-          "Private owner-controlled delivery only after actual package gates and coordinated component readiness."
+          "Private owner-controlled delivery only after actual package gates and coordinated component readiness.",
+          "Prepare the owner-deliverable Local-only update artifact through the existing factory; private distribution only after coordinated readiness and actual package gates."
         ],
         "explicit_exclusions": [
-          "No live installation, real data mutation, public release, security bypass, key rotation, new hosted Bridge or parallel service."
+          "No live installation, real data mutation, public release, security bypass, key rotation, new hosted Bridge or parallel service.",
+          "No installation or activation on the live cafe system without separate operational authorization."
         ],
         "baseline_version": "3.1.8-g6.2-workspace.232c106qa-qa",
         "baseline_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
