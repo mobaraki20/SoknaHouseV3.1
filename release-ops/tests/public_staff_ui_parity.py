@@ -45,7 +45,9 @@ def main() -> None:
         shell=(app/"src"/"UI"/"ProductShell.php").read_text(encoding="utf-8")
         if "'.($safeSubtitle!==''?'<p>'.$safeSubtitle.'</p>':'')" not in shell: fail(name+" page subtitle not inline")
         if '<details class="sc-page-help" data-page-help>' in shell: fail(name+" header help popover remains")
-        if name=="Public" and "return $product.' · ساخت '.$build;" not in shell: fail("Public product shell does not show product version and build identifier")
+        if name=="Public":
+            if "return $product!==''?$product:'—';" not in shell: fail("Public visible product version is not strictly three-part")
+            if "sokna-build" not in shell or "data-build-version" not in shell: fail("Public hidden build identity metadata is missing")
     report_php=(q/"resources"/"shared-staff-ui"/"reports-workspace.php").read_text(encoding="utf-8")
     for token in ('aria-label="بخش‌های گزارش"','id="report-range-from"','id="report-range-to"','data-report-date-error="from"','data-report-date-error="to"','id="report-current-title"','id="report-current-description"'):
         if token not in report_php: fail("Public report markup missing: "+token)
