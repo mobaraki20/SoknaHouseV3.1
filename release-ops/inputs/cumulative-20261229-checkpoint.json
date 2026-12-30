@@ -24,19 +24,19 @@
   "last_distributed": {
     "local": "3.1.10 / C110",
     "public": "3.1.1 / 38I",
-    "windows": "1.1.36 (1.1.37 pending exact native acceptance)"
+    "windows": "1.1.37 / Runtime 1.0.8"
   },
   "release": {
-    "ready": false,
-    "distributed": false,
+    "ready": true,
+    "distributed": true,
     "operational_install_authorized": false,
     "field_acceptance_pending": true,
     "components": {
       "local": "PRIVATE_OWNER_PACKAGE_PUBLISHED",
-      "public": "PRIVATE_OWNER_PACKAGE_PUBLISHED",
-      "windows": "FINAL_ORIGIN_COMPOSITION_PASS_EXACT_NATIVE_RUNNING"
+      "public": "PRIVATE_OWNER_PACKAGE_PUBLISHED_DISTRIBUTION_ONLY",
+      "windows": "PRIVATE_EXACT_INSTALLER_DISTRIBUTED_NATIVE_PASS"
     },
-    "reason": "Local/Public exact owner package hashes and Drive metadata reverified against actual archives; Windows exact final-origin candidate retained and native run started after restoring only expired disposable test dependency. Actual device and live field acceptance not performed."
+    "reason": "All three exact cumulative release packages privately distributed and hash-readback verified; lab native Local/ordinary Public/Windows exact predecessor update PASS. Field preflight, actual guest relay/device Push and installation remain separately authorized acceptance only."
   },
   "items": [
     {
@@ -58,8 +58,7 @@
         "Actual MariaDB Local domain/relay edit, role check, stale signature, idempotency, audit, financial isolation"
       ],
       "remaining": [
-        "Actual Public HTTP-to-Local relay operation and operational installation/acceptance",
-        "Exact final cumulative package factory/native acceptance"
+        "Actual operational Public HTTP-to-Local relay operation and field UI acceptance. Exact final cumulative package factory/native acceptance complete."
       ]
     },
     {
@@ -77,7 +76,7 @@
     },
     {
       "scope": "Public phone notification readiness",
-      "status": "WINDOWS_RUNTIME_TRANSPORT_IMPLEMENTED_AND_COMPONENT_QA_PASS_LEGACY_ADOPTION_PASS",
+      "status": "RUNTIME_108_EXACT_WINDOWS_UPGRADE_PASS_PRIVATE_DELIVERY_COMPLETE_FIELD_PUSH_PENDING",
       "verified": [
         "Existing Local NotificationService::deliverPush already POSTs to notifications.push_bridge_url over HTTPS with the existing Bearer-token contract; payload contains notification, subscriptions, idempotency_key, urgency and ttl_seconds. PushBridgeResult parses per-endpoint accepted/gone/transient/fatal results. No replacement worker or new engine is required.",
         "Existing Public Staff PWA uses pushManager.subscribe with the VAPID public key and the existing Service Worker receives Push events.",
@@ -108,7 +107,6 @@
         "Web Push protocol clarification: Chrome/Firefox/other browsers assign a Push endpoint to each subscription; the sender must make outbound HTTPS requests to that browser-vendor endpoint. This is not a separately purchased OneSignal/Firebase/Pushwoosh service, but it does mean pure Web Push cannot work with zero external network/provider endpoint. No third-party Push SaaS account is required."
       ],
       "remaining": [
-        "Qualify exact cumulative Windows installer upgrade and coordinated delivery.",
         "Verify actual operational device receipt after separate deployment authorization."
       ],
       "current_architecture": "First-party Windows Runtime 1.0.8 authenticated loopback sender through Local durable outbox. Older Bridge descriptions are historical, superseded. No separate hosted Bridge or parallel service."
@@ -120,7 +118,7 @@
         "Previous C102-C106 source changes carried forward, including audit fixes and readback zero-line/concurrent-order guards"
       ],
       "remaining": [
-        "Final exact package acceptance and actual field results; no full field acceptance inferred"
+        "Actual field results; exact final package factory acceptance complete."
       ]
     },
     {
@@ -135,15 +133,14 @@
     },
     {
       "scope": "Normal Local-to-Public update and Emergency",
-      "status": "EXACT_38G_TO_38H_ORDINARY_LOCAL_TRANSACTION_PASS_DISPOSABLE",
+      "status": "EXACT_38G_38H_TO_38I_ORDINARY_LOCAL_TRANSACTION_PASS_PRIVATE_DISTRIBUTION",
       "verified": [
         "Run 52510882019: exact 38H candidate verified, previously distributed 3.1.0",
         "Run 52524463309 / job 162501891746: exact 38G/38H package hashes, reproduced field 38G managed tree with original cPanel suffix, actual Local publisher and signed client over verified HTTPS, real Public receiver/backup/activate/commit, exact target managed bytes, protected runtime/config and encrypted pairing preserved, 13 migrations preserved, final signed status clear. Apache mod_php 8.3 + MariaDB disposable fixture; not actual host.",
         "First run 52524038644 passed all product assertions but Apache cleanup terminated runner (143) before receipt upload; isolated fixture process group and reran only this targeted route, second completed successfully."
       ],
       "remaining": [
-        "Actual owner operational host acceptance not performed; no claim that real shared-host runtime is reproduced",
-        "Qualify new cumulative bytes after remaining source scope is complete"
+        "Actual owner operational host acceptance not performed; no claim real shared host reproduced."
       ]
     }
   ],
@@ -390,9 +387,9 @@
     }
   },
   "next": [
-    "Inspect existing C53 job 163272767097 (run 52752423096). Require exact native acceptance, then distribute actual unchanged EXE privately; do not rebuild unchanged Local/Public.",
-    "Use existing standard update interfaces with owner-specific authorization and live exact preflight; no clean install, manual placement, or repair as routine.",
-    "Verify actual Public-to-Local guest relay and real mobile Push only during authorized field acceptance; preserve current product behaviors."
+    "All three packages privately delivered; use exact existing files, not rebuilds. Obtain separate operational authorization before installing.",
+    "Run standard panel live-origin preflight; confirm actual Local 3.1.8 identity, Public 38G/38H identity and Windows 1.1.36 component hashes. If safe, perform standard updates only, preserve backup and independent recovery.",
+    "After authorized field updates, verify actual Public-to-Local guest relay and real mobile Push through existing Runtime 1.0.8, and operational UI acceptance. No manual replacement/repair or clean install as normal route."
   ],
   "privacy": "No operational credentials, endpoints, customer data or phone subscriptions stored in this record.",
   "last_updated": "2026-12-30",
@@ -419,7 +416,7 @@
   "next_factory_request": {
     "local": "DONE 3.1.10; no rebuild",
     "public": "DONE 3.1.1 / 38I; no rebuild",
-    "windows": "Final-origin artifact 18232551144 retained. Existing C52 regenerated disposable Linux fixture (artifact 18241881965); C53 native run 52752423096 in progress; publish exact EXE only on pass."
+    "windows": "DONE 1.1.37; exact native 52752423096 / receipt 18240479371; private exact transfer completed; no rebuild"
   },
   "current_execution_20261230": {
     "owner_requirement": "Existing standard update interfaces, exact baseline admission, no manual file placement/repair, no clean install as routine, no public release, no actual installation without separate authorization. Preserve prior evidence and independent recovery.",
@@ -507,7 +504,7 @@
     },
     "windows": {
       "target": "1.1.37 / Runtime 1.0.8",
-      "status": "FINAL_ORIGIN_COMPOSITION_PASS_EXACT_NATIVE_RUNNING",
+      "status": "PRIVATE_EXACT_INSTALLER_DISTRIBUTED_NATIVE_PASS",
       "baseline": "1.1.36",
       "baseline_commit": "524d70a63905a58522b40b2aedeca8568096755c",
       "baseline_run": 51720741158,
@@ -531,12 +528,12 @@
       "native_fixture_commit": "b06d07914a533bc400127772c6de3e88efc8f86e",
       "native_workflow_commit": "f7e458269ebff01c835d03c42a6affd113b3f8d4",
       "native_required": "Exact 1.1.36→1.1.37 existing standard GUI paired upgrade on disposable dual-root fixture: Runtime UPDATE; all other component actions KEEP; unchanged print PID, registry, queue, keys, data, pairing, DB marker, recovery and health; no actual cafe mutation.",
-      "native_accepted": false,
-      "private_distribution_complete": false,
+      "native_accepted": true,
+      "private_distribution_complete": true,
       "installation_authorized": false,
       "production_authorized": false,
-      "next": "Inspect existing C53 job 163272767097 in run 52752423096; require actual exact native acceptance receipt before private distribution of existing EXE. No rebuild unless product bytes require change.",
-      "native_run_result": "IN_PROGRESS; existing C52 dependency rebuilt after missing/expired archived artifact; C53 native fixture now runs, exact 1.1.36 source and exact existing target 1.1.37, no rebuild.",
+      "next": "No rebuild or repeat native test for unchanged bytes. During separately authorized field acceptance use existing Windows Services GUI standard update path; live preflight must validate actual installed components. Local adoption deferred only in old HN3 fixture; do not weaken gates. Actual mobile Push remains not verified.",
+      "native_run_result": "PASS_F10_RUNTIME_108_PAIRED_1136_TO_1137_SPLIT_ROOT",
       "native_workflow_history": [
         {
           "run": 52731840713,
@@ -552,7 +549,7 @@
         {
           "run": 52752423096,
           "job": 163272767097,
-          "status": "IN_PROGRESS",
+          "status": "SUCCESS",
           "fixture_job": 163272441067,
           "fixture_artifact": 18241881965,
           "fixture_artifact_sha256": "731fe030c0ed0f7f91e5df07421360355daf6376d04ea6aa9b6d7cce0dd7cd92",
@@ -566,6 +563,96 @@
         "target_exe_sha256": "d723fcab09cbd6dc8d2d03e5b883791bdf40cdd24de6bbcb6bd7b28d40801a22",
         "manifest_diff": "36 files both; 5 changed, 31 identical, no missing/new; all non-Runtime primary payload hashes equal; exact predecessor Runtime hash accepted by target manifest. Both exe hashes independently computed from actual downloaded bytes.",
         "target_exe_size": 280752035
+      },
+      "native_receipt": {
+        "artifact": 18240479371,
+        "artifact_sha256": "9ed5c5b1418d28b6790c0d65ded8e15e5413100bff5e11f3f23d4adf3d2b03ef",
+        "receipt_sha256": "55d4e1c016ee712f9aecda7173a32c553adff310b37dc331a7697f10b5fcfa1a",
+        "source_sha256": "23abd21c9923f55113f05807d87b13f9e39df1af8efffb238fcf2efa0d3eb7e6",
+        "target_sha256": "d723fcab09cbd6dc8d2d03e5b883791bdf40cdd24de6bbcb6bd7b28d40801a22",
+        "core_sha256": "65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711",
+        "status": "PASS_F10_RUNTIME_108_PAIRED_1136_TO_1137_SPLIT_ROOT",
+        "actions": {
+          "runtime": "UPDATE",
+          "print-agent": "KEEP",
+          "maintenance": "KEEP",
+          "maintenance-update-engine": "KEEP",
+          "maintenance-recovery-console": "KEEP"
+        },
+        "actual_packed_ui": true,
+        "actual_scm": true,
+        "actual_local_public": true,
+        "distinct_volumes": true,
+        "runtime_pid_changed": true,
+        "print_service_registration_preserved": true,
+        "actual_print_root_preserved": true,
+        "pairing_keys_queue_media_preserved": true,
+        "prior_state_and_exact_commit_verified": true,
+        "db_marker_preserved": true,
+        "local_adoption_status": "DEFERRED_LOCAL_BASELINE_NOT_ALLOWLISTED",
+        "local_adoption_scope": "Historic disposable HN3/KD fixture; no Local adoption bypass and no inference about field C110.",
+        "field_binary_match_not_claimed": true,
+        "production_authorized": false
+      },
+      "private_distribution": {
+        "provider": "Google Drive",
+        "folder": "SOKNA CAFE - RELEASES/Windows Services/1.1.37",
+        "folder_id": "1upsM_QQrB_yAopHXyemdpqSTDYGuECEQ",
+        "folder_url": "https://drive.google.com/drive/folders/1upsM_QQrB_yAopHXyemdpqSTDYGuECEQ",
+        "method": "Existing 1.1.36 four-part transfer + joiner convention. Direct upload refused by size; actual EXE bytes not rebuilt or altered. Extract five ZIPs into one empty folder; run joiner to reconstruct and verify SHA256; joiner does not install.",
+        "files": [
+          {
+            "file": "SOKNA-WINDOWS-1137-DRIVE-PART-1.zip",
+            "file_id": "1Ux3R1KS4ohOsGW_Zw2GsgwZmBAINIskS",
+            "url": "https://drive.google.com/file/d/1Ux3R1KS4ohOsGW_Zw2GsgwZmBAINIskS/view?usp=drivesdk",
+            "bytes": 89129148,
+            "sha256": "e6bbd6a74913f3428d25111187776731a0a4dbf84da2e5688d917d5e7d71fd76",
+            "shared": false,
+            "readback_verified": true
+          },
+          {
+            "file": "SOKNA-WINDOWS-1137-DRIVE-PART-2.zip",
+            "file_id": "1iAZ8SYFEPTwWUC5A-iDwPR2n8ghwzvkw",
+            "url": "https://drive.google.com/file/d/1iAZ8SYFEPTwWUC5A-iDwPR2n8ghwzvkw/view?usp=drivesdk",
+            "bytes": 89129148,
+            "sha256": "5b935ce2ceccb478702053e14a7bf10e4503684a5e2120217e8af64c12200478",
+            "shared": false,
+            "readback_verified": true
+          },
+          {
+            "file": "SOKNA-WINDOWS-1137-DRIVE-PART-3.zip",
+            "file_id": "1tisvpeZR8maKLQrAeS3fo6uAOptotf7R",
+            "url": "https://drive.google.com/file/d/1tisvpeZR8maKLQrAeS3fo6uAOptotf7R/view?usp=drivesdk",
+            "bytes": 89129148,
+            "sha256": "4d3f2f6c6ab227c92692982959852dee314ecd2a5a5e3982d8038ecfc4cac264",
+            "shared": false,
+            "readback_verified": true
+          },
+          {
+            "file": "SOKNA-WINDOWS-1137-DRIVE-PART-4.zip",
+            "file_id": "1X8SwLzYwR6V1GimjEh1FnPFU1Ty-R3X7",
+            "url": "https://drive.google.com/file/d/1X8SwLzYwR6V1GimjEh1FnPFU1Ty-R3X7/view?usp=drivesdk",
+            "bytes": 13365343,
+            "sha256": "40ca8dd75c6f0e9e58811f383172329e717cbf4b6d85dba177736a418c77c149",
+            "shared": false,
+            "readback_verified": true
+          },
+          {
+            "file": "SOKNA-WINDOWS-1137-DRIVE-JOINER.zip",
+            "file_id": "1MObkERx_gEt0E6gSTHrc3ym6DUYsRR_E",
+            "url": "https://drive.google.com/file/d/1MObkERx_gEt0E6gSTHrc3ym6DUYsRR_E/view?usp=drivesdk",
+            "bytes": 2628,
+            "sha256": "19b5faa9e1ae06825475079b3a07b885a9d7e5fff8ee111ee8343a8dd6d92574",
+            "shared": false,
+            "readback_verified": true
+          }
+        ],
+        "installer_bytes": 280752035,
+        "installer_sha256": "d723fcab09cbd6dc8d2d03e5b883791bdf40cdd24de6bbcb6bd7b28d40801a22",
+        "workspace_reassembled_sha256_match": true,
+        "drive_all_five_archive_sha256_readback_match": true,
+        "private": true,
+        "installation_authorized": false
       }
     },
     "notifications": {
@@ -578,10 +665,10 @@
       "legacy_vapid_adoption_run": 52627663409,
       "security_regression_run": 52627914538,
       "actual_device_delivery_verified": false,
-      "next": "After separately authorized field Local/Public/Windows updates, run existing secure admin readiness and one real device delivery test; no credentials in chat."
+      "next": "After independently authorized field deployment and correct pairing, use existing admin readiness and one real device receipt. Do not request external Bridge, expose keys, or automatically rotate VAPID."
     }
   },
-  "distribution": "Local and Public private owner packages published and hash verified; Windows 1.1.37 final-origin candidate extracted and hash verified, withheld pending actual native acceptance. No field installation or public release.",
+  "distribution": "All three cumulative release packages privately distributed and hash verified in Google Drive. Local 3.1.10, Public 3.1.1/38I, Windows Services 1.1.37/Runtime 1.0.8. No field installation, public release, or real phone Push acceptance.",
   "previous_checkpoint_20261230": {
     "source": {
       "local": {
