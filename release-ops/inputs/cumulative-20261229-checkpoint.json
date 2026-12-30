@@ -26,7 +26,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "Public 38I six runtime lanes, 64 native checks, exact 38g/38h ordinary transactions and unified exact-ZIP gate PASS; final decision remains OPERATOR_BLOCKED because field host acceptance and deployment authorization are false. Local 3.1.9 owner package was exported and native-accepted but is superseded before installation by strict three-part version UI/tooltip fix; Local 3.1.10 exact source repin PASS and static rebuild pending. Windows 1.1.37 paired QA PASS receipt only; no owner installer export.",
+    "reason": "Local C110 source pin PASS on 641 files and 101 unchanged migrations. Strict three-part version policy now covers shell label/tooltip, Public version probe label/tooltip and Connections version label/tooltip; static update rebuild is next. Public 38I matrix remains 6/6 runtime lanes and 64 native checks PASS, but operator-blocked pending field host acceptance/authorization. Windows 1.1.37 paired QA PASS receipt only; no owner installer export.",
     "field_acceptance_pending": true
   },
   "items": [
@@ -448,9 +448,9 @@
     "owner_requirement": "Cumulative updates must use the existing Cafe standard update interfaces and match the actual installed source version/tree; no manual file replacement, no clean install as routine, no public release or live installation. Retain prior valid tests.",
     "local": {
       "target": "3.1.9 / C108",
-      "source_tree": "533abb2963ce6ce3f55dfcb0e96f3bf70f3c0bcc",
-      "source_archive_sha256": "ba891db620399e08e11afbb3da577effeffc3c6886b2de34ec1cd01469ebb1b1",
-      "source_pin_run": 52699238985,
+      "source_tree": "6cc2e38bd3424147485c34b379443259dcf3cef3",
+      "source_archive_sha256": "30289cfb46039fb346e2f31ca98d3299e75965e85fbadc83eaf3cad98a82deb0",
+      "source_pin_run": 52709894364,
       "static_run": 52693186221,
       "artifact": 18209473235,
       "candidate_sha256": "0e892ce30b2e4725f49118485f08d04340278d2e1be57a08359f4e2b4d0864e1",
@@ -459,7 +459,7 @@
       "actual_field_origin": "Latest owner screenshot 2026-12-29 09:37 UTC showed Local 3.1.8. Exact installed managed-tree identity was not read from the live host; the package supports exact 3.1.8 release baseline tree e70017d5dfb7cc6e9d768bc4cff546556d07c6d98fb3abd485b72aeec5bafe74, and standard panel preflight must confirm it before activation.",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Build exact 3.1.10 candidate from unchanged 3.1.8 owner baseline, run native Stage/Activate and independent restore, then export one final package. Do not install 3.1.9.",
+      "next": "Run C110 static update build; update the shared manifest SHA pin from the workflow's sha256sum output if the manifest hash check reports stale; then native Stage/Activate and independent restore.",
       "native_pass_run": 52679051899,
       "native_pass_job": 163028503039,
       "owner_artifact": 18217688148,
@@ -472,9 +472,9 @@
       "owner_delivery_artifact": 18211611007,
       "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
       "previous_owner_package_sha256": "06bac430ef6c2a4ce3f85fc2b4c077e18c4a6f91362c41501712dd87c96ee28b",
-      "source_tree_sha256": "1783c738eb24078b37d33335e9b9107a168824399f4f207c5c3e067114f48e46",
-      "source_pin_artifact": 18218233921,
-      "source_pin_artifact_sha256": "945f16be716eb01785190a8d16eefc93992a42efd3323c8cbf92b306674cd760",
+      "source_tree_sha256": "b1fa41a23fe96cd2c041793046282b86a7532b5bd5e0a708e38ffd7783afa924",
+      "source_pin_artifact": 18224335528,
+      "source_pin_artifact_sha256": "af4ba77576bf00f98412812b924d005049e300ad23a8e21e231bab7e7cc7a83b",
       "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
       "static_artifact": 18216711857,
       "static_candidate_sha256": "3613842ef313067525ee26a173f4cb2ac8defa19562d5fe41453f7880b818352",
@@ -493,7 +493,8 @@
       "version_display_fix_files": [
         "apps/local/src/UI/ProductShell.php",
         "apps/local/public/assets/system-diagnostics.js",
-        "apps/local/public/system/index.php"
+        "apps/local/public/system/index.php",
+        "apps/local/public/assets/connections-workspace.js"
       ],
       "version": "3.1.10",
       "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
