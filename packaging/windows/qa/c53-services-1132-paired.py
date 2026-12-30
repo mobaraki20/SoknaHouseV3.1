@@ -220,6 +220,14 @@ except Exception:
  print('BOOTSTRAP_EXIT',proc.poll(),flush=True)
  raise
 bootstrap_summary()
+if source1136:
+ # Verify the exact delivered source's extracted payload before any component action.
+ source_shell_root=Path(os.environ['ProgramFiles'])/'SOKNA Windows Services'
+ assert sha(source_shell_root/'payload-manifest.json')==sha(pm)
+ assert sha(source_shell_root/'windows-services-component-manifest-v2.json')==sha(cm)
+ for rel,row in source_files.items():
+  p=source_shell_root/rel
+  assert p.resolve().is_relative_to(source_shell_root.resolve()) and not p.is_symlink() and p.is_file() and p.stat().st_size==row['size'] and sha(p)==row['sha256'],'1136_SOURCE_PAYLOAD_DRIFT'
 if origin1127:
  # Historical 1.1.27 deliberately cannot install its frozen Recovery on a
  # blank machine. Construct ONLY that prerequisite for the disposable
@@ -554,7 +562,7 @@ if f10:
  print_data=target_print
  state_path=data/'setup/windows-services-state.json'
  active=json.loads(state_path.read_text(encoding='utf-8-sig'))
- assert active.get('format')=='sokna-windows-services-install-state-v1' and active.get('package_version')==('1.1.36' if source1136 else '1.1.27') and active.get('paired') is True,'F10_FIXTURE_ACTIVE_STATE_V1'
+ assert active.get('format')==('sokna-windows-services-install-state-v2' if source1136 else 'sokna-windows-services-install-state-v1') and active.get('package_version')==('1.1.36' if source1136 else '1.1.27') and active.get('paired') is True,'F10_FIXTURE_ACTIVE_STATE_V1'
  if active.get('print_data_root'):
   assert Path(active['print_data_root']).resolve()==default_print.resolve(),'F10_FIXTURE_ACTIVE_PRINT_BINDING'
   active['print_data_root']=str(print_data)
