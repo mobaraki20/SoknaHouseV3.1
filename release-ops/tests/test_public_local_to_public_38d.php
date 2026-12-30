@@ -228,11 +228,12 @@ $candidateCode=match($candidateVersion){
     '3.0.0-g3.6-workspace.38f'=>'38f',
     '3.0.0-g3.6-workspace.38g'=>'38g',
     '3.1.0-g3.6-workspace.38h'=>'38h',
+    '3.1.1-g3.6-workspace.38i'=>'38i',
     default=>''
 };
 need($candidateCode!=='','candidate is not an allowed Local-to-Public successor: '.$candidateVersion);
-$extended=in_array($candidateCode,['38g','38h'],true);
-$currentBaseline=$candidateCode==='38h'&&getenv('SOKNA_QA_CURRENT_BASELINE')==='38g';
+$extended=in_array($candidateCode,['38g','38h','38i'],true);
+$currentBaseline=in_array($candidateCode,['38h','38i'],true)&&getenv('SOKNA_QA_CURRENT_BASELINE')==='38g';
 $secondaryCode=$currentBaseline?'38g':'38e';
 $targetMap=[];
 foreach($candidateManifest['files'] as $entry)$targetMap[(string)$entry['path']]=(string)$entry['sha256'];
@@ -284,7 +285,7 @@ if($extended){
     $baselineEMap=[];
     foreach($baselineEManifest['files'] as $entry)$baselineEMap[(string)$entry['path']]=(string)$entry['sha256'];
     need(treeDigest($baselineEMap)===$catalogRow['identity']['public']['managed_tree_sha256'],'38E baseline file list does not reproduce its accepted product tree');
-    need(count($candidateManifest['compatibility']['supported_baselines']??[])===($candidateCode==='38h'?4:3),'38G must declare exactly three accepted baseline identities');
+    need(count($candidateManifest['compatibility']['supported_baselines']??[])===($candidateCode==='38i'?5:($candidateCode==='38h'?4:3)),'38G must declare exactly three accepted baseline identities');
     $matchedE=null;
     foreach($candidateManifest['compatibility']['supported_baselines']??[] as $row)if(($row['version']??null)===$baseEVersion)$matchedE=$row;
     need(is_array($matchedE),'38G package does not declare the installed 38E baseline');

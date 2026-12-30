@@ -14,11 +14,20 @@ def jwrite(p,value): p.write_text(json.dumps(value),encoding='utf-8')
 def check(name,ok):
     assert ok,name
     print('PASS',name,flush=True)
-origin,g,hzip,local,receipt=map(pathlib.Path,sys.argv[1:])
+origin,g,hzip,local,receipt=map(pathlib.Path,sys.argv[1:6])
+new_candidate_receipt=pathlib.Path(sys.argv[6]) if len(sys.argv)==7 else None
+assert len(sys.argv) in (6,7)
 assert os.geteuid()==0 and os.environ.get('SOKNA_QA_DISPOSABLE')=='YES'
 assert h(origin.read_bytes())=='080d62d0288afa345754bd891a0f356b437bf8839bd1c1949a2b7cebc5756cae'
-assert h(g.read_bytes())=='33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f'
-assert h(hzip.read_bytes())=='69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3'
+baseline_sha=h(g.read_bytes())
+if new_candidate_receipt:
+    build=json.loads(new_candidate_receipt.read_bytes())
+    assert build['version']=='3.1.1-g3.6-workspace.38i' and build['package']==hzip.name and not build['production_authorized'] and not build['installation_authorized']
+    assert h(hzip.read_bytes())==build['package_sha256']
+    assert baseline_sha in ('33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f','69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3')
+else:
+    assert baseline_sha=='33048f0c5be75e3b9548371d39bd80562bd293725b7cfcdfd85756a8f58be86f'
+    assert h(hzip.read_bytes())=='69c44aec6c03c2990cc8a93a10b97733d90abf630bd7a02cbd9332f220ca7ed3'
 suffix=('\n# php -- BEGIN cPanel-generated handler, do not edit\n'
 '# Set the “ea-php82” package as the default “PHP” programming language.\n'
 '<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php82 .php .php8 .phtml\n</IfModule>\n'
@@ -36,7 +45,11 @@ def payload(z):
 with zipfile.ZipFile(g) as z: gm,gb=payload(z)
 with zipfile.ZipFile(hzip) as z: hm,hb=payload(z)
 rawg=digest({k:h(v) for k,v in gb.items()});rawh=digest({k:h(v) for k,v in hb.items()})
-check('exact historical package bytes and observed 38G host tree',rawg=='987166462aee2a6e05092a01860be50bfea47c123c779ce0e4389f85f55588ec')
+expected_raw={'3.0.0-g3.6-workspace.38g':'987166462aee2a6e05092a01860be50bfea47c123c779ce0e4389f85f55588ec','3.1.0-g3.6-workspace.38h':'016360a8dfe2ba243af09675130b53367d2d29c49cf3a4f4b75fe50be543c680'}
+check('exact baseline package bytes and reconstructed cPanel tree',rawg==expected_raw[gm['version']])
+if new_candidate_receipt:
+    assert hm['version']==build['version'] and hm['target_managed_tree_sha256']==build['target_tree_sha256']
+    assert any(b['version']==gm['version'] and b['managed_tree_sha256']==gm['target_managed_tree_sha256'] for b in hm['compatibility']['supported_baselines'])
 with tempfile.TemporaryDirectory(prefix='sokna-ordinary38g-') as td:
     t=pathlib.Path(td);t.chmod(0o755)
     root=t/'web';root.mkdir();storage=t/'private';storage.mkdir(mode=0o700)
@@ -123,7 +136,7 @@ $o=new \Sokna\Local\Core\Observability($argv[4]);
 $db=new PDO('sqlite::memory:');
 $b=(new ReflectionClass(\Sokna\Local\Domain\PublicEdge\PublicProjectionBuilder::class))->newInstanceWithoutConstructor();
 $client=new \Sokna\Local\Domain\PublicEdge\PublicEdgeSyncClient($c,null,$o);
-$p=new \Sokna\Local\Domain\PublicEdge\PublicEdgePublisherService($db,$client,$b,$o,'3.1.8');
+$p=new \Sokna\Local\Domain\PublicEdge\PublicEdgePublisherService($db,$client,$b,$o,$argv[6]);
 try {
 $s=$p->updateStatus();if(($s['routine_update']['active_version']??'')!==$argv[5])throw new RuntimeException('old active version mismatch');
 $p->stageUpdate($argv[3]);fwrite(STDERR,"PASS actual Local stage\n");
@@ -132,7 +145,7 @@ $end=$p->updateStatus();echo json_encode(['result'=>$a,'final'=>$end],JSON_THROW
 }catch(Throwable $e){fwrite(STDERR,get_class($e).': '.$e->getMessage()."\n");if($e instanceof \Sokna\Local\Domain\PublicEdge\PublicEdgeSyncException)fwrite(STDERR,$e->errorCode."\n");throw $e;}
 '''
         data=t/'local-data';data.mkdir()
-        result=json.loads(php(sender,local,url,hzip,data,gm['version'],cert=cert))
+        result=json.loads(php(sender,local,url,hzip,data,gm['version'],'3.1.9' if new_candidate_receipt else '3.1.8',cert=cert))
         after=json.loads(state.read_text())
         check('actual ordinary Commit exact new active version and tree',after['active_version']==hm['version'] and after['active_product_tree_sha256']==rawh)
         check('no pending activation or stage',all(after.get(k) is None for k in ['pending_verification','activation_journal','staged','db_forward_fence']))
@@ -142,7 +155,7 @@ $end=$p->updateStatus();echo json_encode(['result'=>$a,'final'=>$end],JSON_THROW
         check('pairing ciphertext and all 13 migrations preserved',pairafter==pairsha)
         end=result['final']['routine_update'];check('signed final status clear',end['active_version']==hm['version'] and end.get('maintenance_release_pending',False) is False)
         receipt.parent.mkdir(parents=True,exist_ok=True)
-        jwrite(receipt,{'scope':'disposable exact ordinary 38G to 38H; actual Local sender, HTTPS Apache PHP '+ver+' MariaDB; synthetic pairing and ledger; not production','source_package_sha256':h(g.read_bytes()),'target_package_sha256':h(hzip.read_bytes()),'baseline_raw_tree':rawg,'target_raw_tree':rawh,'active_version':after['active_version'],'stage_activate_commit':'PASS','migration_count':13,'pairing_preserved':True,'protected_preserved':True,'maintenance_clear':True})
+        jwrite(receipt,{'scope':'disposable exact ordinary '+gm['version']+' to '+hm['version']+'; actual Local sender, HTTPS Apache PHP '+ver+' MariaDB; synthetic pairing and ledger; not production','baseline_version':gm['version'],'target_version':hm['version'],'source_package_sha256':h(g.read_bytes()),'target_package_sha256':h(hzip.read_bytes()),'baseline_raw_tree':rawg,'target_raw_tree':rawh,'active_version':after['active_version'],'stage_activate_commit':'PASS','migration_count':13,'pairing_preserved':True,'protected_preserved':True,'maintenance_clear':True})
     finally:
         srv.terminate()
         try:srv.wait(timeout=10)

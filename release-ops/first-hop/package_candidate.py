@@ -25,8 +25,8 @@ def need(condition, message):
     if not condition: raise ValueError(message)
 
 def build(cases, source_commit, registered, handoff, candidate_code='37q'):
-    need(candidate_code in ('37q','37u','37y','37z','38c','38d','38e','38f','38g','38h'), 'invalid candidate code')
-    VERSION='3.1.0-g3.6-workspace.38h' if candidate_code=='38h' else '3.0.0-g3.6-workspace.'+candidate_code
+    need(candidate_code in ('37q','37u','37y','37z','38c','38d','38e','38f','38g','38h','38i'), 'invalid candidate code')
+    VERSION={'38h':'3.1.0-g3.6-workspace.38h','38i':'3.1.1-g3.6-workspace.38i'}.get(candidate_code,'3.0.0-g3.6-workspace.'+candidate_code)
     ARTIFACT='SOKNA-PUBLIC-'+candidate_code.upper()+'-F10-CANDIDATE-EXACT-INPUT'
     INNER='SOKNA-PUBLIC-'+candidate_code.upper()+'-F10-UPDATE-CANDIDATE.zip'
     OUTER='SOKNA-PUBLIC-'+candidate_code.upper()+'-F10-FIRST-HOP-CANDIDATE.zip'
@@ -57,4 +57,4 @@ def build(cases, source_commit, registered, handoff, candidate_code='37q'):
     return r
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--cases',type=P,required=True);a.add_argument('--source-commit',required=True);a.add_argument('--registered',type=P,required=True);a.add_argument('--handoff',type=P,required=True);a.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e','38f','38g','38h'],default='37q');v=a.parse_args();print(json.dumps(build(v.cases,v.source_commit,v.registered,v.handoff,v.candidate_code),sort_keys=True))
+    a=argparse.ArgumentParser();a.add_argument('--cases',type=P,required=True);a.add_argument('--source-commit',required=True);a.add_argument('--registered',type=P,required=True);a.add_argument('--handoff',type=P,required=True);a.add_argument('--candidate-code',choices=['37q','37u','37y','37z','38c','38d','38e','38f','38g','38h','38i'],default='37q');v=a.parse_args();print(json.dumps(build(v.cases,v.source_commit,v.registered,v.handoff,v.candidate_code),sort_keys=True))
