@@ -1179,7 +1179,7 @@ jobs:
           CANDIDATE_CODE: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '38i' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && '38h' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38G route gate:') && '38g' || '38f' }}
         run: |
           set -euo pipefail
-          test "$(git -C local-source rev-parse HEAD)" = "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '6f55d6daca7bade85936634fc4dcf5e0af112e84' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}"
+          test "$(git -C local-source rev-parse HEAD)" = "${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '7aba96f19be8c04e2cfefe9af0164336fadaea94' || startsWith(github.event.head_commit.message, 'QA Local-to-Public 38H route gate:') && 'a5940f0d6e5ae42bb7b5223a3104af2d9ff4baf4' || '3ca67cc96ac9a05d7d3184463f927121d99d5322' }}"
           public_source="$GITHUB_WORKSPACE"
           if [ "$REUSE_38F_SOURCE" = "1" ]; then public_source="$RUNNER_TEMP/public-source-38f"; fi
           test "$(git -C "$public_source" rev-parse HEAD)" = "$SOURCE_COMMIT"
@@ -1867,7 +1867,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '6f55d6daca7bade85936634fc4dcf5e0af112e84' || '70352b6f4bf4c6522eb40a8d1183f7fe9a513b15' }}
+          ref: ${{ startsWith(github.event.head_commit.message, 'QA Local-to-Public 38I route gate:') && '7aba96f19be8c04e2cfefe9af0164336fadaea94' || '70352b6f4bf4c6522eb40a8d1183f7fe9a513b15' }}
           path: exact-local
           persist-credentials: false
       - uses: actions/download-artifact@v4
