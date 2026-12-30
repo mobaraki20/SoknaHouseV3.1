@@ -17,7 +17,8 @@
     },
     "windows": {
       "branch": "fix/windows-dual-root-admission-20261224",
-      "composition": "7d7bf026aefdb2fb7ee9658b36ccb8f49bc1f824"
+      "composition": "7d7bf026aefdb2fb7ee9658b36ccb8f49bc1f824",
+      "qa": "086f0dd9be0bc08c259f66419c79fb007d654357"
     }
   },
   "last_distributed": {
@@ -28,7 +29,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "Exact Public 38I six native lanes, shared gate, ordinary transactions from 38G and 38H, and final correlation PASS; Local static PASS, native run stopped at approval wording before canary; Windows 1.1.37 composed successfully but actual paired upgrade not yet qualified. Coordinated private delivery pending. No live install."
+    "reason": "Public exact 38I native and ordinary update PASS (322 controls, two direct origins). Local exact C108 native owner-controlled Stage/Activate, 101->101 clone migration, preserved business state, independent restore PASS; export requested. Windows 1.1.37 composition PASS, native paired upgrade pending, in-panel Runtime observe-only. Coordinated private delivery not yet complete; no live deployment."
   },
   "items": [
     {
@@ -69,7 +70,7 @@
     },
     {
       "scope": "Public phone notification readiness",
-      "status": "WINDOWS_RUNTIME_TRANSPORT_IMPLEMENTED_AND_COMPONENT_QA_PASS",
+      "status": "WINDOWS_RUNTIME_TRANSPORT_IMPLEMENTED_AND_COMPONENT_QA_PASS_LEGACY_ADOPTION_PASS",
       "verified": [
         "Existing Local NotificationService::deliverPush already POSTs to notifications.push_bridge_url over HTTPS with the existing Bearer-token contract; payload contains notification, subscriptions, idempotency_key, urgency and ttl_seconds. PushBridgeResult parses per-endpoint accepted/gone/transient/fatal results. No replacement worker or new engine is required.",
         "Existing Public Staff PWA uses pushManager.subscribe with the VAPID public key and the existing Service Worker receives Push events.",
@@ -100,10 +101,10 @@
         "Web Push protocol clarification: Chrome/Firefox/other browsers assign a Push endpoint to each subscription; the sender must make outbound HTTPS requests to that browser-vendor endpoint. This is not a separately purchased OneSignal/Firebase/Pushwoosh service, but it does mean pure Web Push cannot work with zero external network/provider endpoint. No third-party Push SaaS account is required."
       ],
       "remaining": [
-        "Confirm historical key adoption regression on exact final source.",
-        "Build cumulative Local and Windows packages through existing factory; qualify actual installed paired services.",
-        "Qualify actual real phone receipt on authorized operational acceptance, not mocked provider success."
-      ]
+        "Qualify exact cumulative Windows installer upgrade and coordinated delivery.",
+        "Verify actual operational device receipt after separate deployment authorization."
+      ],
+      "current_architecture": "First-party Windows Runtime 1.0.8 authenticated loopback sender through Local durable outbox. Older Bridge descriptions are historical, superseded. No separate hosted Bridge or parallel service."
     },
     {
       "scope": "Local staff consumption, reports, catalog and order readback",
@@ -460,7 +461,16 @@
       "actual_field_origin": "3.1.8 remotely reported, exact live identity not verified; qualify actual origin if different",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Inspect new native run, verify receipts, then owner delivery export only from same accepted bytes."
+      "next": "Check exact delivery export; same bytes, no rebuild; field Local identity still needs verification before installation.",
+      "native_pass_run": 52679051899,
+      "native_pass_job": 163028503039,
+      "owner_artifact": 18211730261,
+      "owner_artifact_sha256": "f580b6f74683c4501b62ba565935a20f9c1223da8b62e4a771fad4d1078b901d",
+      "owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0",
+      "owner_package_bytes": 9591809,
+      "owner_receipt_sha256": "ea40e673ddfaacaa83be375964db1567c8a74e3ec2e63589007f313ee5b5f870",
+      "delivery_export_run": 52679713755,
+      "status": "NATIVE_OWNER_CONTROLLED_PACKAGE_PASS_EXPORT_PENDING"
     },
     "public": {
       "target": "3.1.1 / 38I",
@@ -469,7 +479,15 @@
       "final_job": 163027002868,
       "status": "PASS six native lanes plus shared gate and two exact ordinary Local-to-Public stage/activate/commit transactions (disposable), final correlation PASS",
       "actual_observed": "38G; 38H distributed but not verified live",
-      "next": "Read exact final receipt and artifact digest, retain ordinary route acceptance; coordinate private distribution."
+      "next": "Retain exact validated inner ZIP, not the wrapper/receipt. Private coordinated distribution only; field acceptance pending.",
+      "artifact": 18211135442,
+      "artifact_sha256": "1cae75b18fe2ff1b740535ea29d3d1682343c08dbd6993fc8f5289cefaf4a3c5",
+      "final_receipt_artifact": 18209614590,
+      "final_receipt_artifact_sha256": "842ec3e38fbc5ccdd40327e4aac72bee8233eb8ee02b66808ef9f9a4cebdbc4f",
+      "package_sha256": "b4a8e92c96264857e40090392309ce6b5026d84065c2c057a8dc43528ec2ce43",
+      "package_bytes": 1615745,
+      "target_tree_sha256": "203c85efd54167b36698fbbcd5b9ab140d5b82c080cb69299e42398716ae7066",
+      "native_assertions_passed": 322
     },
     "windows": {
       "target": "1.1.37 including Runtime 1.0.8",
@@ -479,8 +497,12 @@
       "exe_sha256": "1e00562a13542c871acb43a681b67dfa8f7076858470aa3b770d97e7408372f0",
       "exe_bytes": 280682915,
       "baseline": "Exact F10 1.1.36 composition input, not established live origin. Historical 1.1.27 UAT origin; verify field.",
-      "status": "COMPOSITION_PASS_NOT_INSTALLABLE",
-      "next": "Qualify actual paired upgrade in existing harness and establish standard Windows component-update route from Cafe (do not assume standalone EXE is accepted by internal update center). Preserve pairing, data, print, split roots, Maintenance and Recovery."
+      "status": "COMPOSITION_PASS_PAIRED_1127_SPLIT_ROOT_NATIVE_PENDING",
+      "next": "Read paired native result, qualify correct field origin, verify whether standard Maintenance or Windows installer is the supported Windows route; if owner requires in-panel Windows lifecycle, close missing contract safely using existing maintenance owner (no new parallel updater).",
+      "paired_qa_commit": "086f0dd9be0bc08c259f66419c79fb007d654357",
+      "paired_run": 52679489278,
+      "paired_job": 163029848252,
+      "update_center_finding": "ComponentUpdateCenterService.php currently returns observe_only for windows-runtime and print-agent. Existing Local/Public stage/activate routes do not by themselves admit a Windows Services EXE. Check established Maintenance/Windows Services update contract; do not falsely claim Cafe panel can import EXE or weaken privilege/rollback safeguards."
     },
     "notifications": {
       "current": "First-party Windows Runtime 1.0.8 authenticated loopback sender through Local durable outbox. Older Bridge descriptions are historical, superseded. No separate hosted Bridge or parallel service.",
