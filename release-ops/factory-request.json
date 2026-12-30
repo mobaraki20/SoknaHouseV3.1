@@ -1,7 +1,7 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-target-native",
+  "route": "local-c102-delivery-export",
   "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
   "source_pin_only": false,
   "source_tree": "ec6a21d7daa28898382063ed7b398bc2d3fa6115",
@@ -43,7 +43,7 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C108_OWNER_APPROVAL_REPIN_NATIVE_RETRY_2_20261230",
+  "request_revision": "C108_NATIVE_PASS_OWNER_PACKAGE_EXPORT_20261230",
   "display_version": "3.1.9",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
   "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
@@ -75,10 +75,10 @@
     "artifact_bytes": 9358232
   },
   "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-  "native_acceptance": "PENDING_EXACT_3_1_8_TO_3_1_9_STAGE_ACTIVATE_CLONE_MIGRATION",
-  "owner_installable": false,
-  "distribution_authorized": false,
+  "native_acceptance": "PASS",
+  "owner_installable": true,
+  "distribution_authorized": true,
   "delivery_complete": false,
-  "producer_run_id": 52693186221,
-  "artifact_name": "SCM-OPS-LOCAL-232C108QA-UPDATE-QA-NOT-INSTALL"
+  "producer_run_id": 52696962121,
+  "artifact_name": "SCM-OPS-LOCAL-232C108QA-OWNER-INSTALLABLE"
 }
