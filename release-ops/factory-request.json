@@ -43,11 +43,11 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C108_DELIVERY_EXPORT_20261230",
+  "request_revision": "C108_DELIVERY_EXPORTED_20261230",
   "native_acceptance": "PASS",
   "owner_installable": true,
   "distribution_authorized": true,
-  "delivery_complete": false,
+  "delivery_complete": true,
   "display_version": "3.1.9",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
   "shared_manifest_sha256": "c62814657a871e542009882d485feb7f1a59ccf6788807e2038f61ccc88530c9",
@@ -94,5 +94,10 @@
     "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
     "origin_version": "3.1.8-g6.2-workspace.232c106qa-qa",
     "origin_package_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd"
-  }
+  },
+  "delivery_export_run": 52679713755,
+  "delivery_artifact_id": 18211611007,
+  "delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
+  "owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0",
+  "owner_package_bytes": 9591809
 }

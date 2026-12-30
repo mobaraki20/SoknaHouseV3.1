@@ -63,7 +63,7 @@
     }
   },
   "web_qa_status": "SOURCE_PIN_PASS_CUMULATIVE_STATIC_PENDING",
-  "update_qa_status": "STATIC_PASS_TARGET_NATIVE_PENDING",
+  "update_qa_status": "NATIVE_OWNER_DELIVERY_EXPORTED_FIELD_ACCEPTANCE_PENDING",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "run_id": 52676710748,
@@ -645,5 +645,18 @@
     "observed_at": "2026-12-28",
     "exact_package_sha256_verified": false,
     "source": "owner confirmation plus live Local page chrome"
+  },
+  "last_update_qa_native": {
+    "status": "PASS_OWNER_CONTROLLED_LOCAL_UPDATE",
+    "run_id": 52679051899,
+    "job_id": 163028503039,
+    "package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0"
+  },
+  "last_owner_delivery": {
+    "status": "PASS_EXACT_INNER_PACKAGE_EXPORTED",
+    "run_id": 52679713755,
+    "artifact_id": 18211611007,
+    "artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
+    "package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0"
   }
 }

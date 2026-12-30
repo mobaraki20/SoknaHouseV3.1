@@ -6,19 +6,16 @@
   "source": {
     "local": {
       "branch": "migration/scm-mig-20261209",
-      "product_and_tests": "e24de4581e665ea1370810edcd7403ac13408452",
-      "product": "91c81b1838ef4c3d697c80ccfb3234a6037fdf7d",
+      "commit": "5804495b67a462ea5f7b40f889b8e8fcbf32e4dd",
       "tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa"
     },
     "public": {
       "branch": "migration/public-n06-qa-20261209",
-      "product": "733e1d020d679f5e5d24fec2399299dfe2f7818a",
-      "qa": "5b6b7ed21298dd9e651551990881eb14e0601054"
+      "commit": "2a33e582da3f502a12926ffab93e104557e144fd"
     },
     "windows": {
       "branch": "fix/windows-dual-root-admission-20261224",
-      "composition": "7d7bf026aefdb2fb7ee9658b36ccb8f49bc1f824",
-      "qa": "086f0dd9be0bc08c259f66419c79fb007d654357"
+      "commit": "46b2fe79923ffbbd1b77a84aa1f8abf17b2a50d2"
     }
   },
   "last_distributed": {
@@ -29,7 +26,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "Public exact 38I native and ordinary update PASS (322 controls, two direct origins). Local exact C108 native owner-controlled Stage/Activate, 101->101 clone migration, preserved business state, independent restore PASS; export requested. Windows 1.1.37 composition PASS, native paired upgrade pending, in-panel Runtime observe-only. Coordinated private delivery not yet complete; no live deployment."
+    "reason": "Local 3.1.9 exact owner-controlled package exported and verified (native Stage/Activate, 101->101 clone migration, preserved business state, independent restore); source baseline 3.1.8 matches latest owner screenshot, exact field tree still must pass panel preflight. Public 38I candidate was rebuilt after correcting display to simple three-part version; six native lanes rerunning. Windows 1.1.37 paired runtime push rerunning after correcting a test assertion; previous installer transaction completed but final assertion failed. No live install or public deployment."
   },
   "items": [
     {
@@ -458,10 +455,10 @@
       "candidate_sha256": "0e892ce30b2e4725f49118485f08d04340278d2e1be57a08359f4e2b4d0864e1",
       "baseline": "3.1.8-g6.2-workspace.232c106qa-qa",
       "baseline_sha256": "0967b7a25f617e3bd9025fd1434cfa00dbaeec89ec27f87e500bb737695cafcd",
-      "actual_field_origin": "3.1.8 remotely reported, exact live identity not verified; qualify actual origin if different",
+      "actual_field_origin": "Latest owner screenshot 2026-12-29 09:37 UTC showed Local 3.1.8. Exact installed managed-tree identity was not read from the live host; the package supports exact 3.1.8 release baseline tree e70017d5dfb7cc6e9d768bc4cff546556d07c6d98fb3abd485b72aeec5bafe74, and standard panel preflight must confirm it before activation.",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Check exact delivery export; same bytes, no rebuild; field Local identity still needs verification before installation.",
+      "next": "Owner can use the standard Local Update panel with a fresh verified backup; stop if preflight rejects exact 3.1.8 baseline or Maintenance/Update Engine minimum 0.3.31.",
       "native_pass_run": 52679051899,
       "native_pass_job": 163028503039,
       "owner_artifact": 18211730261,
@@ -470,16 +467,18 @@
       "owner_package_bytes": 9591809,
       "owner_receipt_sha256": "ea40e673ddfaacaa83be375964db1567c8a74e3ec2e63589007f313ee5b5f870",
       "delivery_export_run": 52679713755,
-      "status": "NATIVE_OWNER_CONTROLLED_PACKAGE_PASS_EXPORT_PENDING"
+      "status": "OWNER_INSTALLABLE_PACKAGE_EXPORTED_FIELD_ACCEPTANCE_PENDING",
+      "owner_delivery_artifact": 18211611007,
+      "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5"
     },
     "public": {
       "target": "3.1.1 / 38I",
       "source": "5b6b7ed21298dd9e651551990881eb14e0601054",
       "run": 52677842711,
       "final_job": 163027002868,
-      "status": "PASS six native lanes plus shared gate and two exact ordinary Local-to-Public stage/activate/commit transactions (disposable), final correlation PASS",
+      "status": "NATIVE_MATRIX_RERUN_PENDING_AFTER_THREE_PART_VERSION_DISPLAY_FIX",
       "actual_observed": "38G; 38H distributed but not verified live",
-      "next": "Retain exact validated inner ZIP, not the wrapper/receipt. Private coordinated distribution only; field acceptance pending.",
+      "next": "Wait for six lanes and final correlation; prior 38I candidate is superseded and must not be used.",
       "artifact": 18211135442,
       "artifact_sha256": "1cae75b18fe2ff1b740535ea29d3d1682343c08dbd6993fc8f5289cefaf4a3c5",
       "final_receipt_artifact": 18209614590,
@@ -487,7 +486,11 @@
       "package_sha256": "b4a8e92c96264857e40090392309ce6b5026d84065c2c057a8dc43528ec2ce43",
       "package_bytes": 1615745,
       "target_tree_sha256": "203c85efd54167b36698fbbcd5b9ab140d5b82c080cb69299e42398716ae7066",
-      "native_assertions_passed": 322
+      "native_assertions_passed": 322,
+      "version_display_fix_commit": "2a33e582da3f502a12926ffab93e104557e144fd",
+      "previous_candidate_status": "SUPERSEDED_BY_VERSION_DISPLAY_FIX",
+      "previous_candidate_sha256": "b4a8e92c96264857e40090392309ce6b5026d84065c2c057a8dc43528ec2ce43",
+      "new_run": 52690870645
     },
     "windows": {
       "target": "1.1.37 including Runtime 1.0.8",
@@ -497,12 +500,13 @@
       "exe_sha256": "1e00562a13542c871acb43a681b67dfa8f7076858470aa3b770d97e7408372f0",
       "exe_bytes": 280682915,
       "baseline": "Exact F10 1.1.36 composition input, not established live origin. Historical 1.1.27 UAT origin; verify field.",
-      "status": "COMPOSITION_PASS_PAIRED_1127_SPLIT_ROOT_NATIVE_PENDING",
-      "next": "Read paired native result, qualify correct field origin, verify whether standard Maintenance or Windows installer is the supported Windows route; if owner requires in-panel Windows lifecycle, close missing contract safely using existing maintenance owner (no new parallel updater).",
-      "paired_qa_commit": "086f0dd9be0bc08c259f66419c79fb007d654357",
-      "paired_run": 52679489278,
-      "paired_job": 163029848252,
-      "update_center_finding": "ComponentUpdateCenterService.php currently returns observe_only for windows-runtime and print-agent. Existing Local/Public stage/activate routes do not by themselves admit a Windows Services EXE. Check established Maintenance/Windows Services update contract; do not falsely claim Cafe panel can import EXE or weaken privilege/rollback safeguards."
+      "status": "NATIVE_RERUN_PENDING_AFTER_QA_ASSERTION_CORRECTION",
+      "next": "Wait for 1.1.37 paired native rerun and inspect full exact receipt. Do not mark installable until PASS.",
+      "paired_qa_commit": "46b2fe79923ffbbd1b77a84aa1f8abf17b2a50d2",
+      "paired_run": 52690439365,
+      "paired_job": 163065666807,
+      "update_center_finding": "ComponentUpdateCenterService.php currently returns observe_only for windows-runtime and print-agent. Existing Local/Public stage/activate routes do not by themselves admit a Windows Services EXE. Check established Maintenance/Windows Services update contract; do not falsely claim Cafe panel can import EXE or weaken privilege/rollback safeguards.",
+      "previous_failure": "F10_PRINT_REGISTRATION_PROOF was an obsolete event-name assertion; actual installer transaction completed with exit_code=0, runtime action UPDATE, print/maintenance actions UPDATE, and exact lifecycle completion. New test verifies print_stop_restart_fenced Service registration plus preserved SCM configuration."
     },
     "notifications": {
       "current": "First-party Windows Runtime 1.0.8 authenticated loopback sender through Local durable outbox. Older Bridge descriptions are historical, superseded. No separate hosted Bridge or parallel service.",
@@ -516,5 +520,6 @@
       "next": "After authorized operational deployment, use existing admin readiness and actual device validation; no automatic key rotation."
     },
     "distribution": "No new cumulative package delivered. Private distribution only after coordinated gate acceptance; do not relabel QA or publish public assets."
-  }
+  },
+  "distribution": "Local private owner package exported; Public 38I and Windows 1.1.37 remain QA-only pending their reruns and explicit owner acceptance for field/public operations. No production deployment."
 }
