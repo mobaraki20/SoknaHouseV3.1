@@ -34,9 +34,9 @@
     "components": {
       "local": "PRIVATE_OWNER_PACKAGE_PUBLISHED",
       "public": "PRIVATE_OWNER_PACKAGE_PUBLISHED",
-      "windows": "FINAL_ORIGIN_COMPOSITION_PASS_NATIVE_PENDING"
+      "windows": "FINAL_ORIGIN_COMPOSITION_PASS_NATIVE_WORKFLOW_FAILED_BEFORE_JOBS"
     },
-    "reason": "Local and Public exact normal-update packages built and lab accepted, uploaded privately and verified by SHA-256 readback. Windows 1.1.37 final-source composition passes byte comparison; exact 1.1.36→1.1.37 native paired qualification in progress. Actual device Push and live field acceptance not performed."
+    "reason": "Local and Public exact normal-update packages built and lab accepted, uploaded privately and verified by SHA-256 readback. Windows 1.1.37 final-source composition passes byte comparison; exact 1.1.36→1.1.37 native workflow failed before jobs, no new native acceptance. Actual device Push and live field acceptance not performed."
   },
   "items": [
     {
@@ -390,7 +390,7 @@
     }
   },
   "next": [
-    "Inspect Windows exact native paired qualification 52731840702 and companion 52731840713; do not rebuild already accepted Local/Public. Fix only actual defects and publish exact Windows EXE privately once accepted.",
+    "Resolve jobless failure of factory run 52731840713 (companion environment 52731840702 success); inspect validation annotation. Then run exact paired native 1.1.36→1.1.37, verify receipt and privately distribute EXE. Do not rebuild already accepted Local/Public.",
     "Use existing standard update interfaces with owner-specific authorization and live exact preflight; no clean install, manual placement, or repair as routine.",
     "Verify actual Public-to-Local guest relay and real mobile Push only during authorized field acceptance; preserve current product behaviors."
   ],
@@ -419,7 +419,7 @@
   "next_factory_request": {
     "local": "DONE 3.1.10; no rebuild",
     "public": "DONE 3.1.1 / 38I; no rebuild",
-    "windows": "Exact paired native 1.1.36→1.1.37 run 52731840702; final-source artifact 18232551144; verify native receipt then private EXE distribution."
+    "windows": "Final-source artifact 18232551144 retained. Factory run 52731840713 failed before jobs. Correct workflow validation issue then exact native paired 1.1.36→1.1.37; publish only after pass."
   },
   "current_execution_20261230": {
     "owner_requirement": "Existing standard update interfaces, exact baseline admission, no manual file placement/repair, no clean install as routine, no public release, no actual installation without separate authorization. Preserve prior evidence and independent recovery.",
@@ -505,7 +505,7 @@
     },
     "windows": {
       "target": "1.1.37 / Runtime 1.0.8",
-      "status": "FINAL_ORIGIN_COMPOSITION_PASS_EXACT_NATIVE_IN_PROGRESS",
+      "status": "FINAL_ORIGIN_COMPOSITION_PASS_NATIVE_WORKFLOW_FAILED_BEFORE_JOBS",
       "baseline": "1.1.36",
       "baseline_commit": "524d70a63905a58522b40b2aedeca8568096755c",
       "baseline_run": 51720741158,
@@ -524,8 +524,8 @@
       "target_manifest_sha256": "2fb79fe8acf94fd29909d8884c33434a471aa254176910a25ad5ccf0a3a2d0ca",
       "comparison": "31 of 36 files byte-identical; only Runtime executable, Host/UI, VERSION and manifest changed; no additions/deletions; exact Print 6.2.13, Maintenance 0.3.31, Recovery 0.1.7 retained.",
       "historical_qualification": "52691303757 paired native pass from old 1.1.27 fixture and older 1.1.36 composition input; NOT valid for new final 1.1.37 bytes.",
-      "native_run": 52731840702,
-      "native_workflow_companion": 52731840713,
+      "native_run": 52731840713,
+      "native_workflow_companion": 52731840702,
       "native_fixture_commit": "74671bd6b0d1830bb14a0c5717a3f14bee3da45b",
       "native_workflow_commit": "386fb9a84ed6d1a14b7ce3357a242ed20b7ed287",
       "native_required": "Exact 1.1.36→1.1.37 existing standard GUI paired upgrade on disposable dual-root fixture: Runtime UPDATE; all other component actions KEEP; unchanged print PID, registry, queue, keys, data, pairing, DB marker, recovery and health; no actual cafe mutation.",
@@ -533,7 +533,8 @@
       "private_distribution_complete": false,
       "installation_authorized": false,
       "production_authorized": false,
-      "next": "Inspect exact native run; fix only demonstrated fixture/product defects. On pass verify receipt binds exact EXE and distribute actual EXE via private Windows Services folder; no Local panel EXE import."
+      "next": "Inspect factory workflow validation/check-suite error for 52731840713, correct only demonstrated failure, run exact existing standard native paired qualification from 1.1.36 and verify receipt. Do not distribute candidate as final until PASS; do not rebuild unchanged Local/Public.",
+      "native_run_result": "FAILURE; factory run has no jobs, no native acceptance executed; companion Windows environment check completed success. Exact root cause unavailable through connector (check-run annotation endpoint rejected)."
     },
     "notifications": {
       "architecture": "First-party Runtime 1.0.8 authenticated loopback sender through existing Local durable notification outbox; no external Bridge. Retain secure VAPID provisioning, authentication and queue protections.",
@@ -548,7 +549,7 @@
       "next": "After separately authorized field Local/Public/Windows updates, run existing secure admin readiness and one real device delivery test; no credentials in chat."
     }
   },
-  "distribution": "Local and Public owner cumulative update packages are privately published and hash verified; Windows 1.1.37 exact final-origin candidate built but withheld pending native acceptance. No live installation or public release.",
+  "distribution": "Local and Public privately published and hash verified; Windows 1.1.37 final-origin candidate built but withheld pending native acceptance; attempted native factory workflow failed before any jobs. No field installation or public release.",
   "previous_checkpoint_20261230": {
     "source": {
       "local": {
