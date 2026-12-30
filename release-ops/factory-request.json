@@ -1,10 +1,10 @@
 {
   "scope": "QA_ONLY_NOT_INSTALL",
   "production_authorized": false,
-  "route": "local-c102-static-update",
+  "route": "local-c102-source-pin",
   "checkpoint": "SCM-OPS-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230",
-  "source_pin_only": false,
-  "source_tree": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
+  "source_pin_only": true,
+  "source_tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa",
   "expected_source_file_count": 641,
   "qa_revision": "local-c108-cumulative-runtime-push-20261230",
   "version": "3.1.9-g6.2-workspace.232c108qa-qa",
@@ -43,40 +43,13 @@
     "maintenance_evidence_artifact_id": 17864252741,
     "maintenance_ref": "a72325a1828b019cecdb71d7e72e98c6df0797a0"
   },
-  "request_revision": "C108_STATIC_UPDATE_20261230",
+  "request_revision": "C108_MANAGED_INVENTORY_REPIN_20261230",
   "native_acceptance": "NOT_RUN",
   "owner_installable": false,
   "distribution_authorized": false,
   "delivery_complete": false,
   "display_version": "3.1.9",
   "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json",
-  "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
-  "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
-  "source_pin": {
-    "status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
-    "git_tree_sha": "6f2bd2aff498e7c283720bc93e2312db1e60cf07",
-    "source_tree_sha256": "c7969ab7cd3689dc561dfccac5dab19240c9be2653d7a8370d7b2cff50c3d054",
-    "source_archive_sha256": "97ea3a2af60c2da34962edb5a266342cba9758c2535296adfce865859fc0681d",
-    "file_count": 641,
-    "migration_count": 101,
-    "original_version": "3.0.0-g6.2-workspace.232b",
-    "archive_bytes": 16665599,
-    "run_id": 52627914490,
-    "job_id": 162858741723,
-    "artifact_id": 18187934349,
-    "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-    "artifact_sha256": "c5d82c7129385f50e56f4f60d0feec678c10c87075808fe651236d8bf8cf23cd",
-    "artifact_bytes": 9358200
-  },
-  "source_pin_artifact": {
-    "run_id": 52627914490,
-    "job_id": 162858741723,
-    "artifact_id": 18187934349,
-    "artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-    "artifact_sha256": "c5d82c7129385f50e56f4f60d0feec678c10c87075808fe651236d8bf8cf23cd",
-    "artifact_bytes": 9358200
-  },
   "shared_manifest_sha256": "c62814657a871e542009882d485feb7f1a59ccf6788807e2038f61ccc88530c9",
-  "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
-  "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN"
+  "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
 }
