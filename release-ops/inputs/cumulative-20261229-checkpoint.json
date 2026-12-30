@@ -6,8 +6,8 @@
   "source": {
     "local": {
       "branch": "migration/scm-mig-20261209",
-      "commit": "5804495b67a462ea5f7b40f889b8e8fcbf32e4dd",
-      "tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa"
+      "commit": "7aba96f19be8c04e2cfefe9af0164336fadaea94",
+      "tree": "ec6a21d7daa28898382063ed7b398bc2d3fa6115"
     },
     "public": {
       "branch": "migration/public-n06-qa-20261209",
@@ -26,7 +26,7 @@
     "ready": false,
     "distributed": false,
     "operational_install_authorized": false,
-    "reason": "Public version-display source fix is correct but its shared host-exception hash must be synchronized in Local/Public manifests. Local 3.1.9 package passed native acceptance and export, but will be superseded because manifest metadata changes the exact managed tree. Windows 1.1.37 paired native rerun is still pending. No live install."
+    "reason": "Public 38I display fix now has synchronized Local/Public host-exception manifest. Local exact source repin PASS; static 3.1.9 rebuild and exact native canary pending. Prior Local package superseded because manifest metadata changed. Windows paired rerun pending."
   },
   "items": [
     {
@@ -447,9 +447,9 @@
     "owner_requirement": "Cumulative updates must use the existing Cafe standard update interfaces and match the actual installed source version/tree; no manual file replacement, no clean install as routine, no public release or live installation. Retain prior valid tests.",
     "local": {
       "target": "3.1.9 / C108",
-      "source_tree": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa",
-      "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
-      "source_pin_run": 52676188576,
+      "source_tree": "ec6a21d7daa28898382063ed7b398bc2d3fa6115",
+      "source_archive_sha256": "149b50e8c3cf8d63b024ea66303f39fe0ef088bfa146be52eb4f39766cbcec34",
+      "source_pin_run": 52692082408,
       "static_run": 52676710748,
       "artifact": 18209473235,
       "candidate_sha256": "0e892ce30b2e4725f49118485f08d04340278d2e1be57a08359f4e2b4d0864e1",
@@ -458,7 +458,7 @@
       "actual_field_origin": "Latest owner screenshot 2026-12-29 09:37 UTC showed Local 3.1.8. Exact installed managed-tree identity was not read from the live host; the package supports exact 3.1.8 release baseline tree e70017d5dfb7cc6e9d768bc4cff546556d07c6d98fb3abd485b72aeec5bafe74, and standard panel preflight must confirm it before activation.",
       "native_failed_run": 52676996007,
       "native_failure": "OWNER_DELIVERY_SCOPE_EXCLUSION before actual canary; exact approved scope/exclusion wording now aligned without changing product source or authorizing production",
-      "next": "Re-pin exact C108 source after shared UI manifest's Public ProductShell hash update; rebuild and rerun exact native canary, then replace previous uninstalled owner package. Previous package must not be used.",
+      "next": "Build new exact 3.1.9 candidate from 3.1.8 after manifest parity correction, then run native Stage/Activate and export; old owner package is superseded.",
       "native_pass_run": 52679051899,
       "native_pass_job": 163028503039,
       "owner_artifact": 18211730261,
@@ -467,10 +467,14 @@
       "owner_package_bytes": 9591809,
       "owner_receipt_sha256": "ea40e673ddfaacaa83be375964db1567c8a74e3ec2e63589007f313ee5b5f870",
       "delivery_export_run": 52679713755,
-      "status": "OWNER_PACKAGE_SUPERSEDED_PENDING_REPIN_AFTER_SHARED_MANIFEST_PARITY_FIX",
+      "status": "SOURCE_REPIN_PASS_STATIC_REBUILD_PENDING",
       "owner_delivery_artifact": 18211611007,
       "owner_delivery_artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
-      "previous_owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0"
+      "previous_owner_package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0",
+      "source_tree_sha256": "b4bd3ac7237ef1e1097b738eb91ab1793350be75c19bcabb928f7d46da55ea26",
+      "source_pin_artifact": 18215413483,
+      "source_pin_artifact_sha256": "23e8c2372796defb3ffb17d23ce7c1afebb49a81161eee1d3e16e5b5fb6e2ae8",
+      "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4"
     },
     "public": {
       "target": "3.1.1 / 38I",

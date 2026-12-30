@@ -11,7 +11,7 @@
       "file": "SOKNA-LOCAL-C108-CUMULATIVE-RUNTIME-PUSH-20261230-SOFTWARE-ONLY.zip",
       "files": 641,
       "migrations": 101,
-      "git_tree_sha": "9bb6cf50763157f14d5b05eb9a41a3ed06610efa",
+      "git_tree_sha": "ec6a21d7daa28898382063ed7b398bc2d3fa6115",
       "owner_approval": {
         "schema": "sokna-local-source-approval-v1",
         "status": "APPROVED_FOR_RELEASE_PREPARATION",
@@ -38,19 +38,19 @@
         "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae"
       },
       "source_approved_for_release_preparation": true,
-      "sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
-      "source_tree_sha256": "a5717fd4c1039ef9cc203461db6e686c0e70df97d7273ef74cb6d53647b370a3",
-      "source_archive_sha256": "93e7f35abc18c9b7fc4ab71773015e3991b4fab2c9adccbae6c67754929144ae",
-      "archive_bytes": 16665689,
+      "sha256": "149b50e8c3cf8d63b024ea66303f39fe0ef088bfa146be52eb4f39766cbcec34",
+      "source_tree_sha256": "b4bd3ac7237ef1e1097b738eb91ab1793350be75c19bcabb928f7d46da55ea26",
+      "source_archive_sha256": "149b50e8c3cf8d63b024ea66303f39fe0ef088bfa146be52eb4f39766cbcec34",
+      "archive_bytes": 16665709,
       "source_pin_status": "PASS_EXACT_C108_SOURCE_TREE_AND_DETERMINISTIC_ARCHIVE_PIN",
       "file_count": 641,
-      "source_pin_run_id": 52676188576,
-      "source_pin_job_id": 163019077713,
-      "source_pin_artifact_id": 18209523608,
+      "source_pin_run_id": 52692082408,
+      "source_pin_job_id": 163071074198,
+      "source_pin_artifact_id": 18215413483,
       "source_pin_artifact_name": "SCM-OPS-LOCAL-C102-SOURCE-PIN",
-      "source_pin_artifact_sha256": "703b891de2f7003b774286ecfaec80e46b7f24e7ef4cbcc4b2113a046e126cf4",
-      "source_pin_artifact_bytes": 9358223,
-      "shared_manifest_sha256": "c62814657a871e542009882d485feb7f1a59ccf6788807e2038f61ccc88530c9",
+      "source_pin_artifact_sha256": "23e8c2372796defb3ffb17d23ce7c1afebb49a81161eee1d3e16e5b5fb6e2ae8",
+      "source_pin_artifact_bytes": 9358232,
+      "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
       "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6",
       "shared_manifest_file": "release-ops/inputs/c108-shared-staff-ui-manifest-20261230.json"
     },
@@ -63,7 +63,7 @@
     }
   },
   "web_qa_status": "SOURCE_PIN_PASS_CUMULATIVE_STATIC_PENDING",
-  "update_qa_status": "NATIVE_OWNER_DELIVERY_EXPORTED_FIELD_ACCEPTANCE_PENDING",
+  "update_qa_status": "SOURCE_REPIN_PASS_STATIC_REBUILD_PENDING",
   "last_update_qa_static": {
     "status": "PASS_STATIC_QA_NOT_INSTALL",
     "run_id": 52676710748,
@@ -658,5 +658,7 @@
     "artifact_id": 18211611007,
     "artifact_sha256": "2fe484f90202bfb08eb7f7c2d53144ebb5e4f0648b18efb47eeb7e85e800c9a5",
     "package_sha256": "fc307139d7efc7e5715a9695a180bc55d3b6d9ca598c1471334279ee4bd235a0"
-  }
+  },
+  "shared_manifest_sha256": "61caf7c443f37aeba49c89e333667ecae3b478d8f504ad78bdaeeac0a8c263b4",
+  "shared_manifest_ledger_sha256": "86045b0b25bf1049d338f2f2156d70144563ecf6a0f9339d1e4e55d72804cae6"
 }
