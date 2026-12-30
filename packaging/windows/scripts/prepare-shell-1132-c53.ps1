@@ -1,6 +1,6 @@
 param([switch]$PairingFixture,[switch]$ComposeNext,[switch]$PatchPrintStop,[switch]$UniversalAdmission,[switch]$F10CoreSnapshot,[switch]$F10Compose,[switch]$RuntimePushCompose)
 $Version=if($RuntimePushCompose){'1.1.36'}elseif($PatchPrintStop-or$UniversalAdmission){'1.1.33'}else{'1.1.32'}
-$ExpectedExe=if($RuntimePushCompose){'70a2cd642a4ef4c2a071f659b6d4e663febf1e66b13af537d52da2004c28f0c7'}elseif($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
+$ExpectedExe=if($RuntimePushCompose){'23abd21c9923f55113f05807d87b13f9e39df1af8efffb238fcf2efa0d3eb7e6'}elseif($UniversalAdmission){'b7bc45ab180c246bfc30ca70600e01aab9e2ef1d84a5cacd23121a40705d5a7d'}elseif($PatchPrintStop){'80588aa66a9d14b78eea9afa3653b7a58665d8001836313d55b22d534441af94'}elseif($PairingFixture-or$ComposeNext){'4344d81aec24d9e6b984b2266a392d8998083a31c0de567c516692773f900e23'}else{'af251494ff70614bbb5b1babc439e3c6570c7ea64f9293304b3a0ce1e147bb5e'}
 $ExpectedCore=if($RuntimePushCompose){'65e5ee48d21fc825497f9bad60338856034a0c6d4c8898a9d282cc2dd2725711'}elseif($UniversalAdmission){'d6f8c0db60e1834f4d6ba1616e2cb4bd0e59d0938dbf459b78d1d59e547b6f8b'}else{'f9432e052458b61a700075412bb21243e8db924abd075044f10a310e09027960'}
 $ExactDir=(Resolve-Path exact1132).Path
 $ExactExe=Join-Path $ExactDir ("SOKNA-Windows-Services-Setup-"+$Version+".exe")
@@ -87,7 +87,7 @@ CheckServicesAbsent
 
 if($RuntimePushCompose){
   Need ($env:GITHUB_REF-ceq'refs/heads/fix/windows-dual-root-admission-20261224' -and !$UniversalAdmission -and !$F10Compose) 'PUSH_COMPOSE_SCOPE'
-  Need ($idx.source_git_sha-ceq'3b75a993864a8d3c045b76b04fdc91d4470506bf' -and (Get-ExactSha $mp)-ceq'c79728a260d61a8ee1a150af7063ded1d8b2a8c91a859ba804a870ad3b4138c9' -and (Get-ExactSha $core)-ceq'dbaa259365f5ec06a4395ba0c794bd64332cfd70ab0ac271215d0e6257a9236b') 'PUSH_F10_SOURCE_PIN'
+  Need ($idx.source_git_sha-ceq'524d70a63905a58522b40b2aedeca8568096755c' -and (Get-ExactSha $mp)-ceq'e4dfc1644a474b38b28399ceb84ae66f5742df46d77b5c26270d403a77f21a98' -and (Get-ExactSha $core)-ceq'b71f69a694a979e285d41a42e004a8e601c3c7c3b71d5f172873c92e913c8879') 'PUSH_F10_SOURCE_PIN'
   $nextVersion='1.1.37'
   Need ((Get-Content packaging/windows/WINDOWS_SERVICES_VERSION.txt -Raw).Trim()-ceq$nextVersion) 'PUSH_TARGET_VERSION'
   $shell=Join-Path $lab 'runtime-push-shell';New-Item $shell -ItemType Directory|Out-Null
